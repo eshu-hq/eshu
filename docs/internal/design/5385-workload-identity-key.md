@@ -9,7 +9,7 @@ Owners: reducer, correlation, and graph maintainers.
 
 ## 1. The key, exactly as built
 
-Two lines in `go/internal/reducer/projection.go` (a third, in
+Two lines in `go/internal/reducer/workload/projection.go` (a third, in
 `projection_helpers.go`, rebuilds the instance id independently — see section 4):
 
 ```go
@@ -44,9 +44,9 @@ materialized last.**
 
 The reducer materializes one `Intent` per call — the handler's signature is
 `Handle(ctx, intent Intent)`
-(`go/internal/reducer/workload_materialization_handler.go:127`) — and that
+(`go/internal/reducer/correlation/workload_materialization_handler.go:127`) — and that
 intent's candidates are loaded for a single `(scope_id, generation_id)` pair
-(`go/internal/reducer/correlated_workload_projection_input_loader.go:35-42`).
+(`go/internal/reducer/correlation/correlated_workload_projection_input_loader.go:35-42`).
 The projection build itself happens once per `Handle` call, at
 `workload_materialization_handler.go:216`.
 
@@ -93,7 +93,7 @@ Read as an operator would:
   `MERGE (w:Workload {id: $workload_id}) SET … w.repo_id = $repo_id`
   (`go/internal/storage/cypher/canonical.go:45-54`); the batch form binds the
   same shape per row as `row.workload_id` / `row.repo_id`
-  (`go/internal/reducer/workload_materializer.go:351-357`). Either way `repo_id`
+  (`go/internal/reducer/workload/materializer.go:351-357`). Either way `repo_id`
   is set unconditionally, so alpha's workload is now attributed to beta. Nothing
   records that alpha ever owned it.
 - **Both `DEFINES` edges persist**, because `MERGE (repo)-[rel:DEFINES]->(w)`
@@ -104,7 +104,7 @@ Read as an operator would:
 
 There is no retraction counterpart for the `Workload` node or its `DEFINES`
 edge. `WorkloadInstance` has one (`ReconcileWorkloadInstanceRetraction`, tested
-never to cross repo scope at `workload_instance_retraction_test.go:91`); the
+never to cross repo scope at `go/internal/reducer/workload/instance_retraction_test.go:91`); the
 workload itself does not.
 
 ### Mode two: same scope-generation, and the row is dropped rather than merged
@@ -118,7 +118,7 @@ second repository's are gone. `seenInstances` (`:329`) does the same to any
 instance sharing a name and environment.
 
 **No `DEFINES` edge is written for the losing repository.** The edge batch is
-built exclusively from `WorkloadRows` (`workload_materializer.go:124-143`), so a
+built exclusively from `WorkloadRows` (`go/internal/reducer/workload/materializer.go:124-143`), so a
 dropped row means a dropped edge. `RepoDescriptors` *is* appended unconditionally
 one block above the dedup check (`:283-287`), but it never reaches the edge
 writer — it feeds only `ReconcileWorkloadInstanceRetraction` and
@@ -126,7 +126,7 @@ writer — it feeds only `ReconcileWorkloadInstanceRetraction` and
 That path is safe here, and deliberately so: it carries an explicit
 positive-evidence guard, and a repository with a descriptor but zero instance
 rows this pass has its existing instances **left untouched** rather than treated
-as superseded (`workload_instance_retraction.go:58-73`). Someone already thought
+as superseded (`go/internal/reducer/workload/instance_retraction.go:58-73`). Someone already thought
 about this shape.
 
 Whether mode two leaves any graph trace at all depends on the environments.
@@ -241,7 +241,7 @@ So the `beta_inst->beta_plat` transition from 1 to 0 above has a different cause
 **and this document does not currently know what it is.**
 
 A previous revision named `batchWorkloadInstanceRetractCypher`
-(`workload_materializer_retract_instances.go:35-38`), which `DETACH DELETE`s the
+(`go/internal/reducer/workload/materializer_retract_instances.go:35-38`), which `DETACH DELETE`s the
 `WorkloadInstance` node. That attribution is withdrawn, for two independent
 reasons, either of which is sufficient:
 
@@ -527,10 +527,10 @@ population.
 
 | Builds | At |
 | --- | --- |
-| `workload-instance:<name>:<env>` | `go/internal/reducer/projection.go:327` |
-| `workload-instance:<name>:<env>`, again | `go/internal/reducer/projection_helpers.go:110` |
-| `workload:<name>` | `go/internal/reducer/projection.go:279` |
-| `workload:<name>` for the `DEPENDS_ON` target | `go/internal/reducer/dependency.go:76` |
+| `workload-instance:<name>:<env>` | `go/internal/reducer/workload/projection.go:327` |
+| `workload-instance:<name>:<env>`, again | `go/internal/reducer/workload/projection_helpers.go:110` |
+| `workload:<name>` | `go/internal/reducer/workload/projection.go:279` |
+| `workload:<name>` for the `DEPENDS_ON` target | `go/internal/reducer/workload/dependency.go:76` |
 | `workload:<basename>` for the `shared_followup` fact, `reducer_domain: "workload_identity"` | `eshu-collector-git` followup emitter (`go/internal/collector/gitsatellite/contract.go`) (the `workload_identity` follow-up) |
 | `workload:<basename>` for the `shared_followup` fact **again**, `reducer_domain: "workload_materialization"` | `eshu-collector-git` followup emitter (`go/internal/collector/gitsatellite/contract.go`) (the `workload_materialization` follow-up) |
 | `"workload:" + workloadName` for the returned row's `id` | go/internal/query/entity/workload_context.go |
@@ -574,10 +574,10 @@ where that distinction changed the answer.
 #### The second instance-id construction, and why it is easy to miss
 
 **A second construction of the instance id lives outside `projection.go`.**
-`go/internal/reducer/projection_helpers.go:110` builds `fmt.Sprintf("workload-instance:%s:%s", workloadName, environment)`
+`go/internal/reducer/workload/projection_helpers.go:110` builds `fmt.Sprintf("workload-instance:%s:%s", workloadName, environment)`
 again, for `RuntimePlatformRow.InstanceID`, which feeds
 `MATCH (i:WorkloadInstance {id: row.instance_id})` in the `RUNS_ON` upsert
-(`go/internal/reducer/workload_materializer.go:410-411`). A re-key that updates `projection.go:327`
+(`go/internal/reducer/workload/materializer.go:410-411`). A re-key that updates `projection.go:327`
 and the node id but misses this line leaves the `MATCH` looking for the old
 name-only format: it finds nothing, and `RUNS_ON` silently stops being written
 with no error. This is the precise failure class this inventory exists to
@@ -585,7 +585,7 @@ prevent, and it was missed on the first two passes over this section.
 
 One further site, and one that looks like a site and is not:
 
-- `go/internal/reducer/dependency.go:76` — `targetWorkloadID := fmt.Sprintf("workload:%s", depName)`,
+- `go/internal/reducer/workload/dependency.go:76` — `targetWorkloadID := fmt.Sprintf("workload:%s", depName)`,
   a second name-only reconstruction for the `DEPENDS_ON` target.
 - `go/internal/reducer/dependency_domain.go:101,116` — `partitionKey = fmt.Sprintf("workload:%s->%s", ...)`.
   An earlier revision called this the reducer's conflict domain for dependency
@@ -594,7 +594,7 @@ One further site, and one that looks like a site and is not:
   `BuildWorkloadDependencyIntentRows` (`dependency_domain.go:88`) has zero
   production callers — every call is from `dependency_domain_test.go:208,237,278`.
   The live path is `BuildWorkloadDependencyIntentRowsFromEdges`
-  (`workload_dependency_reconciliation.go:181-204`), called once from
+  (`go/internal/reducer/workload/dependency_reconciliation.go:181-204`), called once from
   `workload_materialization_handler.go:328`, and it sets `RepositoryID` and
   `Payload` and never `PartitionKey`.
 
@@ -613,9 +613,9 @@ Where the identifier lands as a property rather than as an edge anchor.
 
 | Property | Stamped at |
 | --- | --- |
-| `endpoint.workload_id` | `go/internal/reducer/workload_materializer.go:441` |
-| `Endpoint` node id, built from the workload id | `stableAPIEndpointID(repoID, workloadID, path)`, `go/internal/reducer/projection_helpers.go:58` |
-| `WorkloadInstance.workload_id` | `go/internal/storage/cypher/canonical.go:63` (`i.workload_id = $workload_id,`) and `go/internal/reducer/workload_materializer.go:376` (`i.workload_id = row.workload_id,`). This is the denormalized copy migration item 4 covers, and at least five read paths filter on it. |
+| `endpoint.workload_id` | `go/internal/reducer/workload/materializer.go:441` |
+| `Endpoint` node id, built from the workload id | `stableAPIEndpointID(repoID, workloadID, path)`, `go/internal/reducer/workload/projection_helpers.go:58` |
+| `WorkloadInstance.workload_id` | `go/internal/storage/cypher/canonical.go:63` (`i.workload_id = $workload_id,`) and `go/internal/reducer/workload/materializer.go:376` (`i.workload_id = row.workload_id,`). This is the denormalized copy migration item 4 covers, and at least five read paths filter on it. |
 
 ### 4.3 Edge writes anchored on the identifier
 
@@ -623,19 +623,19 @@ Enumerated by hand; every member needs its own migration decision.
 
 | Edge | Anchor | Written at |
 | --- | --- | --- |
-| `(Repository)-[:DEFINES]->(Workload)` | `workload_id` | `go/internal/reducer/workload_materializer.go:364`, `go/internal/storage/cypher/canonical.go:52` |
-| `(WorkloadInstance)-[:INSTANCE_OF]->(Workload)` | both | `go/internal/reducer/workload_materializer.go:385`, `go/internal/storage/cypher/canonical.go:66` |
-| `(WorkloadInstance)-[:RUNS_ON]->(Platform)` | `instance_id` | `go/internal/reducer/workload_materializer.go:413`, `go/internal/storage/cypher/canonical.go:82`; id built independently at `go/internal/reducer/projection_helpers.go:110` |
-| `(WorkloadInstance)-[:DEPLOYMENT_SOURCE]->(Repository)` | `instance_id` | `go/internal/reducer/workload_materializer.go:393`, `go/internal/storage/cypher/canonical.go:89` |
-| `(Workload)-[:DEPENDS_ON]->(Workload)` | `workload_id`, `target_workload_id` | `go/internal/reducer/workload_materializer.go:429`, `go/internal/storage/cypher/canonical.go:114-116, 174-176` |
+| `(Repository)-[:DEFINES]->(Workload)` | `workload_id` | `go/internal/reducer/workload/materializer.go:364`, `go/internal/storage/cypher/canonical.go:52` |
+| `(WorkloadInstance)-[:INSTANCE_OF]->(Workload)` | both | `go/internal/reducer/workload/materializer.go:385`, `go/internal/storage/cypher/canonical.go:66` |
+| `(WorkloadInstance)-[:RUNS_ON]->(Platform)` | `instance_id` | `go/internal/reducer/workload/materializer.go:413`, `go/internal/storage/cypher/canonical.go:82`; id built independently at `go/internal/reducer/workload/projection_helpers.go:110` |
+| `(WorkloadInstance)-[:DEPLOYMENT_SOURCE]->(Repository)` | `instance_id` | `go/internal/reducer/workload/materializer.go:393`, `go/internal/storage/cypher/canonical.go:89` |
+| `(Workload)-[:DEPENDS_ON]->(Workload)` | `workload_id`, `target_workload_id` | `go/internal/reducer/workload/materializer.go:429`, `go/internal/storage/cypher/canonical.go:114-116, 174-176` |
 | `(Workload)<-[:INSTANCE_OF]-(WorkloadInstance)-[:USES]->(CloudResource)` | `workload_id` | `go/internal/storage/cypher/cloud/aws/relationship/workload_cloud_writer.go` |
 | `(Function)-[:RUNS_IN]->(Workload)` | resolved via `(repo)-[:DEFINES]->(w)` | `go/internal/storage/cypher/canonical_runs_in_edges.go:24-31` |
 | documentation edge onto `Workload` | `target_entity_id` | `go/internal/storage/cypher/canonical/node/documentation_edges.go` |
-| `(Workload)-[:EXPOSES_ENDPOINT]->(Endpoint)` | `workload_id` | `go/internal/reducer/workload_materializer.go:459`, anchored by `MATCH (workload:Workload {id: row.workload_id})` at `:457` |
+| `(Workload)-[:EXPOSES_ENDPOINT]->(Endpoint)` | `workload_id` | `go/internal/reducer/workload/materializer.go:459`, anchored by `MATCH (workload:Workload {id: row.workload_id})` at `:457` |
 
 `EXPOSES_ENDPOINT` has **no `canonical.go` counterpart** — unlike every other row
 above, which cites one. There are exactly two write sites in the tree, both batch
-constants in `workload_materializer.go` (`:456-461` for the workload edge,
+constants in `go/internal/reducer/workload/materializer.go` (`:456-461` for the workload edge,
 `:449-454` for the repository sibling), and `canonical.go` contains no `Endpoint`
 at all. A reader looking for the single-row form will not find one.
 
@@ -794,9 +794,9 @@ three are the most consequential findings in this document.
 
 | Derived key | Embeds | Consequence of a re-key |
 | --- | --- | --- |
-| `ServiceRuntimeEvidenceKey` — `runtime:<service_id>:<platform_kind>:<environment>:<workload_ref>` (`go/internal/reducer/servicecatalog/service_materialization_runtime.go`, shape in its own doc comment, built via `ServiceRuntimeEvidenceKeyFromIdentity`) | the WorkloadInstance id, as `WorkloadRef` (declared in the same file, set at `go/internal/reducer/service_runtime_instance_lookup.go`) | **Changes a durable persisted Postgres key**, and nothing retires the old row — see migration item 7. |
+| `ServiceRuntimeEvidenceKey` — `runtime:<service_id>:<platform_kind>:<environment>:<workload_ref>` (`go/internal/reducer/servicecatalog/service_materialization_runtime.go`, shape in its own doc comment, built via `ServiceRuntimeEvidenceKeyFromIdentity`) | the WorkloadInstance id, as `WorkloadRef` (declared in the same file, set at `go/internal/reducer/registry/service_runtime_instance_lookup.go`) | **Changes a durable persisted Postgres key**, and nothing retires the old row — see migration item 7. |
 | `serviceRuntimeEvidenceIdentity` (`go/internal/reducer/servicecatalog/service_materialization_runtime.go`) | the same `WorkloadRef`, hashed into the payload | Flips every existing row to removed-plus-added rather than unchanged. |
-| The retract statement's anchor (`go/internal/reducer/workload_materializer_retract_instances.go:35-38`) | `instance_id` | Retract with the **old** ids before the new ones exist, or the statement matches nothing. Its own comment at `:21` records that instance ids are not repository-namespaced, and `:17-18` already carries a worked re-key example. |
+| The retract statement's anchor (`go/internal/reducer/workload/materializer_retract_instances.go:35-38`) | `instance_id` | Retract with the **old** ids before the new ones exist, or the statement matches nothing. Its own comment at `:21` records that instance ids are not repository-namespaced, and `:17-18` already carries a worked re-key example. |
 
 The reducer conflict-domain key at `go/internal/reducer/dependency_domain.go:101,116`
 looks like a fourth member and is not; section 4.1 above records why the
@@ -811,7 +811,7 @@ re-key would leave it inconsistent.** An earlier revision of this paragraph
 attributed it to the wrong producer, fact kind, and field; the corrected reading:
 
 - The `reducer_workload_identity` fact is written by
-  `go/internal/reducer/workload_identity_writer.go:52`
+  `go/internal/reducer/workload/identity_writer.go:52`
   (`const workloadIdentityFactKind = "reducer_workload_identity"`), and its
   persisted field is **`entity_keys`** — a JSON *array* (`:163`), not a scalar.
   Both readers unnest it accordingly:
@@ -856,7 +856,7 @@ heuristic.
 
   **Plural**, and the type settles it before any fixture argument does:
   `DeploymentRepoIDs` is declared `[]string` at
-  `go/internal/reducer/projection.go:39`. The corpus agrees — deployment-typed
+  `go/internal/reducer/workload/projection.go:39`. The corpus agrees — deployment-typed
   evidence comes from three separate fixtures, `helm_argocd_platform`,
   `kustomize-deployable-overlay` and `helm-umbrella-chart`, all pointing at the
   same `deployable-source` repo. (The first is underscored where its two
@@ -868,7 +868,7 @@ heuristic.
 
   **Unstable** (the
   primary is re-picked whenever higher-confidence evidence arrives,
-  `workload_deployment_sources.go:232-234`, so node identity would churn on a
+  `go/internal/reducer/workload/deployment_sources.go:232-234`, so node identity would churn on a
   confidence change), and **usually absent** — that file's own comment at
   `:135-145` calls having no deployment evidence "the overwhelmingly common and
   entirely expected outcome". `RepoID` has none of these; empty-`RepoID`
@@ -970,7 +970,7 @@ removes every incident edge — so instance-anchored families are carried by
 deleting and rebuilding the instance node.
 
 That statement is anchored on `instance_id`
-(`workload_materializer_retract_instances.go:36`), and the instance id **changes**
+(`go/internal/reducer/workload/materializer_retract_instances.go:36`), and the instance id **changes**
 under a re-key. So the migration must retract using the **old** ids before writing
 the new ones. Retracting after the new ids exist finds nothing and leaves the old
 instance nodes, with all their edges, orphaned under the previous key.
@@ -1009,7 +1009,7 @@ other traced-but-not-executed claim. So "every family in section 4" holds only
 with that caveat attached, and an earlier revision asserted it without one.
 
 **Retract before writing the new ids, using the old ones.** Both retract
-statements are anchored on the id (`workload_materializer_retract_instances.go:36`
+statements are anchored on the id (`go/internal/reducer/workload/materializer_retract_instances.go:36`
 for instances), and the id is what changes. Retract after the new nodes exist and
 the statement finds nothing, leaving the old nodes and all their edges orphaned
 under the previous key.
@@ -1367,7 +1367,7 @@ A `MATCH` that misses is a silent no-op — the `USES` edge simply is not writte
 outside the repository. It needs a reducer-side resolution step, and the
 ambiguity path it would use already exists: the
 `ambiguous_anchor` literal at
-`workload_cloud_relationship_materialization.go:233`, and the `default:` branch
+`go/internal/reducer/workload/runtime_cloud_relationship_materialization.go:233`, and the `default:` branch
 that increments its counter at `:306-308`.
 
 **How much this actually costs is not knowable from inside this repository, and

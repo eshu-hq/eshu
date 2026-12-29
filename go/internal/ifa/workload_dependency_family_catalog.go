@@ -206,7 +206,7 @@ func workloadDependencyFamilyDependsOnContentFact(sourceRepoID, path, targetName
 // carrying a parsed Kubernetes Deployment resource, in the
 // parsed_file_data.k8s_resources shape
 // TestExtractWorkloadCandidatesFromK8sResourceFacts
-// (go/internal/reducer/candidate_loader_test.go) already proves
+// (go/internal/reducer/workload/candidate_loader_test.go) already proves
 // reducer.ExtractWorkloadCandidates admits into exactly one WorkloadCandidate
 // per repo, at confidence 0.98 (DefaultWorkloadSignalConfidence, well above
 // workloadMaterializationMinConfidence's 0.82 floor) and classification

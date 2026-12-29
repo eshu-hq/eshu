@@ -114,7 +114,7 @@ Reuse the shared-projection runner the reducer already runs:
 - `PartitionLeaseManager` (`sharedintent/ports.go`): heartbeat TTL lease;
   exactly one worker owns a partition at a time.
 - Winner upsert mirrors `canonicalReducerFactInsertQuery` style
-  (`workload_identity_writer.go`) — `ON CONFLICT … DO UPDATE`.
+  (`go/internal/reducer/workload/identity_writer.go`) — `ON CONFLICT … DO UPDATE`.
 
 New pieces:
 

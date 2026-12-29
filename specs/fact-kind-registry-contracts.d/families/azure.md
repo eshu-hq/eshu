@@ -17,8 +17,8 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `azure_cloud_relationship` | `collector-azure-cloud` | `reducer/reducer_handle_azure` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_cloud_relationship.v1.schema.json` |
-| `azure_cloud_resource` | `collector-azure-cloud` | `dns/dns_handle_azure, reducer/reducer_handle_azure` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_cloud_resource.v1.schema.json` |
+| `azure_cloud_relationship` | `collector-azure-cloud` | `cloud/reducer_handle_azure` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_cloud_relationship.v1.schema.json` |
+| `azure_cloud_resource` | `collector-azure-cloud` | `cloud/reducer_handle_azure, dns/dns_handle_azure` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_cloud_resource.v1.schema.json` |
 | `azure_collection_warning` | `collector-azure-cloud` | `none (unconsumed)` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_collection_warning.v1.schema.json` |
 | `azure_dns_record` | `collector-azure-cloud` | `dns/dns_handle_azure` | `GET /api/v0/cloud/dns-records` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_dns_record.v1.schema.json` |
 | `azure_identity_observation` | `collector-azure-cloud` | `none (read_only)` | `GET /api/v0/cloud/inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/azure_identity_observation.v1.schema.json` |

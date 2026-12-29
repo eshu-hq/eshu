@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
@@ -275,7 +277,7 @@ func (w *sqlRelationshipStateWriter) WriteEdges(
 	_ string,
 ) (sharedintent.WriteReport, error) {
 	for _, row := range rows {
-		if relationshipType := payloadStr(row.Payload, "relationship_type"); relationshipType != "" {
+		if relationshipType := payloadcore.PayloadStr(row.Payload, "relationship_type"); relationshipType != "" {
 			w.edges[relationshipType] = struct{}{}
 		}
 	}

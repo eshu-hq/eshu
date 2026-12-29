@@ -118,7 +118,7 @@ the driver K genuinely independent work units to fan out across.
 **Disjointness is the correctness constraint, not a nice-to-have.** The
 reducer's CloudResource node uid keys on `full_resource_name` (folded together
 with asset type, project, and location -
-`go/internal/reducer/gcp_resource_materialization.go`'s `cloudResourceUID`),
+`go/internal/reducer/cloud/gcp_resource_materialization.go`'s `cloudResourceUID`),
 NOT on `scope_id`. `resources.go`'s `buildOneResource` embeds
 `Options.ProjectID` directly into every generated resource's
 `full_resource_name`, so K scopes with K distinct `ProjectID`s give K disjoint

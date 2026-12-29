@@ -128,9 +128,9 @@ ifa_live_gate_common_seams=(
 	# narrowed to something that no longer reaches them fails here instead of
 	# quietly selecting nothing.
 	'go/internal/reducer/**|go/internal/reducer/admissiondecision/admission_decisions.go'
-	'go/internal/reducer/**|go/internal/reducer/projection_helpers.go'
-	'go/internal/reducer/**|go/internal/reducer/candidate_loader.go'
-	'go/internal/reducer/**|go/internal/reducer/graph_projection_phase_publish.go'
+	'go/internal/reducer/**|go/internal/reducer/workload/projection_helpers.go'
+	'go/internal/reducer/**|go/internal/reducer/workload/candidate_loader.go'
+	'go/internal/reducer/**|go/internal/reducer/gpphase/publish.go'
 	'go/internal/reducer/**|go/internal/reducer/intents/phase/repair/runner.go'
 	# The five files that split off sql_relationships, the one reducer family
 	# that had been pinned to two literal filenames. They decide which edges
@@ -155,9 +155,9 @@ ifa_live_gate_common_seams=(
 	# these three now arm the determinism matrix as well. Listed here rather
 	# than left in ifa_live_gate_fault_only_seams so the widening is written
 	# down where the proof runs, not just in a commit message.
-	'go/internal/reducer/**|go/internal/reducer/defaults_additive_domains.go'
-	'go/internal/reducer/**|go/internal/reducer/defaults_additive_domains_cloud_nodes.go'
-	'go/internal/reducer/**|go/internal/reducer/defaults_additive_domains_gcp.go'
+	'go/internal/reducer/**|go/internal/reducer/registry/defaults_additive_domains.go'
+	'go/internal/reducer/**|go/internal/reducer/registry/defaults_additive_domains_cloud_nodes.go'
+	'go/internal/reducer/**|go/internal/reducer/registry/defaults_additive_domains_gcp.go'
 	'go/internal/storage/cypher/cloud/resource/node_writer.go|go/internal/storage/cypher/cloud/resource/node_writer.go'
 	'go/internal/storage/cypher/cloud/resource/node_writer_teeth_off.go|go/internal/storage/cypher/cloud/resource/node_writer_teeth_off.go'
 	'testdata/cassettes/gcpcloud/supply-chain-demo.json|testdata/cassettes/gcpcloud/supply-chain-demo.json'

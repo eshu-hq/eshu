@@ -37,14 +37,6 @@ func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, r
 	return nil
 }
 
-// stringValue reads a payload value as a string, returning "" for any other
-// dynamic type. The crossrepo package keeps its own copy for the same reason
-// the doubles above are duplicated.
-func stringValue(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
 // ReplaceRepoDependencyGenerationIntents forwards the replace's rows to
 // UpsertIntents; this double does not model same-generation pruning.
 func (r *recordingRepoDependencyIntentWriter) ReplaceRepoDependencyGenerationIntents(

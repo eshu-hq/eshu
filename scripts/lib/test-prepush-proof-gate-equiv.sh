@@ -396,6 +396,29 @@ sys.exit(rc)
   echo "test-prepush-proof-gate: 15-file Go equiv timing ${elapsed_ms}ms (<1000ms)"
 }
 
+test_ifa_family_registry_row_companion_test() {
+  local dir="${tmp_root}/ifa-row-red" out="${tmp_root}/ifa-row-red.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib/ifa_family_registry/rows"
+  printf 'IFA_FAMILY_HANDLER_GO_FILE[rationale_edges]="go/internal/reducer/codedep/rationale_edge_materialization.go"\n' \
+    >"${dir}/scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh"
+  commit_all "${dir}" "update ifa registry row without companion test"
+  expect_fail "${dir}" "${out}" "ifa registry row without companion test" \
+    "[FAIL] focused-tests (requirement: focused-tests)" \
+    "scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh"
+
+  dir="${tmp_root}/ifa-row-green" out="${tmp_root}/ifa-row-green.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib/ifa_family_registry/rows"
+  printf 'IFA_FAMILY_HANDLER_GO_FILE[rationale_edges]="go/internal/reducer/codedep/rationale_edge_materialization.go"\n' \
+    >"${dir}/scripts/lib/ifa_family_registry/rows/04_rationale_edges.sh"
+  printf '#!/usr/bin/env bash\n# verifies registry rows\n' \
+    >"${dir}/scripts/lib/test-ifa-family-registry-derived-pins-cases.sh"
+  commit_all "${dir}" "update ifa registry row with derived-pins companion test"
+  run_gate "${dir}" "${out}"
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+}
+
 run_equiv_test_suite() {
   test_equiv_root_js_config
   test_equiv_js_test_support_dir

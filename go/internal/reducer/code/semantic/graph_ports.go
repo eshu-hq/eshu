@@ -47,7 +47,7 @@ type GraphProjectionPhaseRepair struct {
 // matches. So a queue built against gpphase's PhaseRepair cannot satisfy
 // this declaration directly; defaults_domain_catalog.go wires it in through
 // semanticEntityRepairQueueAdapter
-// (internal/reducer/semantic_entity_repair_queue_adapter.go), a narrow
+// (internal/reducer/registry/semantic_entity_repair_queue_adapter.go), a narrow
 // translation between the two named types. This declaration still earns its
 // place: the package must not import the reducer root (issue #6061), so it
 // cannot reference gpphase's wider PhaseRepairQueue (which also needs

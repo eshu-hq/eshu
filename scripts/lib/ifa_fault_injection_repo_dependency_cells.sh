@@ -6,7 +6,7 @@
 
 # Regex (POSIX ERE, usable in bash [[ =~ ]] and Postgres ~) for the lease owner
 # one reducer process holds on the repo_dependency lane. The product emits two
-# shapes (go/internal/reducer/repo_dependency_projection_concurrency_proof.go):
+# shapes (go/internal/reducer/codedep/repo_dependency_projection_concurrency_proof.go):
 # the serial owner of a one-worker run (Neo4j's default; partition 0 of 1) and a
 # sharded owner with a /worker-N-of-M suffix (M is the sharded run's worker count).
 ifa_repo_dependency_fault_owner_re() {

@@ -376,6 +376,14 @@ run_ifa_family_registry_fixture_wiring_cases() {
 			[[ -f "${!shared_var}" ]] \
 				|| fail "fixture wiring: '${family}' shared expected-edge set does not exist on disk: ${!shared_var} (SHARED_EXPECTED_VAR=${shared_var})"
 		fi
+
+		local handler_go_file
+		if handler_go_file="$(ifa_family_handler_go_file "${family}" 2>/dev/null)"; then
+			[[ -n "${handler_go_file}" ]] \
+				|| fail "fixture wiring: '${family}' declares an empty IFA_FAMILY_HANDLER_GO_FILE"
+			[[ -f "${repo_root}/${handler_go_file}" ]] \
+				|| fail "fixture wiring: '${family}' IFA_FAMILY_HANDLER_GO_FILE does not exist on disk: ${handler_go_file}"
+		fi
 	done < <(ifa_family_registry_names)
 
 	[[ "${checked}" -ge 5 ]] \

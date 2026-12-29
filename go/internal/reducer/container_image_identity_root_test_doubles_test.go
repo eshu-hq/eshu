@@ -6,9 +6,6 @@ package reducer
 import (
 	"context"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 )
@@ -165,40 +162,4 @@ func (w *recordingContainerImageDerivedFromEdgeWriter) RetractDerivedFromEdges(
 ) error {
 	w.retractCalls = append(w.retractCalls, evidenceSource)
 	return w.retractErr
-}
-
-// metricHasAttrs reports whether metricName has a positive int64 sum data
-// point matching every key/value pair in attrs. Used by materialization tests
-// across several root-staying families (AWS, GCP) that assert on emitted
-// counters. The iamescalation and secgroup families used it too until #6061
-// moved them out; their tests now use the local copies in
-// iamescalation/iam_escalation_test_helpers_test.go and
-// secgroup/security_group_test_helpers_test.go, because Go test files cannot
-// share unexported symbols across a package boundary.
-func metricHasAttrs(rm metricdata.ResourceMetrics, metricName string, attrs map[string]string) bool {
-	for _, scope := range rm.ScopeMetrics {
-		for _, metric := range scope.Metrics {
-			if metric.Name != metricName {
-				continue
-			}
-			sum, ok := metric.Data.(metricdata.Sum[int64])
-			if !ok {
-				continue
-			}
-			for _, point := range sum.DataPoints {
-				matches := true
-				for key, want := range attrs {
-					got, ok := point.Attributes.Value(attribute.Key(key))
-					if !ok || got.AsString() != want {
-						matches = false
-						break
-					}
-				}
-				if matches && point.Value > 0 {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }

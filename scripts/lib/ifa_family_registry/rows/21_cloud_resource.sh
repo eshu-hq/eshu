@@ -27,7 +27,7 @@
 
 # Hand-derived, and non-vacuous once a fault cell exists:
 # AWSRelationshipMaterializationHandler embeds `FactLoader FactLoader`
-# (go/internal/reducer/aws_relationship_materialization.go:88) and Handle
+# (go/internal/reducer/cloud/aws_relationship_materialization.go) and Handle
 # refuses to run without it (:118) before loading its facts through it. The
 # handler reads fact_records AFTER claiming its work item, so an ACCESS
 # EXCLUSIVE lock on that table holds it genuinely in flight. Same table and
@@ -79,6 +79,6 @@ IFA_FAMILY_FAULT_SHARED_DRIVE[cloud_resource]="0"
 # The targeted handler (see the header): the GCP and Azure handler files
 # are gcp_relationship_materialization.go / azure_relationship_materialization.go
 # in the same directory, same FactLoader shape.
-IFA_FAMILY_HANDLER_GO_FILE[cloud_resource]="go/internal/reducer/aws_relationship_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[cloud_resource]="go/internal/reducer/cloud/aws_relationship_materialization.go"
 
 IFA_FAMILY_NAMES+=(cloud_resource)

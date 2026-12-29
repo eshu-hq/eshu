@@ -14,7 +14,7 @@
 # Hand-derived, and non-vacuous now a fault cell exists:
 # WorkloadCloudRelationshipMaterializationHandler embeds `FactLoader
 # FactLoader`
-# (go/internal/reducer/workload_cloud_relationship_materialization.go:58)
+# (go/internal/reducer/workload/runtime_cloud_relationship_materialization.go)
 # and Handle refuses to run without it (:103) before passing it to
 # loadFactsForKinds (:138). The handler reads fact_records AFTER claiming its
 # work item, so an ACCESS EXCLUSIVE lock on that table would hold it genuinely
@@ -69,6 +69,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[workload_cloud_relationship]=""
 # DRIVE_FN/CASSETTE_VAR instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[workload_cloud_relationship]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[workload_cloud_relationship]="go/internal/reducer/workload_cloud_relationship_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[workload_cloud_relationship]="go/internal/reducer/workload/runtime_cloud_relationship_materialization.go"
 
 IFA_FAMILY_NAMES+=(workload_cloud_relationship)

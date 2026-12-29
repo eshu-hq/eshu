@@ -37,8 +37,8 @@ func runsInTestRow(functionID, repoID string) sharedintent.Row {
 // It has to be synthetic (hand-built workloadIDs, not a live cassette):
 // reducer.ExtractWorkloadCandidates aggregates workload signals per repo_id
 // alone and reducer.BuildProjectionRows emits exactly one WorkloadRow per
-// candidate (go/internal/reducer/candidate_loader.go,
-// go/internal/reducer/projection.go), so today's reducer candidate
+// candidate (go/internal/reducer/workload/candidate_loader.go,
+// go/internal/reducer/workload/projection.go), so today's reducer candidate
 // path cannot hand one repository more than one Workload -- no live fixture
 // can currently exhibit the shape this test defends against. That does not
 // make the test unnecessary: the no-LIMIT MATCH is a real property of the

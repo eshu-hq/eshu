@@ -15,7 +15,7 @@ reducer-intent value. The root `internal/projector` package validates
 scope-generation boundaries, constructs and owns the immutable fact lookup,
 preserves family order, and owns projection lifecycle, queue writes, retries,
 and telemetry. The reducer's `DomainAWSResourceMaterialization` handler
-(`go/internal/reducer/aws_resource_materialization.go`) owns payload decode,
+(`go/internal/reducer/cloud/aws_resource_materialization.go`) owns payload decode,
 `CloudResourceUID` identity derivation, and the durable canonical
 `CloudResource` node write.
 

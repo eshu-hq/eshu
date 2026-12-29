@@ -230,7 +230,7 @@ each by tier; only Tier-1/Tier-2 carry a tool.
 | `HAS_VERSION` | package ecosystem (`gomod`/`npm`/`pip`/`maven`/`cargo`) | `storage/cypher/package/registry/edge_writer.go:27` |
 | `DECLARES_DEPENDENCY` | package ecosystem | `storage/cypher/package/registry/edge_writer.go:35` |
 | `DEPENDS_ON_PACKAGE` | package ecosystem | `storage/cypher/package/registry/edge_writer.go:38` |
-| `PROVISIONS_PLATFORM` | `terraform`/IaC | `reducer/infrastructure_platform_materializer.go:147` |
+| `PROVISIONS_PLATFORM` | `terraform`/IaC | `reducer/cloud/infrastructure_platform_materializer.go:147` |
 | `INVOKES_CLOUD_ACTION` | `aws` | `canonical/node/invokes_cloud_action_edges.go:18` |
 | `HANDLES_ROUTE` | language/framework | `canonical/node/handles_route_edges.go:19` |
 | `RUNS_IN` | runtime (reducer workload binding) | `canonical/node/runs_in_edges.go:27` |
@@ -251,7 +251,7 @@ from the edge type and endpoint node, and they are out of scope for the Tier-2
 **non-`EvidenceKind`** provenance vocabulary in its `evidence_kinds` property
 (`repository_identity`, `deployable_unit_key`, `deployment_repo`, plus
 per-artifact tokens like `argocd`/`dockerfile`) —
-`deployableUnitModelCandidate` in `go/internal/reducer/deployable_unit_correlation.go`. Do not conflate
+`deployableUnitModelCandidate` in `go/internal/reducer/correlation/deployable_unit.go`. Do not conflate
 these tokens with the `models.go` enum.
 
 ### Tier 2 — shared verbs; tool in `evidence_kinds`/`evidence_type`

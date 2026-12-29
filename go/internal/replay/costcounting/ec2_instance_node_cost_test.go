@@ -37,7 +37,7 @@ const ec2InstanceNodeCostEvidenceSource = "reducer/ec2-instances"
 // source_order_key to resolve ownership, exactly as the production reducer
 // row builder stamps it
 // (go/internal/reducer/ec2instance/ec2_instance_node_rows.go,
-// sourceOrderKeyField / go/internal/reducer/source_order_key.go).
+// sourceOrderKeyField / go/internal/reducer/payloadcore/sourceorder.go).
 const (
 	ec2OrderKeyRowA = "2026-07-01T00:00:00.000000000Z|fact-a"
 	ec2OrderKeyRowB = "2026-07-01T00:00:00.000000000Z|fact-b"

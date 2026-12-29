@@ -130,7 +130,7 @@ non_dsn_proofs:
     reason: runs the incident read-model projector against an in-memory locked recording writer for redelivery, empty-generation, routing-kind, quarantine-count, and race checks; no env read, no backend
   - file: go/internal/reducer/obscoverage/assets/projector_proof_test.go
     reason: runs the observability coverage asset projector against an in-memory locked recording writer for redelivery, empty-generation, and race checks; no env read, no backend
-  - file: go/internal/reducer/repo_dependency_projection_concurrency_proof_test.go
+  - file: go/internal/reducer/codedep/repo_dependency_projection_concurrency_proof_test.go
     reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
   - file: go/internal/status/collector_promotion_proof_test.go
     reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend

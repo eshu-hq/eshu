@@ -387,7 +387,7 @@ gates:
       - "go/internal/ifa/familyodu/documentation_family_odu.go"
       - "go/internal/reducer/code_call*.go"
       - "go/internal/reducer/deployable_unit*.go"
-      - "go/internal/reducer/documentation_edge*.go"
+      - "go/internal/reducer/codedep/documentation_edge*.go"
       - "scripts/lib/ifa_rationale_live.sh"
       - "go/internal/ifa/familyodu/symbol_runtime_family_odu.go"
       - "go/internal/reducer/code/call/materialization/*.go"

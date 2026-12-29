@@ -97,7 +97,7 @@ func (w *sqlRelationshipStateModelingEdgeWriter) WriteEdges(
 			edges = make(map[string]string)
 			w.edgesByRepo[repoID] = edges
 		}
-		edges[sqlRelationshipTestEdgeKey(row.Payload)] = anyToString(row.Payload["source_path"])
+		edges[sqlRelationshipTestEdgeKey(row.Payload)] = payloadcore.AnyToString(row.Payload["source_path"])
 	}
 	return sharedintent.WriteReport{}, nil
 }
@@ -112,9 +112,9 @@ func (w *sqlRelationshipStateModelingEdgeWriter) edgeKeys(repoID string) []strin
 }
 
 func sqlRelationshipTestEdgeKey(payload map[string]any) string {
-	return anyToString(payload["source_entity_id"]) + "->" +
-		anyToString(payload["target_entity_id"]) + ":" +
-		anyToString(payload["relationship_type"])
+	return payloadcore.AnyToString(payload["source_entity_id"]) + "->" +
+		payloadcore.AnyToString(payload["target_entity_id"]) + ":" +
+		payloadcore.AnyToString(payload["relationship_type"])
 }
 
 // sqlRelationshipTestDeltaFilePaths mirrors collectDeltaFilePaths: a delta
@@ -251,8 +251,8 @@ func sqlRelationshipDirectWriteRows(rows []map[string]any) []sharedintent.Row {
 	for _, row := range rows {
 		intents = append(intents, sharedintent.Row{
 			ProjectionDomain: reducercontract.DomainSQLRelationships,
-			RepositoryID:     anyToString(row["repo_id"]),
-			Payload:          copyPayload(row),
+			RepositoryID:     payloadcore.AnyToString(row["repo_id"]),
+			Payload:          payloadcore.CopyPayload(row),
 		})
 	}
 	return intents

@@ -84,7 +84,7 @@ func TestGenerateMultiScopeProducesKDistinctScopes(t *testing.T) {
 // across the WHOLE merged cassette, not merely within one scope. The reducer
 // keys the CloudResource node uid on full_resource_name (plus project/
 // location/asset_type), not on scope_id
-// (go/internal/reducer/gcp_resource_materialization.go's cloudResourceUID), so
+// (go/internal/reducer/cloud/gcp_resource_materialization.go's cloudResourceUID), so
 // a full_resource_name collision across scopes would MERGE two scopes' facts
 // onto one graph node and make last-writer-wins scope-derived properties
 // (e.g. source_fact_id) legitimately order-dependent — a false red on the

@@ -13,7 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
-	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
@@ -22,7 +21,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
 	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
 func TestNewDefaultRuntimeUsesDefaultDomainHandlers(t *testing.T) {
@@ -614,20 +612,6 @@ func TestImplementedDefaultDomainDefinitionsIncludesAWSRelationshipMaterializati
 	if !found {
 		t.Fatal("aws_relationship_materialization not registered after wiring loader+edge writer")
 	}
-}
-
-// stubDriftEvidenceLoader is a no-op DriftEvidenceLoader used only to satisfy
-// the non-nil gate in implementedDefaultDomainDefinitions.
-type stubDriftEvidenceLoader struct{}
-
-// LoadDriftEvidence returns an empty slice; the gating test only checks that
-// the loader is wired, not its behavior.
-func (stubDriftEvidenceLoader) LoadDriftEvidence(
-	_ context.Context,
-	_ string,
-	_ tfstatebackend.CommitAnchor,
-) ([]tfconfigstate.AddressedRow, error) {
-	return nil, nil
 }
 
 func TestNewDefaultRegistryRegistersDeployableUnitCorrelationAdditively(t *testing.T) {

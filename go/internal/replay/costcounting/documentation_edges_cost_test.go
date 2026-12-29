@@ -35,7 +35,7 @@ const documentationCostEvidenceSource = "reducer/documentation"
 // documentation_materialization (specs/fact-kind-registry.v1.yaml
 // "documentation" family, DomainDocumentationMaterialization intent /
 // DomainDocumentationEdges write route). Shaped exactly like
-// buildDocumentationIntentRows (go/internal/reducer/documentation_edge_materialization.go)
+// buildDocumentationIntentRows (go/internal/reducer/codedep/documentation_edge_materialization.go)
 // builds them from extracted mention rows.
 func documentationEdgeFixtureRows() []sharedintent.Row {
 	entityPayload := map[string]any{
@@ -74,7 +74,7 @@ func documentationEdgeFixtureRows() []sharedintent.Row {
 
 // newInstrumentedDocumentationEdgeWriter builds the production edgewriter.EdgeWriter
 // used by DocumentationEdgeMaterializationHandler
-// (go/internal/reducer/documentation_edge_materialization.go), wired over a
+// (go/internal/reducer/codedep/documentation_edge_materialization.go), wired over a
 // groupCountingExecutor that implements GroupExecutor so WriteEdges takes its
 // atomic-transaction path. EdgeWriter.Instruments is the same field
 // go/internal/app/reducer/graph/endpoint_presence_wiring.go newHandlerEdgeWriter sets from the

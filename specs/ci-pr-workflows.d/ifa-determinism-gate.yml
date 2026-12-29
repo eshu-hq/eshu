@@ -280,7 +280,7 @@ workflows:
   - go/internal/ifa/kubernetes_namespace_environment_family_odu.go
   - go/internal/ifa/iam_instance_profile_role_family_odu.go
   - go/internal/ifa/direct_family_cassette.go
-  - go/internal/reducer/kubernetes_namespace_materialization.go
+  - go/internal/reducer/correlation/kubernetes_namespace_materialization.go
   - go/internal/reducer/iaminstprofile/iam_instance_profile_role_materialization.go
   - go/internal/reducer/iaminstprofile/iam_instance_profile_role_edge_rows.go
   - go/internal/storage/cypher/kubernetes/namespace.go
@@ -416,7 +416,7 @@ workflows:
   - go/internal/ifa/documentation_family_odu.go
   - go/internal/reducer/code_call*.go
   - go/internal/reducer/deployable_unit*.go
-  - go/internal/reducer/documentation_edge*.go
+  - go/internal/reducer/codedep/documentation_edge*.go
   - scripts/lib/ifa_rationale_live.sh
   - go/internal/ifa/symbol_runtime_family_odu.go
   - go/internal/reducer/code/call/materialization/*.go

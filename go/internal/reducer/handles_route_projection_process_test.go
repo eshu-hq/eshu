@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
@@ -35,7 +37,7 @@ func TestProcessPartitionOnceHandlesRouteDrainsAbsentEndpoint(t *testing.T) {
 	lease := &stubLeaseManager{claimResult: true}
 	edges := &stubEdgeWriter{}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		apiEndpointRepoPathPresenceKey("repo-1", "/present"): {},
+		gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/present"): {},
 	}}
 
 	cfg := worker.PartitionProcessorConfig{

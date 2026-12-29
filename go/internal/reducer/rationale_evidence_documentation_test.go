@@ -120,7 +120,7 @@ func TestRationaleEvidenceDocumentsCurrentCollectorAndReducerCost(t *testing.T) 
 			},
 		},
 		{
-			path: "rationale_edge_intents.go",
+			path: "codedep/rationale_edge_intents.go",
 			required: []string{
 				"target entity's repo-relative file path",
 				"Delta retraction",
@@ -129,7 +129,7 @@ func TestRationaleEvidenceDocumentsCurrentCollectorAndReducerCost(t *testing.T) 
 			prohibited: []string{"target entity's repo-qualified file path"},
 		},
 		{
-			path:       "rationale_edge_materialization_test.go",
+			path:       "codedep/rationale_edge_materialization_test.go",
 			prohibited: []string{`"relative_path": "/repo/src/`},
 		},
 	}

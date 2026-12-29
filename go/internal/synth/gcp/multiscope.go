@@ -79,7 +79,7 @@ func scopeProjectID(index int) string {
 // resource's full_resource_name
 // ("//<host>/projects/<ProjectID>/<family>Name/<name>"), and the reducer's
 // CloudResource node uid folds full_resource_name in
-// (go/internal/reducer/gcp_resource_materialization.go's cloudResourceUID).
+// (go/internal/reducer/cloud/gcp_resource_materialization.go's cloudResourceUID).
 // Distinct ProjectIDs per scope therefore give K disjoint full_resource_name
 // sets and K disjoint CloudResource node uids across the merged cassette — no
 // two scopes' resources can MERGE onto the same graph node — proven by

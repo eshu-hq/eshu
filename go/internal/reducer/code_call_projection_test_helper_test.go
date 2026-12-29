@@ -12,15 +12,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
-// fakeCodeCallIntentStore, recordingCodeCallProjectionEdgeWriter,
-// flakyCodeCallProjectionEdgeWriter, and blockingCodeCallProjectionEdgeWriter
-// are local copies of the [projection] package's own test fakes
-// (code/call/projection/helpers_test.go), scoped to the root tests that
-// still exercise the code-call projection runner/edge-writer shape directly
-// (service_test.go, accepted_generation_active_gate_integration_test.go,
-// repo_dependency_projection_acceptance_test.go,
-// repo_dependency_projection_quarantine_test.go). Go test files cannot share
-// unexported symbols across a package boundary (issue #6061).
+// fakeCodeCallIntentStore and recordingCodeCallProjectionEdgeWriter are local
+// copies of the [projection] package's own test fakes
+// (code/call/projection/helpers_test.go), scoped to the root tests that still
+// exercise the code-call projection runner/edge-writer shape directly. Go test
+// files cannot share unexported symbols across a package boundary (issue #6061).
 
 type fakeCodeCallIntentStore struct {
 	mu                      sync.Mutex
@@ -155,41 +151,4 @@ func (r *recordingCodeCallProjectionEdgeWriter) WriteEdges(_ context.Context, _ 
 		evidenceSource: evidenceSource,
 	})
 	return sharedintent.WriteReport{}, nil
-}
-
-type flakyCodeCallProjectionEdgeWriter struct {
-	recordingCodeCallProjectionEdgeWriter
-	err             error
-	retractFailures int
-	writeFailures   int
-}
-
-func (r *flakyCodeCallProjectionEdgeWriter) RetractEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) error {
-	if r.retractFailures > 0 {
-		r.retractFailures--
-		return r.err
-	}
-	return r.recordingCodeCallProjectionEdgeWriter.RetractEdges(ctx, domain, rows, evidenceSource)
-}
-
-func (r *flakyCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
-	if r.writeFailures > 0 {
-		r.writeFailures--
-		return sharedintent.WriteReport{}, r.err
-	}
-	return r.recordingCodeCallProjectionEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
-}
-
-type blockingCodeCallProjectionEdgeWriter struct {
-	recordingCodeCallProjectionEdgeWriter
-	release <-chan struct{}
-}
-
-func (r *blockingCodeCallProjectionEdgeWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
-	select {
-	case <-r.release:
-	case <-ctx.Done():
-		return sharedintent.WriteReport{}, ctx.Err()
-	}
-	return r.recordingCodeCallProjectionEdgeWriter.WriteEdges(ctx, domain, rows, evidenceSource)
 }

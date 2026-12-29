@@ -64,7 +64,7 @@ func TestPublishEndpointPresenceNilWriterIsNoOp(t *testing.T) {
 
 	// The flag-off path: a nil writer must never touch presence, so the hot
 	// materializer paths carry zero extra work when the feature is disabled.
-	if err := publishEndpointPresence(context.Background(), nil,
+	if err := gpphase.PublishEndpointPresence(context.Background(), nil,
 		gpphase.KeyspaceCloudResourceUID, "scope-1",
 		[]map[string]any{{"uid": "cr-1"}}, time.Unix(1700000000, 0).UTC()); err != nil {
 		t.Fatalf("nil writer error = %v, want nil", err)
@@ -76,7 +76,7 @@ func TestPublishEndpointPresenceUpsertsNodeUIDs(t *testing.T) {
 
 	writer := &recordingPresenceWriter{}
 	rows := []map[string]any{{"uid": "cr-1"}, {"uid": ""}, {"uid": "cr-2"}, {"other": "x"}}
-	if err := publishEndpointPresence(context.Background(), writer,
+	if err := gpphase.PublishEndpointPresence(context.Background(), writer,
 		gpphase.KeyspaceCloudResourceUID, "scope-1", rows, time.Unix(1700000000, 0).UTC()); err != nil {
 		t.Fatalf("Upsert error = %v", err)
 	}
@@ -98,7 +98,7 @@ func TestPublishEndpointPresenceEmptyRowsNoCall(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingPresenceWriter{}
-	if err := publishEndpointPresence(context.Background(), writer,
+	if err := gpphase.PublishEndpointPresence(context.Background(), writer,
 		gpphase.KeyspaceKubernetesWorkloadUID, "scope-1", nil, time.Now().UTC()); err != nil {
 		t.Fatalf("empty rows error = %v", err)
 	}

@@ -88,7 +88,7 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/collector/extensionhost/process_posture_test.go|path":                                                                    "testdata parity cassette via filepath.Join (code)",
 	"go/internal/content/policy/pure_go_core_boundary_test.go|goModPath":                                                                  "go/go.mod module manifest (code, never docs-set)",
 	"go/internal/query/service_story_target_support_pagerduty_matrix_live_test.go|testdata/pagerduty_applied_tfstate_cassette.json":       "testdata parser-output cassette fixture (code)",
-	"go/internal/reducer/ecs_binding_test.go|testdata/ecs_binding_tfstate_cassette.json":                                                  "testdata parser-output cassette fixture (code)",
+	"go/internal/reducer/workload/ecs_binding_test.go|testdata/ecs_binding_tfstate_cassette.json":                                         "testdata parser-output cassette fixture (code)",
 	"go/internal/storage/postgres/tfstate/cross_stack_lookup_live_test.go|testdata/cross_stack_live_app_cassette.json":                    "testdata parser-output cassette fixture (code)",
 	"go/internal/storage/postgres/tfstate/cross_stack_lookup_producer_test.go|testdata/cross_stack_producer_cassette.json":                "testdata parser-output cassette fixture (code)",
 	"go/internal/collector/scannercomponent/satellite_seed_test.go|manifestPath":                                                          "sibling manifest.yaml joined under a globbed seed.go directory in go/cmd (code, not docs-set)",

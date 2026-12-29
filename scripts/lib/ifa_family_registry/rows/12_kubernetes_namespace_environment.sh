@@ -28,7 +28,7 @@
 
 # Hand-derived for this family's fault cells, and non-vacuous now they run:
 # KubernetesNamespaceMaterializationHandler embeds
-# `FactLoader FactLoader` (go/internal/reducer/kubernetes_namespace_materialization.go:129)
+# `FactLoader FactLoader` (go/internal/reducer/correlation/kubernetes_namespace_materialization.go)
 # and Handle refuses to run without it (:147) before passing it to the
 # extraction path (:157). The handler therefore reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table holds it
@@ -83,6 +83,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[kubernetes_namespace_environment]=""
 # instead, which is why each family needs its own baseline cell.
 IFA_FAMILY_FAULT_SHARED_DRIVE[kubernetes_namespace_environment]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[kubernetes_namespace_environment]="go/internal/reducer/kubernetes_namespace_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[kubernetes_namespace_environment]="go/internal/reducer/correlation/kubernetes_namespace_materialization.go"
 
 IFA_FAMILY_NAMES+=(kubernetes_namespace_environment)

@@ -1,0 +1,53 @@
+# Wave 1C-3b split of go/internal/reducer root into acyclic domain subpackages
+# (cloud, codedep, workload, correlation, registry).
+#
+# Exempts:
+#   - go/cmd/reducer/** (zero-touch ownership boundary with parallel cmd/reducer PR)
+#   - testdata/golden/e2e-20repo-snapshot.json (frozen golden snapshot description text)
+#   - dated historical design notes under docs/internal/design/<issue>-*.md
+#   - historical derivation citation comments in scripts/lib/ifa_family_registry_pins/*.sh
+docs/internal/design/11097-package-expansion-bound.md:go/internal/reducer/defaults_additive_domains_supply_chain.go
+docs/internal/design/4389-ifa-conformance-platform.md:go/internal/reducer/gcp_resource_materialization.go
+docs/internal/design/4389-ifa-conformance-platform.md:go/internal/reducer/gcp_resource_materialization_teeth.go
+docs/internal/design/4784-reducer-derived-fact-governance.md:go/internal/reducer/code_import_owner_facts.go
+docs/internal/design/4784-reducer-derived-fact-governance.md:go/internal/reducer/workload_identity_writer.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/aws_resource_materialization.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/aws_resource_service_anchor.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/azure_resource_materialization.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/gcp_resource_materialization.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/kubernetes_workload_materialization.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/projected_source_ledger.go
+docs/internal/design/5007-cross-scope-node-ownership.md:go/internal/reducer/workload_identity_writer.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/correlated_workload_projection_input_loader.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/dependency.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/dependency_domain.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/projection.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/projection_helpers.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/service_runtime_instance_lookup.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/workload_identity_writer.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/workload_materialization_handler.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/workload_materializer.go
+docs/internal/design/5385-workload-identity-key.md:go/internal/reducer/workload_materializer_retract_instances.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/defaults_additive_domains.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/defaults_domain_catalog.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/documentation_edge_materialization.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/projection_helpers.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/repo_dependency_projection_replay.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/repo_dependency_projection_runner.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/service_runtime_instance_lookup.go
+docs/internal/design/5385-workload-identity-migration.md:go/internal/reducer/workload_materializer.go
+go/cmd/reducer/README.md:go/internal/reducer/repo_dependency_projection_concurrency_proof.go
+go/cmd/reducer/executor_adapters_probe_test.go:go/internal/reducer/rationale_edge_intents.go
+go/cmd/reducer/wiring_handlers.go:go/internal/reducer/defaults_handlers.go
+scripts/lib/ifa_family_registry_pins/cloud_resource.sh:go/internal/reducer/aws_relationship_materialization.go
+scripts/lib/ifa_family_registry_pins/deployable_unit_edges.sh:go/internal/reducer/deployable_unit_correlation.go
+scripts/lib/ifa_family_registry_pins/documentation_edges.sh:go/internal/reducer/documentation_edge_materialization.go
+scripts/lib/ifa_family_registry_pins/kubernetes_namespace_environment.sh:go/internal/reducer/kubernetes_namespace_materialization.go
+scripts/lib/ifa_family_registry_pins/rationale_edges.sh:go/internal/reducer/rationale_edge_materialization.go
+scripts/lib/ifa_family_registry_pins/submodule_pin_edges.sh:go/internal/reducer/submodule_pin_materialization.go
+scripts/lib/ifa_family_registry_pins/workload_cloud_relationship.sh:go/internal/reducer/workload_cloud_relationship_materialization.go
+testdata/golden/e2e-20repo-snapshot.json:go/internal/reducer/aws_relationship_join.go
+testdata/golden/e2e-20repo-snapshot.json:go/internal/reducer/aws_resource_materialization.go
+testdata/golden/e2e-20repo-snapshot.json:go/internal/reducer/aws_resource_running_image.go
+testdata/golden/e2e-20repo-snapshot.json:go/internal/reducer/environment_signals.go
+testdata/golden/e2e-20repo-snapshot.json:go/internal/reducer/gcp_relationship_join.go

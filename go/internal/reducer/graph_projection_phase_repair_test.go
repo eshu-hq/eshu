@@ -60,7 +60,7 @@ func TestGraphProjectionPhaseRepairerRunOnceRepublishesWorkloadReadinessWithoutA
 
 	now := time.Date(2026, time.June, 18, 12, 0, 0, 0, time.UTC)
 	row := gpphase.PhaseRepair{
-		Key:           workloadMaterializationRepoReadinessKey("scope-a", "repository:r_1", "gen-1"),
+		Key:           gpphase.WorkloadMaterializationRepoReadinessKey("scope-a", "repository:r_1", "gen-1"),
 		Phase:         gpphase.PhaseWorkloadMaterialization,
 		CommittedAt:   now.Add(-time.Minute),
 		EnqueuedAt:    now.Add(-30 * time.Second),

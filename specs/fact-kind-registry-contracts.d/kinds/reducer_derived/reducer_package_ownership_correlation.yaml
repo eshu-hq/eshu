@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - reducer
 reducer_bindings:
-    - reducer/reducer_shared_projection_row_repo_i_d
+    - codedep/reducer_shared_projection_row_repo_i_d
 declaration: go/internal/facts/reducer_derived.go:113

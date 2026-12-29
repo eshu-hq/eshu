@@ -396,10 +396,10 @@ linters:
       - path: 'internal/reducer/crossrepo/cross_repo_resolution\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/projection\.go'
+      - path: 'internal/reducer/workload/projection\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/registry\.go'
+      - path: 'internal/reducer/registry/registry\.go'
         linters:
           - funlen
       - path: 'internal/reducer/service_batch\.go'
@@ -408,10 +408,10 @@ linters:
       - path: 'internal/reducer/sqlrelationship/sql_relationship_materialization\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/workload_materialization_handler\.go'
+      - path: 'internal/reducer/correlation/workload_materialization_handler\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/workload_materializer\.go'
+      - path: 'internal/reducer/workload/materializer\.go'
         linters:
           - funlen
       - path: 'internal/storage/cypher/semantic/entity/writer\.go'
@@ -428,13 +428,13 @@ linters:
           - funlen
       # Reducer domain catalog intentionally enumerates a subset of
       # domains; the full list is dynamic and assembled in registry.go.
-      - path: 'internal/reducer/defaults_domain_catalog\.go'
+      - path: 'internal/reducer/registry/defaults_domain_catalog\.go'
         linters:
           - exhaustive
       # Reducer workload_deployment_sources.go has three switches on
       # relationships.EvidenceKind that each handle a different
       # subset of kinds; the full set is in relationships/evidence.go.
-      - path: 'internal/reducer/workload_deployment_sources\.go'
+      - path: 'internal/reducer/workload/deployment_sources\.go'
         linters:
           - exhaustive
       # Correlation observability and doctruth drift handle

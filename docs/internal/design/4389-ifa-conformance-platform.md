@@ -483,7 +483,7 @@ work unit for any `-workers N` — the worker-interleaving counter teeth
 (`ifa_teeth_seq`, see below) was measured **byte-identical across every N** on
 that fixture alone (digest
 `48f30267f1c0773d137d14c64ae008e7fe0a5a39db481f524ac07d8ddcb09310` at
-N=1/N=2/N=4, `go/internal/reducer/gcp_resource_materialization_teeth.go`'s doc
+N=1/N=2/N=4, `go/internal/reducer/cloud/gcp_resource_materialization_teeth.go`'s doc
 comment), meaning N was inert until a second work source was added. This
 platform's original Layer 2 text (and the P3 phasing entry below) did not
 anticipate this: a single-Odù determinism run proves **repeatability** (same
@@ -522,7 +522,7 @@ this platform exists to prevent.
 
 **Teeth taxonomy (build tag `ifadeterminismteeth`).** The matrix's negative
 control stamps two build-tag-gated properties onto each GCP `CloudResource`
-row (`go/internal/reducer/gcp_resource_materialization_teeth.go`,
+row (`go/internal/reducer/cloud/gcp_resource_materialization_teeth.go`,
 `go/internal/storage/cypher/cloud/resource/node_writer_teeth.go`), read by
 `scripts/verify-ifa-determinism.sh --teeth`:
 
@@ -575,9 +575,9 @@ Design:
    `CloudResource` node UID is derived from the resource's own
    `full_resource_name` (`uid := cloudResourceUID(projectID, location,
    assetType, fullResourceName)`,
-   `go/internal/reducer/gcp_resource_materialization.go:304`), and the row's
+   `go/internal/reducer/cloud/gcp_resource_materialization.go:304`), and the row's
    `source_fact_id` is stamped from the incoming fact envelope
-   (`go/internal/reducer/gcp_resource_materialization.go:321`) as a plain
+   (`go/internal/reducer/cloud/gcp_resource_materialization.go:321`) as a plain
    last-writer-wins `SET`. If an amplifier rewrites only `scope_id`/
    `stable_fact_key` and leaves the payload (`full_resource_name`, etc.)
    untouched, K amplified scopes carrying the same underlying payload MERGE

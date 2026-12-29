@@ -81,7 +81,7 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 			inlineSource: "module example.com/app\n\ngo 1.22\n\nrequire (\n\tgolang.org/x/text v0.3.7\n\tgolang.org/x/sys v0.10.0 // indirect\n)\n",
 		},
 		{
-			pkg:          "internal/reducer",
+			pkg:          "internal/reducer/correlation",
 			fixturePath:  "../../reducer/testdata/recorded/env_compare_application_prod.fixture.json",
 			wantLanguage: "yaml",
 			sourceDir:    "../../../../tests/fixtures/ecosystems/deployable-config",

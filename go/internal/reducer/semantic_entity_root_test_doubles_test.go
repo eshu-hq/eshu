@@ -5,7 +5,6 @@ package reducer
 
 import (
 	"context"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
@@ -55,34 +54,4 @@ func (p *recordingSemanticEntityPhasePublisher) PublishGraphProjectionPhases(_ c
 	copy(cloned, rows)
 	p.calls = append(p.calls, cloned)
 	return p.err
-}
-
-// recordingSemanticEntityRepairQueue is a gpphase.PhaseRepairQueue
-// double, using gpphase's own PhaseRepair type. It is
-// wired directly into root handlers under test (e.g.
-// WorkloadMaterializationHandler) that still take the full repair
-// queue interface, not into semantic.Handler
-// (which takes its own local, narrower interface and is reached only through
-// semanticEntityRepairQueueAdapter).
-type recordingSemanticEntityRepairQueue struct {
-	calls [][]gpphase.PhaseRepair
-}
-
-func (q *recordingSemanticEntityRepairQueue) Enqueue(_ context.Context, repairs []gpphase.PhaseRepair) error {
-	cloned := make([]gpphase.PhaseRepair, len(repairs))
-	copy(cloned, repairs)
-	q.calls = append(q.calls, cloned)
-	return nil
-}
-
-func (q *recordingSemanticEntityRepairQueue) ListDue(context.Context, time.Time, int) ([]gpphase.PhaseRepair, error) {
-	return nil, nil
-}
-
-func (q *recordingSemanticEntityRepairQueue) Delete(context.Context, []gpphase.PhaseRepair) error {
-	return nil
-}
-
-func (q *recordingSemanticEntityRepairQueue) MarkFailed(context.Context, gpphase.PhaseRepair, time.Time, string) error {
-	return nil
 }

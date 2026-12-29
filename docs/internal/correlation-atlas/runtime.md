@@ -30,7 +30,7 @@ their order is the queue's, not a declared one.
 
 | Row or edge | Written by | Re-run when |
 |---|---|---|
-| `reducer_workload_identity` | `workload_identity` (`reducer/workload_identity_writer.go`) | Its own full snapshot |
+| `reducer_workload_identity` | `workload_identity` (`reducer/workload/identity_writer.go`) | Its own full snapshot |
 | `reducer_platform_materialization` | `deployment_mapping` (`reducer/platformfam/platform_materialization_writer.go`) | Its own full snapshot, and the deployment-mapping re-open after ingest |
 | Resolved `DEPLOYS_FROM` rows | `deployment_mapping` (`reducer/crossrepo/cross_repo_resolution.go`) | Evidence re-discovered at ingest, and the same re-open |
 | Admission decisions | `deployable_unit_correlation` | A wake when deployment mapping resolves rows, and the maintenance re-open when its fingerprint changed |
@@ -72,8 +72,8 @@ than the 7-arm identity epoch (`#12231`).
 | `ownership` | Never. A reserved name with no handler and no producer | None found | `reducer/contract/domain.go`<br>`reducer/retirement/plan.go` |
 | `service_catalog_correlation` | A new snapshot holding any serviceCatalogSchemaVersions kind | Re-opened when a `workload_materialization` run for a repository it names finishes (event E4), when `deployment_mapping` resolves rows (event E6), and by the maintenance re-open when its input fingerprint changed | `projector/service/catalog/correlation_intents.go`<br>`storage/postgres/backfill/reopen_fingerprint_sql.go`<br>`storage/postgres/service_catalog_runtime_retrigger.go` |
 | `workload_cloud_relationship_materialization` | A new snapshot holding aws_resource | Announces completion to its consumers for code_value_flow_refresh; no re-run of itself | `projector/workload/cloud/reducer_intent.go`<br>`storage/postgres/value_flow_refresh_ack.go` |
-| `workload_identity` | A repository snapshot's follow-up marker for this correlation | None found. (writer: `reducer/workload_identity_writer.go`) | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/workload_identity_writer.go` |
-| `workload_materialization` | A repository snapshot's follow-up marker for this correlation | Same as `deployable_unit_correlation` (events E6, E7, E9), plus a replay for one repository when the repository-dependency projection completes (event E17). Its own finish re-opens `code_value_flow_refresh` and `service_catalog_correlation` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`storage/postgres/backfill/reopen_fingerprint_sql.go`<br>`reducer/workload_materialization_repo_phase.go` |
+| `workload_identity` | A repository snapshot's follow-up marker for this correlation | None found. (writer: `reducer/workload/identity_writer.go`) | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/workload/identity_writer.go` |
+| `workload_materialization` | A repository snapshot's follow-up marker for this correlation | Same as `deployable_unit_correlation` (events E6, E7, E9), plus a replay for one repository when the repository-dependency projection completes (event E17). Its own finish re-opens `code_value_flow_refresh` and `service_catalog_correlation` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`storage/postgres/backfill/reopen_fingerprint_sql.go`<br>`reducer/correlation/workload_materialization_repo_phase.go` |
 
 ## Not found
 

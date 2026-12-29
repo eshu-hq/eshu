@@ -32,7 +32,7 @@ func repoRoot(t *testing.T) string {
 // against this repository's actual go/internal/reducer and
 // github.com/eshu-hq/eshu-sdk/factschema directories (no fixtures) and asserts concrete,
 // hand-verified facts about the aws_resource kind established by reading
-// go/internal/reducer/aws_resource_materialization.go and
+// go/internal/reducer/cloud/aws_resource_materialization.go and
 // aws_relationship_join.go directly (see PR description / commit message for
 // the file:line citations).
 func TestLoadAgainstRealReducer(t *testing.T) {
@@ -91,12 +91,12 @@ func TestLoadAgainstRealReducer(t *testing.T) {
 		}
 		found := false
 		for _, f := range files {
-			if f == "aws_resource_materialization.go" {
+			if f == "cloud/aws_resource_materialization.go" {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("field %q used files = %v, want aws_resource_materialization.go among them", jsonName, files)
+			t.Errorf("field %q used files = %v, want cloud/aws_resource_materialization.go among them", jsonName, files)
 		}
 	}
 
@@ -361,8 +361,8 @@ func TestLoadCoversWiredAzureKinds(t *testing.T) {
 		structType string
 		usedFile   string
 	}{
-		"FactKindAzureCloudResource":     {"DecodeAzureCloudResource", "azurev1.CloudResource", "azure_resource_materialization.go"},
-		"FactKindAzureCloudRelationship": {"DecodeAzureCloudRelationship", "azurev1.CloudRelationship", "azure_relationship_join.go"},
+		"FactKindAzureCloudResource":     {"DecodeAzureCloudResource", "azurev1.CloudResource", "cloud/azure_resource_materialization.go"},
+		"FactKindAzureCloudRelationship": {"DecodeAzureCloudRelationship", "azurev1.CloudRelationship", "cloud/azure_relationship_join.go"},
 		"FactKindAzureImageReference":    {"DecodeAzureImageReference", "azurev1.ImageReference", "containerimage/container_image_identity_typed_evidence.go"},
 		"FactKindAzureTagObservation":    {"decodeAzureTagObservation", "azurev1.TagObservation", "cloud_tag_evidence.go"},
 	}
