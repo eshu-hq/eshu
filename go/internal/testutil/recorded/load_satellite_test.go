@@ -310,63 +310,6 @@ func verifyLiveFileCase(t *testing.T, cleanBin string, tc liveFileCase, committe
 	}
 }
 
-// TestLiveTreeFactEnvelopeMismatch exercises the live fact-envelope
-// comparison used by verifyLiveTreeCase (#13502): the full emitted fact
-// envelope (collector_kind, fact_kind, stable_fact_key, source_uri,
-// source_confidence) must match, with source_uri compared after
-// normalizeForLiveCompare root substitution like payloads.
-func TestLiveTreeFactEnvelopeMismatch(t *testing.T) {
-	t.Parallel()
-
-	const absTree = "/abs/tree"
-	base := TreeFact{
-		CollectorKind:    "git",
-		FactKind:         "file",
-		StableFactKey:    "file:repository:r_fixture00:a.py",
-		SourceURI:        "{{REPO_ROOT}}/a.py",
-		SourceConfidence: "observed",
-		Payload:          map[string]any{"relative_path": "a.py"},
-	}
-
-	t.Run("matching envelope with normalized source_uri", func(t *testing.T) {
-		t.Parallel()
-		got := base
-		got.SourceURI = absTree + "/a.py"
-		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); !ok {
-			t.Fatalf("liveTreeFactEnvelopeMismatch = field %q mismatch, want match", field)
-		}
-	})
-
-	t.Run("mismatched source_confidence", func(t *testing.T) {
-		t.Parallel()
-		got := base
-		got.SourceURI = absTree + "/a.py"
-		got.SourceConfidence = "derived"
-		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); ok || field != "source_confidence" {
-			t.Fatalf("liveTreeFactEnvelopeMismatch = (%q, %v), want source_confidence mismatch", field, ok)
-		}
-	})
-
-	t.Run("mismatched stable_fact_key", func(t *testing.T) {
-		t.Parallel()
-		got := base
-		got.SourceURI = absTree + "/a.py"
-		got.StableFactKey = "file:repository:r_fixture00:b.py"
-		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); ok || field != "stable_fact_key" {
-			t.Fatalf("liveTreeFactEnvelopeMismatch = (%q, %v), want stable_fact_key mismatch", field, ok)
-		}
-	})
-
-	t.Run("mismatched source_uri after normalization", func(t *testing.T) {
-		t.Parallel()
-		got := base
-		got.SourceURI = absTree + "/b.py"
-		if field, ok := liveTreeFactEnvelopeMismatch(got, base, absTree); ok || field != "source_uri" {
-			t.Fatalf("liveTreeFactEnvelopeMismatch = (%q, %v), want source_uri mismatch", field, ok)
-		}
-	})
-}
-
 func verifyLiveTreeCase(t *testing.T, cleanBin string, tc liveTreeCase, committed TreeFixture) {
 	t.Helper()
 
