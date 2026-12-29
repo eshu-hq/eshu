@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -86,5 +87,21 @@ func TestClaimBatchReservedSearchDocGuardRequiresLimitAboveOne(t *testing.T) {
 	arm := reducerClaimBatchReservedArmCTE()
 	if !strings.Contains(arm, "AND $5 > 1") {
 		t.Fatalf("locked_search_doc_reserved missing limit > 1 guard:\n%s", arm)
+	}
+}
+
+// TestReducerQueueHasNoDeadNornicDBFields pins that retired no-op NornicDB
+// claim-gating struct fields stay removed from ReducerQueue.
+func TestReducerQueueHasNoDeadNornicDBFields(t *testing.T) {
+	t.Parallel()
+	typ := reflect.TypeFor[ReducerQueue]()
+	for _, retired := range []string{
+		"RequireProjectorDrainBeforeClaim",
+		"ExpectedSourceLocalProjectors",
+		"SemanticEntityClaimLimit",
+	} {
+		if _, ok := typ.FieldByName(retired); ok {
+			t.Fatalf("ReducerQueue still has retired field %s", retired)
+		}
 	}
 }

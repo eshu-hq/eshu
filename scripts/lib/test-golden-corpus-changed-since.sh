@@ -199,4 +199,14 @@ assert_subprocess_fails_with_message "non-numeric facts count" hostile_non_numer
 assert_subprocess_fails_with_message "updated sample overflow" hostile_updated_sample_overflow \
 	"repository facts updated count must fit the bounded sample"
 
+lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash -n "${lib_dir}/golden-corpus-readiness.sh"
+if rg -q 'graph_service.*nornicdb' "${lib_dir}/golden-corpus-readiness.sh"; then
+	fail "golden-corpus-readiness.sh still branches on retired nornicdb service"
+fi
+bash -n "${lib_dir}/graph_rebuild_runtime.sh"
+if ! rg -q '/db/neo4j/tx/commit' "${lib_dir}/graph_rebuild_runtime.sh"; then
+	fail "graph_rebuild_runtime.sh must query Neo4j /db/neo4j/tx/commit"
+fi
+
 printf 'PASS: golden repository changed-since leaf helper\n'
