@@ -270,4 +270,10 @@ func TestKubernetesRuntimeExactWinsOverStaleSibling(t *testing.T) {
 	if !slices.Contains(got.EvidenceFactIDs, testK8sFactID) || slices.Contains(got.EvidenceFactIDs, "k8s-stale") {
 		t.Fatalf("EvidenceFactIDs = %v, want the exact decision only", got.EvidenceFactIDs)
 	}
+	if got.RuntimeReachability != "deployed_image" {
+		t.Fatalf("RuntimeReachability = %q, want deployed_image", got.RuntimeReachability)
+	}
+	// Same convention as the deployment matcher: a sibling decision that
+	// cannot prove runtime is still named, even when another one does.
+	assertContainsString(t, got.MissingEvidence, "kubernetes runtime evidence stale")
 }
