@@ -34,26 +34,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-func buildReducerService(
-	ctx context.Context,
-	database db.ExecQueryer,
-	neo4jExec sourcecypher.Executor,
-	cypherExec reducer.CypherExecutor,
-	intentStore *postgres.SharedIntentStore,
-	neo4jReader node.CypherReader,
-	graphReader readport.GraphQuery,
-	getenv func(string) string,
-	tracer trace.Tracer,
-	instruments *telemetry.Instruments,
-	logger *slog.Logger,
-	identityCache *postgres.IdentityEpochCache,
-) (reducer.Service, error) {
-	return buildReducerServiceWithLSNReader(
-		ctx, database, neo4jExec, cypherExec, intentStore,
-		neo4jReader, graphReader, getenv, tracer, instruments, logger, identityCache, nil, nil,
-	)
-}
-
 type reducerServiceBootstrapConfig struct {
 	graphBackend           runtimecfg.GraphBackend
 	searchKey              search.Dialect

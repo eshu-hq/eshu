@@ -67,22 +67,6 @@ type reducerNeo4jExecutor struct {
 	retry   *sourcecypher.RetryingExecutor
 }
 
-// RetryingExecutorFrom unwraps an optional InstrumentedExecutor and returns
-// the reducer's persistent *sourcecypher.RetryingExecutor when inner is a
-// reducerNeo4jExecutor, or nil otherwise. Used by the ifafaultinjection build
-// to arm a below-the-seam fault decorator on retry.Inner (#5048).
-func RetryingExecutorFrom(inner sourcecypher.Executor) *sourcecypher.RetryingExecutor {
-	target := inner
-	if instrumented, ok := target.(*sourcecypher.InstrumentedExecutor); ok {
-		target = instrumented.Inner
-	}
-	rne, ok := target.(reducerNeo4jExecutor)
-	if !ok {
-		return nil
-	}
-	return rne.retry
-}
-
 // reducerNeo4jExecutor carries the #10938 counted-write seam: without these
 // forwards the whole production chain bottoms out here and every code-call
 // batch fails closed, so a future edit that removes one fails the build

@@ -7,7 +7,6 @@ import (
 	"context"
 	"testing"
 
-	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -41,7 +40,7 @@ func TestBuildReducerServiceWiresActiveGenerationRebind(t *testing.T) {
 
 	executor := service.Executor
 	for {
-		if unwrapped := apptelemetry.UnwrapActiveWorkerExecutor(executor); unwrapped != executor {
+		if unwrapped := unwrapTestExecutor(executor); unwrapped != executor {
 			executor = unwrapped
 			continue
 		}

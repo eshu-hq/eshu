@@ -6,13 +6,40 @@ package reducer
 import (
 	"context"
 	"database/sql"
+	"reflect"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 )
+
+// unwrapTestExecutor peels one wrapper layer (an exported Inner field) from
+// an executor chain, or returns executor unchanged when it has none. Wiring
+// tests walk service.Executor down to the reducer runtime with it.
+func unwrapTestExecutor(executor reducer.Executor) reducer.Executor {
+	v := reflect.ValueOf(executor)
+	if v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return executor
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return executor
+	}
+	field := v.FieldByName("Inner")
+	if !field.IsValid() || !field.CanInterface() {
+		return executor
+	}
+	inner, ok := field.Interface().(reducer.Executor)
+	if !ok {
+		return executor
+	}
+	return inner
+}
 
 const (
 	activationObligationConsumerEnabledEnv = "ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED"

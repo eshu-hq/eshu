@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"testing"
 
-	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -77,7 +76,7 @@ func supplyChainImpactRegisteredHandler(t *testing.T, service reducer.Service) r
 	t.Helper()
 	executor := service.Executor
 	for {
-		unwrapped := apptelemetry.UnwrapActiveWorkerExecutor(executor)
+		unwrapped := unwrapTestExecutor(executor)
 		if unwrapped == executor {
 			break
 		}

@@ -93,11 +93,6 @@ func NewWriteGate(getenv func(string) string, instruments *telemetry.Instruments
 	}
 }
 
-// CanonicalGate returns the underlying canonical-class backpressure gate.
-func (g WriteGate) CanonicalGate() *sourcecypher.BackpressureGate {
-	return g.canonicalGate
-}
-
 // BoundExecutor wraps an Executor so it draws an aggregate permit (legacy-only
 // mode; passthrough once per-class sizing is configured) and then a canonical
 // permit. Permits are acquired outermost-first, so apply this AFTER any

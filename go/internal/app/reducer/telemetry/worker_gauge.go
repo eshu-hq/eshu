@@ -21,7 +21,9 @@ import (
 // The counter is a single atomic, so the two increments per executed intent add
 // negligible cost and introduce no lock or ordering hazard.
 type activeWorkerExecutor struct {
-	inner  reducer.Executor
+	// Inner is exported so wiring tests can walk the executor chain by
+	// reflection to reach the reducer runtime.
+	Inner  reducer.Executor
 	active *atomic.Int64
 }
 
@@ -31,16 +33,7 @@ func NewActiveWorkerExecutor(inner reducer.Executor, active *atomic.Int64) reduc
 	if active == nil {
 		return inner
 	}
-	return &activeWorkerExecutor{inner: inner, active: active}
-}
-
-// UnwrapActiveWorkerExecutor returns the inner executor when exec is wrapped
-// by NewActiveWorkerExecutor, or exec unchanged otherwise.
-func UnwrapActiveWorkerExecutor(exec reducer.Executor) reducer.Executor {
-	if wrapped, ok := exec.(*activeWorkerExecutor); ok {
-		return wrapped.inner
-	}
-	return exec
+	return &activeWorkerExecutor{Inner: inner, active: active}
 }
 
 // Execute increments the active-worker counter for the duration of the inner
@@ -48,7 +41,7 @@ func UnwrapActiveWorkerExecutor(exec reducer.Executor) reducer.Executor {
 func (e *activeWorkerExecutor) Execute(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
 	e.active.Add(1)
 	defer e.active.Add(-1)
-	return e.inner.Execute(ctx, intent)
+	return e.Inner.Execute(ctx, intent)
 }
 
 // reducerWorkerObserver reports the current active reducer worker count for the

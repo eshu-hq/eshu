@@ -28,7 +28,7 @@ func TestPackageManifestBackfillCursorSampleUsesStorageMarker(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- runPackageManifestConsumptionKeyBackfill(ctx, database, nil, nil)
+		done <- RunPackageManifestConsumptionKeyBackfillWithGate(ctx, database, nil, nil, nil)
 	}()
 
 	select {

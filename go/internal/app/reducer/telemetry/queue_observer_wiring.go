@@ -60,7 +60,7 @@ func HasPostgresGaugeCloser(refresher *snapshot.Refresher) bool {
 // ClosePostgresGaugeResources runs and removes any closer attached to
 // refresher.
 func ClosePostgresGaugeResources(refresher *snapshot.Refresher) {
-	if refresher == nil {
+	if !HasPostgresGaugeCloser(refresher) {
 		return
 	}
 	if val, ok := postgresGaugeClosers.LoadAndDelete(refresher); ok {

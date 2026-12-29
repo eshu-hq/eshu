@@ -88,21 +88,6 @@ func LoadPoisonLivenessConfig(getenv func(string) string) PoisonLivenessConfig {
 	}
 }
 
-// LoadClaimDomain parses a single reducer claim domain from the environment.
-func LoadClaimDomain(getenv func(string) string) (reducercontract.Domain, error) {
-	domains, err := LoadClaimDomains(getenv)
-	if err != nil {
-		return "", err
-	}
-	if len(domains) == 0 {
-		return "", nil
-	}
-	if len(domains) > 1 {
-		return "", fmt.Errorf("%s supports exactly one reducer domain; set %s for multiple domains and wire the plural claim-domain configuration", ReducerClaimDomainEnv, ReducerClaimDomainsEnv)
-	}
-	return domains[0], nil
-}
-
 // LoadClaimDomains parses reducer claim domains from ESHU_REDUCER_CLAIM_DOMAINS
 // or legacy ESHU_REDUCER_CLAIM_DOMAIN.
 func LoadClaimDomains(getenv func(string) string) ([]reducercontract.Domain, error) {

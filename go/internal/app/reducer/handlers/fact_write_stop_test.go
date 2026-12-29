@@ -3,14 +3,26 @@
 
 package handlers
 
-import "testing"
+import (
+	"testing"
 
-func TestResetFactWriteStopWatchForTestResetsBinding(t *testing.T) {
-	ResetFactWriteStopWatchForTest()
-	first := factWriteStopWatchFor(&fakeReducerDB{}, nil)
-	ResetFactWriteStopWatchForTest()
-	second := factWriteStopWatchFor(&fakeReducerDB{}, nil)
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+func TestFactWriteStopWatchForBindsDatabase(t *testing.T) {
+	firstDB := &fakeReducerDB{}
+	secondDB := &fakeReducerDB{}
+
+	first := factWriteStopWatchFor(firstDB, nil)
+	second := factWriteStopWatchFor(secondDB, nil)
+
 	if first == second {
-		t.Fatal("ResetFactWriteStopWatchForTest did not reset process-global watch")
+		t.Fatal("factWriteStopWatchFor returned the same watch for two databases")
+	}
+	if first.DB != db.Queryer(firstDB) {
+		t.Fatal("first watch is not bound to the first database")
+	}
+	if second.DB != db.Queryer(secondDB) {
+		t.Fatal("second watch is not bound to the second database")
 	}
 }

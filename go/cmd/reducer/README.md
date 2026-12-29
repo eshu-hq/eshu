@@ -27,7 +27,7 @@ flowchart TB
   run["run()"] --> Telemetry["telemetry.NewBootstrap\nNewProviders"]
   run --> DB["runtimecfg.OpenPostgres"]
   run --> Graph["openReducerNeo4jAdapters"]
-  run --> Build["buildReducerService()"]
+  run --> Build["buildReducerServiceWithLSNReader()"]
   Build --> Handlers["DefaultHandlers wired\n(all domain handlers)"]
   Build --> AdmissionDecisions["AdmissionDecisionWriter\n(admission_decisions)"]
   Build --> Queue["postgres.NewReducerQueue"]
@@ -52,7 +52,7 @@ flowchart TB
 4. `openReducerNeo4jAdapters` — opens the Neo4j Bolt driver; backend is
    validated via `ESHU_GRAPH_BACKEND` (default `neo4j`). Invalid values fail at
    startup.
-5. `buildReducerService` — loads all config, wires `DefaultHandlers`
+5. `buildReducerServiceWithLSNReader` — loads all config, wires `DefaultHandlers`
    (including the Terraform config-vs-state drift adapters
    `TerraformBackendResolver`, `DriftEvidenceLoader`, and `DriftLogger`
    activated; the evidence loader carries the runtime
@@ -422,7 +422,7 @@ an explicit tested override case with a reason.
 
 ## Exported surface
 
-`buildReducerService` (unexported) returns a `reducer.Service` value. The
+`buildReducerServiceWithLSNReader` (unexported) returns a `reducer.Service` value; wiring tests reach it through the `buildReducerService` helper in `internal/app/reducer/service_test.go`. The
 binary itself exports nothing; all domain logic is owned by
 `internal/reducer`. Wiring-level adapters in `neo4j_wiring.go` expose
 unexported executor adapters (`reducerNeo4jExecutor`,

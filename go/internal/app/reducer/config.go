@@ -94,10 +94,6 @@ func loadReducerBatchPrefetchDepth(getenv func(string) string, workers int, batc
 	return defaultDepth
 }
 
-func loadReducerClaimDomain(getenv func(string) string) (reducercontract.Domain, error) {
-	return maintenance.LoadClaimDomain(getenv)
-}
-
 func loadReducerClaimDomains(getenv func(string) string) ([]reducercontract.Domain, error) {
 	return maintenance.LoadClaimDomains(getenv)
 }

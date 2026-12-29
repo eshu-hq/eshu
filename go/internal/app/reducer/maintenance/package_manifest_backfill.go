@@ -54,12 +54,6 @@ func StartPackageManifestConsumptionKeyBackfill(
 	return func() { <-done }
 }
 
-// runPackageManifestConsumptionKeyBackfill periodically repairs old-writer
-// dirty scopes. Each pass has one elected reducer owner across replicas.
-func runPackageManifestConsumptionKeyBackfill(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) error {
-	return RunPackageManifestConsumptionKeyBackfillWithGate(ctx, database, instruments, logger, nil)
-}
-
 // RunPackageManifestConsumptionKeyBackfillWithGate runs the leader-elected
 // package manifest consumption-key backfill loop under gate.
 func RunPackageManifestConsumptionKeyBackfillWithGate(ctx context.Context, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger, gate *maintgate.Gate) error {
