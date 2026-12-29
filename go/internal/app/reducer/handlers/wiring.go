@@ -325,6 +325,13 @@ func BuildSupplyChainSecurityHandlers(
 		wired := authorizedLoader.WithLSNFencedReader(lsnReader)
 		authorizedLoader = &wired
 	}
+	// The constructor returns a concrete pointer, so a nil loader must not
+	// flow into the interface field as a typed nil: the core handler treats
+	// a non-nil loader as present and would call into a nil receiver.
+	var authorizedEvidenceLoader supplychaincore.AuthorizedSupplyChainImpactEvidenceLoader
+	if authorizedLoader != nil {
+		authorizedEvidenceLoader = authorizedLoader
+	}
 	fanOut := supplyChainImpactFanOutFor(database, instruments, factWriteStopWatchFor(database, instruments), lsnReader)
 	catalogIndex := supplychainindex.NewStore(database).WithInstruments(instruments)
 	if manifestReader, ok := fanOut.(supplychaincore.ManifestDependencyGenerationReader); ok {
@@ -335,7 +342,7 @@ func BuildSupplyChainSecurityHandlers(
 			DB: database,
 		},
 		SupplyChainImpactWriter:                          supplyChainImpactWriterFor(database, instruments),
-		SupplyChainImpactAuthorizedEvidenceLoader:        authorizedLoader,
+		SupplyChainImpactAuthorizedEvidenceLoader:        authorizedEvidenceLoader,
 		RequireSupplyChainImpactAuthorizedEvidenceLoader: true,
 		// #9695: after its writer commit a pass reopens the scopes that hold stale
 		// copies of what it changed. Wired beside the writer; the registration test
