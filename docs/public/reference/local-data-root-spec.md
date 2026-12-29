@@ -64,7 +64,7 @@ Commands like stdio `eshu mcp start` attach to a healthy workspace owner rather 
 ## Verification
 
 The embedded workspace-owner runtime described on this page was retired from
-core in #13520, so core no longer ships its verification tests. Zero-Docker
+core, so core no longer ships its verification tests. Zero-Docker
 local indexing now runs in `eshu-local`, which owns the SQLite code-graph
 companion (not the retired embedded workspace owner).
 
