@@ -259,7 +259,7 @@ func azureCloudResourceNodeRow(env facts.Envelope) (row map[string]any, uid stri
 		"name":          payloadcore.DerefString(resource.ResourceName),
 		"state":         "",
 		"account_id":    resource.SubscriptionID,
-		"region":        resource.Location,
+		"region":        normalizeToken(resource.Location),
 		"service_kind":  payloadcore.DerefString(resource.ProviderNamespace),
 		// correlation_anchors is always empty for azure_cloud_resource: the
 		// Azure collector emitter never populates this key, so the typed

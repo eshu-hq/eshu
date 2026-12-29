@@ -367,7 +367,7 @@ func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, 
 		"name":          payloadcore.DerefString(resource.DisplayName),
 		"state":         payloadcore.DerefString(resource.State),
 		"account_id":    projectID,
-		"region":        location,
+		"region":        normalizeToken(location),
 		"service_kind":  payloadcore.DerefString(resource.AssetTypeFamily),
 		// Present for parity with the AWS node row and the shared writer's SET
 		// clause; GCP carries no correlation anchors today (relationship edges

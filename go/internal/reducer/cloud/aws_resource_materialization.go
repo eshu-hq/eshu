@@ -379,7 +379,7 @@ func cloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, err
 		"name":          payloadcore.DerefString(resource.Name),
 		"state":         payloadcore.DerefString(resource.State),
 		"account_id":    resource.AccountID,
-		"region":        resource.Region,
+		"region":        normalizeToken(resource.Region),
 		"service_kind":  payloadcore.DerefString(resource.ServiceKind),
 		// payloadcore.UniqueSortedStrings preserves the pre-typing byte-identical output: the
 		// old payloadStrings(env.Payload, "", "correlation_anchors") trimmed,

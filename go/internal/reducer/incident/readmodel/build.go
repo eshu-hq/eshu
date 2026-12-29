@@ -142,8 +142,8 @@ func buildObservedSchedule(env facts.Envelope, v incidentv1.ObservedPagerDutySch
 	if len(v.EscalationPolicyIDs) > 0 {
 		summary["escalation_policy_ids"] = v.EscalationPolicyIDs
 	}
-	if len(v.CurrentOnCalls) > 0 {
-		summary["current_on_calls"] = v.CurrentOnCalls
+	if filtered := normalizeCurrentOnCalls(v.CurrentOnCalls, scheduleReferenceTime(env, v)); len(filtered) > 0 {
+		summary["current_on_calls"] = filtered
 	}
 	escID := ""
 	if len(v.EscalationPolicyIDs) > 0 {
@@ -164,6 +164,57 @@ func buildObservedSchedule(env facts.Envelope, v incidentv1.ObservedPagerDutySch
 		ObservedAt:         env.ObservedAt,
 	}
 	return entity, buildTeamEntities(env, entity.Provider, v.TeamIDs, v.TeamNames)
+}
+
+// scheduleReferenceTime returns the observation time expired shifts are
+// judged against: the envelope time, falling back to the schedule fact's
+// own observed_at. A zero time disables expiry filtering so shifts are
+// preserved honestly when no reference exists.
+func scheduleReferenceTime(env facts.Envelope, v incidentv1.ObservedPagerDutySchedule) time.Time {
+	if !env.ObservedAt.IsZero() {
+		return env.ObservedAt
+	}
+	if parsed := parseRFC3339(deref(v.ObservedAt)); parsed != nil {
+		return *parsed
+	}
+	return time.Time{}
+}
+
+// normalizeCurrentOnCalls drops expired shifts and collapses identical
+// responder entries, preserving first-occurrence order (#13513). The
+// dedupe key covers every OnCallEntry identity field (the schedule is the
+// shared entity context). An entry whose End is empty or unparseable is
+// kept: only a parsed End strictly before ref proves expiry.
+func normalizeCurrentOnCalls(entries []incidentv1.OnCallEntry, ref time.Time) []incidentv1.OnCallEntry {
+	if len(entries) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(entries))
+	out := make([]incidentv1.OnCallEntry, 0, len(entries))
+	for _, e := range entries {
+		if !ref.IsZero() {
+			if end := parseRFC3339(deref(e.End)); end != nil && end.Before(ref) {
+				continue
+			}
+		}
+		level := ""
+		if e.EscalationLevel != nil {
+			level = strconv.Itoa(*e.EscalationLevel)
+		}
+		key := strings.Join([]string{
+			deref(e.UserID), deref(e.DisplayName), level,
+			deref(e.EscalationPolicyID), deref(e.Start), deref(e.End),
+		}, "\x00")
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, e)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func buildObservedServiceDependency(env facts.Envelope, v incidentv1.ObservedPagerDutyServiceDependency) pgpd.Entity {
