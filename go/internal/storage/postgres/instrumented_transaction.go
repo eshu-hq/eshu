@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -98,9 +99,25 @@ func (database *InstrumentedDB) instrumentTransaction(tx db.Transaction) db.Tran
 	}
 }
 
+// WrapTxQueryer returns an *InstrumentedDB wrapping tx with this handle's
+// Tracer, Instruments, and StoreName so leaf packages running a query-local
+// transaction preserve postgres.query spans without importing the root package.
+func (database *InstrumentedDB) WrapTxQueryer(tx db.ExecQueryer) db.ExecQueryer {
+	return &InstrumentedDB{
+		Inner:       tx,
+		Tracer:      database.Tracer,
+		Instruments: database.Instruments,
+		StoreName:   database.StoreName,
+	}
+}
+
 // Compile-time proof that the production wrapper stays on the guarded
-// provider leg of runGuardedBackfillQuery (issue #11470).
-var _ backfill.PageConnProvider = (*InstrumentedDB)(nil)
+// provider leg of runGuardedBackfillQuery (issue #11470) and satisfies the
+// leaf transaction instrumentation seam.
+var (
+	_ backfill.PageConnProvider       = (*InstrumentedDB)(nil)
+	_ pgshared.QueryInstrumentWrapper = (*InstrumentedDB)(nil)
+)
 
 // instrumentedTransaction wraps a Transaction so its ExecContext/QueryContext
 // calls record the same eshu_dp_postgres_query_duration_seconds histogram

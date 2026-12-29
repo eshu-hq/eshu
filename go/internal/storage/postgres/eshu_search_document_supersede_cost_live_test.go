@@ -15,6 +15,7 @@ import (
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // supersedeCostEnv opts into the #7458 cost proof. It needs a Postgres that
@@ -125,7 +126,7 @@ func runSupersedeCostArm(ctx context.Context, t *testing.T, sqlDB *sql.DB, fence
 		}
 	}
 	var supersededAt time.Time
-	loader := &activatingLoader{inner: NewEshuSearchDocumentSourceLoader(database)}
+	loader := &activatingLoader{inner: search.NewEshuSearchDocumentSourceLoader(database)}
 	if supersede {
 		loader.onFirstPage = func() error {
 			if err := activateSupersedeProofGenerationH(ctx, sqlDB); err != nil {
@@ -139,7 +140,7 @@ func runSupersedeCostArm(ctx context.Context, t *testing.T, sqlDB *sql.DB, fence
 	handler := eshusearch.EshuSearchDocumentHandler{
 		Loader: loader,
 		Writer: eshusearch.PostgresEshuSearchDocumentWriter{
-			DB: database, ProjectionState: NewEshuSearchDocumentProjectionStateStore(database),
+			DB: database, ProjectionState: search.NewEshuSearchDocumentProjectionStateStore(database),
 		},
 		GenerationCheck: check,
 	}
@@ -363,7 +364,7 @@ func measureSupersedeScopeKeyWait(ctx context.Context, t *testing.T, sqlDB *sql.
 	}
 	claimedH := make(chan claimed, 1)
 	var activatedAt time.Time
-	loader := &activatingLoader{inner: NewEshuSearchDocumentSourceLoader(database)}
+	loader := &activatingLoader{inner: search.NewEshuSearchDocumentSourceLoader(database)}
 	loader.onFirstPage = func() error {
 		if err := activateSupersedeProofGenerationH(ctx, sqlDB); err != nil {
 			return err
@@ -391,7 +392,7 @@ func measureSupersedeScopeKeyWait(ctx context.Context, t *testing.T, sqlDB *sql.
 	handler := eshusearch.EshuSearchDocumentHandler{
 		Loader: loader,
 		Writer: eshusearch.PostgresEshuSearchDocumentWriter{
-			DB: database, ProjectionState: NewEshuSearchDocumentProjectionStateStore(database),
+			DB: database, ProjectionState: search.NewEshuSearchDocumentProjectionStateStore(database),
 		},
 		GenerationCheck: check,
 	}

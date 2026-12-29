@@ -99,7 +99,7 @@ generation-scoped read model, separate from canonical graph writes:
   fact (`fact_kind = reducer_eshu_search_document`, `truth_scope.level = derived`)
   keyed by a deterministic `fact_id` over scope, generation, and document id, so
   retries of the same generation converge.
-- `postgres.EshuSearchDocumentStore.ListActiveDocuments` reads documents back,
+- `search.EshuSearchDocumentStore.ListActiveDocuments` reads documents back,
   joining `ingestion_scopes.active_generation_id` so only the active generation
   is returned.
 
@@ -123,7 +123,7 @@ The focused gate is:
 ```bash
 cd go && go test ./internal/search/docs -count=1
 cd go && go test ./internal/reducer/eshusearch -run EshuSearchDocument -count=1
-cd go && go test ./internal/storage/postgres -run EshuSearchDocument -count=1
+cd go && go test ./internal/storage/postgres/search -run EshuSearchDocument -count=1
 ```
 
 The tests prove:

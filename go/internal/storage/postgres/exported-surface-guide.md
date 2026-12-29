@@ -87,16 +87,16 @@ the concrete adapters stay here.
   service/environment labels, dependency paths, warning flags, missing
   evidence, and recommended action. Older facts without those fields still
   decode and let the query layer derive the current AWS drift statuses.
-- `EshuSearchDocumentStore` / `NewEshuSearchDocumentStore` — active-generation
+- `search.EshuSearchDocumentStore` / `search.NewEshuSearchDocumentStore` — active-generation
   reads over `reducer_eshu_search_document` facts for the design-430 curated
   search lane; filters must include `scope_id`, accept optional `repo_id` and
   `source_kind` predicates, and direct list reads cap at 500 rows. The decoded
   row carries the curated `searchdocs.Document`; documents stay derived
   retrieval evidence and never canonical graph truth.
-- `EshuSearchVectorMetadataStore` / `NewEshuSearchVectorMetadataStore` —
+- `search.EshuSearchVectorMetadataStore` / `search.NewEshuSearchVectorMetadataStore` —
   additive vector lifecycle metadata for active curated search documents, keyed
   by scope, generation, document, embedding model, and vector index version.
-- `EshuSearchVectorValueStore` / `NewEshuSearchVectorValueStore` — bounded
+- `search.EshuSearchVectorValueStore` / `search.NewEshuSearchVectorValueStore` — bounded
   derived vector payload persistence for active curated search documents.
   Reads require scope, embedding model, and vector index version, join through
   `ingestion_scopes.active_generation_id`, cap pages at 500 rows, and return
@@ -364,7 +364,7 @@ the concrete adapters stay here.
   `vulnerabilitystore.VulnerabilitySourceStateSchemaSQL`,
   `tenantstore.TenantWorkspaceGrantSchemaSQL`,
   `IdentitySubjectSchemaSQL`,
-  `EshuSearchVectorMetadataSchemaSQL`, `EshuSearchVectorValuesSchemaSQL`,
+  `search.EshuSearchVectorMetadataSchemaSQL`, `search.EshuSearchVectorValuesSchemaSQL`,
   `FunctionSummarySchemaSQL`
 
 **IaC reachability**

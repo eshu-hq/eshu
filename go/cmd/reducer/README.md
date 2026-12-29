@@ -371,7 +371,7 @@ local override before reads can claim vector participation.
 
 **Versioned scope readiness:** at startup the reducer seeds the
 `eshu_search_document_projection_state` and `eshu_search_vector_scope_state`
-tables via `postgres.SeedSearchVectorScopeState` — a one-time, idempotent
+tables via `search.SeedSearchVectorScopeState` — a one-time, idempotent
 migration that counts the persisted search-index projection and records
 existing non-empty vector scopes conservatively as `building`. Startup never
 runs a corpus-wide exact-ready proof; the bounded scheduler verifies each

@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
@@ -327,8 +328,8 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 		mkEnv("r-f", t0, "content_entity", "ce:"+repoID+":keep.go:Keep", "rf-keep-fn", map[string]any{"repo_id": repoID, "relative_path": "keep.go", "entity_type": "Function", "entity_name": "Keep"}),
 		mkEnv("r-f", t0, "file", "file:"+repoID+":edit.go", "rf-edit", map[string]any{"repo_id": repoID, "relative_path": "edit.go", "body": "v0"}),
 		mkEnv("r-f", t0, "file", "file:"+repoID+":del_d1.go", "rf-del", map[string]any{"repo_id": repoID, "relative_path": "del_d1.go"}),
-		mkEnv("r-f", t0, EshuSearchDocumentFactKind, "doc:keep", "rf-doc-keep", searchDocPayload("doc:keep", "keep.go", "keep-f")),
-		mkEnv("r-f", t0, EshuSearchDocumentFactKind, "doc:del", "rf-doc-del", searchDocPayload("doc:del", "del_d1.go", "del-f")),
+		mkEnv("r-f", t0, search.EshuSearchDocumentFactKind, "doc:keep", "rf-doc-keep", searchDocPayload("doc:keep", "keep.go", "keep-f")),
+		mkEnv("r-f", t0, search.EshuSearchDocumentFactKind, "doc:del", "rf-doc-del", searchDocPayload("doc:del", "del_d1.go", "del-f")),
 	}
 	// D1: edits edit.go (v1), deletes del_d1.go, adds d1_keep.go, d1_gone.go, argocd/app.yaml, and search doc for d1_keep.go.
 	d1Facts := []facts.Envelope{
@@ -345,8 +346,8 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 		mkEnv("r-d1", t1, "content_entity", "ce:"+repoID+":d1_keep.go:D1Fn", "rd1-keep-fn", map[string]any{"repo_id": repoID, "relative_path": "d1_keep.go", "entity_type": "Function", "entity_name": "D1Fn"}),
 		mkEnv("r-d1", t1, "file", "file:"+repoID+":d1_gone.go", "rd1-gone", map[string]any{"repo_id": repoID, "relative_path": "d1_gone.go"}),
 		mkEnv("r-d1", t1, "file", "file:"+repoID+":argocd/app.yaml", "rd1-argocd", map[string]any{"repo_id": repoID, "relative_path": "argocd/app.yaml", "artifact_type": "argocd"}),
-		mkEnv("r-d1", t1, EshuSearchDocumentFactKind, "doc:d1_keep", "rd1-doc-keep", searchDocPayload("doc:d1_keep", "d1_keep.go", "d1-keep")),
-		mkEnv("r-d1", t1, EshuSearchDocumentFactKind, "doc:d1_gone", "rd1-doc-gone", searchDocPayload("doc:d1_gone", "d1_gone.go", "d1-gone")),
+		mkEnv("r-d1", t1, search.EshuSearchDocumentFactKind, "doc:d1_keep", "rd1-doc-keep", searchDocPayload("doc:d1_keep", "d1_keep.go", "d1-keep")),
+		mkEnv("r-d1", t1, search.EshuSearchDocumentFactKind, "doc:d1_gone", "rd1-doc-gone", searchDocPayload("doc:d1_gone", "d1_gone.go", "d1-gone")),
 	}
 	// D2: reverts edit.go back to v0, deletes d1_gone.go, adds d2_new.go + search doc.
 	d2Facts := []facts.Envelope{
@@ -360,7 +361,7 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 		}),
 		mkEnv("r-d2", t2, "file", "file:"+repoID+":edit.go", "rd2-edit", map[string]any{"repo_id": repoID, "relative_path": "edit.go", "body": "v0"}),
 		mkEnv("r-d2", t2, "file", "file:"+repoID+":d2_new.go", "rd2-new", map[string]any{"repo_id": repoID, "relative_path": "d2_new.go"}),
-		mkEnv("r-d2", t2, EshuSearchDocumentFactKind, "doc:d2_new", "rd2-doc-new", searchDocPayload("doc:d2_new", "d2_new.go", "d2-new")),
+		mkEnv("r-d2", t2, search.EshuSearchDocumentFactKind, "doc:d2_new", "rd2-doc-new", searchDocPayload("doc:d2_new", "d2_new.go", "d2-new")),
 	}
 	if err := factStore.UpsertFacts(ctx, append(append(fFacts, d1Facts...), d2Facts...)); err != nil {
 		t.Fatalf("UpsertFacts: %v", err)
@@ -423,8 +424,8 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 		t.Fatalf("Reader 2 overlaid files = %v, want %v", overlaidFiles, wantFiles)
 	}
 
-	// Reader 3: EshuSearchDocumentStore folds F -> D1 -> D2.
-	docs, err := NewEshuSearchDocumentStore(sqlDB).ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: scopeID, Limit: 50})
+	// Reader 3: search.EshuSearchDocumentStore folds F -> D1 -> D2.
+	docs, err := search.NewEshuSearchDocumentStore(sqlDB).ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{ScopeID: scopeID, Limit: 50})
 	if err != nil {
 		t.Fatalf("Reader 3 ListActiveDocuments: %v", err)
 	}
@@ -899,7 +900,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 		fFacts := []facts.Envelope{
 			mkEnv(scopeID, "rf3-f", t0, "repository", "repository:"+repoID, "rf3-f-repo", map[string]any{"repo_id": repoID, "path": "/repo"}),
 			mkEnv(scopeID, "rf3-f", t0, "file", "file:"+repoID+":base.go", "rf3-f-base", map[string]any{"repo_id": repoID, "relative_path": "base.go"}),
-			mkEnv(scopeID, "rf3-f", t0, EshuSearchDocumentFactKind, "doc:base", "rf3-f-doc", searchDocPayload(repoID, "doc:base", "base.go", "base")),
+			mkEnv(scopeID, "rf3-f", t0, search.EshuSearchDocumentFactKind, "doc:base", "rf3-f-doc", searchDocPayload(repoID, "doc:base", "base.go", "base")),
 		}
 		d1Facts := []facts.Envelope{
 			mkEnv(scopeID, "rf3-d1", t1, "repository", "repository:"+repoID, "rf3-d1-repo", map[string]any{
@@ -907,7 +908,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 				"delta_relative_paths": []any{"d1.go"},
 			}),
 			mkEnv(scopeID, "rf3-d1", t1, "file", "file:"+repoID+":d1.go", "rf3-d1-file", map[string]any{"repo_id": repoID, "relative_path": "d1.go"}),
-			mkEnv(scopeID, "rf3-d1", t1, EshuSearchDocumentFactKind, "doc:d1", "rf3-d1-doc", searchDocPayload(repoID, "doc:d1", "d1.go", "d1")),
+			mkEnv(scopeID, "rf3-d1", t1, search.EshuSearchDocumentFactKind, "doc:d1", "rf3-d1-doc", searchDocPayload(repoID, "doc:d1", "d1.go", "d1")),
 		}
 		d2Facts := []facts.Envelope{
 			mkEnv(scopeID, "rf3-d2", t2, "repository", "repository:"+repoID, "rf3-d2-repo", map[string]any{
@@ -915,7 +916,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 				"delta_relative_paths": []any{"d2_dirty.go"},
 			}),
 			mkEnv(scopeID, "rf3-d2", t2, "file", "file:"+repoID+":d2_dirty.go", "rf3-d2-file", map[string]any{"repo_id": repoID, "relative_path": "d2_dirty.go"}),
-			mkEnv(scopeID, "rf3-d2", t2, EshuSearchDocumentFactKind, "doc:d2", "rf3-d2-doc", searchDocPayload(repoID, "doc:d2", "d2_dirty.go", "d2")),
+			mkEnv(scopeID, "rf3-d2", t2, search.EshuSearchDocumentFactKind, "doc:d2", "rf3-d2-doc", searchDocPayload(repoID, "doc:d2", "d2_dirty.go", "d2")),
 		}
 		if err := factStore.UpsertFacts(ctx, append(append(fFacts, d1Facts...), d2Facts...)); err != nil {
 			t.Fatalf("UpsertFacts(mixed): %v", err)
@@ -939,7 +940,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 		}
 
 		// 2. Search documents
-		docs, err := NewEshuSearchDocumentStore(sqlDB).ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: scopeID, Limit: 50})
+		docs, err := search.NewEshuSearchDocumentStore(sqlDB).ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{ScopeID: scopeID, Limit: 50})
 		if err != nil {
 			t.Fatalf("ListActiveDocuments(mixed): %v", err)
 		}

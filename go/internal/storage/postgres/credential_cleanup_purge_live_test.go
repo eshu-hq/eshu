@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 const cleanupSeed = "CleanupSeed0123456789"
@@ -290,7 +291,7 @@ VALUES ('repository', 'requested', $1)`, f.w)
 	if n := f.count(`SELECT count(*) FROM content_entities WHERE entity_id = 'ghost' AND source_cache = ''`); n != 1 {
 		t.Errorf("the entity with no file row kept its source_cache")
 	}
-	documents, err := NewEshuSearchDocumentStore(SQLDB{DB: f.db}).ListActiveDocuments(f.ctx, EshuSearchDocumentFilter{ScopeID: r1Scope})
+	documents, err := search.NewEshuSearchDocumentStore(SQLDB{DB: f.db}).ListActiveDocuments(f.ctx, search.EshuSearchDocumentFilter{ScopeID: r1Scope})
 	if err != nil {
 		t.Fatalf("ListActiveDocuments: %v", err)
 	}

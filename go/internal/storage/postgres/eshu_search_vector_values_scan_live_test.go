@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -34,7 +36,7 @@ func TestEshuSearchVectorValueListActivePGXLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var filter EshuSearchVectorValueFilter
+	var filter search.EshuSearchVectorValueFilter
 	var documentID string
 	err = sqlDB.QueryRowContext(ctx, `
 SELECT vec.scope_id,
@@ -72,7 +74,7 @@ LIMIT 1
 	filter.DocumentIDs = []string{documentID}
 	filter.Limit = 1
 
-	rows, err := NewEshuSearchVectorValueStore(SQLDB{DB: sqlDB}).ListActive(ctx, filter)
+	rows, err := search.NewEshuSearchVectorValueStore(postgres.SQLDB{DB: sqlDB}).ListActive(ctx, filter)
 	if err != nil {
 		t.Fatalf("ListActive() pgx float8[] scan error = %v", err)
 	}

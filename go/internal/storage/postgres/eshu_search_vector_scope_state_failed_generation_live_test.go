@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres_test
 
 import (
 	"context"
@@ -11,13 +11,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // TestSeedSearchVectorScopeStateSkipsFailedGenerationScopeLive reproduces the
 // real bug this fix guards: a repository scope whose ingestion failed never
 // gets an active generation (ingestion_scopes.active_generation_id stays
-// NULL). SeedSearchVectorScopeState's projection-state seeder used to run one
+// NULL). search.SeedSearchVectorScopeState's projection-state seeder used to run one
 // unconditional INSERT ... SELECT across every repository scope with no
 // filter excluding those, so the NOT NULL constraint on generation_id
 // aborted the whole batch — crashing the reducer on every restart and
@@ -44,12 +46,12 @@ func TestSeedSearchVectorScopeStateSkipsFailedGenerationScopeLive(t *testing.T) 
 		t.Fatalf("open db: %v", err)
 	}
 	defer func() { _ = sqlDB.Close() }()
-	db := SQLDB{DB: sqlDB}
+	db := postgres.SQLDB{DB: sqlDB}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	identity := EshuSearchVectorIdentity{
+	identity := search.EshuSearchVectorIdentity{
 		ProviderProfileID:  "semantic-search-default",
 		SourceClass:        "search_documents",
 		EmbeddingModelID:   "local-hash-v1",
@@ -76,9 +78,9 @@ func TestSeedSearchVectorScopeStateSkipsFailedGenerationScopeLive(t *testing.T) 
 		_, _ = sqlDB.ExecContext(cleanCtx, `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	})
 
-	result, err := SeedSearchVectorScopeState(ctx, db, identity)
+	result, err := search.SeedSearchVectorScopeState(ctx, db, identity)
 	if err != nil {
-		t.Fatalf("SeedSearchVectorScopeState: %v (the failed scope must be skipped, not fatal)", err)
+		t.Fatalf("search.SeedSearchVectorScopeState: %v (the failed scope must be skipped, not fatal)", err)
 	}
 
 	// Asserted with >= 1, not ==, because this can run against a database

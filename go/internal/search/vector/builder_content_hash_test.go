@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // TestBuilderPersistsTheProjectedDocumentContentHash proves the vector sidecar
@@ -20,7 +20,7 @@ func TestBuilderPersistsTheProjectedDocumentContentHash(t *testing.T) {
 	doc := searchDocument("doc-invalid-utf8", "repo-1", "Invalid UTF-8", "invalid.js")
 	doc.ContextText = "prefix\xffsuffix"
 	const projectedContentHash = "projected-before-json-normalization"
-	docs := &recordingDocumentStore{rows: []postgres.EshuSearchDocumentRow{{
+	docs := &recordingDocumentStore{rows: []search.EshuSearchDocumentRow{{
 		ScopeID:      "repo-1",
 		GenerationID: "gen-active",
 		ContentHash:  projectedContentHash,

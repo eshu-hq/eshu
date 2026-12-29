@@ -19,6 +19,7 @@ import (
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
 // TestChangedSinceFullToDeltaActiveOverlayLive proves that a full -> delta-active
@@ -394,14 +395,14 @@ func TestDeltaActiveNoRegressionExplainLive(t *testing.T) {
 		return plan
 	}
 
-	fullDocQ, fullDocArgs := buildEshuSearchDocumentQuery(normalizeEshuSearchDocumentFilter(EshuSearchDocumentFilter{ScopeID: fullScope, Limit: 50}))
+	fullDocQ, fullDocArgs := search.BuildEshuSearchDocumentQuery(search.NormalizeEshuSearchDocumentFilter(search.EshuSearchDocumentFilter{ScopeID: fullScope, Limit: 50}))
 	fullDocPlan := explain("full ListActiveDocuments", fullDocQ, fullDocArgs...)
 	if !strings.Contains(fullDocPlan, "Limit") || !strings.Contains(fullDocPlan, "Sort Key: fact.observed_at DESC, fact.fact_id") {
 		t.Errorf("full ListActiveDocuments missing bounded ordered Limit plan")
 	}
 
-	deltaDocQ, deltaDocArgs := buildEshuSearchDocumentDeltaOverlayQuery(
-		normalizeEshuSearchDocumentFilter(EshuSearchDocumentFilter{ScopeID: deltaScope, Limit: 50}),
+	deltaDocQ, deltaDocArgs := search.BuildEshuSearchDocumentDeltaOverlayQuery(
+		search.NormalizeEshuSearchDocumentFilter(search.EshuSearchDocumentFilter{ScopeID: deltaScope, Limit: 50}),
 		"bd-delta", "bd-base", changedPaths,
 	)
 	deltaDocPlan := explain("delta-active ListActiveDocuments", deltaDocQ, deltaDocArgs...)
@@ -437,17 +438,17 @@ func TestDeltaActiveNoRegressionExplainLive(t *testing.T) {
 		t.Logf("TIMING %s (n=%d): p50=%s p95=%s max=%s", label, iters, samples[len(samples)/2], samples[(len(samples)*95)/100], samples[len(samples)-1])
 	}
 
-	docStore := NewEshuSearchDocumentStore(SQLDB{DB: sqlDB})
+	docStore := search.NewEshuSearchDocumentStore(SQLDB{DB: sqlDB})
 	statusStore := NewStatusStore(SQLDB{DB: sqlDB})
 	measure("ListActiveDocuments(full)", 30, func() error {
-		rows, err := docStore.ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: fullScope, Limit: 50})
+		rows, err := docStore.ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{ScopeID: fullScope, Limit: 50})
 		if err != nil || len(rows) != 50 {
 			return fmt.Errorf("got %d rows, err=%v", len(rows), err)
 		}
 		return nil
 	})
 	measure("ListActiveDocuments(delta-active)", 30, func() error {
-		rows, err := docStore.ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: deltaScope, Limit: 50})
+		rows, err := docStore.ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{ScopeID: deltaScope, Limit: 50})
 		if err != nil || len(rows) != 50 {
 			return fmt.Errorf("got %d rows, err=%v", len(rows), err)
 		}

@@ -117,11 +117,6 @@ workflows:
   - go/internal/storage/postgres/drift_repo_reopen_pending_live_test.go
   - go/internal/storage/postgres/drift_repo_reopen_trigger_live_test.go
   - go/internal/storage/postgres/drift_repo_reopen_trigger_perf_live_helpers_test.go
-  - go/internal/storage/postgres/eshu_search_index_bm25_partition_live_test.go
-  - go/internal/storage/postgres/eshu_search_index_bm25_plan_stability_live_test.go
-  - go/internal/storage/postgres/eshu_search_index_bm25_posting_plan_live_test.go
-  - go/internal/storage/postgres/eshu_search_index_partition_contention_live_test.go
-  - go/internal/storage/postgres/eshu_search_index_partition_live_test.go
   - go/internal/storage/postgres/fact_domain_family_sql_live_test.go
   - go/internal/storage/postgres/fact_domain_family_writers_live_test.go
   - go/internal/storage/postgres/fact_records_core_reader_pruning_live_test.go
@@ -318,8 +313,13 @@ workflows:
   - go/internal/storage/postgres/schema*.go
   - go/internal/storage/postgres/scope/completion/quiescence_live_test.go
   - go/internal/storage/postgres/scoped_latest_gen_lateral_live_test.go
+  - go/internal/storage/postgres/search/bm25_partition_live_test.go
+  - go/internal/storage/postgres/search/bm25_plan_stability_live_test.go
+  - go/internal/storage/postgres/search/bm25_posting_plan_live_test.go
   - go/internal/storage/postgres/search/index/retention/*.go
   - go/internal/storage/postgres/search/index/retention/reindex_live_test.go
+  - go/internal/storage/postgres/search/partition_contention_live_test.go
+  - go/internal/storage/postgres/search/partition_live_test.go
   - go/internal/storage/postgres/secret/lines/batch_bytes_live_test.go
   - go/internal/storage/postgres/secret/lines/bulk_load_lock_live_test.go
   - go/internal/storage/postgres/secret/lines/contention_live_test.go

@@ -231,3 +231,39 @@ func TestInstrumentedTransactionExecEmitsNoSpan(t *testing.T) {
 		t.Fatalf("summary-labeled batch execs emitted %d spans, want 0", got)
 	}
 }
+
+func TestInstrumentedDBWrapTxQueryerPreservesTelemetry(t *testing.T) {
+	t.Parallel()
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	metricReader := metric.NewManualReader()
+	meterProvider := metric.NewMeterProvider(metric.WithReader(metricReader))
+	instruments, err := telemetry.NewInstruments(meterProvider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments failed: %v", err)
+	}
+	inner := &instrumentedTestExecQueryer{}
+	instrumented := &InstrumentedDB{
+		Inner:       &instrumentedTestBeginner{},
+		Tracer:      provider.Tracer("test"),
+		Instruments: instruments,
+		StoreName:   "search_vector",
+	}
+	wrapped := instrumented.WrapTxQueryer(inner)
+	wrappedDB, ok := wrapped.(*InstrumentedDB)
+	if !ok {
+		t.Fatalf("WrapTxQueryer returned %T, want *InstrumentedDB", wrapped)
+	}
+	if wrappedDB.Inner != inner || wrappedDB.StoreName != "search_vector" || wrappedDB.Instruments != instruments || wrappedDB.Tracer != instrumented.Tracer {
+		t.Fatalf("WrapTxQueryer did not preserve handle configuration: %+v", wrappedDB)
+	}
+	rows, err := wrapped.QueryContext(context.Background(), "SELECT 1")
+	if err != nil {
+		t.Fatalf("wrapped QueryContext() error = %v", err)
+	}
+	_ = rows.Close()
+	if got := len(recorder.Ended()); got != 1 {
+		t.Fatalf("wrapped QueryContext emitted %d spans, want 1", got)
+	}
+}
