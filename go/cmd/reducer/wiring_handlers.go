@@ -6,18 +6,9 @@ package main
 import (
 	"log/slog"
 
-	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
 	"go.opentelemetry.io/otel/trace"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
@@ -28,11 +19,17 @@ import (
 	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	pgpd "github.com/eshu-hq/eshu/go/internal/storage/postgres/pagerdutyentities"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
