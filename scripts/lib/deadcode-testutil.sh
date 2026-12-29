@@ -236,7 +236,7 @@ run_testutil_pass() {
 # ${tmp_root}/tools-parent-raw.txt (parent findings, go/-relative, the
 # shape Pass 1 and the baseline store). Caller supplies the same state
 # as run_testutil_pass plus repo_root, tools_pkgs, and run_deadcode.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2154,SC2034
 run_tools_module_pass() {
   module_dir="${repo_root}/go/tools"
   dc_rc=0
@@ -298,6 +298,7 @@ run_tools_module_pass() {
 # package is never loaded by the parent roots (Pass 1 could not see
 # it; internal/testutil stays Pass 2's sole authority when Pass 2
 # ran). Tools-module findings union in. Writes ${current}, sorted.
+# shellcheck disable=SC2154,SC2034
 assemble_current_findings() {
   local parts=("${raw_file}")
   if [ "${tu_ran}" -eq 1 ]; then
