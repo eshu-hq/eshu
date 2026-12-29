@@ -14,7 +14,7 @@ capability is implemented, exposed, documented, proven, gated, or missing.
 | Live signals | injected `Signals` | the MCP tool registry (`mcp.ReadOnlyTools`) |
 
 The package never imports `mcp` or `query`; the generator
-(`go/cmd/capability-inventory`) injects the registry through `Signals` so the
+(`go/tools/cmd/capability-inventory`) injects the registry through `Signals` so the
 catalog stays dependency-light and can be embedded into the API, MCP, and
 console.
 
@@ -130,13 +130,13 @@ proof exists.
 by `Load`. Regenerate and verify it with:
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/capability-inventory -mode generate
 go run ./cmd/capability-inventory -mode verify
-go run ./cmd/capability-inventory -mode budget-proof -budget-artifact ../capability-budget-proof.json
+go run ./cmd/capability-inventory -mode budget-proof -budget-artifact ../../capability-budget-proof.json
 ```
 
-`TestVerifyAgainstRealSpecs` (in `cmd/capability-inventory`) is the drift gate:
+`TestVerifyAgainstRealSpecs` (in `go/tools/cmd/capability-inventory`) is the drift gate:
 the embedded artifact must reconcile with zero findings and match a fresh
 regeneration from the specs and live registry.
 
@@ -180,7 +180,7 @@ Surface findings:
 
 `data/surface-inventory.generated.json` is the committed artifact embedded by
 `LoadSurfaceInventory`. `TestSurfaceInventoryDriftAgainstRealCode` and
-`TestSurfaceInventoryGateCatchesSilentDrift` (in `cmd/capability-inventory`) are
+`TestSurfaceInventoryGateCatchesSilentDrift` (in `go/tools/cmd/capability-inventory`) are
 the drift gate: a surface added or removed in code without regenerating the
 artifact fails CI.
 

@@ -168,7 +168,7 @@ level, with the same field names, as before the move: `log.Domain`,
 constants are untouched by this move), plus `producer_domains`, `max_wait`, and
 `elapsed_since_cycle_start`, on the message `"cross-scope consumer deferred:
 producer scopes have not activated"`. No metric instrument, counter, span, or
-Postgres operation is associated with this floor; `go/cmd/golden-corpus-gate/drains_readiness_classes.go`
+Postgres operation is associated with this floor; `go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go`
 matches the literal string `"cross_scope_producer_not_ready"`, and that string
 value (`ProducerNotReadyFailureClass`) is copied verbatim, unchanged.
 

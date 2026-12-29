@@ -80,16 +80,16 @@ var goPackageSubcommands = map[string]struct{}{
 // #10988 raised this from 31 to 32: golden-corpus-mirror's local.command and
 // local.test_command now run `go test ./cmd/golden-corpus-gate -run
 // TestGoldenCorpusMirrorContract` (the converted hermetic self-test), and the
-// row carries `go/cmd/golden-corpus-gate/**` as an explicit trigger.
+// row carries `go/tools/cmd/golden-corpus-gate/**` as an explicit trigger.
 // #10988 raised this from 32 to 33: replay-coverage-gate's local.test_command
 // now runs `go test ./cmd/replay-coverage-gate -run
 // TestReplayCoverageMirrorContract` (replay-coverage-static-mirror was
-// deleted; the parent row already carries `go/cmd/replay-coverage-gate/**`
+// deleted; the parent row already carries `go/tools/cmd/replay-coverage-gate/**`
 // as a trigger).
 // #10988 raised this from 33 to 34: ifa-replay-drive's local.command and
 // local.test_command now run `go test ./cmd/ifa -run
 // TestIfaReplayDriveMirrorContract`, and the row plus the static-contract
-// dorny filter carry `go/cmd/ifa/**` as a trigger.
+// dorny filter carry `go/tools/cmd/ifa/**` as a trigger.
 // #10988 raised this from 34 to 35: pg-statement-report's local.command and
 // local.test_command now run `go test ./internal/cigates -run
 // TestPgStatementReportContract`, and the row plus the static-contract dorny
@@ -109,7 +109,7 @@ var goPackageSubcommands = map[string]struct{}{
 // "tools/golangci-lint-eshu/**" as a trigger.
 // #12612 raised this from 32 to 33: the restored heredoc-budget row runs
 // `go run ./internal/devcmd/heredoc-budget` (and its package test as the self-test), and
-// the row carries `go/internal/devcmd/heredoc-budget/**` as a trigger.
+// the row carries `go/tools/internal/devcmd/heredoc-budget/**` as a trigger.
 // #13261 retired go-apilib, hot-cypher-source-coverage, and
 // ask-overlay-inventory-coverage with the query/ask/apilib surface, dropping
 // the count from 32 to 29.
@@ -117,7 +117,7 @@ var goPackageSubcommands = map[string]struct{}{
 // `go run ./internal/devcmd/ci-gates parser-relationship-kit` and
 // `go test ./internal/devcmd/ci-gates/parserkit/...`, raising the count by 1.
 // #13375 migrated telemetry-coverage and pre-enqueue-check from bash scripts
-// into go/internal/devcmd/ci-gates/{telemetrycov,preenqueue}, raising the count
+// into go/tools/internal/devcmd/ci-gates/{telemetrycov,preenqueue}, raising the count
 // from 29 to 31.
 // #13355 Wave 3A-2b retired collector-content-pin alongside the deleted
 // in-tree go/internal/collector/repo/git package, dropping the count from 31 to 30.

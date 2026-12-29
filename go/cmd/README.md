@@ -4,7 +4,7 @@ Each subdirectory builds one Eshu executable. This directory is a navigation
 root, not a Go package — each child has its own rich `README.md`. Internal CI
 and repository developer helper binaries (`ci-gates`, `dirgate`,
 `doc-comment-lint`, `heredoc-budget`, `naming-glue-gate`, `pr-watch`) live
-under `go/internal/devcmd/`.
+under `go/tools/internal/devcmd/`.
 
 The core administrative CLI command is `eshu-admin`. The service binaries use ESHU-prefixed names
 when installed for local runtime work, such as `eshu-api`, `eshu-mcp-server`,

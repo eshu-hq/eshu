@@ -17,9 +17,9 @@ checkout with Go, Docker, Postgres client tools, and `rg` available.
 
 ## Policy: Where New Gates Belong
 
-New static-analysis or workflow/YAML gates belong in `go/internal/devcmd/`
-(for example `go/internal/devcmd/ci-gates` or a dedicated
-`go/internal/devcmd/<gate>` command) with Go tests, not multi-file bash/awk
+New static-analysis or workflow/YAML gates belong in `go/tools/internal/devcmd/`
+(for example `go/tools/internal/devcmd/ci-gates` or a dedicated
+`go/tools/internal/devcmd/<gate>` command) with Go tests, not multi-file bash/awk
 scripts. Keep new shell files in `scripts/` limited to thin wrappers,
 container/Compose orchestration, or operator proof runners that cannot live in
 Go.

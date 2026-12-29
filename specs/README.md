@@ -8,7 +8,7 @@ documentation.
 - `capability-catalog.v1.yaml` is the editorial overlay for the capability
   catalog: display names, owner packages, maturity overrides, known gaps, linked
   issues, docs, and the exemption/non-MCP-surface lists. It is reconciled with
-  the matrix and the live MCP registry by `go/cmd/capability-inventory` into
+  the matrix and the live MCP registry by `go/tools/cmd/capability-inventory` into
   `go/internal/capabilitycatalog/data/catalog.generated.json`. See
   `docs/public/reference/capability-catalog.md`.
 - `evidence-continuity.v1.yaml` maps the roster of GA and gated
@@ -20,7 +20,7 @@ documentation.
   class, deterministic no-provider posture, read surfaces, and gap-tracking
   issues. Each row also declares `ecosystem` (a package ecosystem, or `none`
   with `ecosystem_reason`), `manifest_files`, and `pin_files`. It is enforced by
-  `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`; the manifest and pin files are
+  `cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..`; the manifest and pin files are
   checked against the parser registry by `TestEcosystemManifestAndPinGate*` in
   `go/internal/parser`.
 - `fact-kind-registry.v1.yaml` maps every first-party fact kind to its schema
@@ -52,7 +52,7 @@ documentation.
   `product-claim` markers and whole-line quotes to capabilities, owner paths,
   generated surfaces, deterministic proof, catalog proof signals, semantic
   posture, generated surface counts, and issue state. `mcp-schema-drift.yml`
-  checks it as part of the full `go/cmd/capability-inventory -mode docs` scan
+  checks it as part of the full `go/tools/cmd/capability-inventory -mode docs` scan
   on every PR; `.github/workflows/product-claim-ledger.yml` checks it (plus
   live issue-state verification) through the narrower
   `-mode product-claims`, which shares the same ledger-check code without
@@ -84,7 +84,7 @@ documentation.
   It reuses the replay-coverage manifest's YAML grammar and
   `go/internal/replaycoverage` machinery unchanged; only the `odu` scenario
   kind and `go/internal/ifa`'s own resolver are new. Reconciled by
-  `go/internal/ifa.RunCoverage` and `go/cmd/ifa`.
+  `go/internal/ifa.RunCoverage` and `go/tools/cmd/ifa`.
 - `trivy-skip-dirs.txt` is the single authoritative list of directories the
   Trivy filesystem scan skips (one per line, `#` comments carry the
   per-directory rationale). `scripts/lib/trivy-skip-dirs.sh` is the single
@@ -100,7 +100,7 @@ documentation.
   gate, hook and agent-rule path exclusions (including `.github/` and the
   review-hook source), test-disabling skip patterns, and the row 4a and
   conflict-fix caps. The hook reads it from the anchor commit's tree
-  (`go/internal/review/attestation/lanes`, `LoadSpecAt`), and the
+  (`go/tools/internal/review/attestation/lanes`, `LoadSpecAt`), and the
   eshu-agent-kit lane text points at it, so the two cannot drift. Validated by
   `ParseSpec` and `TestRealLaneSpecParsesWithTheRulingCaps`.
 - `agents-invariant-audit/` records every import rule and every rule repeated

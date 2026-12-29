@@ -22,7 +22,7 @@ check_parser_relationship_trigger_parity() {
 
 	selection="$(
 		printf '%s\n' "${ledger_path}" |
-			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
+			(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |
@@ -33,7 +33,7 @@ check_parser_relationship_trigger_parity() {
 		fail "parser-relationship-kit selected ledger-only change for the wrong reason (${ledger_path})"
 
 	require "parser relationship verifier step" \
-		'cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..' \
+		'cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..' \
 		"${static_contract_workflow}"
 	rg --multiline --fixed-strings -- \
 		"      - name: Checkout repository
@@ -55,7 +55,7 @@ check_parser_relationship_trigger_parity() {
 		"parser-relationship-kit registry triggers omit Markdown docs scanned for stale Cargo selectors"
 	selection="$(
 		printf '%s\n' "${docs_path}" |
-			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
+			(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |
@@ -71,12 +71,12 @@ check_parser_relationship_trigger_parity() {
 	require_path_line "${gate_block}" "${relationships_trigger}" \
 		"parser-relationship-kit registry triggers omit relationship extractor packages"
 
-	go_gate_trigger='go/internal/devcmd/ci-gates/**'
+	go_gate_trigger='go/tools/internal/devcmd/ci-gates/**'
 	require_path_line "${gate_block}" "${go_gate_trigger}" \
 		"parser-relationship-kit registry triggers omit its Go implementation package"
 	selection="$(
-		printf '%s\n' 'go/internal/devcmd/ci-gates/parserkit/run.go' |
-			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
+		printf '%s\n' 'go/tools/internal/devcmd/ci-gates/parserkit/run.go' |
+			(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |

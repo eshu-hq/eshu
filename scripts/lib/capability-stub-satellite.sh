@@ -22,7 +22,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-go_dir="${repo_root}/go"
+go_dir="${repo_root}/go/tools"
 # The stub source lives in-module (not next to this wrapper): it imports
 # go/internal/query/openapi, which the Go internal rule forbids from outside
 # the module tree. The `//go:build ignore` tag keeps normal module builds
@@ -30,7 +30,7 @@ go_dir="${repo_root}/go"
 stub_src="${go_dir}/cmd/capability-inventory/stub_satellite.go"
 
 # Default dummy bearer the stub expects, mirroring the capinv test double
-# (admin-all-scope-token in go/cmd/capability-inventory/*_test.go): a fixed,
+# (admin-all-scope-token in go/tools/cmd/capability-inventory/*_test.go): a fixed,
 # publicly-known, scope-less placeholder — never a real credential. Honored
 # only when ESHU_API_KEY is unset; a preset key is passed to both the stub
 # and the child so an explicitly configured token keeps working.

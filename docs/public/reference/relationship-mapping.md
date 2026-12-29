@@ -358,7 +358,7 @@ Use this checklist:
 7. Update this page, the evidence/runtime/story subpage that owns the detail,
    and any affected language page when parser evidence feeds the relationship.
 8. Run focused relationship tests, query or reducer tests for surfaced truth,
-   `(cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..)`,
+   `(cd go/tools && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ../..)`,
    the docs build, and `git diff --check`.
 
 Fixture expectations:

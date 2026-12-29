@@ -3,7 +3,7 @@
 # Postgres + NornicDB Compose stack, applies schema, drives the demo-org GCP
 # cassette through `eshu-ifa drive` at -workers 1, runs the projector and
 # reducer as background host processes, and polls the EXACT fact_work_items /
-# shared_projection_intents drain SQL go/cmd/golden-corpus-gate/drains.go
+# shared_projection_intents drain SQL go/tools/cmd/golden-corpus-gate/drains.go
 # defines (via eshu-golden-corpus-gate -phase=drains) until both reach the
 # B-12 snapshot's bound or a timeout — proving #4395's acceptance clause:
 # "driver passes -race; same Odù drains (fact_work_items.residual_max:0) at
@@ -156,7 +156,11 @@ unset ESHU_PPROF_ADDR || true
 
 build_bin() {
 	local cmd="$1"
-	CGO_ENABLED=1 go -C go build -o "${bin_dir}/eshu-${cmd}" "./cmd/${cmd}" \
+	local mod_dir=go
+	if [[ -d "go/tools/cmd/${cmd}" ]]; then
+		mod_dir=go/tools
+	fi
+	CGO_ENABLED=1 go -C "${mod_dir}" build -o "${bin_dir}/eshu-${cmd}" "./cmd/${cmd}" \
 		|| die "build ${cmd} failed"
 }
 

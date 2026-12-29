@@ -9,7 +9,7 @@ landing: false
 
 # Ifá CLI reference
 
-`ifa` (`go/cmd/ifa`) is the Ifá conformance platform's command-line entry
+`ifa` (`go/tools/cmd/ifa`) is the Ifá conformance platform's command-line entry
 point. It dispatches to seven subcommands; running it with no arguments or an
 unknown subcommand prints usage. Flags below are taken directly from each
 subcommand's `-h` output.
@@ -33,10 +33,10 @@ surfaces are reported as the expected backfill worklist, not a failure. Pass
 | `-specs-dir` | `specs` | Directory holding the registry specs. |
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa coverage \
-  -specs-dir ../specs \
-  -snapshot ../testdata/golden/e2e-20repo-snapshot.json
+  -specs-dir ../../specs \
+  -snapshot ../../testdata/golden/e2e-20repo-snapshot.json
 ```
 
 ## `expectations`
@@ -54,10 +54,10 @@ same join `coverage` uses internally.
 | `-specs-dir` | `specs` | Directory holding the registry specs. |
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa expectations \
-  -specs-dir ../specs \
-  -snapshot ../testdata/golden/e2e-20repo-snapshot.json \
+  -specs-dir ../../specs \
+  -snapshot ../../testdata/golden/e2e-20repo-snapshot.json \
   -kind gcp_cloud_resource
 ```
 
@@ -79,9 +79,9 @@ without compiling or invoking any collector binary.
 | `-workers` | `1` | Number of concurrent Driver workers draining the cassette. |
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa drive \
-  -cassette ../testdata/cassettes/gcpcloud/supply-chain-demo.json \
+  -cassette ../../testdata/cassettes/gcpcloud/supply-chain-demo.json \
   -workers 4
 ```
 
@@ -97,7 +97,7 @@ uses to prove two runs produced the identical graph.
 | `-out` | stdout | Path to write the canonical graph dump. |
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa graph-dump -digest
 ```
 
@@ -120,9 +120,9 @@ for what each mutation kind reaches at runtime.
 | `-schema-major` | — | Replacement `schema_version`, e.g. `99.0.0` (required for `-kind=schema-major`). |
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa mutate-cassette \
-  -cassette ../testdata/cassettes/gcpcloud/supply-chain-demo.json \
+  -cassette ../../testdata/cassettes/gcpcloud/supply-chain-demo.json \
   -fact-kind gcp_cloud_resource \
   -kind schema-major \
   -schema-major 99.0.0 \
@@ -141,7 +141,7 @@ counts in the determinism matrix.
 | `-postgres-dsn` | `ESHU_POSTGRES_DSN`/`ESHU_FACT_STORE_DSN`/`ESHU_CONTENT_STORE_DSN` | Postgres DSN to read from. |
 
 ```bash
-cd go
+cd go/tools
 ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu \
   go run ./cmd/ifa dead-letters
 ```
@@ -163,7 +163,7 @@ describes. Same seed, same bytes, every time.
 | `-seed` | required | Deterministic PRNG seed. |
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa synth-cassette \
   -seed 4396 \
   -projects 8 \

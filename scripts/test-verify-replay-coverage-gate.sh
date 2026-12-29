@@ -52,7 +52,8 @@ require() {
 # The verifier: strict mode, runs the gate command, asserts the gate logic first.
 require "strict mode" "set -euo pipefail" "${script}"
 require "gate command" "go run ./cmd/replay-coverage-gate" "${script}"
-require "unit proof" "go test ./internal/replaycoverage/ ./cmd/replay-coverage-gate/" "${script}"
+require "unit proof (parent)" "go test ./internal/replaycoverage/" "${script}"
+require "unit proof (tools)" "go test ./cmd/replay-coverage-gate/" "${script}"
 
 # All four registries are wired in: surface-inventory + fact-kind registry come
 # from the embedded artifacts the command loads, the parser ledger and capability
@@ -84,12 +85,12 @@ require "blocking is opt-in" "--blocking) blocking=" "${script}"
 # a stale artifact before the in-place refresh can mask it. Advisory runs
 # must write neither artifact: the report goes to a temp file unless the
 # operator explicitly points RCOV_REPORT_OUT somewhere.
-report_test="${repo_root}/go/cmd/replay-coverage-gate/report_lockstep_test.go"
+report_test="${repo_root}/go/tools/cmd/replay-coverage-gate/report_lockstep_test.go"
 [[ -f "${report_test}" ]] || fail "missing report lockstep test ${report_test}"
 require "report lockstep test" "func TestCommittedReportIsCurrent" "${report_test}"
 require "report regen flag" '"update-report"' "${report_test}"
 require "report committed path" 'committedReportRelPath = "specs/replay-coverage-report.json"' "${report_test}"
-dashboard_test="${repo_root}/go/cmd/replay-coverage-gate/dashboard_lockstep_test.go"
+dashboard_test="${repo_root}/go/tools/cmd/replay-coverage-gate/dashboard_lockstep_test.go"
 require "dashboard lockstep test" "func TestCommittedDashboardIsCurrent" "${dashboard_test}"
 require "explicit report out wins" 'if [[ -n "${RCOV_REPORT_OUT:-}" ]]' "${script}"
 require "blocking refreshes committed report" 'report_out="specs/replay-coverage-report.json"' "${script}"

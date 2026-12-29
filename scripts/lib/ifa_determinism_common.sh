@@ -29,8 +29,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/cgo-cflags.sh"
 # shellcheck source=ifa_graph_backend.sh
 source "$(dirname "${BASH_SOURCE[0]}")/ifa_graph_backend.sh"
 
-# ifa_det_build_bin builds go/cmd/<cmd> into <bin_dir>/eshu-<cmd> with cgo
-# enabled (the graph drivers' build needs cgo). An optional third argument
+# ifa_det_build_bin builds cmd/<cmd> into <bin_dir>/eshu-<cmd> with cgo
+# enabled (the graph drivers' build needs cgo), from go/tools when the
+# command lives in the nested tools module and from go otherwise. An
+# optional third argument
 # names one or more comma-separated Go build tags (passed to `go build
 # -tags`); the default (omitted or empty) builds exactly what every normal
 # and CI build links. verify-ifa-determinism.sh's own --teeth mode is the
@@ -61,7 +63,11 @@ ifa_det_build_bin() {
 	#      package and the build fails on CI too.
 	# The `[@]+word` form expands to nothing when the array is empty and to the
 	# quoted elements when it is not, identically on bash 3.2 and >=4.4.
-	CGO_ENABLED=1 go -C go build ${tag_args[@]+"${tag_args[@]}"} -o "${bin_dir}/eshu-${cmd}" "./cmd/${cmd}"
+	local mod_dir=go
+	if [[ -d "go/tools/cmd/${cmd}" ]]; then
+		mod_dir=go/tools
+	fi
+	CGO_ENABLED=1 go -C "${mod_dir}" build ${tag_args[@]+"${tag_args[@]}"} -o "${bin_dir}/eshu-${cmd}" "./cmd/${cmd}"
 }
 
 # ifa_det_start_bg starts "$@" as a background process, redirecting its

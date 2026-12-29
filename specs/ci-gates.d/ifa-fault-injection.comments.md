@@ -73,7 +73,7 @@
       # deliberately left untriggered because no cassette either gate drives
       # produces a semantic-entity intent. That is the price of the glob and
       # it is the right trade: per-file precision is what rotted.
-      # The ifa package root, not a list of its filenames (#6200). go/cmd/ifa
+      # The ifa package root, not a list of its filenames (#6200). go/tools/cmd/ifa
       # -- which both live gates run for every drive and every
       # `ifa assert-edges` -- imports this package from its own production
       # files (coverage.go, expectations.go), so all 36 non-test files in it
@@ -119,7 +119,7 @@
       # + cloud_resource_container_image (#6228 fault halves, slices A/C/D, and the grants_secret_read remainder):
       # mirror of the determinism block's family entries. The Go production
       # paths need no mirror: go/internal/ifa/*.go, go/internal/reducer/**,
-      # and go/cmd/ifa/** above already cover the Odù builders, handlers, and
+      # and go/tools/cmd/ifa/** above already cover the Odù builders, handlers, and
       # drive verbs. The writers are per-file literals on this gate (like the
       # canonical_* entries above), so they are named, not globbed.
       # handles_route/runs_in/invokes_cloud_action trio (#5995/#6000/#5997):
@@ -216,7 +216,7 @@
       # these explicit is what ties the coverage row to a gate that re-runs (#6200).
       # The job runs as a fifteen-shard matrix, so GitHub never emits a check
       # literally named "fault-injection" -- only "fault-injection (shard N/15)".
-      # internal/devcmd/ci-gates/await.go falls back to the job name when check_names is
+      # go/tools/internal/devcmd/ci-gates/await.go falls back to the job name when check_names is
       # empty and then matches on exact string equality, so leaving this out
       # resolves the required check to MISSING forever: every PR touching an
       # ifa-fault-injection trigger path would be unmergeable, and worse, the

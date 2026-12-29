@@ -11,7 +11,7 @@
 #
 # Drain-to-terminal is read directly from Postgres with the same residual SQL
 # scripts/verify-golden-corpus-gate.sh's eshu-golden-corpus-gate binary uses
-# (go/cmd/golden-corpus-gate/drains.go): fact_work_items rows not in a clean
+# (go/tools/cmd/golden-corpus-gate/drains.go): fact_work_items rows not in a clean
 # terminal status, and shared_projection_intents rows with completed_at IS
 # NULL. eshu-golden-corpus-gate itself is a gate-only binary (not part of the
 # Dockerfile product image), so this script re-implements only the residual
@@ -61,7 +61,7 @@ psql_scalar() {
 #     assert full drain.
 #   final — additionally requires zero residual: no `retrying`, no
 #     `dead_letter`. After the last maintenance pass every deferral must have
-#     resolved, matching go/cmd/golden-corpus-gate/drains.go (any fact_work_item
+#     resolved, matching go/tools/cmd/golden-corpus-gate/drains.go (any fact_work_item
 #     not in ('succeeded','superseded') is residual, and a dead letter fails).
 #
 # Both modes require the populated-then-drained guard: at least one

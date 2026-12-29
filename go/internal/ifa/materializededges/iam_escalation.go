@@ -134,7 +134,7 @@ func resolveIAMEscalationMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 // This check exists because the shared expected-edge fixture cannot carry
 // primitives: the writer stores them as a SET LIST property
 // (rel.primitives) and the live assert-edges comparison round-trips strings
-// only (readExpectedProperties, go/cmd/ifa/assert_edges_scan.go), so those
+// only (readExpectedProperties, go/tools/cmd/ifa/assert_edges_scan.go), so those
 // keys would red the live cell on every run. primitive_count is the row's
 // own length and needs no separate pin beyond the set it counts.
 func iamEscalationExpectedMergedPrimitives() map[[2]string]string {

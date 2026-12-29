@@ -7,7 +7,7 @@ if [ -z "$repo_root" ]; then
     || (cd "$(dirname "$0")/.." && pwd))"
 fi
 
-go_dir="${ESHU_FACTSCHEMA_DIFF_GO_DIR:-${repo_root}/go}"
+go_dir="${ESHU_FACTSCHEMA_DIFF_GO_DIR:-${repo_root}/go/tools}"
 schema_dir="${ESHU_FACTSCHEMA_DIFF_SCHEMA_DIR:-}"
 
 extra_args=("-repo-root" "$repo_root")

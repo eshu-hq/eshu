@@ -26,7 +26,10 @@ on:
   push:
     branches: [ main ]
     paths:
-      - go/cmd/replay-coverage-gate/**
+      - go/tools/go.mod
+      - go/tools/go.sum
+      - go/tools/cmd/replay-coverage-gate/**
+      - go/tools/internal/**
       - go/cmd/eshu-admin/**
       - go/internal/cli/**
       - go/internal/replaycoverage/**

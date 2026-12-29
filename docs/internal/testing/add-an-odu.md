@@ -28,7 +28,7 @@ Choose one of two shapes. Both are cassette-backed in the sense described in
 To generate a synthetic multi-scope cassette instead of hand-authoring one:
 
 ```bash
-cd go
+cd go/tools
 go run ./cmd/ifa synth-cassette \
   -seed 4396 \
   -projects 8 \

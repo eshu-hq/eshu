@@ -206,7 +206,7 @@ Measured scale (all **exists**):
 
 ### Test/gate discipline (exists — templates Ifá reuses)
 
-- **B-7 golden-corpus gate:** `go/cmd/golden-corpus-gate/main.go:1-88` with four
+- **B-7 golden-corpus gate:** `go/tools/cmd/golden-corpus-gate/main.go:1-88` with four
   acceptance buckets (drains, graph, query, timing);
   `go/internal/goldengate/snapshot.go:15-24`.
 - **B-12 snapshot contract:** `testdata/golden/e2e-20repo-snapshot.json` —
@@ -233,9 +233,9 @@ Measured scale (all **exists**):
   registry model in `go/internal/cigates/registry.go:1-100`
   (Tier/Category/Requirements).
 - **Fail-closed coverage-gate template:**
-  `go/internal/devcmd/ci-gates/telemetrycov/run.go:1-100` (X1-X4); registered in
+  `go/tools/internal/devcmd/ci-gates/telemetrycov/run.go:1-100` (X1-X4); registered in
   `specs/ci-gates.v1.yaml:543-560`; and the recorder/contract coverage gate
-  already exists — `go/cmd/replay-coverage-gate/main.go:1-80` against
+  already exists — `go/tools/cmd/replay-coverage-gate/main.go:1-80` against
   `specs/replay-coverage-manifest.v1.yaml`, with reconciliation and
   advisory→blocking progression described in
   `go/internal/replaycoverage/README.md:1-161`.
@@ -248,7 +248,7 @@ Measured scale (all **exists**):
   parity, observability, evidence-packet schema, and failure policy.
 - **Exists (cross-surface only):** the eshu-mcp satellite's answer-parity
   tests prove HTTP/MCP/CLI agree on the canonical envelope for the **same** graph;
-  `go/internal/conformance/conformance_test.go` proves offline deterministic replay.
+  `go/tools/internal/conformance/conformance_test.go` proves offline deterministic replay.
 - **Correction — partial prior coverage exists (was overstated as a void).**
   `go/internal/replay/schedulereplay/scenario_test.go` already loads a committed
   cassette and asserts a **byte-identical canonical graph** across scripted
@@ -370,7 +370,7 @@ Design:
    the matrix's own drive mechanism. P3 built something narrower that does
    not go through any collector binary at all: the matrix
    (`scripts/verify-ifa-determinism.sh`) is a loop over the `ifa drive
-   -cassette <file> -workers N` verb (`go/cmd/ifa/drive.go`), which loads the
+   -cassette <file> -workers N` verb (`go/tools/cmd/ifa/drive.go`), which loads the
    cassette through `cassette.NewSource` (`drive.go:81-84`), wraps it in
    `concurrentreplay.NewSource`/`concurrentreplay.Driver{Workers: N}`
    (`drive.go:98-103`), and commits straight into a
@@ -451,7 +451,7 @@ Design:
    queue with its **own terminal condition**: `status NOT IN
    ('succeeded','superseded','dead_letter') = 0` — distinct from the B-12
    drain gate's `factWorkItemsResidualSQL`
-   (`go/cmd/golden-corpus-gate/drains.go:27-29`), which deliberately counts a
+   (`go/tools/cmd/golden-corpus-gate/drains.go:27-29`), which deliberately counts a
    `dead_letter` row **as residual** ("a drained pipeline has no dead
    letters"). Polling the B-12 residual condition on a deliberately
    dead-lettering Odù would never reach zero; the failure-path leg needs its
@@ -682,10 +682,10 @@ Decision:
 
 - **Repo:** the **eshu** main module (`github.com/eshu-hq/eshu/go`). Refuted the
   single-module assumption; Ifá is not a satellite module.
-- **Binary + package:** `go/cmd/ifa` (the deployable/CLI) + `go/internal/ifa`
+- **Binary + package:** `go/tools/cmd/ifa` (the deployable/CLI) + `go/internal/ifa`
   (the library), matching the existing **gate pattern** used by
-  `go/cmd/golden-corpus-gate`, `go/cmd/replay-coverage-gate`, and
-  `go/internal/devcmd/ci-gates`. Ifá registers in the path-triggered gate registry
+  `go/tools/cmd/golden-corpus-gate`, `go/tools/cmd/replay-coverage-gate`, and
+  `go/tools/internal/devcmd/ci-gates`. Ifá registers in the path-triggered gate registry
   `specs/ci-gates.v1.yaml` with an appropriate Tier/Category
   (`registry.go:1-100`), advisory first then blocking, mirroring
   `replaycoverage` progression.
@@ -835,7 +835,7 @@ These are hard constraints. Ifá reuses; it does not reimplement.
 ## Phasing
 
 **P0 — contract layer skeleton (no new runtime behavior).**
-Create `go/cmd/ifa` + `go/internal/ifa` with contract-only deps. Define the Odù
+Create `go/tools/cmd/ifa` + `go/internal/ifa` with contract-only deps. Define the Odù
 type over `facts.Envelope` and `LoadFacts`; wire the existing canonicalizer as
 the comparator. Register an **advisory** gate in `specs/ci-gates.v1.yaml`.
 Evidence: package builds, one Odù canonicalizes idempotently (reusing
@@ -885,7 +885,7 @@ collector-git/main.go). Evidence: driver passes `-race`; same Odù drains
 **P3 — determinism matrix + timing (determinism coverage generalized;
 shipped — see the Layer 2 addendum above for the measured tiered-fixture
 correction).** Run each Odù at N ∈ {1, 2, 4} via `ifa drive -cassette <file>
--workers N` (`go/cmd/ifa/drive.go`) against a fresh Postgres + graph backend
+-workers N` (`go/tools/cmd/ifa/drive.go`) against a fresh Postgres + graph backend
 per cell, and assert byte-identical canonical graph across N using the
 net-new `go/internal/ifa/graphdump` content-addressed graph dumper (not the
 fact-envelope canonicalizer — see the corrected Layer 2 item 3 above); enforce

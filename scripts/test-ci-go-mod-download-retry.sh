@@ -70,8 +70,9 @@ STUB
 	chmod +x "${bin_dir}/go"
 }
 
-# --- (a) default module-dir resolves to go/, unchanged from every existing
-#     call site (test.yml go-race, bench.yml, ifa-determinism-gate.yml). ---
+# --- (a) default module-dir resolves to go/ plus the nested go/tools
+#     module, covering every existing no-argument call site (test.yml
+#     go-race, bench.yml, ifa-determinism-gate.yml). ---
 case_a="${tmp_root}/case-a"
 install_fake_go "${case_a}/bin"
 pwd_log="${case_a}/pwd.log"
@@ -83,10 +84,18 @@ PATH="${case_a}/bin:${PATH}" \
 	ESHU_GO_DOWNLOAD_RETRY_DELAY=0 \
 	"${target}" >"${case_a}/out.log" 2>&1 || rc=$?
 check "default module-dir exits 0" "$([ "${rc}" -eq 0 ] && echo 0 || echo 1)"
-if [ -f "${pwd_log}" ] && [ "$(cat "${pwd_log}")" = "${repo_root}/go" ]; then
+if [ -f "${pwd_log}" ] && [ "$(head -n 1 "${pwd_log}")" = "${repo_root}/go" ]; then
 	check "default module-dir warms go/ (no argument, back-compat)" 0
 else
 	check "default module-dir warms go/ (no argument, back-compat)" 1
+fi
+# The nested go/tools module has its own dependency graph, so the default
+# pre-warm must warm it alongside go/ whenever go/tools/go.mod exists --
+# otherwise every go/tools CI job still hits a cold module cache.
+if [ -f "${pwd_log}" ] && rg -qx "${repo_root}/go/tools" "${pwd_log}"; then
+	check "default module-dir also warms nested go/tools" 0
+else
+	check "default module-dir also warms nested go/tools" 1
 fi
 
 # --- (b) an explicit module-dir warms a DIFFERENT module's cache, proving

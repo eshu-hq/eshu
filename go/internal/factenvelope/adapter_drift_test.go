@@ -4,8 +4,10 @@
 package factenvelope
 
 import (
+	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +216,24 @@ func fullySetSDKFact() sdkcollector.Fact {
 		},
 		Payload:    map[string]any{"resource_id": "res-1"},
 		Redactions: []sdkcollector.Redaction{{Field: "secret", Reason: "removed"}},
+	}
+}
+
+// TestGenerateDirectiveRepoRootStaysInsideTheWorktree pins the
+// //go:generate directive in generate.go: it runs the adapter from
+// go/tools, so -repo-root ../.. is the repository root. One extra ../
+// escapes the worktree and writes the generated file beside it (#13507
+// review F2).
+func TestGenerateDirectiveRepoRootStaysInsideTheWorktree(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("generate.go")
+	if err != nil {
+		t.Fatalf("read generate.go: %v", err)
+	}
+	if !strings.Contains(string(data), "-repo-root ../..\"") && !strings.Contains(string(data), "-repo-root ../.. ") {
+		t.Fatalf("generate.go must pass -repo-root ../.. (repository root from go/tools):\n%s", data)
+	}
+	if strings.Contains(string(data), "-repo-root ../../..") {
+		t.Fatalf("generate.go passes -repo-root ../../.., which escapes the worktree:\n%s", data)
 	}
 }

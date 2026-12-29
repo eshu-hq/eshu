@@ -453,7 +453,13 @@ def verify_proof_step_exact(
 ) -> None:
     """Require exact working-directory, env map, and run lines for a proof step."""
     lines = active_lines(step)
-    if len(lines) < 4 or lines[1] != "        working-directory: go" or lines[2] != "        env:":
+    # disposable_gate lives in the nested go/tools module (#13507) and runs
+    # one directory deeper than every parent-module proof group.
+    in_tools = group == "disposable_gate"
+    workdir = "go/tools" if in_tools else "go"
+    scripts_prefix = "../../scripts" if in_tools else "../scripts"
+    git_prefix = "../.." if in_tools else ".."
+    if len(lines) < 4 or lines[1] != f"        working-directory: {workdir}" or lines[2] != "        env:":
         raise ValueError(f"non-fail-closed proof step header for {group}")
     try:
         run_index = lines.index("        run: |")
@@ -478,16 +484,16 @@ def verify_proof_step_exact(
         '          test -z "${GOWORK:-}"',
         '          effective_config="$(go env GOFLAGS GOWORK)"',
         '          test -z "$effective_config"',
-        '          proof_status="$(git -C .. status --porcelain --untracked-files=all)"',
+        f'          proof_status="$(git -C {git_prefix} status --porcelain --untracked-files=all)"',
         '          test -z "$proof_status"',
         *(GROUP_PREAMBLES.get(group, ()) + (FRESHNESS_SCALE_PREAMBLE if group == "freshness_links_scale" else ())),
-        f'          selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group {group})"',
+        f'          selector="$(python3 {scripts_prefix}/lib/postgres_scheduled_runner.py --selector --group {group})"',
         f"          go test -json -race -count=1 -timeout={timeout} {package_path} "
         f'-run "${{selector}}"{arguments} | tee "${{RUNNER_TEMP}}/{group}.jsonl"',
-        f'          python3 ../scripts/lib/postgres_scheduled_runner.py --events "${{RUNNER_TEMP}}/{group}.jsonl" --group {group}',
+        f'          python3 {scripts_prefix}/lib/postgres_scheduled_runner.py --events "${{RUNNER_TEMP}}/{group}.jsonl" --group {group}',
         '          effective_config="$(go env GOFLAGS GOWORK)"',
         '          test -z "$effective_config"',
-        '          proof_status="$(git -C .. status --porcelain --untracked-files=all)"',
+        f'          proof_status="$(git -C {git_prefix} status --porcelain --untracked-files=all)"',
         '          test -z "$proof_status"',
     ]
     if lines[run_index + 1:] != expected_run:

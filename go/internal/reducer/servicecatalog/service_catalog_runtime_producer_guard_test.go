@@ -60,7 +60,7 @@ var runtimeWriterClasses = map[string]runtimeWriterClass{
 			"BuildCanonicalRuntimePlatformUpsert",
 		},
 	},
-	"cmd/ifa/materialize_workload_endpoints.go": {
+	"tools/cmd/ifa/materialize_workload_endpoints.go": {
 		excluded: "Ifá conformance harness seeding a test graph, not a reducer runtime path",
 	},
 	"internal/conformance/backend/corpus_answer_truth.go": {

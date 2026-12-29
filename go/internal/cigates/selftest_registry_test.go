@@ -93,8 +93,8 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 	}
 	appendRepoPaths(cases, "agent-canon", repoRoot, goalHookCases)
 	cases["parser-relationship-kit"] = append(cases["parser-relationship-kit"],
-		"go/internal/devcmd/ci-gates/parserkit/run.go",
-		"go/internal/devcmd/ci-gates/parserkit/contracts_test.go",
+		"go/tools/internal/devcmd/ci-gates/parserkit/run.go",
+		"go/tools/internal/devcmd/ci-gates/parserkit/contracts_test.go",
 	)
 
 	for gateID, paths := range cases {

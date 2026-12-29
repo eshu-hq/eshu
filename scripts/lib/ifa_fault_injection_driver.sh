@@ -166,7 +166,7 @@ assert_rationale_delta_truth() {
 
 # run_drain_gate polls the gate binary to the B-12 residual bound (0), which
 # folds in this gate's own dead_letter=0 requirement: factWorkItemsResidualSQL
-# (go/cmd/golden-corpus-gate/drains.go) counts a dead_letter row AS residual,
+# (go/tools/cmd/golden-corpus-gate/drains.go) counts a dead_letter row AS residual,
 # so a PASS here already proves no durable dead letter survived. The same
 # residual query also requires shared_projection_intents.completed_at IS NOT
 # NULL for every row, so a PASS here proves the SQL family's async

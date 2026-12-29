@@ -35,13 +35,16 @@
 #
 # Usage: scripts/ci/go-mod-download-retry.sh [module-dir]
 #   module-dir: path to the module to warm, relative to the repo root.
-#     Defaults to "go" (the app module) to keep every pre-#6615 call site
-#     working unchanged. Pass e.g. "sdk/go/collector" to warm a different
-#     module -- each go.mod in this repo has its own dependency graph, so
-#     warming go/ does not warm sdk/go/collector or sdk/go/factschema.
+#     With no argument it warms "go" (the app module) and, when
+#     go/tools/go.mod exists, the nested "go/tools" module alongside it --
+#     the tools module has its own dependency graph, so a default pre-warm
+#     that stopped at go/ left every go/tools job exposed to the same proxy
+#     flake on a cold cache. Pass e.g. "sdk/go/collector" to warm only a
+#     different module -- warming go/ does not warm sdk/go/collector or
+#     sdk/go/factschema.
 set -uo pipefail
 
-module_dir="${1:-go}"
+module_dir="${1:-}"
 attempts="${ESHU_GO_DOWNLOAD_ATTEMPTS:-3}"
 delay="${ESHU_GO_DOWNLOAD_RETRY_DELAY:-5}"
 
@@ -64,36 +67,54 @@ if ! [[ "${delay}" =~ ^[0-9]+$ ]]; then
 fi
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
-target_dir="${repo_root}/${module_dir}"
 
-# Validate the module dir up front, same reasoning as the attempts/delay
-# guards above: a `cd` into a missing directory under `set -uo pipefail`
-# (no `-e`) does not stop the script, so a typo'd module-dir would otherwise
-# report success having warmed nothing.
-if [[ ! -f "${target_dir}/go.mod" ]]; then
-	printf 'go-mod-download-retry: no go.mod at "%s" (module-dir "%s") -- nothing to warm\n' "${target_dir}" "${module_dir}" >&2
-	exit 2
+# warm_module downloads one module's dependencies with retries. It returns
+# nonzero instead of exiting so the no-argument default can warm more than
+# one module and still fail loud if any of them never resolves.
+warm_module() {
+	local mod_dir="$1"
+	local target_dir="${repo_root}/${mod_dir}"
+	local mod_delay="${delay}"
+	# Validate the module dir up front, same reasoning as the attempts/delay
+	# guards above: a `cd` into a missing directory under `set -uo pipefail`
+	# (no `-e`) does not stop the script, so a typo'd module-dir would
+	# otherwise report success having warmed nothing.
+	if [[ ! -f "${target_dir}/go.mod" ]]; then
+		printf 'go-mod-download-retry: no go.mod at "%s" (module-dir "%s") -- nothing to warm\n' "${target_dir}" "${mod_dir}" >&2
+		return 2
+	fi
+	cd "${target_dir}" || return 1
+	local attempt
+	for attempt in $(seq 1 "${attempts}"); do
+		# `go mod download` (NOT `... all`): plain download fetches what the
+		# main module needs to build and test, and leaves go.sum alone. `all`
+		# walks the whole module graph including transitive test dependencies
+		# and writes thousands of new go.sum lines, which would leave every
+		# CI run with a dirty tree.
+		if go mod download; then
+			[[ "${attempt}" -gt 1 ]] && echo "go-mod-download-retry: succeeded on attempt ${attempt}/${attempts} (${mod_dir})"
+			return 0
+		fi
+		if [[ "${attempt}" -eq "${attempts}" ]]; then
+			echo "go-mod-download-retry: still failing after ${attempts} attempt(s) for module \"${mod_dir}\"." >&2
+			echo "  A module download that fails every time is not the transient proxy" >&2
+			echo "  fault this wrapper exists for -- check the module actually resolves." >&2
+			return 1
+		fi
+		echo "go-mod-download-retry: attempt ${attempt}/${attempts} failed for module \"${mod_dir}\"; retrying in ${mod_delay}s" >&2
+		sleep "${mod_delay}"
+		mod_delay=$((mod_delay * 2))
+	done
+}
+
+if [[ -n "${module_dir}" ]]; then
+	warm_module "${module_dir}"
+	exit $?
 fi
 
-cd "${target_dir}" || exit 1
-
-for attempt in $(seq 1 "${attempts}"); do
-	# `go mod download` (NOT `... all`): plain download fetches what the main
-	# module needs to build and test, and leaves go.sum alone. `all` walks the
-	# whole module graph including transitive test dependencies and writes
-	# thousands of new go.sum lines, which would leave every CI run with a
-	# dirty tree.
-	if go mod download; then
-		[[ "${attempt}" -gt 1 ]] && echo "go-mod-download-retry: succeeded on attempt ${attempt}/${attempts} (${module_dir})"
-		exit 0
-	fi
-	if [[ "${attempt}" -eq "${attempts}" ]]; then
-		echo "go-mod-download-retry: still failing after ${attempts} attempt(s) for module \"${module_dir}\"." >&2
-		echo "  A module download that fails every time is not the transient proxy" >&2
-		echo "  fault this wrapper exists for -- check the module actually resolves." >&2
-		exit 1
-	fi
-	echo "go-mod-download-retry: attempt ${attempt}/${attempts} failed for module \"${module_dir}\"; retrying in ${delay}s" >&2
-	sleep "${delay}"
-	delay=$((delay * 2))
-done
+# No argument: the app module, plus the nested tools module when present.
+warm_module "go" || exit $?
+if [[ -f "${repo_root}/go/tools/go.mod" ]]; then
+	warm_module "go/tools" || exit $?
+fi
+exit 0

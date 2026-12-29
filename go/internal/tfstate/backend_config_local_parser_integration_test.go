@@ -110,7 +110,7 @@ func TestEvaluateBackendConfigLocalBackendThroughRealParser(t *testing.T) {
 	}
 
 	// This locator is exactly what golden-corpus-gate's own
-	// -print-local-backend-scope-id mode (go/cmd/golden-corpus-gate/local_backend_scope_id.go)
+	// -print-local-backend-scope-id mode (go/tools/cmd/golden-corpus-gate/local_backend_scope_id.go)
 	// must reproduce for the live gate's config-side/state-side join to
 	// agree; TestComputeLocalBackendScopeIDMatchesScopeLocatorHash cross-checks
 	// that duplicated formula against tfstate.ScopeLocatorHash

@@ -11,10 +11,10 @@ Two readers share the one statement:
 
 - the in-process family, `go/internal/storage/postgres/supply_chain_impact_family_live_test.go` and its
   faults file, which drive the real queue and handler at 1, 2 and 4 workers;
-- the Compose cell `cell_impact_family`, through `eshu-ifa impact-digest` (`go/cmd/ifa/impact_digest.go`).
+- the Compose cell `cell_impact_family`, through `eshu-ifa impact-digest` (`go/tools/cmd/ifa/impact_digest.go`).
 
 `Cassettes` lists the three committed cassettes the family drives, in commit order. The Compose cell's
-shell list is pinned to it by `go/cmd/ifa/impact_digest_test.go`.
+shell list is pinned to it by `go/tools/cmd/ifa/impact_digest_test.go`.
 
 ## Ownership Boundary
 

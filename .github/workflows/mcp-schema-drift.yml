@@ -23,7 +23,7 @@
 #   - Go code formatting changes (caught by lint/gofumpt separately).
 #
 # When this gate fails on a PR:
-#   1. Run: cd go && ../scripts/lib/capability-stub-satellite.sh \
+#   1. Run: cd go/tools && ../../scripts/lib/capability-stub-satellite.sh \
 #        go run ./cmd/capability-inventory -mode generate
 #      (or export ESHU_API_BASE_URL plus an admin/all-scope ESHU_API_KEY for
 #      a live satellite and run the bare `go run` instead)
@@ -264,17 +264,17 @@ jobs:
         run: bash scripts/test-capability-stub-satellite.sh
 
       - name: Run capability inventory verify
-        working-directory: go
+        working-directory: go/tools
         shell: bash
         run: |
           set -o pipefail
-          ../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
+          ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
 
       - name: Check MCP resource-only demo client
         run: python3 scripts/test-verify-demo-compose-answers-call-mcp-tool.py
 
       - name: Run capability docs and product-claim verify
-        working-directory: go
+        working-directory: go/tools
         shell: bash
         run: |
           set -o pipefail

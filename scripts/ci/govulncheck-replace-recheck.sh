@@ -25,9 +25,10 @@
 #      (see check_query_envelope): empty, non-JSON or reshaped output is a
 #      FAIL, never "no advisory".
 #   3. FAIL on a replace with no replacement version (a local path): nothing
-#      reviewable pins it -- except a nested module of the main module that
-#      lives in this repo. When ALL of the following hold, the replace skips
-#      the upstream query/differential above and instead gets
+#      reviewable pins it -- except an in-repo module on the main module's
+#      nesting boundary (nested under it, or its parent). When ALL of the
+#      following hold, the replace skips the upstream query/differential
+#      above and instead gets
 #      `govulncheck -scan package ./...` inside the replacement directory
 #      (a failure there is a FAIL); otherwise the local-path FAIL stands:
 #        - the replacement has no version and its path is relative (./ or ../);
@@ -36,8 +37,10 @@
 #        - <dir>/go.mod is git-tracked (absolute path: a cwd-relative
 #          pathspec fails from the module directory);
 #        - that go.mod's module line equals the replaced module path exactly;
-#        - the replaced path is strictly under the main-module path: nested
-#          only, so an in-repo-but-not-nested copy still fails closed;
+#        - the replaced and main-module paths are in a strict nesting
+#          relation in either direction (replaced under main, or main under
+#          replaced, e.g. go/tools replacing its parent go at ../), so a
+#          sibling or unrelated in-repo copy still fails closed;
 #        - go.mod requires a version of the replaced module to look up.
 # Nothing here is a hand-kept list: the modules come from `go list -m -json
 # all` and the advisories from the database. A replaced module with no
@@ -192,11 +195,12 @@ modules_json="${tmp_root}/modules.json"
 go list -m -json all >"${modules_json}"
 
 # is_nested_module_replace reports whether a version-less (local) replace
-# points at a nested module of the main module that lives in this repo.
+# points at an in-repo module on the main module's nesting boundary: nested
+# under the main module, or the parent the main module is nested under.
 # Every condition must hold; a missing main path, a non-relative replacement,
 # a directory outside the repo, an untracked go.mod, a module line that does
-# not name the replaced module exactly, or a replaced path that is not
-# strictly under the main module all report false and keep the local-path
+# not name the replaced module exactly, or paths with no strict nesting
+# relation in either direction all report false and keep the local-path
 # FAIL. Needs: git, awk on PATH (git is checked up front; awk is POSIX).
 is_nested_module_replace() {
 	local path="$1" repl_path="$2" repl_dir="$3" top nested_go_mod nested_mod
@@ -215,11 +219,16 @@ is_nested_module_replace() {
 	git ls-files --error-unmatch "${nested_go_mod}" >/dev/null 2>&1 || return 1
 	nested_mod="$(awk '$1 == "module" { print $2; exit }' "${nested_go_mod}")" || return 1
 	[ "${nested_mod}" = "${path}" ] || return 1
+	# Strict nesting in either direction: parent -> nested (replaced path
+	# under the main path) or nested -> parent (main path under the
+	# replaced path). The trailing slash keeps equality and siblings out.
 	case "${path}" in
-	"${main_path}/"*) ;;
-	*) return 1 ;;
+	"${main_path}/"*) return 0 ;;
 	esac
-	return 0
+	case "${main_path}" in
+	"${path}/"*) return 0 ;;
+	esac
+	return 1
 }
 
 # Write the replaced-module list to a file instead of feeding the loop through a
@@ -233,7 +242,8 @@ if ! jq -r 'select(.Replace != null) | [.Path, (.Version // "-"), .Replace.Path,
 fi
 
 # The main-module path bounds the nested-module exemption below: only a
-# replaced path strictly under it may take the nested branch. This runs after
+# replaced path in strict nesting relation to it (either direction) may
+# take the nested branch. This runs after
 # the replaced-listing gate so a broken jq still reports that first failure.
 if ! main_path="$(jq -r '[select(.Main == true) | .Path][0] // empty' "${modules_json}")"; then
 	fail "jq failed while reading the main module path from go list -m -json all"

@@ -339,9 +339,9 @@ check_output "guard: single-parent HEAD names the moved path" "go/internal/reduc
 rm -rf "$repo"
 
 # 12. SEGMENT BOUNDARY. Moving go/cmd/<tool>/foo.go to
-#     go/internal/devcmd/<tool>/foo.go makes the unprefixed vacated needle
+#     go/tools/internal/devcmd/<tool>/foo.go makes the unprefixed vacated needle
 #     "cmd/<tool>/foo.go" a substring of the repointed path
-#     "go/internal/devcmd/<tool>/foo.go". The gate must require a left
+#     "go/tools/internal/devcmd/<tool>/foo.go". The gate must require a left
 #     path-segment boundary so repointed references pass while genuinely
 #     dangling "go/cmd/<tool>/foo.go" or "cmd/<tool>/foo.go" references fail.
 repo="$(new_repo)"
@@ -351,9 +351,9 @@ printf 'See go/cmd/demo/run.go and cmd/demo/run.go\n' >"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "add cmd demo"
 base_sha="$(git -C "$repo" rev-parse HEAD)"
-mkdir -p "$repo/go/internal/devcmd/demo"
-git -C "$repo" mv go/cmd/demo/run.go go/internal/devcmd/demo/run.go
-printf 'See go/internal/devcmd/demo/run.go and internal/devcmd/demo/run.go\n' >"$repo/docs/guide.md"
+mkdir -p "$repo/go/tools/internal/devcmd/demo"
+git -C "$repo" mv go/cmd/demo/run.go go/tools/internal/devcmd/demo/run.go
+printf 'See go/tools/internal/devcmd/demo/run.go and internal/devcmd/demo/run.go\n' >"$repo/docs/guide.md"
 git -C "$repo" add -A
 git -C "$repo" commit -qm "move cmd demo to internal/devcmd"
 set +e
@@ -370,6 +370,68 @@ rc=$?
 set -e
 check "segment boundary: genuine go/cmd reference still fails" 1 "$rc"
 check_output "segment boundary: names the moved go/cmd path" "go/cmd/demo/run.go" "$out"
+rm -rf "$repo"
+
+# 13. DOWNWARD SUFFIX MOVE. Moving go/cmd/demo/run.go to
+#     go/tools/cmd/demo/run.go embeds the vacated needle "cmd/demo/run.go"
+#     as a path-segment suffix of the target, so a repointed reference must
+#     pass — but a line mixing the repointed path AND a stale copy must fail.
+repo="$(new_repo)"
+mkdir -p "$repo/go/cmd/demo"
+printf 'package main\n' >"$repo/go/cmd/demo/run.go"
+printf 'See go/cmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "add cmd demo run"
+base_sha="$(git -C "$repo" rev-parse HEAD)"
+mkdir -p "$repo/go/tools/cmd/demo"
+git -C "$repo" mv go/cmd/demo/run.go go/tools/cmd/demo/run.go
+printf 'See go/tools/cmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "move cmd demo down to go/tools"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+rc=$?
+set -e
+check "downward suffix: repointed go/tools path passes" 0 "$rc"
+printf 'See go/tools/cmd/demo/run.go and go/cmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "mix repointed and stale on one line"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+rc=$?
+set -e
+check "downward suffix: mixed stale plus repointed on one line fails" 1 "$rc"
+check_output "downward suffix: mixed line names the stale path" "go/cmd/demo/run.go" "$out"
+rm -rf "$repo"
+
+# 14. UPWARD MOVE (no suffix embedding). Moving go/tools/cmd/demo/run.go up
+#     to go/cmd/demo/run.go: the target does NOT embed the vacated needle
+#     "tools/cmd/demo/run.go", so stripping the target from a dangling
+#     "go/tools/cmd/demo/run.go" reference must not make it pass.
+repo="$(new_repo)"
+mkdir -p "$repo/go/tools/cmd/demo"
+printf 'package main\n' >"$repo/go/tools/cmd/demo/run.go"
+printf 'See go/tools/cmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "add tools cmd demo run"
+base_sha="$(git -C "$repo" rev-parse HEAD)"
+mkdir -p "$repo/go/cmd/demo"
+git -C "$repo" mv go/tools/cmd/demo/run.go go/cmd/demo/run.go
+git -C "$repo" commit -qm "move tools cmd demo up to go/cmd"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+rc=$?
+set -e
+check "upward move: dangling go/tools reference fails" 1 "$rc"
+check_output "upward move: names the dangling go/tools path" "go/tools/cmd/demo/run.go" "$out"
+printf 'See go/cmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "repoint upward move"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+rc=$?
+set -e
+check "upward move: repointed go/cmd path passes" 0 "$rc"
 rm -rf "$repo"
 
 # Markdown-path cases (11-11d) live in test-verify-moved-file-refs-md.sh.

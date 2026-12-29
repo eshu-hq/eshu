@@ -355,7 +355,7 @@ while IFS="${tab}" read -r kind old new; do
     #
     # Anchor the left edge to a path-segment boundary so a vacated prefix like
     # "cmd/ci-gates/await.go" does not match a repointed path whose directory
-    # name merely ends in that segment ("go/internal/devcmd/ci-gates/await.go").
+    # name merely ends in that segment ("go/tools/internal/devcmd/ci-gates/await.go").
     needle="${old#go/}"
     escaped_needle="$(printf '%s' "${needle}" | sed -e 's/[][\.^$*+?(){}|]/\\&/g')"
     set +e
@@ -377,6 +377,27 @@ while IFS="${tab}" read -r kind old new; do
   while IFS= read -r hit; do
     [ -n "${hit}" ] || continue
     hit_file="${hit%%:*}"
+    # A correctly repointed reference to the rename target can still
+    # contain the vacated needle as a suffix: moving go/cmd/x to
+    # go/tools/cmd/x leaves "cmd/x" inside the new path, and the
+    # left-edge anchor (a slash) matches it. Strip every occurrence of
+    # the rename target from the line and skip the hit when no needle
+    # remains outside the target. Only strip when the target actually
+    # embeds "/${needle}" as a path-segment suffix: on an upward move
+    # (go/tools/cmd/x -> go/cmd/x) the target does not, and stripping
+    # its bare form from a dangling go/tools/... reference would erase
+    # the needle and pass a genuinely stale citation.
+    if [ "${kind:-go}" != "md" ] && [ -n "${new}" ]; then
+      case "/${new}" in
+        *"/${needle}")
+          stripped="${hit//${new}/}"
+          stripped="${stripped//${new#go/}/}"
+          if ! printf '%s' "${stripped}" | grep -q -E -- "(^|[^A-Za-z0-9_-])${escaped_needle}"; then
+            continue
+          fi
+          ;;
+      esac
+    fi
     if allowed "${hit_file}:${old}"; then
       continue
     fi

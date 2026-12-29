@@ -131,7 +131,7 @@ fixture_consumer_dirs_for() {
 _repo="$(changed_repo claude_md CLAUDE.md)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
 assert_contains "claude_md_selects_internal_runtime" "./internal/runtime" "${_got}"
-assert_not_contains "claude_md_does_not_select_golden_corpus_gate" "./cmd/golden-corpus-gate" "${_got}"
+assert_not_contains "claude_md_does_not_select_golden_corpus_gate" "./tools/cmd/golden-corpus-gate" "${_got}"
 
 _repo="$(changed_repo agents_md AGENTS.md)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
@@ -139,7 +139,7 @@ assert_contains "agents_md_selects_internal_runtime" "./internal/runtime" "${_go
 
 _repo="$(changed_repo golden_snapshot testdata/golden/e2e-20repo-snapshot.json)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_contains "golden_snapshot_selects_golden_corpus_gate" "./cmd/golden-corpus-gate" "${_got}"
+assert_contains "golden_snapshot_selects_golden_corpus_gate" "./tools/cmd/golden-corpus-gate" "${_got}"
 assert_not_contains "golden_snapshot_does_not_select_internal_runtime" "./internal/runtime" "${_got}"
 
 # #5944 makes ci-gate-registry's local.test_command execute its self-tests for
@@ -165,7 +165,7 @@ assert_empty "nested_golden_dir_is_not_the_root_testdata_golden" "${_got}"
 _repo="$(changed_repo both_fixtures CLAUDE.md testdata/golden/e2e-20repo-snapshot.json)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
 assert_contains "both_changed_selects_internal_runtime" "./internal/runtime" "${_got}"
-assert_contains "both_changed_selects_golden_corpus_gate" "./cmd/golden-corpus-gate" "${_got}"
+assert_contains "both_changed_selects_golden_corpus_gate" "./tools/cmd/golden-corpus-gate" "${_got}"
 
 _repo="$(changed_repo unrelated_go_change go/internal/query/handler.go)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"

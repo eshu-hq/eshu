@@ -118,7 +118,7 @@ hooks use a plugin-stripped config copy.
 
 | Lane | Passes when |
 |---|---|
-| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path that a gate definition, a workflow or a `.pre-commit-config.yaml` hook entry names; none is under `.github/`, `go/internal/review/`, `go/internal/devcmd/ci-gates/`, `go/internal/cigates/`, or is one of the hook scripts; a test, fixture or golden file that already exists may only gain lines after its last line (no deleted, changed or inserted line); no added line disables a test (`t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, `test.run`, `test.skip`, `os.Args` in a Go test, a bare `return` in a test file, `exit 0` or `return 0` in a test script, `\|\| true`, and similar) |
+| `tier-s` | the branch only grew since the anchor, within 5 files, 60 changed lines and 20 net-new Markdown lines; every file is Markdown, shell, JSON, YAML, a test or a fixture; none is a gate, hook or agent-rule path or a path that a gate definition, a workflow or a `.pre-commit-config.yaml` hook entry names; none is under `.github/`, `go/tools/internal/review/`, `go/tools/internal/devcmd/ci-gates/`, `go/internal/cigates/`, or is one of the hook scripts; a test, fixture or golden file that already exists may only gain lines after its last line (no deleted, changed or inserted line); no added line disables a test (`t.Skip`, `// +build`, `os.Exit(`, `TestMain(`, `testing.Short`, `test.run`, `test.skip`, `os.Args` in a Go test, a bare `return` in a test file, `exit 0` or `return 0` in a test script, `\|\| true`, and similar) |
 | `rebase-identical` | history was rewritten and each anchor commit replays onto `origin/main` to exactly the tree the branch holds |
 | `row-4a` | a rebase with up to 2 conflicted tier S files and at most 10 choice lines |
 | `conflict-fix` | a rebase with one conflicted file of any type (not a gate or agent-rule path) and at most 10 choice lines |
@@ -135,7 +135,7 @@ for 60 minutes. "Go ahead" and "ship it" mint nothing. Where a harness has no
 prompt hook, the owner runs this in their own terminal:
 
 ```bash
-go -C go run ./internal/devcmd/ci-gates review-attest owner-order --branch <branch> --note "push it"
+go -C go/tools run ./internal/devcmd/ci-gates review-attest owner-order --branch <branch> --note "push it"
 ```
 
 The command refuses when it has an agent ancestor. Tokens live in
@@ -148,7 +148,7 @@ checkout in two stages. Stage 1 is offline (`GOPROXY=off`, fixed in the script),
 so a cold toolchain or module cache fails in milliseconds instead of waiting on a
 network. If it builds, Go decides the push. If it fails, a shell ancestry walk
 (`scripts/lib/review-attest-fallback.sh`, reading the same basename list as Go,
-`go/internal/review/attestation/agent-executables.txt`) classifies the push:
+`go/tools/internal/review/attestation/agent-executables.txt`) classifies the push:
 
 | Walk result | What happens |
 |---|---|
@@ -159,7 +159,7 @@ network. If it builds, Go decides the push. If it fails, a shell ancestry walk
 An agent push on a dead network can wait on Go's own dial timeout (about 30 s)
 in stage 2 before it is refused. No variable or flag picks the stage or bypasses
 the agent class; the hook test's force-agent override can only force the agent
-class, never the human class (see `go/internal/review/attestation/README.md`).
+class, never the human class (see `go/tools/internal/review/attestation/README.md`).
 
 Every decision appends one JSON line to
 `<git-common-dir>/eshu-review/push-log.jsonl` (time, class, signal, branch, sha,

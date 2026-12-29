@@ -1,0 +1,30 @@
+# go/tools nested-module move (#13507): module-relative baseline keys,
+# historical fixture records, and variable-resolved paths that still
+# resolve after the move.
+#
+# The deadcode baseline keys findings by module-relative path. The moved
+# packages now deadcode-scan from go/tools, where the same
+# module-relative strings (`internal/review/...`) resolve unchanged, so
+# repointing those rows to repo-relative go/tools/... paths would break
+# the matching they exist for. (The golangci eshu-plugin baseline rows
+# were instead regenerated to their go/tools-relative keys.) The golden
+# snapshot, guard/ifa/deploy
+# testdata, and the terraform fixture are frozen records whose prose names
+# paths as they stood when recorded. capability-stub-satellite.sh builds
+# its stub path from a go_dir that already points at go/tools. The
+# invariants exceptions row is frozen evidence (sha:path at the corpus
+# commit) whose whole point is the pre-move location.
+go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/cmd/golden-corpus-gate/local_backend_scope_id.go
+go/internal/ifa/testdata/iamcanperform/ifa-iam-can-perform-family-expected-edges.json:go/cmd/ifa/assert_edges_scan.go
+go/tools/internal/deploy/testdata/8871-eshu-deploy-census.md:go/internal/deploy/extraction_census_test.go
+go/tools/internal/deploy/testdata/8871-eshu-deploy-contract.md:go/internal/deploy/extraction_contract_test.go
+scripts/lib/capability-stub-satellite.sh:go/cmd/capability-inventory/stub_satellite.go
+specs/agents-invariant-audit/exceptions.tsv:go/cmd/ifa/drive.go
+specs/go-deadcode-baseline.v1.txt:go/internal/review/attestation/classify.go
+specs/go-deadcode-baseline.v1.txt:go/internal/review/attestation/orders/token.go
+specs/go-deadcode-baseline.v1.txt:go/internal/review/attestation/pushlog.go
+specs/go-deadcode-baseline.v1.txt:go/internal/review/attestation/testrepo/repo.go
+testdata/golden/e2e-20repo-snapshot.json:go/cmd/golden-corpus-gate/graph_bolt.go
+testdata/golden/e2e-20repo-snapshot.json:go/cmd/golden-corpus-gate/local_backend_scope_id.go
+testdata/golden/e2e-20repo-snapshot.json:go/cmd/golden-corpus-gate/query.go
+tests/fixtures/ecosystems/terraform_local_backend_demo/main.tf:go/cmd/golden-corpus-gate/local_backend_scope_id.go

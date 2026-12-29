@@ -84,6 +84,45 @@ runs:
       working-directory: tools/codemod
       shell: bash
       run: go test ./... -count=1
+    # go/tools is a nested Go module (own go.mod), so the go/ steps below
+    # cannot see it — same shape as tools/codemod above. Unlike codemod it
+    # keeps the full custom plugin set (filelength, eshuclock, eshunolint,
+    # eshuexhaustive): golangci-lint resolves plugin paths relative to the
+    # config file, and the generated copy lives in /tmp, so its plugin
+    # paths are rewritten to absolute workspace paths (a ../../ rewrite
+    # would resolve to /tools from /tmp/eshu-ci).
+    # Whole-module go/tools tests run in the go-race lane (with helm and
+    # ESHU_DEPLOY_CHECKOUT), not here.
+    - name: Pre-warm go/tools modules
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt') || contains(fromJSON(inputs.gates), 'go-lint') || contains(fromJSON(inputs.gates), 'go-vet') || contains(fromJSON(inputs.gates), 'go-build')) }}
+      shell: bash
+      run: scripts/ci/go-mod-download-retry.sh go/tools
+    - name: Prepare golangci config for go/tools
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt') || contains(fromJSON(inputs.gates), 'go-lint')) }}
+      shell: bash
+      run: |
+        sed "s|path: ../tools/golangci-lint-|path: $PWD/tools/golangci-lint-|g" \
+          go/.golangci.yml > /tmp/eshu-ci/golangci-go-tools.yml
+    - name: Check gofumpt formatting on go/tools
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-fmt')) }}
+      working-directory: go/tools
+      shell: bash
+      run: golangci-lint fmt --diff --config /tmp/eshu-ci/golangci-go-tools.yml ./...
+    - name: Lint go/tools
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
+      working-directory: go/tools
+      shell: bash
+      run: golangci-lint run --allow-parallel-runners --config /tmp/eshu-ci/golangci-go-tools.yml ./...
+    - name: Vet go/tools
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-vet')) }}
+      working-directory: go/tools
+      shell: bash
+      run: go vet ./...
+    - name: Build go/tools
+      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-build')) }}
+      working-directory: go/tools
+      shell: bash
+      run: go build ./...
     - name: Lint Go
       if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
       working-directory: go
@@ -126,6 +165,11 @@ runs:
     - name: Run go vet in smoke
       if: ${{ !cancelled() && (inputs.mode == 'smoke' && contains(fromJSON(inputs.gates), 'go-vet')) }}
       working-directory: go
+      shell: bash
+      run: go vet ./...
+    - name: Run go vet on go/tools in smoke
+      if: ${{ !cancelled() && (inputs.mode == 'smoke' && contains(fromJSON(inputs.gates), 'go-vet')) }}
+      working-directory: go/tools
       shell: bash
       run: go vet ./...
     # #12600: the live-tests ledger declares every *_proof_test.go without a

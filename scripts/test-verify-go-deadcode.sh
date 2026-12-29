@@ -17,7 +17,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=71 # pinned; update when adding or removing a case
+expected_assertions=76 # pinned; update when adding or removing a case
 note_ok() { printf 'ok - %s\n' "$1"; pass=$((pass + 1)); }
 note_fail() { printf 'not ok - %s\n' "$1" >&2; fail=$((fail + 1)); }
 note_skip() { printf 'skip - %s (%s)\n' "$1" "$2"; skips=$((skips + 1)); }
@@ -484,6 +484,8 @@ fake_pid="$(cat "${fake_pid_file}" 2>/dev/null || true)"
 [ -z "${fake_pid}" ] || kill -KILL "${fake_pid}" 2>/dev/null || true
 verdict "watcher stops once the verifier is SIGKILLed" "${watch_ok}"
 
+# shellcheck source=scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh
+source "${repo_root}/scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh"
 printf 'pass=%d fail=%d skip=%d\n' "${pass}" "${fail}" "${skips}"
 if [ "${fail}" -ne 0 ]; then exit 1; fi
 if [ $((pass + skips)) -ne "${expected_assertions}" ]; then
@@ -492,8 +494,6 @@ if [ $((pass + skips)) -ne "${expected_assertions}" ]; then
   exit 1
 fi
 
-# Signal (#12605) and internal/testutil (#12627) cases live in their own
-# suites, each pinning its own assertion total, so every file stays under
-# the script line cap.
+# Signal (#12605) and testutil (#12627) suites pin their own assertion totals.
 bash "${repo_root}/scripts/test-verify-go-deadcode-signals.sh"
 bash "${repo_root}/scripts/test-verify-go-deadcode-testutil.sh"

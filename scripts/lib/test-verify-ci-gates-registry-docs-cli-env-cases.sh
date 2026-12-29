@@ -142,7 +142,7 @@ check_docs_cli_env_refs_trigger_parity() {
     else
       probe="${input}"
     fi
-    selection="$(printf '%s\n' "${probe}" | (cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
+    selection="$(printf '%s\n' "${probe}" | (cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+docs-cli-env-refs[[:space:]]' >/dev/null ||
       fail "${probe} does not select docs-cli-env-refs (via trigger ${input})"
@@ -154,14 +154,14 @@ check_docs_cli_env_refs_trigger_parity() {
   # The known consumers that motivated the gate: docs pages and the CLI/env
   # code whose references they cite must select it, not merely match a line.
   for input in 'docs/public/reference/cli-reference.md' 'docs/internal/testing/profiling-and-concurrency.md' 'go/cmd/eshu-admin/root.go' 'go/internal/cli/config/config.go' 'go/internal/env/registry/entries.go' 'scripts/test-verify-docs-cli-env-refs.sh' 'scripts/lib/test-verify-docs-cli-env-refs-segment-cases.sh'; do
-    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
+    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+docs-cli-env-refs[[:space:]]' >/dev/null ||
       fail "${input} does not select docs-cli-env-refs"
   done
 
-  for input in 'go/cmd/docs-cli-env-refs/main.go' 'go/internal/capabilitycatalog/data/surface-inventory.generated.json'; do
-    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
+  for input in 'go/tools/cmd/docs-cli-env-refs/main.go' 'go/internal/capabilitycatalog/data/surface-inventory.generated.json'; do
+    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+capability-surface-inventory[[:space:]]' >/dev/null ||
       fail "${input} does not select capability-surface-inventory"

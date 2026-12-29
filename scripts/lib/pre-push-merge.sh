@@ -176,6 +176,9 @@ step_merge_vet() {
 		printf 'HEAD already contains %s (%s): merge tree %s is HEAD'"'"'s own tree; vetting %s whole-module.\n' \
 			"${base}" "${base_commit:0:12}" "${tree}" "${repo_root}/go"
 		( cd "${repo_root}/go" && go vet ./... ) || status=1
+		if [[ -f "${repo_root}/go/tools/go.mod" ]]; then
+			( cd "${repo_root}/go/tools" && go vet ./... ) || status=1
+		fi
 		return "${status}"
 	fi
 	if [[ -n "${dirty}" ]]; then
@@ -203,6 +206,9 @@ step_merge_vet() {
 	printf 'vetting merge tree %s = HEAD %s + %s %s (in %s)\n' \
 		"${tree}" "${head:0:12}" "${base}" "${base_commit:0:12}" "${work}"
 	( cd "${work}/go" && go vet ./... ) || status=1
+	if [[ -f "${work}/go/tools/go.mod" ]]; then
+		( cd "${work}/go/tools" && go vet ./... ) || status=1
+	fi
 	rm -rf "${root}.lock"
 	return "${status}"
 }

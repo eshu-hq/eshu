@@ -13,7 +13,7 @@
 # review), not from the worktree. An edit to it therefore takes a reviewed
 # receipt before it widens anything, and a delta that touches this file is never
 # tier S (the path is also fixed in Go). Treat every edit here as a contract
-# change: update go/internal/review/attestation/README.md and
+# change: update go/tools/internal/review/attestation/README.md and
 # docs/internal/testing/pre-push-merge.md in the same PR.
 #
 # Path matchers share one shape. A path matches when ANY field matches:
@@ -55,8 +55,8 @@ excluded_paths:
     - "scripts/lib/"
     - "docs/public/reference/local-testing/"
     - "docs/internal/testing/"
-    - "go/internal/review/"
-    - "go/internal/devcmd/ci-gates/"
+    - "go/tools/internal/review/"
+    - "go/tools/internal/devcmd/ci-gates/"
     - "go/internal/cigates/"
   exact:
     - ".pre-commit-config.yaml"

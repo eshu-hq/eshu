@@ -245,7 +245,16 @@ run_one() {
 	export ESHU_NEO4J_DATABASE="${database}" ESHU_LIVE_GRAPH_DATABASE="${database}"
 	setup_seconds=$((SECONDS - started))
 	started=$SECONDS
-	(cd "${repo_root}/go" && go test -tags "${tags}" -count=1 "${package}" -run "^(${tests})$") || status=$?
+	# go/tools/... packages live in the nested go/tools module: run them
+	# from go/tools with the tools/ prefix stripped, never from go/.
+	local pkg_dir="${repo_root}/go" pkg_arg="${package}"
+	case "${package}" in
+	./tools/*)
+		pkg_dir="${repo_root}/go/tools"
+		pkg_arg="./${package#./tools/}"
+		;;
+	esac
+	(cd "${pkg_dir}" && go test -tags "${tags}" -count=1 "${pkg_arg}" -run "^(${tests})$") || status=$?
 	test_seconds=$((SECONDS - started))
 	cleanup_started=$SECONDS
 	if [[ "${use_compose}" == "1" ]]; then

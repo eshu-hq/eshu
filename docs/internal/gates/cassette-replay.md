@@ -40,7 +40,7 @@ go test ./internal/conformance -count=1
 $EDITOR internal/conformance/testdata/starter-spec.yaml
 go run ./cmd/collector-<record-capable-collector> -mode=record \
   -cassette-file=internal/conformance/testdata/starter-cassette.json
-$EDITOR internal/conformance/observe.go
+$EDITOR go/tools/internal/conformance/observe.go
 go test ./internal/conformance -count=1
 ```
 
@@ -54,7 +54,7 @@ removal and `collector-aws-cloud` (pseudonymized, see
 in-tree record pilot remains; out-of-tree collectors should substitute their
 own record-capable binary after adding the same recorder seam.
 
-After recording real collector facts, update `internal/conformance/observe.go` so
+After recording real collector facts, update `go/tools/internal/conformance/observe.go` so
 `Observe` maps those fact kinds into the node, edge, correlation, property, and
 evidence observations expected by `internal/conformance/testdata/starter-spec.yaml`.
 The starter `Observe` seam intentionally rejects unknown fact kinds; leaving it
@@ -313,9 +313,9 @@ pre-PR gate before pushing.
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-(cd go && go test ./internal/conformance -count=1)
+(cd go/tools && go test ./internal/conformance -count=1)
 (cd go && go test ./internal/replay/... -count=1)
-(cd go && go test ./cmd/replay-coverage-gate ./internal/replaycoverage -count=1)
+(cd go/tools && go test ./cmd/replay-coverage-gate -count=1) and (cd go && go test ./internal/replaycoverage -count=1)
 bash scripts/test-verify-replay-coverage-gate.sh
 bash scripts/verify-replay-coverage-gate.sh --blocking
 make pre-pr
@@ -325,8 +325,8 @@ For generated replay dashboard updates, refresh through the owning test:
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-(cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard)
-(cd go && go test ./cmd/replay-coverage-gate/ -update-report)
+(cd go/tools && go test ./cmd/replay-coverage-gate/ -update-dashboard)
+(cd go/tools && go test ./cmd/replay-coverage-gate/ -update-report)
 ```
 
 For API/MCP/CLI golden truth, also run the golden-corpus gate commands named in

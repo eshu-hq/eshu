@@ -21,7 +21,12 @@ if [[ ! -d "${go_dir}" ]]; then
 	exit 1
 fi
 
-cd "${go_dir}"
+# warm_module warms one Go module directory. The nested go/tools module has
+# its own dependency graph, so it is warmed separately from its own dir.
+warm_module() {
+	local warm_dir="$1" warm_prefix="$2"
+	cd "${warm_dir}"
+	local module_prefix="${warm_prefix}"
 
 tmp_list="$(mktemp)"
 trap 'rm -f "${tmp_list}"' EXIT
@@ -85,3 +90,9 @@ printf 'warm-go-race-cache: phase 2 — building ./... with -race\n'
 go build -race ./...
 t2="$(date +%s)"
 printf 'warm-go-race-cache: phase 2 finished in %ds (total %ds)\n' "$((t2 - t1))" "$((t2 - t0))"
+}
+
+(warm_module "${go_dir}" "${module_prefix}")
+if [[ -z "${GO_RACE_CACHE_WARM_GO_DIR:-}" && -f "${repo_root}/go/tools/go.mod" ]]; then
+	(warm_module "${repo_root}/go/tools" "github.com/eshu-hq/eshu/go/tools")
+fi

@@ -52,14 +52,14 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// adoption; no document/ocr or document/media adoption target
 		// remains in-tree.
 		{
-			path: "../doctruth/extractor.go",
+			path: "../../tools/internal/doctruth/extractor.go",
 			calls: []string{
 				"EncodeClaimCandidate",
 				"EncodeEntityMention",
 			},
 		},
 		{
-			path: "../doctruth/verifier.go",
+			path: "../../tools/internal/doctruth/verifier.go",
 			calls: []string{
 				"EncodeEvidencePacket",
 				"EncodeFinding",

@@ -348,4 +348,11 @@ probe --shard 1/3 >/dev/null 2>&1 && fail "unsupported shard count passed"
 probe --shard 1/4 --no-compose --results "${seed_dir}/unsafe.json" >/dev/null 2>&1 &&
     fail "ambient backend run can emit a CI coverage result"
 
+# Nested go/tools module packages (e.g. ./tools/cmd/golden-corpus-gate) must
+# run inside go/tools with ./tools/ stripped rather than failing in go/.
+rg -q 'pkg_dir="\$\{repo_root\}/go/tools"' "${script}" ||
+    fail "run-live-backend-tests.sh must dispatch ./tools/* packages from go/tools"
+rg -q 'pkg_arg="\./\$\{package#\./tools/\}"' "${script}" ||
+    fail "run-live-backend-tests.sh must strip ./tools/ when running in go/tools"
+
 printf 'test-run-live-backend-tests: static probes passed (%s targets, %s planned runs)\n' "${#lines[@]}" "${#plan[@]}"

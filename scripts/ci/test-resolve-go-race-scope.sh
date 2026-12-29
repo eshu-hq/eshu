@@ -66,6 +66,24 @@ assert_scope "multi-package _test.go-only PR sorts and dedupes packages" \
 	'go/internal/storage/postgres/a_test.go' \
 	'go/internal/alpha/a_test.go'
 
+# 3b. go/tools-only *_test.go PR scopes to tools:-prefixed packages.
+mkdir -p "${fake_repo}/go/tools/internal/beta"
+printf 'package beta\n' >"${fake_repo}/go/tools/internal/beta/b_test.go"
+assert_scope "go/tools-only _test.go scopes to tools: package" \
+	pull_request changed-tests '[1]' 'tools:./internal/beta' \
+	'go/tools/internal/beta/b_test.go'
+
+# 3c. Mixed go/ + go/tools/ *_test.go PR scopes both module groups.
+assert_scope "mixed go and go/tools _test.go scopes both groups" \
+	pull_request changed-tests '[1]' './internal/alpha tools:./internal/beta' \
+	'go/internal/alpha/a_test.go' \
+	'go/tools/internal/beta/b_test.go'
+
+# 3d. go/tools production .go stays full.
+assert_scope "go/tools production .go stays full" \
+	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
+	'go/tools/internal/beta/b.go'
+
 # 4. Mixed *_test.go + production .go -> full 12 shards.
 assert_scope "mixed _test.go and production .go stays full" \
 	pull_request full '[1,2,3,4,5,6,7,8,9,10,11,12]' '' \
@@ -225,6 +243,23 @@ if [[ "$(cat "${log_file}")" == 'test -count=1 -race -timeout 900s -p 2 ./intern
 else
 	bad "run-go-race-shard.sh changed-tests unexpected args: $(cat "${log_file}")"
 fi
+
+# tools:-prefixed packages run from go/tools, never from go/.
+printf 'module example/tools\n' >"${fake_repo}/go/tools/go.mod"
+: >"${log_file}"
+(
+	cd "${fake_repo}/go"
+	PATH="${bin_dir}:${PATH}" GO_LOG_FILE="${log_file}" \
+		GITHUB_EVENT_NAME=pull_request GO_RACE_SCOPE=changed-tests \
+		GO_RACE_PACKAGES='./internal/alpha tools:./internal/beta' \
+		bash "${runner}" >/dev/null
+)
+if [[ "$(cat "${log_file}")" == *'test -count=1 -race -timeout 900s -p 2 ./internal/alpha'* && "$(cat "${log_file}")" == *'test -count=1 -race -timeout 900s -p 2 ./internal/beta'* ]]; then
+	ok "run-go-race-shard.sh changed-tests races go/tools packages in their own module"
+else
+	bad "run-go-race-shard.sh changed-tests tools routing unexpected: $(cat "${log_file}")"
+fi
+rm -f "${fake_repo}/go/tools/go.mod"
 
 # Empty GO_RACE_PACKAGES in changed-tests mode must fail closed.
 if (

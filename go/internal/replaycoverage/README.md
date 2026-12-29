@@ -10,7 +10,7 @@ Docker-free; backend-required scenarios run in their named proof gates.
 
 It is the typed, unit-tested logic; the orchestration that loads the registries,
 writes the report, and sets the exit code lives in
-[`cmd/replay-coverage-gate`](../../cmd/replay-coverage-gate).
+[`go/tools/cmd/replay-coverage-gate`](../../tools/cmd/replay-coverage-gate).
 
 ## What it reconciles
 
@@ -159,7 +159,7 @@ no marker, a marker on a job that can still run, a marker that cannot be checked
 a blank or unknown name, and a row with no local command are invalid and fail the
 gate. To bring the surfaces back, re-enable the gate or point the
 manifest rows at a gate that runs. The dashboard regenerates through
-`cd go && go test ./cmd/replay-coverage-gate/ -update-dashboard`.
+`cd go/tools && go test ./cmd/replay-coverage-gate/ -update-dashboard`.
 
 ## Advisory → blocking
 

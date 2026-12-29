@@ -19,7 +19,7 @@ lanes never exercise.
 
 ## What it does
 
-`go/cmd/read-api-latency-gate` (driven by `scripts/verify-read-api-latency-gate.sh`):
+`go/tools/cmd/read-api-latency-gate` (driven by `scripts/verify-read-api-latency-gate.sh`):
 
 1. Brings up the Docker Compose Postgres+Neo4j pair.
 2. Builds a deterministic seed plan (`BuildSeedPlan`) that distributes a
@@ -397,12 +397,12 @@ common dir.
 ## Focused (credential-free) proof
 
 ```bash
-cd go && go test ./cmd/read-api-latency-gate -count=1
+cd go/tools && go test ./cmd/read-api-latency-gate -count=1
 ```
 
 This exercises the seed-distribution logic, route selection, the sweep's
 p95/warmup/timeout/4xx/5xx handling, and budget parsing/evaluation without a
-database — see `go/cmd/read-api-latency-gate/README.md` for the invariants
+database — see `go/tools/cmd/read-api-latency-gate/README.md` for the invariants
 those tests pin. `gate_seeded_violation_test.go` is the seeded-violation
 RED/GREEN proof: an injected slow handler against a tight budget reports a
 breach, and the same handler with the injected delay removed does not.

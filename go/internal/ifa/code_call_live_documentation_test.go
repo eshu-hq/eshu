@@ -84,7 +84,7 @@ func TestMaterializedEdgeLiveProofDocumentationMatchesWiring(t *testing.T) {
 			},
 		},
 		{
-			path: filepath.Join("go", "cmd", "ifa", "README.md"),
+			path: filepath.Join("go", "tools", "cmd", "ifa", "README.md"),
 			required: []string{
 				"`sql_relationships`, `code_calls`,\n  `documentation_edges`, `rationale_edges`, and `repo_dependency`",
 				"nine SQL edges, five code-call edges, five documentation edges, three full\n  rationale records, and seven repository-dependency edges exactly",

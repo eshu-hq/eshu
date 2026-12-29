@@ -42,7 +42,7 @@ before collection if the retirement path stops biting.
 - **B-12 snapshot** (`testdata/golden/e2e-20repo-snapshot.json`) is the contract
   the live run is diffed against. Update it only under review when graph or query
   behaviour changes intentionally — never to paper over drift.
-- **`golden-corpus-gate`** (`go/cmd/golden-corpus-gate`) is the typed,
+- **`golden-corpus-gate`** (`go/tools/cmd/golden-corpus-gate`) is the typed,
   unit-tested assertion binary.
 - **`scripts/verify-golden-corpus-gate.sh`** is the orchestrator that brings up
   Postgres + the graph backend, runs `bootstrap-index` and the bounded demotion
@@ -120,7 +120,7 @@ explanation, the same review bar as the B-12 snapshot.
 Static and unit checks (no Docker):
 
 ```bash
-cd go && go test ./cmd/golden-corpus-gate -count=1
+cd go/tools && go test ./cmd/golden-corpus-gate -count=1
 bash scripts/test-verify-golden-corpus-gate.sh
 ```
 
@@ -166,7 +166,7 @@ sole supported graph backend.
 Run the local unit and static checks (no Docker):
 
 ```bash
-cd go && go test ./cmd/golden-corpus-gate -count=1
+cd go/tools && go test ./cmd/golden-corpus-gate -count=1
 bash scripts/test-verify-golden-corpus-gate.sh
 ```
 

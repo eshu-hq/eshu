@@ -47,12 +47,14 @@ record_peak() {
 }
 
 # testutil_pass_enabled <pkgs> <module_dir>: true when the verifier is running
-# its default ./cmd/... ./internal/devcmd/... scope on a Go module that contains
-# internal/testutil. Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the
-# test harness or a single-command local check) run Pass 1 alone.
+# a default scope (./cmd/... on the go/ module since internal/devcmd moved
+# to go/tools, or the historical ./cmd/... ./internal/devcmd/... on a
+# single-module override) on a Go module that contains internal/testutil.
+# Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the test harness
+# or a single-command local check) run Pass 1 alone.
 testutil_pass_enabled() {
   local scope_pkgs="$1" mod_dir="$2"
-  [ "${scope_pkgs}" = "./cmd/... ./internal/devcmd/..." ] && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
+  { [ "${scope_pkgs}" = "./cmd/..." ] || [ "${scope_pkgs}" = "./cmd/... ./internal/devcmd/..." ]; } && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
 }
 
 # strip_testutil_findings <in_file> <out_file> removes findings whose module-
@@ -222,4 +224,139 @@ run_testutil_pass() {
     exit 2
   fi
   tu_ran=1
+}
+
+# run_tools_module_pass runs the go/tools deadcode pass (default scope
+# only) and sets tools_ran=1. It runs with -filter= so unreachable
+# functions in the parent go/ module (a replace-linked dependency) are
+# reported too: a parent function is dead only when neither module's
+# commands can reach it, so the caller intersects the two modules'
+# parent findings. Output splits into ${tmp_root}/tools-raw.txt
+# (go/tools-module findings, tools-relative) and
+# ${tmp_root}/tools-parent-raw.txt (parent findings, go/-relative, the
+# shape Pass 1 and the baseline store). Caller supplies the same state
+# as run_testutil_pass plus repo_root, tools_pkgs, and run_deadcode.
+# shellcheck disable=SC2154,SC2034
+run_tools_module_pass() {
+  module_dir="${repo_root}/go/tools"
+  dc_rc=0
+  : >"${time_file}"
+  active_gomemlimit="${gomemlimit}"
+  # tools_pkgs is an intentional word-split list.
+  # shellcheck disable=SC2086
+  run_deadcode "${gomemlimit}" -filter= ${tools_pkgs} >"${tmp_root}/tools-all-raw.txt" 2>"${tmp_root}/tools-stderr.txt" &
+  dc_pid=$!
+  wait "${dc_pid}" || dc_rc=$?
+  dc_pid=""
+  record_peak "$(gnu_time_rss_kib)" "${gomemlimit}"
+  if [ "${dc_rc}" -ne 0 ]; then
+    trap - TERM HUP INT
+    stop_pdeath_watch
+    stop_memory_watch
+    report_memory
+    printf 'verify-go-deadcode: deadcode failed over %s %s\n' "${module_dir}" "${tools_pkgs}" >&2
+    sed 's/^/    | /' "${tmp_root}/tools-stderr.txt" >&2
+    exit 2
+  fi
+  # Parent-module findings print absolute (outside the tools cwd);
+  # tools-module findings print tools-relative or absolute under
+  # go/tools/. Everything else (toolchain, module cache) is dropped.
+  awk -v root="${repo_root}" '
+    index($0, root "/go/tools/") == 1 { print substr($0, length(root "/go/tools/") + 1); next }
+    index($0, root "/go/") == 1 { print "PARENT\t" substr($0, length(root "/go/") + 1); next }
+    /^(cmd|internal|pkg)\// { print }
+  ' "${tmp_root}/tools-all-raw.txt" >"${tmp_root}/tools-split.txt"
+  awk -F '\t' '$1 != "PARENT"' "${tmp_root}/tools-split.txt" >"${tmp_root}/tools-raw.txt"
+  awk -F '\t' '$1 == "PARENT" { print $2 }' "${tmp_root}/tools-split.txt" >"${tmp_root}/tools-parent-raw.txt"
+  # deadcode only reports on packages loaded into the tools program,
+  # so absence from tools-parent-raw proves tools-reachability only
+  # for loaded parent packages. Record the loaded parent package dirs
+  # (go/-relative) so the caller keeps Pass 1 findings for every
+  # parent package the tools roots never load.
+  # shellcheck disable=SC2086
+  if ! (cd "${module_dir}" && go list -test -deps -f '{{.ImportPath}}' ${tools_pkgs}) >"${tmp_root}/tools-imports.txt" 2>"${tmp_root}/tools-golist-stderr.txt"; then
+    trap - TERM HUP INT
+    stop_pdeath_watch
+    stop_memory_watch
+    report_memory
+    printf 'verify-go-deadcode: go list failed over %s %s\n' "${module_dir}" "${tools_pkgs}" >&2
+    sed 's/^/    | /' "${tmp_root}/tools-golist-stderr.txt" >&2
+    exit 2
+  fi
+  local parent_mod
+  parent_mod="$(cd "${repo_root}/go" && GOWORK=off go list -m | head -n 1)"
+  awk -v pfx="${parent_mod}/" 'index($0, pfx) == 1 { print substr($0, length(pfx) + 1) }' "${tmp_root}/tools-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/tools-loaded-parent-dirs.txt"
+  tools_ran=1
+}
+
+# assemble_current_findings merges Pass 1 (testutil-stripped when Pass 2
+# ran) and Pass 2 into the parent-module current set, then, when the
+# go/tools pass ran, combines both modules' views of parent packages:
+# a Pass 1 finding drops only when its package is loaded by the tools
+# roots and the tools pass does not report it (reachable from tools
+# mains/tests), and a tools-pass parent finding joins when its
+# package is never loaded by the parent roots (Pass 1 could not see
+# it; internal/testutil stays Pass 2's sole authority when Pass 2
+# ran). Tools-module findings union in. Writes ${current}, sorted.
+# shellcheck disable=SC2154,SC2034
+assemble_current_findings() {
+  local parts=("${raw_file}")
+  if [ "${tu_ran}" -eq 1 ]; then
+    strip_testutil_findings "${raw_file}" "${tmp_root}/pass1-filtered.txt"
+    parts=("${tmp_root}/pass1-filtered.txt" "${tmp_root}/testutil-raw.txt")
+  fi
+  cat "${parts[@]}" | LC_ALL=C sort -u >"${tmp_root}/parent-current.txt"
+  if [ "${tools_ran:-0}" -eq 1 ] && [ -s "${tmp_root}/tools-loaded-parent-dirs.txt" ]; then
+    # Lookup files load in BEGIN via getline, never multi-file FNR == 1
+    # counting: FNR == 1 never fires on a 0-line file, so an empty
+    # tools-parent-raw would misclassify every parent-current line as a
+    # tools finding and silently drop all parent findings.
+    awk -v f1="${tmp_root}/tools-loaded-parent-dirs.txt" -v f2="${tmp_root}/tools-parent-raw.txt" '
+      BEGIN {
+        while ((getline line < f1) > 0) loaded[line] = 1
+        close(f1)
+        while ((getline line < f2) > 0) toolsdead[line] = 1
+        close(f2)
+      }
+      {
+        path = $0
+        sub(/:.*/, "", path)
+        dir = path
+        sub(/\/[^\/]*$/, "", dir)
+        if ((dir in loaded) && !($0 in toolsdead)) next
+        print
+      }
+    ' "${tmp_root}/parent-current.txt" >"${tmp_root}/parent-dead-both.txt"
+    if ! (cd "${repo_root}/go" && go list -test -deps -f '{{.ImportPath}}' ./cmd/...) >"${tmp_root}/parent-imports.txt" 2>"${tmp_root}/parent-golist-stderr.txt"; then
+      printf 'verify-go-deadcode: go list failed over %s ./cmd/...\n' "${repo_root}/go" >&2
+      sed 's/^/    | /' "${tmp_root}/parent-golist-stderr.txt" >&2
+      exit 2
+    fi
+    local parent_mod
+    parent_mod="$(cd "${repo_root}/go" && GOWORK=off go list -m | head -n 1)"
+    awk -v pfx="${parent_mod}/" 'index($0, pfx) == 1 { print substr($0, length(pfx) + 1) }' "${tmp_root}/parent-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/parent-loaded-dirs.txt"
+    awk -v tu="${tu_ran}" -v f1="${tmp_root}/parent-loaded-dirs.txt" '
+      BEGIN {
+        while ((getline line < f1) > 0) loaded[line] = 1
+        close(f1)
+      }
+      {
+        path = $0
+        sub(/:.*/, "", path)
+        dir = path
+        sub(/\/[^\/]*$/, "", dir)
+        if (dir in loaded) next
+        if (tu == 1 && index(path, "internal/testutil/") == 1) next
+        print
+      }
+    ' "${tmp_root}/tools-parent-raw.txt" >"${tmp_root}/tools-only-parent-dead.txt"
+  else
+    cp "${tmp_root}/parent-current.txt" "${tmp_root}/parent-dead-both.txt"
+    : >"${tmp_root}/tools-only-parent-dead.txt"
+  fi
+  if [ "${tools_ran:-0}" -eq 1 ]; then
+    cat "${tmp_root}/parent-dead-both.txt" "${tmp_root}/tools-only-parent-dead.txt" "${tmp_root}/tools-raw.txt" | LC_ALL=C sort -u >"${current}"
+  else
+    cp "${tmp_root}/parent-dead-both.txt" "${current}"
+  fi
 }

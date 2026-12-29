@@ -3,7 +3,7 @@ version: v1
 # Public product claims that are broader than a single capability-state marker.
 # The docs gate validates these rows with:
 #
-#   cd go && go run ./cmd/capability-inventory -mode docs
+#   cd go/tools && go run ./cmd/capability-inventory -mode docs
 #
 # -mode product-claims runs the same ledger check without the
 # capability-state/collector-state marker scan; product-claim-ledger.yml uses
@@ -47,13 +47,13 @@ claims:
       - id: incident.context.read
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/doctruth, internal/apicontract]
-    implementation_paths: [go/internal/doctruth, go/internal/apicontract]
+    owner_packages: [tools/internal/doctruth, internal/apicontract]
+    implementation_paths: [go/tools/internal/doctruth, go/internal/apicontract]
     mcp_surfaces: [list_documentation_findings, get_incident_context]
     deterministic_evidence_source: "Capability matrix proof signals and query/doctruth tests verify deterministic documentation findings and incident context reads."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/doctruth -count=1"
+      command: "cd go/tools && go test ./internal/doctruth -count=1"
       signals:
         - capability: documentation_findings.list
           kind: go_test
@@ -157,7 +157,7 @@ claims:
     deterministic_evidence_source: "Graph-backed query handlers and MCP routing tests prove the deterministic blast-radius read path."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./cmd/golden-corpus-gate -run '^TestGoldenSnapshotSourceBackedRemainingRows$' -count=1"
+      command: "cd go/tools && go test ./cmd/golden-corpus-gate -run '^TestGoldenSnapshotSourceBackedRemainingRows$' -count=1"
       signals:
         - capability: platform_impact.blast_radius
           kind: compose_e2e
@@ -249,7 +249,7 @@ claims:
     deterministic_evidence_source: "The generated capability catalog artifact carries owner, maturity, surfaces, proof signals, known gaps, linked issues, and docs."
     semantic_output: not_used
     proof:
-      command: "cd go && go run ./cmd/capability-inventory -mode verify"
+      command: "cd go/tools && go run ./cmd/capability-inventory -mode verify"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list
@@ -273,7 +273,7 @@ claims:
     deterministic_evidence_source: "API and MCP tests compare against the same embedded capability catalog artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1"
+      command: "(cd go/tools && go test ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1) && (cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1)"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list

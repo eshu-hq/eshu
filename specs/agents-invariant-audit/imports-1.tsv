@@ -12,30 +12,30 @@ c21e1b2d5c	not-a-ban	- **`ESHU_NORNICDB_CANONICAL_GROUPED_WRITES` is a conforman
 1ae07ca56f	ban	from:internal/query/... internal/secretcrypto/...
 c92bc83812	not-a-ban	- The CI `dirgate` job must stay dedicated and depend on the trusted `pr-plan`.
 f349231434	not-a-ban	Why: the `graph` subcommand tree is fully wired in `graph.go` and the `graphCmd` var is defined there, while everything that is not flag reading, printing, or the exit-code contract belongs in a packa
-4e656abeda	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
-7913e3fe27	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+4e656abeda	ban	from:go/tools/cmd/fact-envelope-adapter internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+7913e3fe27	ban	from:go/tools/cmd/fact-kind-registry internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
 223bcaaaab	not-a-ban	`diff.go` - the pure schema-comparison logic (no git dependency).
-9805d1cdf3	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
+9805d1cdf3	ban	from:go/tools/cmd/factschema-diff from:go/tools/cmd/payload-usage-manifest internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver std:net/http internal/telemetry/... ext:go.opentelemetry.io/otel
 1be1ffb122	none	file-scoped rule (diff.go only); targets are judged per package and this package main does file IO elsewhere
 4d0ede5bcb	not-a-ban	- **The pure assertion core lives in `go/internal/goldengate`, not here.** The snapshot contract (`snapshot.go`), the `Finding`/`Report` accumulator (`report.go`), and every `Evaluate*` function (`eva
-f569b85994	ban	internal/collector/... internal/parser/...
+f569b85994	ban	from:go/tools/cmd/ifa internal/collector/... internal/parser/...
 4d1062a893	ban	from:internal/ifa/graphdump ext:github.com/neo4j/neo4j-go-driver
 9911e2ee65	not-a-ban	Do not make JWT minting unconditional: the #4971 browser-auth suite depends on `access_token` staying byte-stable (`"mock-access-token"`) since it never reads that field.
 cdcd385e4d	ban	internal/storage/...
-f69070f47b	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/telemetry/... ext:go.opentelemetry.io/otel
+f69070f47b	ban	from:go/tools/cmd/mock-prometheus-mimir internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/collector/... internal/telemetry/... ext:go.opentelemetry.io/otel
 5ca28df22c	none	bans a category (runtime dependencies) without naming any package or module
 ecf7db6e56	not-a-ban	Do not add derivation, parsing, or comparison logic here — it belongs in `go/internal/payloadusage` so `go/internal/reducer`'s drift-lock test (`TestPayloadUsageManifest`) can call the same logic with
 1d5c33193f	not-a-ban	Any new port or dependency must be wired here, not scattered through `main.go` or `config.go`.
 e1d2f6af56	not-a-ban	The live gate's RED/GREEN evidence and any future `SeedPlan` diffing depend on this.
 eacf0fad7d	not-a-ban	It sets the visibility map the way autovacuum does in production; without it an Index Only Scan (the entity search walk) read 32 to 512 buffers depending on how far autovacuum had got when the sweep s
 1a4155fae6	not-a-ban	`main.go` holds `buildReducerService` (config + dependency setup + the `reducer.DefaultHandlers` composition root + the returned `reducer.Service`).
-92ec6f22ce	ban	nonstd
+92ec6f22ce	ban	from:go/tools/cmd/tagged-vet-cache nonstd
 287b318a75	not-a-ban	`rename.go` (`-allow-internal-import-rename`) exempts one internal import substitution per file and nothing more.
 53f7e36894	not-a-ban	The manifest literal lives here: a grant-typed parent-side manifest would import-cycle (see `code.go`).
 5a1cecdb0d	ban	testonly internal/...
-7495d53221	ban	internal/parser/... internal/reducer/... internal/query/... internal/storage/...
-b771cf34c8	ban	internal/telemetry/... ext:go.opentelemetry.io/otel internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/...
-aaa9f51d15	ban	internal/reducer/... internal/query/... internal/mcp/... internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver
+7495d53221	ban	from:go/tools/internal/accuracygate internal/parser/... internal/reducer/... internal/query/... internal/storage/...
+b771cf34c8	ban	from:go/tools/internal/accuracygate internal/telemetry/... ext:go.opentelemetry.io/otel internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/...
+aaa9f51d15	ban	from:go/tools/internal/admissionaudit internal/reducer/... internal/query/... internal/mcp/... internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver
 2d02ede8e2	not-a-ban	- Keep criteria stable because `query` response limitations and `answerquality` scorecard failures depend on them.
 65276c26be	not-a-ban	- `ComposeLifecycles` rollback semantics — the rollback-on-Start-failure guarantee is relied on by multi-server binaries to avoid resource leaks; changing the behavior requires evidence that no binary
 ad88b4c964	ban	std:database/sql std:net/http ext:github.com/neo4j/neo4j-go-driver ext:github.com/jackc/pgx

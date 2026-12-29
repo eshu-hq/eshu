@@ -19,6 +19,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
     local:
       command: "bash scripts/dev/precommit-go.sh fmt-all"
@@ -52,6 +53,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/test-precommit-go-cgo-cflags.sh"
       - "scripts/test-precommit-go-nested-module.sh"
@@ -103,21 +105,21 @@ gates:
       - "tools/codemod/**"
       - "tools/go-mutate/**"
       - "go/.golangci-exported.yml"
-      - "go/internal/devcmd/doc-comment-lint/**"
+      - "go/tools/internal/devcmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
       - "scripts/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/.golangci-exported.yml"
-      - "go/internal/devcmd/doc-comment-lint/**"
+      - "go/tools/internal/devcmd/doc-comment-lint/**"
       - "scripts/verify-exported-doc-comments.sh"
       - "scripts/test-exported-doc-comments.sh"
       - "scripts/lib/gate-diff-base.sh"
       - "scripts/lib/gate-fix-hint.sh"
     local:
       # revive's exported rule through golangci-lint --new-from-rev, plus
-      # go/internal/devcmd/doc-comment-lint for placeholder comments. New-code scope
+      # go/tools/internal/devcmd/doc-comment-lint for placeholder comments. New-code scope
       # because 662 existing exported identifiers lack a good comment
       # (2026-12-04); a separate config because golangci-lint has no
       # per-linter new-only switch (see go/.golangci-exported.yml).
@@ -218,6 +220,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/test-precommit-go-filecap.sh"
       - "scripts/lib/test-precommit-go-filecap-cases.sh"
@@ -293,17 +296,17 @@ gates:
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/verify-dirgate.sh"
-      - "go/internal/devcmd/dirgate/**"
+      - "go/tools/internal/devcmd/dirgate/**"
     self_test_triggers:
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/verify-dirgate.sh"
-      - "go/internal/devcmd/dirgate/**"
+      - "go/tools/internal/devcmd/dirgate/**"
     local:
       command: "bash scripts/dev/precommit-go.sh dirgate-all"
       pre_push: floor
-      test_command: "cd go && env -u GOROOT go test -count=1 ./internal/devcmd/dirgate/"
+      test_command: "cd go/tools && env -u GOROOT go test -count=1 ./internal/devcmd/dirgate/"
     ci:
       workflow: test.yml
       # A dedicated job that needs only pr-plan, selected on every change

@@ -89,7 +89,7 @@ const remoteValidationBaselineHeaderProse = `# specs/remote-validation-baseline.
 # (the artifact question is per-ref, not per-row).
 #
 # Regenerate with:
-#   cd go && go run ./cmd/capability-inventory -mode remote-validation -update
+#   cd go/tools && go run ./cmd/capability-inventory -mode remote-validation -update
 #
 `
 

@@ -374,7 +374,7 @@ case "${cmd}" in
 		# Directory-size and naming gate (issue #6054), pre-commit variant:
 		# judges the directories of the staged files against the merge base.
 		# The commit message does not exist yet, so a growth trailer is only a
-		# note here; pre-push and CI enforce it. See go/internal/devcmd/dirgate/README.md.
+		# note here; pre-push and CI enforce it. See go/tools/internal/devcmd/dirgate/README.md.
 		bash "${repo_root}/scripts/verify-dirgate.sh" --pre-commit "$@"
 		exit "$?"
 		;;
@@ -404,9 +404,9 @@ case "${cmd}" in
 		# gate — and passes a live ESHU_API_BASE_URL through untouched, so
 		# the fetch path is identical either way. Regeneration still needs
 		# the same inputs (see the failure hint).
-		( cd "${go_dir}" && bash "${script_root}/scripts/lib/capability-stub-satellite.sh" \
+		( cd "${go_dir}/tools" && bash "${script_root}/scripts/lib/capability-stub-satellite.sh" \
 			go run ./cmd/capability-inventory -mode verify >/dev/null ) \
-			|| die "capability surface inventory is stale — run: cd go && ../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
+			|| die "capability surface inventory is stale — run: cd go/tools && ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode generate"
 		;;
 	telemetry)
 		# The telemetry-coverage gate (static-contract-gates.yml): a new metric
@@ -415,7 +415,7 @@ case "${cmd}" in
 		git -C "${repo_root}" fetch --no-tags origin main >/dev/null 2>&1 || true
 		base="origin/main"
 		git -C "${repo_root}" rev-parse --verify "${base}" >/dev/null 2>&1 || base="HEAD~1"
-		( cd "${go_dir}" && ESHU_TELEMETRY_COVERAGE_BASE="${base}" go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root "${repo_root}" )
+		( cd "${go_dir}/tools" && ESHU_TELEMETRY_COVERAGE_BASE="${base}" go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root "${repo_root}" )
 		;;
 	lint-all)
 		# Whole-module golangci-lint (./...), not just changed packages (catches
@@ -480,18 +480,9 @@ case "${cmd}" in
 		run_gosec_all gosec-all
 		;;
 	govulncheck)
-		# Whole-module govulncheck against the Go vulnerability database,
-		# mirroring security-scan.yml. `-scan package` (not the default symbol
-		# mode) avoids the x/tools SSA panic on Go 1.26 generics. Needs network
-		# to fetch the vuln database.
-		bin="$(ensure_govulncheck)"
-		( cd "${go_dir}" && "${bin}" -scan package ./... ) \
-			|| die "govulncheck: vulnerabilities found (see output above)"
-		# A go.mod replace hides its module from the scan above (govulncheck
-		# looks advisories up by the replacement path); mirror the CI re-check
-		# (#10212). It finds govulncheck on PATH.
-		PATH="$(dirname "${bin}"):${PATH}" bash "${script_root}/scripts/ci/govulncheck-replace-recheck.sh" "${go_dir}" \
-			|| die "govulncheck: replaced-module re-check failed (see output above)"
+		# shellcheck source=../lib/precommit-go-govulncheck.sh
+		source "${script_root}/scripts/lib/precommit-go-govulncheck.sh"
+		run_govulncheck
 		;;
 	*)
 		die "unknown subcommand '${cmd}' (want fmt|lint|lint-all|fmt-all|filecap|filecap-all|dirgate|dirgate-all|gosec|gosec-all|gosec-changed|govulncheck|surface|telemetry|cache-paths|golangci-bin)"

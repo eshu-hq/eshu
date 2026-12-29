@@ -212,7 +212,7 @@ rm -rf "${phase_timing_zero_width_dir}"
 # ---------------------------------------------------------------------------
 # #5837 P2 review: an impossible accounting state must be a hard failure, not
 # a silently clamped or negative phase duration.
-# go/cmd/golden-corpus-gate/timing.go only asserts `observedSecs <= ceiling`
+# go/tools/cmd/golden-corpus-gate/timing.go only asserts `observedSecs <= ceiling`
 # (an upper bound), so a negative duration used to pass a gated, non-advisory
 # check with nobody looking. Reproduced pre-fix: over-exclusion emitted
 # graph_query=-7, and an _end stamp set with _start deleted emitted roughly
@@ -256,7 +256,7 @@ rm -rf "${phase_timing_over_exclusion_dir}"
 # 10s window with a -5s bracket used to silently emit window - excluded =
 # 10 - (-5) = 15, an inflated phase duration LONGER than the window that
 # supposedly contains it, with nothing to catch it because
-# go/cmd/golden-corpus-gate/timing.go only asserts an upper bound. This case
+# go/tools/cmd/golden-corpus-gate/timing.go only asserts an upper bound. This case
 # is the round-8 review regression guard for the per-bracket
 # `bracket_span < 0` check specifically: deleting just that check (leaving the
 # aggregate `phase_graph_query_excluded > phase_graph_query_window` check

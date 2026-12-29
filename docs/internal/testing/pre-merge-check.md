@@ -1,6 +1,6 @@
 # Pre-Merge Check
 
-`ci-gates pre-enqueue-check` (`go/internal/devcmd/ci-gates/preenqueue/`) is a read-only check that fails closed.
+`ci-gates pre-enqueue-check` (`go/tools/internal/devcmd/ci-gates/preenqueue/`) is a read-only check that fails closed.
 Maintainers run it immediately before approving a merge. It was written for the
 merge-queue enqueue step. `main` has had no merge queue since 2026-10-16, so
 the `merge-queue` arm reads an absent queue and passes with `queue empty`. This
@@ -11,7 +11,7 @@ reviewers inspect one report instead of re-running each query.
 
 ```bash
 GH_TOKEN="$(gh auth token --user <account>)" \
-  (cd go && go run ./internal/devcmd/ci-gates pre-enqueue-check --repo-root .. <pr-number> <expected-head-sha>)
+  (cd go/tools && go run ./internal/devcmd/ci-gates pre-enqueue-check --repo-root ../.. <pr-number> <expected-head-sha>)
 ```
 
 `<expected-head-sha>` is the full 40-character SHA that passed review. The
@@ -19,7 +19,7 @@ script uses the ambient `gh` authentication. On a machine where the active
 `gh` account cannot read the repository, prefix `GH_TOKEN` as shown above.
 `PRE_ENQUEUE_REPO=owner/name` overrides the repository slug from `gh repo view`, and
 `PRE_ENQUEUE_REMOTE` overrides the git remote (default `origin`). The script reads
-the ruleset-required contexts by running `go -C go run ./internal/devcmd/ci-gates contexts`,
+the ruleset-required contexts by running `go -C go/tools run ./internal/devcmd/ci-gates contexts`,
 so it needs Go on `PATH`. `PRE_ENQUEUE_CI_GATES` replaces that command and
 `PRE_ENQUEUE_REGISTRY` the registry path. The script splits
 `PRE_ENQUEUE_CI_GATES` on whitespace and honors no quoting, so a path or
@@ -66,10 +66,10 @@ objects only, and `git merge-tree --write-tree` writes loose objects only.
 ## Self-test
 
 ```bash
-cd go && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
+cd go/tools && go test -race -count=1 ./internal/devcmd/ci-gates/preenqueue/...
 ```
 
-The self-test is hermetic in Go (`go/internal/devcmd/ci-gates/preenqueue/`).
+The self-test is hermetic in Go (`go/tools/internal/devcmd/ci-gates/preenqueue/`).
 Injectable fakes serve per-case GitHub data (check runs, commit statuses,
 GraphQL merge-queue and review-thread responses, `reviewd` verdicts, and
 superseded `filter=all` attempts), while real local bare git repositories stand

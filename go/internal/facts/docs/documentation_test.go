@@ -413,6 +413,14 @@ func TestDocumentationFamilyProducersAreStandaloneSatellites(t *testing.T) {
 			t.Errorf("producer %s still points at excised in-tree path %q in %s", p.ID, p.Path, p.Repository)
 		}
 	}
+	// The doctruth verifier moved into the nested go/tools module
+	// (#13507); its producer path must name the new location, not the
+	// vacated go/internal/doctruth.
+	if p, ok := byID["doctruth-verifier"]; !ok {
+		t.Error("missing doctruth-verifier producer")
+	} else if p.Path != "go/tools/internal/doctruth" {
+		t.Errorf("doctruth-verifier Path = %q, want %q", p.Path, "go/tools/internal/doctruth")
+	}
 	for id, wantRepo := range wantSatellites {
 		p, ok := byID[id]
 		if !ok {

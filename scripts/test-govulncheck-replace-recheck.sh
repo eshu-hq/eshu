@@ -26,6 +26,10 @@
 #   red:   a nested replace with an untracked go.mod                -> exit 1
 #   red:   an in-repo local replace NOT under the main module      -> exit 1
 #   red:   a nested replace whose scan fails                       -> exit 1
+#   green: a nested main module replacing its tracked parent       -> exit 0
+#   red:   a nested->parent replace whose scan fails               -> exit 1
+#   red:   a nested->parent replace with a module-line mismatch    -> exit 1
+#   red:   a sibling in-repo replace from a nested main module     -> exit 1
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -119,6 +123,22 @@ mkdir -p "${tmp_root}/outside/mod"
 printf 'module example.com/out\n\ngo 1.26\n' >"${tmp_root}/outside/mod/go.mod"
 nested_outside="${main_module}
 {\"Path\":\"example.com/out\",\"Version\":\"v1.0.0\",\"Replace\":{\"Path\":\"../../outside/mod\",\"Dir\":\"${tmp_root}/outside/mod\"}}"
+# Nested->parent fixtures: the main module is example.com/sub and replaces
+# its parent example.com at a tracked in-repo directory (the go/tools ->
+# go shape). The sibling fixture shares the example.com parent but nests
+# in neither direction, so it must stay red.
+mkdir -p "${tmp_root}/repo/parent" "${tmp_root}/repo/parent-mismatch" "${module}/sibling"
+printf 'module example.com\n\ngo 1.26\n' >"${tmp_root}/repo/parent/go.mod"
+printf 'module example.com/other\n\ngo 1.26\n' >"${tmp_root}/repo/parent-mismatch/go.mod"
+printf 'module example.com/sibling\n\ngo 1.26\n' >"${module}/sibling/go.mod"
+git -C "${tmp_root}/repo" add parent/go.mod parent-mismatch/go.mod mod/sibling/go.mod
+nested_main_module='{"Path":"example.com/sub","Main":true}'
+parent_green="${nested_main_module}
+{\"Path\":\"example.com\",\"Version\":\"v1.0.0\",\"Replace\":{\"Path\":\"../parent\",\"Dir\":\"${tmp_root}/repo/parent\"}}"
+parent_mismatch="${nested_main_module}
+{\"Path\":\"example.com\",\"Version\":\"v1.0.0\",\"Replace\":{\"Path\":\"../parent-mismatch\",\"Dir\":\"${tmp_root}/repo/parent-mismatch\"}}"
+sibling_red="${nested_main_module}
+{\"Path\":\"example.com/sibling\",\"Version\":\"v1.0.0\",\"Replace\":{\"Path\":\"./sibling\",\"Dir\":\"${module}/sibling\"}}"
 osv_open='{"osv":{"id":"GO-2026-6909","affected":[{"package":{"name":"example.com/up"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"}]}]}]}}'
 osv_fixed='{"osv":{"id":"GO-2026-6909","affected":[{"package":{"name":"example.com/up"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.1.0"}]}]}]}}'
 osv_badid='{"osv":{"id":"GO-2026-6909.*","affected":[{"package":{"name":"example.com/up"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"}]}]}]}}'
@@ -210,15 +230,20 @@ RAW_QUERY="govulncheck: something went wrong" run_case "non-JSON query output is
 RAW_QUERY='[1,2]' run_case "a non-object JSON value is red" 1 "${replaced_module}" "" pass pass "unrecognized govulncheck query output"
 
 # Nested-module exemption: a version-less replace that points at a tracked
-# in-repo module nested under the main module skips the upstream
-# query/differential and gets `govulncheck -scan package ./...` inside the
-# replacement instead. Every other local replace stays red.
+# in-repo module in strict nesting relation to the main module (nested
+# under it, or its parent) skips the upstream query/differential and gets
+# `govulncheck -scan package ./...` inside the replacement instead. Every
+# other local replace stays red.
 SCAN_TEST=pass run_case "nested tracked module with a clean scan is green" 0 "${nested_green}" "" pass pass "nested-module replacement"
 SCAN_TEST=pass run_case "nested module-line mismatch is red" 1 "${nested_mismatch}" "" pass pass "replaced by a local path"
 SCAN_TEST=pass run_case "nested replacement outside the repo is red" 1 "${nested_outside}" "" pass pass "replaced by a local path"
 SCAN_TEST=pass run_case "untracked nested go.mod is red" 1 "${nested_untracked}" "" pass pass "replaced by a local path"
 SCAN_TEST=pass run_case "in-repo replace not under the main module is red" 1 "${nested_vendored}" "" pass pass "replaced by a local path"
 SCAN_TEST=fail run_case "nested scan failure is red" 1 "${nested_green}" "" pass pass "failed inside the nested-module replacement"
+SCAN_TEST=pass run_case "nested main replacing its tracked parent with a clean scan is green" 0 "${parent_green}" "" pass pass "nested-module replacement"
+SCAN_TEST=fail run_case "nested-to-parent scan failure is red" 1 "${parent_green}" "" pass pass "failed inside the nested-module replacement"
+SCAN_TEST=pass run_case "nested-to-parent module-line mismatch is red" 1 "${parent_mismatch}" "" pass pass "replaced by a local path"
+SCAN_TEST=pass run_case "sibling in-repo replace from a nested main module is red" 1 "${sibling_red}" "" pass pass "replaced by a local path"
 
 if [ "${failures}" -gt 0 ]; then
 	printf 'test-govulncheck-replace-recheck: %d failure(s)\n' "${failures}" >&2

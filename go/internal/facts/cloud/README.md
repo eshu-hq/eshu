@@ -64,8 +64,8 @@ Go standard library only (`slices`). No internal package imports.
 
 Today: every caller uses the `cloud.<Name>` spelling directly —
 `go/internal/facts/schema_version.go`'s `schemaVersionFamilies` table,
-`go/cmd/capability-inventory/surfaces.go`,
-`go/cmd/fact-kind-registry/main.go`, and all collector, reducer,
+`go/tools/cmd/capability-inventory/surfaces.go`,
+`go/tools/cmd/fact-kind-registry/main.go`, and all collector, reducer,
 projector, storage, query, and mcp callers. The transitional
 `facts.<Name>` compat surface (`compat_cloud.go`,
 `compat_cloud_posture.go`) was retired once the last caller

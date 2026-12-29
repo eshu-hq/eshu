@@ -1,7 +1,7 @@
 {
-  "go/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go": {
+  "go/tools/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go": {
     "group": "disposable_gate",
-    "package": "github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate",
+    "package": "github.com/eshu-hq/eshu/go/tools/cmd/golden-corpus-gate",
     "tests": [
       "TestResidualBreakdownLivePostgres"
     ]

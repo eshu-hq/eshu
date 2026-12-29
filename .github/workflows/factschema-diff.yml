@@ -5,7 +5,7 @@
 # Diffs generated JSON Schemas from github.com/eshu-hq/eshu-sdk/factschema/schema
 # across go/go.mod pin upgrades against a baseline git ref (default: the
 # merge-base of HEAD against origin/main — see
-# go/cmd/factschema-diff/README.md), comparing the UNION of baseline and
+# go/tools/cmd/factschema-diff/README.md), comparing the UNION of baseline and
 # current schema files, and fails when a schema removed, renamed, or narrowed
 # a field, added a required field, or was deleted outright, without a
 # corresponding major version bump in the schema's title marker. An additive
@@ -68,7 +68,10 @@ on:
     paths:
       - go/go.mod
       - go/go.sum
-      - go/cmd/factschema-diff/**
+      - go/tools/go.mod
+      - go/tools/go.sum
+      - go/tools/cmd/factschema-diff/**
+      - go/tools/internal/**
       - scripts/*verify-factschema-diff*.sh
       - scripts/ci/install-apt-packages.sh
       - scripts/ci/go-mod-download-retry.sh
@@ -121,7 +124,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Run Go unit tests
-        working-directory: go
+        working-directory: go/tools
         run: go test ./cmd/factschema-diff/... -count=1
 
       - name: Run shell test mirror

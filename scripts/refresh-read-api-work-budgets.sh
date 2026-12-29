@@ -2,7 +2,7 @@
 # refresh-read-api-work-budgets.sh - render
 # testdata/benchmarks/read-api-route-work-budgets.txt from GREEN work reports.
 #
-# The read-api latency gate (go/cmd/read-api-latency-gate) writes a per-route
+# The read-api latency gate (go/tools/cmd/read-api-latency-gate) writes a per-route
 # Postgres work report with -work-report. This script turns one or more GREEN
 # reports (the same code that must pass, run on the runner class the gate
 # enforces on) into the budget table, using the formulas below over the

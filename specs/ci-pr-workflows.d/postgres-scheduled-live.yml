@@ -11,8 +11,6 @@ workflows:
   - .github/actions/postgres-scheduled-readiness/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
   - .github/workflows/postgres-scheduled-live.yml
-  - go/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
-  - go/cmd/golden-corpus-gate/testdata/**
   - go/go.mod
   - go/go.sum
   - go/internal/app/reducer/graph/orphan_sweep_wiring.go
@@ -407,6 +405,8 @@ workflows:
   - go/internal/storage/postgres/workload_candidate_precondition_corpus_test.go
   - go/internal/storage/postgres/workload_candidate_precondition_live_test.go
   - go/internal/testutil/postgresproof/**
+  - go/tools/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
+  - go/tools/cmd/golden-corpus-gate/testdata/**
   - scripts/ci/go-mod-download-retry.sh
   - scripts/lib/live_tests_registry.py
   - scripts/lib/postgres_scheduled_actions.py

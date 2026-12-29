@@ -139,7 +139,16 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
     aggregate_steps = re.split(r"(?m)^      - name:", blocks["scheduled-aggregate"])
     verify_setup_steps(setup_steps)
     for group, package in PACKAGES.items():
-        package_path = "./" + package.split("/go/", 1)[1]
+        # Packages in the nested go/tools module (#13507) run from go/tools,
+        # one level deeper than parent-module packages run from go/.
+        if "/go/tools/" in package:
+            package_path = "./" + package.split("/go/tools/", 1)[1]
+            scripts_prefix = "../../scripts"
+            git_prefix = "../.."
+        else:
+            package_path = "./" + package.split("/go/", 1)[1]
+            scripts_prefix = "../scripts"
+            git_prefix = ".."
         timeout = GROUP_TIMEOUTS.get(group, "6m")
         arguments = (
             " -args -containerimage-bootstrap=1"
@@ -147,7 +156,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
             if group == "containerimage" else ""
         )
         selector_line = (
-            'selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py '
+            f'selector="$(python3 {scripts_prefix}/lib/postgres_scheduled_runner.py '
             f'--selector --group {group})"'
         )
         pattern = re.compile(
@@ -227,7 +236,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
                 if step.count(dsn) != 1 or step.count(f'{prefix}_DISPOSABLE: "1"') != 1:
                     raise ValueError(f"missing admin DSN or disposable opt-in for {group}")
         verifier = (
-            f"python3 ../scripts/lib/postgres_scheduled_runner.py --events "
+            f"python3 {scripts_prefix}/lib/postgres_scheduled_runner.py --events "
             f'"${{RUNNER_TEMP}}/{group}.jsonl" --group {group}'
         )
         if len(re.findall(r"(?m)^          " + re.escape(verifier) + r"$", step)) != 1:
@@ -236,7 +245,7 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
             raise ValueError(f"missing fail-closed shell for {group}")
         if (step.count('          effective_config="$(go env GOFLAGS GOWORK)"') != 2 or
                 step.count('          test -z "$effective_config"') != 2 or
-                step.count('          proof_status="$(git -C .. status --porcelain --untracked-files=all)"') != 2 or
+                step.count(f'          proof_status="$(git -C {git_prefix} status --porcelain --untracked-files=all)"') != 2 or
                 step.count('          test -z "$proof_status"') != 2):
             raise ValueError(f"reviewed source guard missing for {group}")
         if re.search(r"(?m)^\s*if:", step):

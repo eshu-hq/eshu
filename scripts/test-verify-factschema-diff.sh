@@ -61,7 +61,7 @@ setup_fixture_repo() {
 run_gate() {
   local dir="$1"
   ESHU_FACTSCHEMA_DIFF_REPO_ROOT="$dir" \
-    ESHU_FACTSCHEMA_DIFF_GO_DIR="${repo_root}/go" \
+    ESHU_FACTSCHEMA_DIFF_GO_DIR="${repo_root}/go/tools" \
     ESHU_FACTSCHEMA_DIFF_SCHEMA_DIR="$dir/schema" \
     "$repo_root/scripts/verify-factschema-diff.sh" -base-ref main
 }
@@ -315,7 +315,7 @@ else
 fi
 
 # --- --help documents baseline behavior ---
-help_out="$(cd "${repo_root}/go" && go run ./cmd/factschema-diff -help 2>&1)" || true
+help_out="$(cd "${repo_root}/go/tools" && go run ./cmd/factschema-diff -help 2>&1)" || true
 if printf '%s' "$help_out" | rg -qi 'base-ref' && printf '%s' "$help_out" | rg -qi 'merge-base' && printf '%s' "$help_out" | rg -Uqi 'NOT\s+a\s*\n?\s*break'; then
   check "--help documents base-ref, merge-base default, and new-schema-is-not-a-break" 0
 else

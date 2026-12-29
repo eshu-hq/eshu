@@ -83,7 +83,7 @@ run_verifier() {
 build_real_cli() {
   GOCACHE="${tmp_root}/gocache-eshu" go -C "${repo_root}/go" build \
     -o "${tmp_root}/eshu" ./cmd/eshu-admin
-  GOCACHE="${tmp_root}/gocache-checker-build" go -C "${repo_root}/go" build \
+  GOCACHE="${tmp_root}/gocache-checker-build" go -C "${repo_root}/go/tools" build \
     -o "${tmp_root}/docs-cli-env-refs" ./cmd/docs-cli-env-refs
 }
 

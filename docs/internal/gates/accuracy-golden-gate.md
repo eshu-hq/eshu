@@ -37,7 +37,7 @@ or exceeds a published floor. It is intentionally:
 
 ## The published baseline
 
-[`go/internal/accuracygate/testdata/baseline.json`](https://github.com/eshu-hq/eshu/blob/main/go/internal/accuracygate/testdata/baseline.json)
+[`go/tools/internal/accuracygate/testdata/baseline.json`](https://github.com/eshu-hq/eshu/blob/main/go/tools/internal/accuracygate/testdata/baseline.json)
 is the published accuracy contract and the floor the gate enforces. Every known
 dimension must carry a threshold so a dropped dimension cannot silently disable
 its gate; an unknown dimension key is a fixture error. Its git history is how
@@ -52,7 +52,7 @@ and see exactly which language or evidence kind moved.
 ```bash
 scripts/verify_accuracy_golden_gate.sh
 # or directly:
-cd go && go test ./internal/accuracygate -count=1
+cd go/tools && go test ./internal/accuracygate -count=1
 ```
 
 The CI workflow runs `scripts/verify_accuracy_golden_gate.sh` as a dedicated

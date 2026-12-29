@@ -9,11 +9,6 @@ tests:
     class: postgres_ci
     reason: "#13294 live PostgreSQL contract proof for eshu-derived-planner: NVD baseline pause/resume control round-trip, rolling cursor reads, plan-row recording without touching workflow_work_items, and workflow.v1 HTTP submission through ClaimPlaneClient"
     runner: live-postgres-readiness
-  - file: go/cmd/ifa/enqueue_advisory_groups_supports_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11201 advisory-group cell admission on real PostgreSQL: the committed advisory-group cassette's finding facts are admitted through the production impact writer's transaction shape, every live finding fact gets its support in the same transaction, a tombstoned fact gets none, and the previous admission path (facts only) is shown to leave no support"
-    runner: live-postgres-readiness
   - file: go/internal/app/reducer/maintenance/config_artifact_walker_live_test.go
     tag: ~
     class: postgres_ci

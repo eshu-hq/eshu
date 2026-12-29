@@ -36,12 +36,12 @@ workflows:
   - go/cmd/README.md
   - go/cmd/eshu-admin/cli_extraction_inventory.md
   - go/cmd/eshu-admin/testdata/8874-eshu-cli-contract.md
-  - go/cmd/ifa/README.md
+  - go/tools/cmd/ifa/README.md
   - go/internal/collector/README.md
   - go/internal/content/artifacts/README.md
   - go/internal/cicd/README.md
-  - go/internal/deploy/testdata/8871-eshu-deploy-census.md
-  - go/internal/deploy/testdata/8871-eshu-deploy-contract.md
+  - go/tools/internal/deploy/testdata/8871-eshu-deploy-census.md
+  - go/tools/internal/deploy/testdata/8871-eshu-deploy-contract.md
   - go/internal/facts/FACT_KIND_REGISTRIES.md
   - go/internal/ifa/README.md
   - go/internal/ifa/materializededges/README.md

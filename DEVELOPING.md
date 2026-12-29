@@ -138,17 +138,18 @@ Go package or command slice:
 
 ```bash
 cd go
-go test ./cmd/eshu ./cmd/core-api ./internal/apicontract/... ./internal/doctruth -count=1
+go test ./cmd/eshu ./cmd/core-api ./internal/apicontract/... -count=1
+(cd tools && go test ./internal/doctruth -count=1)
 ```
 
-Deploy-contract packages (`internal/deploy`, `internal/runtime`,
-`internal/cli/demo`) read extracted deploy assets from an `eshu-hq/eshu-deploy`
+Deploy-contract packages (`go/tools/internal/deploy`, `go/internal/runtime`) read extracted deploy assets from an `eshu-hq/eshu-deploy`
 checkout and fail closed without it:
 
 ```bash
-export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy  # at the pinned commit in go/internal/deploy/checkout_test.go
+export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy  # at the pinned commit in go/tools/internal/deploy/checkout_test.go
 cd go
-go test ./internal/deploy/ ./internal/runtime/ ./internal/cli/demo/ -count=1
+go test ./internal/runtime/ -count=1
+(cd tools && go test ./internal/deploy/ -count=1)
 ```
 
 Deployment shape:

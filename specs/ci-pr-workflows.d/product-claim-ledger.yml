@@ -12,7 +12,10 @@ workflows:
   - specs/capability-matrix.v1.yaml
   - specs/capability-matrix/**
   - go/internal/capabilitycatalog/**
-  - go/cmd/capability-inventory/**
+  - go/tools/go.mod
+  - go/tools/go.sum
+  - go/tools/cmd/capability-inventory/**
+  - go/tools/internal/**
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh
   - .github/workflows/product-claim-ledger.yml

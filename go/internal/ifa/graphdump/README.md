@@ -26,7 +26,7 @@ no Neo4j/Bolt dependency and no test requires Docker or a live graph
 `graphdump_test.go` uses.
 
 A live, Bolt-backed `Reader` implementation is out of this package's scope by
-design: `go/cmd/ifa`'s `ifa graph-dump` verb (`graphdump_reader.go`,
+design: `go/tools/cmd/ifa`'s `ifa graph-dump` verb (`graphdump_reader.go`,
 `graph_dump.go`) implements `Reader` over a real Neo4j session and is
 the only production caller. Keeping the Bolt dependency in `cmd/ifa` rather
 than here means a change to the driver, the connection lifecycle, or the
@@ -43,7 +43,7 @@ package's hermetic test guarantee.
 - `Reader` - the narrow streaming read seam `Canonicalize` needs:
   `StreamNodes(ctx, yield)` / `StreamEdges(ctx, yield)`. Production callers
   implement it over a live Cypher session yielding straight off the Bolt cursor
-  (see `go/cmd/ifa/graphdump_reader.go`); tests implement it over a plain slice.
+  (see `go/tools/cmd/ifa/graphdump_reader.go`); tests implement it over a plain slice.
 - `Canonicalize(ctx, Reader) ([]byte, error)` - returns the graph's stable
   canonical byte form: content-addressed, order-independent, and idempotent.
 - `Digest(ctx, Reader) (string, error)` - the sha256 hex digest of
@@ -86,13 +86,14 @@ collector scopes.
 
 ```bash
 cd go && go test ./internal/ifa/graphdump/... -count=1
-cd go && go test -race ./internal/ifa/graphdump/... ./cmd/ifa/... -count=1
+cd go && go test -race ./internal/ifa/graphdump/... -count=1
+cd go/tools && go test -race ./cmd/ifa/... -count=1
 ```
 
 ## Related Docs
 
 - `doc.go` - full design rationale.
-- `go/cmd/ifa/README.md` - the `ifa graph-dump` verb this package's `Reader`
+- `go/tools/cmd/ifa/README.md` - the `ifa graph-dump` verb this package's `Reader`
   is implemented for.
 - `docs/internal/design/4389-ifa-conformance-platform.md` - the ADR (Layer 2,
   P3 determinism matrix).

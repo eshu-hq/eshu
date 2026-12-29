@@ -385,7 +385,7 @@ if [[ ${#unique_tag_lists[@]} -gt 0 ]]; then
 	vet_cache_dir="${vet_tmp_dir}/vetx-cache"
 	mkdir -p "${vet_cache_dir}"
 
-	(cd "${tool_repo_root}/go" && go build -buildvcs=false -o "${vet_wrapper}" ./cmd/tagged-vet-cache) ||
+	(cd "${tool_repo_root}/go/tools" && go build -buildvcs=false -o "${vet_wrapper}" ./cmd/tagged-vet-cache) ||
 		die "failed to build tagged-vet-cache from ${tool_repo_root}/go"
 	real_vet="$(cd "${go_dir}" && go tool -n vet)"
 	effective_gocache="$(cd "${go_dir}" && go env GOCACHE)"

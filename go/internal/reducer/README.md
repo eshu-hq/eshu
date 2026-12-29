@@ -175,7 +175,7 @@ is otherwise unchanged.
 The dedicated-resolver benchmark, the import-path-cache measurement, and
 their observability notes moved to `docs/internal/evidence/`.
 The coverage table above stays in this file:
-`go/internal/accuracygate/golden_gate_test.go`
+`go/tools/internal/accuracygate/golden_gate_test.go`
 (`TestAccuracyResolverMatrixMatchesPublishedDoc`) reads this file directly and
 parses it, so it must resolve at this path.
 

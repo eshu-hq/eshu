@@ -58,7 +58,7 @@
 #                                          package root 'go/internal/ifa/*.go'
 #                                          is what was meant. Those two are
 #                                          sibling PACKAGES that neither
-#                                          go/cmd/ifa nor the ifa root package
+#                                          go/tools/cmd/ifa nor the ifa root package
 #                                          imports -- they are the
 #                                          ifa-load-saturation gate's
 #                                          `go test -race` surface, and

@@ -74,7 +74,7 @@ require_makefile "prove target invokes prove.sh" "scripts/dev/prove.sh"
 # command for the matching gate id -- ifa-contract-layer's local.command also
 # runs ./internal/reducer, which step_contract_layer does not. `make prove` is a
 # fast local sweep, not a stand-in for the blocking gate.
-require_code "ifa contract-layer test command" "go test ./internal/ifa/... ./cmd/ifa -count=1"
+require_code "ifa contract-layer test command" '(cd "${go_dir}" && go test ./internal/ifa/... -count=1) && (cd "${go_dir}/tools" && go test ./cmd/ifa -count=1)'
 require_code "hermetic determinism mirror invocation" "scripts/test-verify-ifa-determinism.sh"
 require_code "hermetic dead-letter-matrix mirror invocation" "scripts/test-verify-ifa-dead-letter-matrix.sh"
 require_code "ifa coverage reconcile invocation" "go run ./cmd/ifa coverage"
