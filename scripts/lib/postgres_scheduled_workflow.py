@@ -381,6 +381,15 @@ FRESHNESS_SCALE_PREAMBLE = (
     "-U eshu -d postgres -c 'CREATE DATABASE eshu_freshness_scale'",
     "          docker exec -i \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
     "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/migrations/001_baseline.sql",
+    "          docker exec \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
+    "-U eshu -d eshu_freshness_scale -c 'DO $do$ DECLARE r record; BEGIN FOR r IN "
+    "SELECT idx.oid::regclass::text AS name FROM pg_index i JOIN pg_class idx ON idx.oid = i.indexrelid "
+    "JOIN pg_class tbl ON tbl.oid = i.indrelid WHERE NOT i.indisprimary AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid) "
+    "AND NOT EXISTS (SELECT 1 FROM pg_inherits ih WHERE ih.inhrelid = i.indexrelid) AND (tbl.oid = to_regclass($t$fact_records$t$) "
+    "OR tbl.oid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = to_regclass($t$fact_records$t$))) ORDER BY (tbl.relkind = $k$p$k$) DESC, idx.relname "
+    "LOOP EXECUTE $d$DROP INDEX $d$ || r.name; END LOOP; FOR r IN SELECT tgrelid::regclass::text AS tbl, quote_ident(tgname) AS name FROM pg_trigger "
+    "WHERE NOT tgisinternal AND tgname NOT LIKE $l$%changed_since%$l$ AND tgrelid IN (to_regclass($t$fact_records$t$), to_regclass($t$ingestion_scopes$t$), "
+    "to_regclass($t$scope_generations$t$)) LOOP EXECUTE $dt$DROP TRIGGER $dt$ || r.name || $on$ ON $on$ || r.tbl; END LOOP; END $do$;'",
     "          docker exec -i \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
     "-q -U eshu -d eshu_freshness_scale < internal/storage/postgres/freshness/links/testdata/7127-link-writer-fixture.sql",
     "          docker exec \"${{ job.services.postgres.id }}\" psql -v ON_ERROR_STOP=1 "
