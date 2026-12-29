@@ -218,9 +218,14 @@ func (l PostgresDriftEvidenceLoader) LoadConfigByAddress(
 	out := map[string]*tfconfigstate.ResourceRow{}
 	for rows.Next() {
 		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		// relative_path is scanned in lockstep with the query; plain
+		// addressing keys off entry `path` (emitConfigRowsForEntry), and
+		// the subdir variant is the consumer that needs relative_path.
+		var relativePath string
+		if err := rows.Scan(&raw, &relativePath); err != nil {
 			return nil, fmt.Errorf("scan config terraform_resources: %w", err)
 		}
+		_ = relativePath
 		entries, err := decodeJSONArray(raw, "terraform_resources")
 		if err != nil {
 			return nil, err

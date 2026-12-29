@@ -108,6 +108,8 @@ type moduleCallEntry struct {
 	// directory is path.Clean(path.Join(path.Dir(path), source)) when the
 	// source resolves locally.
 	path string
+	// relativePath is the repo-relative file path from the file fact, when known. Parser `path` may be an absolute workspace path.
+	relativePath string
 	// uid is the canonical TerraformModule entity UID annotated by HCL parsing.
 	uid string
 	// lineNumber is the HCL module block line number used as UID fallback.
@@ -232,18 +234,27 @@ func (l PostgresDriftEvidenceLoader) BuildModulePrefixMap(
 // ModulePrefixMapFromPayloads (overlay-merged payloads, #10006) so both
 // paths filter identically.
 func moduleCallEntriesFromDecoded(decoded []map[string]any) []moduleCallEntry {
+	return moduleCallEntriesFromDecodedWithFileRelativePath(decoded, "")
+}
+
+func moduleCallEntriesFromDecodedWithFileRelativePath(decoded []map[string]any, fileRelativePath string) []moduleCallEntry {
 	var entries []moduleCallEntry
 	for _, entry := range decoded {
 		name := strings.TrimSpace(CoerceJSONString(entry["name"]))
 		if name == "" {
 			continue
 		}
+		rel := strings.TrimSpace(fileRelativePath)
+		if rel == "" {
+			rel = strings.TrimSpace(CoerceJSONString(entry["relative_path"]))
+		}
 		entries = append(entries, moduleCallEntry{
-			name:       name,
-			source:     CoerceJSONString(entry["source"]),
-			path:       strings.TrimSpace(CoerceJSONString(entry["path"])),
-			uid:        strings.TrimSpace(CoerceJSONString(entry["uid"])),
-			lineNumber: coerceJSONInt(entry["line_number"]),
+			name:         name,
+			source:       CoerceJSONString(entry["source"]),
+			path:         strings.TrimSpace(CoerceJSONString(entry["path"])),
+			relativePath: rel,
+			uid:          strings.TrimSpace(CoerceJSONString(entry["uid"])),
+			lineNumber:   coerceJSONInt(entry["line_number"]),
 		})
 	}
 	return entries
@@ -299,6 +310,11 @@ func buildModulePrefixMapPure(
 		callSiteDir := path.Dir(entry.path)
 		if callSiteDir == "" {
 			callSiteDir = "."
+		}
+		if _, relReason := classifyModuleSource(moduleCallSiteDir(entry), entry.source); relReason != "" {
+			recorder.record(ctx, relReason)
+			recordRegistryHeuristicCandidate(confidence, relReason, callSiteDir, entry.source)
+			continue
 		}
 		callee, reason := classifyModuleSource(callSiteDir, entry.source)
 		if reason != "" {

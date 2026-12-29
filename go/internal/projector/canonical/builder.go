@@ -305,7 +305,7 @@ func extractEntities(envelopes []facts.Envelope, repoID, repoPath string) []Enti
 		seen[dedupKey] = len(rows)
 		rows = append(rows, row)
 	}
-
+	enrichTerraformModuleSources(rows, envelopes)
 	return rows
 }
 

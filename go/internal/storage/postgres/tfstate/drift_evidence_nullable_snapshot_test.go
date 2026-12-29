@@ -321,8 +321,8 @@ func TestLoadDriftEvidenceNullableActiveSnapshot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			db, conn := openStubSQLDB(t, []stubDriverResultSet{
-				{columns: []string{"terraform_modules"}},
-				{columns: []string{"terraform_resources"}, rows: [][]driver.Value{{configRow}}},
+				{columns: []string{"terraform_modules", "relative_path"}},
+				{columns: []string{"terraform_resources", "relative_path"}, rows: [][]driver.Value{{configRow, ""}}},
 				snapshotResultSet(tc.snapshotRow),
 				{columns: []string{"address", "payload"}, rows: [][]driver.Value{{"aws_s3_bucket.logs", statePayload}}},
 			})
@@ -396,8 +396,8 @@ func TestLoadDriftEvidencePriorSnapshotMissingLineage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			db, conn := openStubSQLDB(t, []stubDriverResultSet{
-				{columns: []string{"terraform_modules"}},
-				{columns: []string{"terraform_resources"}, rows: [][]driver.Value{{configRows}}},
+				{columns: []string{"terraform_modules", "relative_path"}},
+				{columns: []string{"terraform_resources", "relative_path"}, rows: [][]driver.Value{{configRows, ""}}},
 				snapshotResultSet([]driver.Value{"lineage-2", int64(5), "gen-active"}),
 				{columns: []string{"address", "payload"}, rows: [][]driver.Value{{"aws_s3_bucket.logs", statePayload}}},
 				snapshotResultSet(tc.priorSnapshotRow),

@@ -48,14 +48,15 @@ func (l PostgresDriftEvidenceLoader) loadModuleCallEntries(
 	var entries []moduleCallEntry
 	for rows.Next() {
 		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		var relativePath string
+		if err := rows.Scan(&raw, &relativePath); err != nil {
 			return nil, fmt.Errorf("scan config terraform_modules: %w", err)
 		}
 		decoded, err := decodeJSONArray(raw, "terraform_modules")
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, moduleCallEntriesFromDecoded(decoded)...)
+		entries = append(entries, moduleCallEntriesFromDecodedWithFileRelativePath(decoded, relativePath)...)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate config terraform_modules: %w", err)
@@ -111,10 +112,10 @@ func extractExternalModuleCallsScoped(owningRepoID string, entries []moduleCallE
 		if strings.TrimSpace(entry.name) == "" {
 			continue
 		}
-		callSiteDir := path.Dir(entry.path)
-		if callSiteDir == "" {
-			callSiteDir = "."
-		}
+		// Classification uses the repo-relative call-site dir so local
+		// escapes are judged against the repo root, not an absolute
+		// workspace checkout prefix.
+		callSiteDir := moduleCallSiteDir(entry)
 		source := strings.TrimSpace(entry.source)
 		var (
 			reason     string
@@ -125,7 +126,17 @@ func extractExternalModuleCallsScoped(owningRepoID string, entries []moduleCallE
 			isExternal = isPreservedExternalModuleClassification(reason)
 		}
 
-		callerPrefixes, reachable := prefixes[callSiteDir]
+		// restrict prefixes are keyed by repo-relative dirs
+		// (stackModulePrefixes); unrestricted prefixes come from
+		// buildModulePrefixMapPure and stay keyed by parser `path` dirs.
+		lookupDir := callSiteDir
+		if !restrict {
+			lookupDir = path.Dir(strings.TrimSpace(entry.path))
+			if lookupDir == "" {
+				lookupDir = "."
+			}
+		}
+		callerPrefixes, reachable := prefixes[lookupDir]
 		if restrict && !reachable {
 			continue
 		}
@@ -220,7 +231,7 @@ func resolveExternalModuleUID(repoID string, entry moduleCallEntry) string {
 	if uid := strings.TrimSpace(entry.uid); uid != "" {
 		return uid
 	}
-	cleanPath := strings.TrimSpace(entry.path)
+	cleanPath := entry.effectiveRelativePath()
 	cleanName := strings.TrimSpace(entry.name)
 	if repoID == "" || cleanPath == "" || cleanName == "" || entry.lineNumber <= 0 {
 		return ""

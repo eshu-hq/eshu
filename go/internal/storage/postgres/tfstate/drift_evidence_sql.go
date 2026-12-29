@@ -32,7 +32,8 @@ package tfstate
 // BuildModulePrefixMap (drift_evidence_module_prefix.go).
 const listModuleCallsForCommitQuery = `
 SELECT
-    fact.payload->'parsed_file_data'->'terraform_modules' AS terraform_modules
+    fact.payload->'parsed_file_data'->'terraform_modules' AS terraform_modules,
+    COALESCE(fact.payload->>'relative_path', '') AS relative_path
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2
@@ -73,7 +74,8 @@ ORDER BY fact.fact_id ASC
 // TestPostgresDriftEvidenceLoaderSurvivesNullTerraformResourcesPath.
 const listConfigResourcesForCommitQuery = `
 SELECT
-    fact.payload->'parsed_file_data'->'terraform_resources' AS terraform_resources
+    fact.payload->'parsed_file_data'->'terraform_resources' AS terraform_resources,
+    COALESCE(fact.payload->>'relative_path', '') AS relative_path
 FROM fact_records AS fact
 WHERE fact.scope_id = $1
   AND fact.generation_id = $2

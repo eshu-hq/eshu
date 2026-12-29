@@ -36,17 +36,18 @@ func (c OverlaidConfig) ConfigByAddressForSubdir(
 	}
 	scopedModules := make([]moduleCallEntry, 0, len(c.moduleEntries))
 	for _, entry := range c.moduleEntries {
-		relPath, ok := trimSubdirPrefix(entry.path, cleanSubdir)
+		relPath, ok := trimSubdirPrefix(entry.effectiveRelativePath(), cleanSubdir)
 		if !ok {
 			continue
 		}
 		entry.path = relPath
+		entry.relativePath = relPath
 		scopedModules = append(scopedModules, entry)
 	}
 	prefixMap, confidenceMap := buildModulePrefixMapPure(ctx, scopedModules, nopUnresolvedRecorder{})
 	out := map[string]*tfconfigstate.ResourceRow{}
 	for _, entry := range c.resourceEntries {
-		relPath, ok := trimSubdirPrefix(CoerceJSONString(entry["path"]), cleanSubdir)
+		relPath, ok := trimSubdirPrefix(resourceEntryEffectivePath(entry), cleanSubdir)
 		if !ok {
 			continue
 		}
@@ -55,6 +56,7 @@ func (c OverlaidConfig) ConfigByAddressForSubdir(
 			scoped[k] = v
 		}
 		scoped["path"] = relPath
+		scoped["relative_path"] = relPath
 		emitConfigRowsForEntry(scoped, prefixMap, confidenceMap, out)
 	}
 	return out, nil
@@ -153,10 +155,35 @@ func cleanSlashPath(raw string) string {
 	return path.Clean(trimmed)
 }
 
-// moduleCallSiteDir returns the call-site directory for one module entry in
-// the same convention buildModulePrefixMapPure uses ("." for repo root).
+// effectiveRelativePath returns the repo-relative file path when known
+// (file fact relative_path or entry relative_path), else the cleaned
+// parser path. Stack/subdir matching must use it because parser `path`
+// can be an absolute workspace checkout path; buildModulePrefixMapPure
+// and emitConfigRowsForEntry keep using `path` so prefix keys still
+// match terraform_resources[*].path identically.
+func (e moduleCallEntry) effectiveRelativePath() string {
+	switch rel := cleanSlashPath(e.relativePath); rel {
+	case "", ".":
+		return cleanSlashPath(e.path)
+	default:
+		return rel
+	}
+}
+
+// resourceEntryEffectivePath returns a resource entry's repo-relative
+// path when present, else its parser path.
+func resourceEntryEffectivePath(entry map[string]any) string {
+	if rel := strings.TrimSpace(CoerceJSONString(entry["relative_path"])); rel != "" {
+		return rel
+	}
+	return CoerceJSONString(entry["path"])
+}
+
+// moduleCallSiteDir returns the repo-relative call-site directory for one
+// module entry ("." for repo root), via effectiveRelativePath so stack
+// scoping matches backendStackDir.
 func moduleCallSiteDir(entry moduleCallEntry) string {
-	dir := path.Dir(strings.TrimSpace(entry.path))
+	dir := path.Dir(entry.effectiveRelativePath())
 	switch dir {
 	case "":
 		return "."

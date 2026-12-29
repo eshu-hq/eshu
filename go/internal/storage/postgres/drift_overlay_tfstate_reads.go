@@ -277,11 +277,11 @@ func (o TerraformDriftOverlay) LoadDriftConfig(ctx context.Context, scopeID, gen
 		Instruments: o.Store.Instruments(),
 		Logger:      o.Store.Logger(),
 	}.UnresolvedRecorder()
-	var modulePayloads [][]byte
+	var modulePayloads []tfstate.ModuleFilePayload
 	for _, row := range moduleRows {
-		modulePayloads = append(modulePayloads, row.payload)
+		modulePayloads = append(modulePayloads, tfstate.ModuleFilePayload{RelativePath: row.relativePath, Payload: row.payload})
 	}
-	moduleEntries, err := tfstate.ModuleEntriesFromPayloads(modulePayloads)
+	moduleEntries, err := tfstate.ModuleEntriesFromFilePayloads(modulePayloads)
 	if err != nil {
 		return tfstate.OverlaidConfig{}, err
 	}
@@ -295,6 +295,11 @@ func (o TerraformDriftOverlay) LoadDriftConfig(ctx context.Context, scopeID, gen
 		entries, err := tfstate.DecodeConfigResourceEntries(row.payload)
 		if err != nil {
 			return tfstate.OverlaidConfig{}, err
+		}
+		for _, entry := range entries {
+			if strings.TrimSpace(tfstate.CoerceJSONString(entry["relative_path"])) == "" && strings.TrimSpace(row.relativePath) != "" {
+				entry["relative_path"] = strings.TrimSpace(row.relativePath)
+			}
 		}
 		resourceEntries = append(resourceEntries, entries...)
 		for _, entry := range entries {

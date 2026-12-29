@@ -122,6 +122,14 @@ func PadQueueFakeRow(row []any, columns int) []any {
 	if columns == 10 && len(row) == 9 {
 		row = append(row[:9:9], false)
 	}
+	// Drift commit queries now also return the file fact relative_path
+	// after the payload array. Older 1-column []byte fixtures predate it;
+	// zero-fill "" so they keep exercising the parser-path fallback.
+	if columns == 2 && len(row) == 1 {
+		if _, isBytes := row[0].([]byte); isBytes {
+			return append(row[:1:1], "")
+		}
+	}
 	// Fail UPDATEs now report the post-update outcome (matched, post_status,
 	// post_flag) instead of the match count alone (#11159). Older fixtures
 	// stage only the count; widen a single int64 count to the unflagged
