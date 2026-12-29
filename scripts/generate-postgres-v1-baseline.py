@@ -34,6 +34,10 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+
+from generate_baseline_search_path import converge_search_path  # noqa: E402
+
 CONTAINER = os.environ["GEN_PG_CONTAINER"]
 NP_DB = os.environ["GEN_NP_DB"]
 FULL_DB = os.environ["GEN_FULL_DB"]
@@ -235,45 +239,7 @@ def transform_dump_stmt(raw):
         return strip_public(raw)
     if re.match(r"CREATE\s+FUNCTION\s", s):
         out = strip_public(re.sub(r"CREATE\s+FUNCTION\s", "CREATE OR REPLACE FUNCTION ", raw, count=1, flags=re.I))
-        # pg_dump bakes the source database's literal
-        # SET search_path TO '$user', 'public' into SECURITY DEFINER
-        # functions. The pre-squash migrations instead converged each
-        # schema with ALTER FUNCTION ... SET search_path FROM CURRENT, so
-        # isolated-schema boots resolve the function's own schema while
-        # production (public) keeps the pinned posture. Strip the literal
-        # clause and re-emit the convergence after the CREATE.
-        m = re.search(
-            r"\s*SET\s+search_path\s+TO\s+(?:'[^']*'\s*,\s*)*'[^']*'\s*",
-            out,
-            flags=re.I,
-        )
-        if m:
-            sig = re.search(
-                r"CREATE\s+OR\s+REPLACE\s+FUNCTION\s+([\w\".]+)\s*\(",
-                code_only(out),
-                flags=re.I,
-            )
-            if sig:
-                # Balanced scan for the argument list (types may nest).
-                code = code_only(out)
-                open_paren = code.index("(", sig.start())
-                depth, close_paren = 0, len(code)
-                for i in range(open_paren, len(code)):
-                    if code[i] == "(":
-                        depth += 1
-                    elif code[i] == ")":
-                        depth -= 1
-                        if depth == 0:
-                            close_paren = i
-                            break
-                argtypes = code[open_paren + 1 : close_paren].strip()
-                name = sig.group(1)
-                out = out[: m.start()] + "\n    " + out[m.end() :]
-                out = (
-                    out.rstrip()
-                    + f"\nALTER FUNCTION {name}({argtypes}) SET search_path FROM CURRENT;\n"
-                )
-        return out
+        return converge_search_path(out, code_only(out))
     if re.match(r"CREATE\s+VIEW\s", s):
         return strip_public(re.sub(r"CREATE\s+VIEW\s", "CREATE OR REPLACE VIEW ", raw, count=1, flags=re.I))
     if re.match(r"CREATE\s+TRIGGER\s", s):

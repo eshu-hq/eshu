@@ -6,7 +6,6 @@ package content
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -322,79 +321,4 @@ func (s RefDeltaStore) now() time.Time {
 		return s.Now().UTC()
 	}
 	return time.Now().UTC()
-}
-
-// refDeltaWriteToCanonical matches a SQL write or reshape verb targeting
-// the canonical content_files table: INSERT INTO, UPDATE, DELETE FROM,
-// TRUNCATE, MERGE, ALTER TABLE, or DROP TABLE. The DDL verbs matter because
-// the never-a-ref-column invariant on content_files can only arrive via
-// ALTER TABLE.
-// The verb may carry ONLY (UPDATE ONLY, DELETE FROM ONLY) and the table may
-// carry an optional schema qualifier, quoted or not (public.content_files,
-// "public"."content_files"). Comment text is stripped before matching, so
-// prose mentioning canonical tables cannot trip the guard. The overlay's
-// own table (content_file_ref_deltas) never matches: the pattern requires
-// the exact canonical name at a word boundary.
-var refDeltaWriteToCanonical = regexp.MustCompile(
-	`(?i)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(\s+TABLE)?|MERGE(\s+INTO)?|ALTER(\s+TABLE)?|DROP(\s+TABLE)?)\s+(ONLY\s+)?("?\w+"?\.)?"?content_files\b`,
-)
-
-// refDeltaStatementInventory returns every SQL statement this store can
-// emit, so the isolation guard test asserts over the real write surface
-// instead of a copy.
-
-// stripRefDeltaSQLComments removes -- line comments and /* */ block
-// comments so the canonical-write guard reads statements, not prose.
-func stripRefDeltaSQLComments(statement string) string {
-	var kept []string
-	inBlock := false
-	for _, line := range strings.Split(statement, "\n") {
-		if inBlock {
-			if end := strings.Index(line, "*/"); end >= 0 {
-				line = line[end+2:]
-				inBlock = false
-			} else {
-				continue
-			}
-		}
-		for {
-			start := strings.Index(line, "/*")
-			if start < 0 {
-				break
-			}
-			if end := strings.Index(line[start+2:], "*/"); end >= 0 {
-				line = line[:start] + line[start+2+end+2:]
-				continue
-			}
-			line = line[:start]
-			inBlock = true
-			break
-		}
-		if idx := strings.Index(line, "--"); idx >= 0 {
-			line = line[:idx]
-		}
-		kept = append(kept, line)
-	}
-	return strings.Join(kept, "\n")
-}
-
-// assertRefDeltaStatementsNeverWriteCanonical fails when any statement
-// writes the canonical content_files table. It is the structural half of
-// the #5393 Phase 1 key invariant: a delta row never shadows canonical
-// content, because the overlay store has no statement that can write it.
-func assertRefDeltaStatementsNeverWriteCanonical(statements []string) error {
-	for _, statement := range statements {
-		if refDeltaWriteToCanonical.MatchString(stripRefDeltaSQLComments(statement)) {
-			return fmt.Errorf("ref-delta overlay statement writes canonical content_files: %q",
-				firstLine(statement))
-		}
-	}
-	return nil
-}
-
-func firstLine(statement string) string {
-	if idx := strings.Index(statement, "\n"); idx >= 0 {
-		return strings.TrimSpace(statement[:idx])
-	}
-	return strings.TrimSpace(statement)
 }
