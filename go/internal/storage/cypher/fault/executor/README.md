@@ -6,7 +6,7 @@ Test-only fault-injection decorator for the Cypher `Executor` seam.
 
 - `fault.go` (build tag `ifafaultinjection`) — `FaultingExecutor`, which
   wraps a parent-package `cypher.Executor` and applies three scripted faults
-  from the `faultreplay` vocabulary: fail-graph-write-once-then-succeed
+  from the `storage/cypher/fault/script` vocabulary: fail-graph-write-once-then-succeed
   (queue-retry and executor-retry lanes),
   restart-backend-between-phase-groups, and hold-statement-before-delegation
   (see `hold.go`). Unscripted capabilities delegate to
@@ -31,7 +31,7 @@ Test-only fault-injection decorator for the Cypher `Executor` seam.
 flowchart LR
   W["cmd/reducer\nwrapIfaFaultExecutor\n(tag ifafaultinjection)"] --> F["fault/executor.FaultingExecutor"]
   F --> E["cypher.Executor\n(inner chain)"]
-  V["faultreplay.Script\n(vocabulary)"] --> F
+  V["fault/script.Script\n(vocabulary)"] --> F
 ```
 
 The only production caller is `go/cmd/reducer/ifa_fault_wiring.go`, which

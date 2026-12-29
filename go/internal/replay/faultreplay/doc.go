@@ -5,8 +5,9 @@
 // script and hermetic runner for the Ifá conformance platform (design doc
 // docs/internal/design/4389-ifa-conformance-platform.md, #4580).
 //
-// The package has two halves. S1 (script.go) owns the fault-script schema:
-// versioned, fail-closed DATA describing what to break and when to break it.
+// The package has two halves. S1 (script.go) re-exports the fault-script
+// schema owned by go/internal/storage/cypher/fault/script: versioned,
+// fail-closed DATA describing what to break and when to break it.
 // A Script names one of six fault kinds (kill-worker-after-claim,
 // expire-lease-mid-handler, fail-graph-write-once-then-succeed,
 // restart-backend-between-phase-groups, fail-terminal,

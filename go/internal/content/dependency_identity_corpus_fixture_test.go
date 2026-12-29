@@ -5,11 +5,11 @@ package content_test
 
 import (
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // TestGoldenCorpusManifestFixturesGetSectionKeyedIdentity is the durable
@@ -87,11 +87,7 @@ func TestGoldenCorpusManifestFixturesGetSectionKeyedIdentity(t *testing.T) {
 // manifest) and returns its dependency Variable rows.
 func parseCorpusManifestRows(t *testing.T, manifest string) []map[string]any {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "tests", "fixtures", "ecosystems", "lib-common")
+	root := reporoot.Join(t, "tests", "fixtures", "ecosystems", "lib-common")
 	var fixtureFile string
 	switch manifest {
 	case "package.json":

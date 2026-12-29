@@ -14,20 +14,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // holdScript builds a validated-script-shaped hold-statement-before-delegation
-// FaultOp set; validation itself is proven in faultreplay, so tests here go
-// through NewFaultingExecutor directly.
-func holdScript(match string) faultreplay.Script {
-	return faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+// FaultOp set; validation itself is proven in fault/script (script_test.go),
+// so tests here go through NewFaultingExecutor directly.
+func holdScript(match string) faultscript.Script {
+	return faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindHoldStatementBeforeDelegation,
-				Trigger: faultreplay.Trigger{OperationMatch: &match},
+				Kind:    faultscript.KindHoldStatementBeforeDelegation,
+				Trigger: faultscript.Trigger{OperationMatch: &match},
 			},
 		},
 	}
@@ -51,16 +51,16 @@ func TestNewFaultingExecutorRejectsSecondHoldFault(t *testing.T) {
 	t.Parallel()
 
 	match := "MERGE (v)"
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
-			{Kind: faultreplay.KindHoldStatementBeforeDelegation, Trigger: faultreplay.Trigger{OperationMatch: &match}},
-			{Kind: faultreplay.KindHoldStatementBeforeDelegation, Trigger: faultreplay.Trigger{OperationMatch: &match}},
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
+			{Kind: faultscript.KindHoldStatementBeforeDelegation, Trigger: faultscript.Trigger{OperationMatch: &match}},
+			{Kind: faultscript.KindHoldStatementBeforeDelegation, Trigger: faultscript.Trigger{OperationMatch: &match}},
 		},
 	}
 	if _, err := NewFaultingExecutor(&faultRecordingExecutor{}, script, holdSentinel(t)); err == nil {
 		t.Fatal("NewFaultingExecutor(two hold faults) = nil error, want one-per-run rejection")
-	} else if !strings.Contains(err.Error(), faultreplay.KindHoldStatementBeforeDelegation) {
+	} else if !strings.Contains(err.Error(), faultscript.KindHoldStatementBeforeDelegation) {
 		t.Errorf("NewFaultingExecutor() error = %q, want it to name the hold kind", err.Error())
 	}
 }

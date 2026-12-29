@@ -6,8 +6,8 @@
 package executor
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // NewFaultingExecutor is a no-op in every normal build: it ignores script
@@ -18,10 +18,10 @@ import (
 // and restart-backend-between-phase-groups faults for the (deferred) Docker
 // gate verify-ifa-fault-injection.sh. No production, CI, or default-tag
 // build ever links FaultingExecutor or references
-// go/internal/replay/faultreplay beyond the Script type named in this
+// go/internal/storage/cypher/fault/script beyond the Script type named in this
 // signature, so this decorator costs nothing outside the opt-in tag. Mirrors
 // cloud_resource_node_writer_teeth_off.go's tag-split pattern for issue
 // #4396's determinism-matrix teeth.
-func NewFaultingExecutor(inner cypher.Executor, _ faultreplay.Script, _ string) (cypher.Executor, error) {
+func NewFaultingExecutor(inner cypher.Executor, _ faultscript.Script, _ string) (cypher.Executor, error) {
 	return inner, nil
 }

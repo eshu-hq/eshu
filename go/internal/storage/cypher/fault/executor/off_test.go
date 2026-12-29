@@ -9,8 +9,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // offTestExecutor is a trivial Executor whose identity a test can compare
@@ -37,13 +37,13 @@ func TestNewFaultingExecutorExcludesFaultByDefault(t *testing.T) {
 
 	ordinal := 1
 	inner := &offTestExecutor{}
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-				Trigger: faultreplay.Trigger{StatementOrdinal: &ordinal},
-				Target:  faultreplay.Target{Lane: faultreplay.LaneQueueRetry},
+				Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+				Trigger: faultscript.Trigger{StatementOrdinal: &ordinal},
+				Target:  faultscript.Target{Lane: faultscript.LaneQueueRetry},
 			},
 		},
 	}
@@ -80,12 +80,12 @@ func TestNewFaultingExecutorExcludesHoldByDefault(t *testing.T) {
 
 	match := "MERGE (v)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(p)"
 	inner := &offTestExecutor{}
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindHoldStatementBeforeDelegation,
-				Trigger: faultreplay.Trigger{OperationMatch: &match},
+				Kind:    faultscript.KindHoldStatementBeforeDelegation,
+				Trigger: faultscript.Trigger{OperationMatch: &match},
 			},
 		},
 	}

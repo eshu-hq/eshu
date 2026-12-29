@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // The once-fired marker: how a gate running in a separate process learns that
@@ -199,7 +199,7 @@ func (fe *FaultingExecutor) maybeRestartAfterGroup(
 	}
 	captureStarted := time.Now()
 	if err := fe.writeRestartTriggerRecord(groupOrdinal, surface, statements); err != nil {
-		return fmt.Errorf("ifa fault: %s: %w", faultreplay.KindRestartBackendBetweenPhaseGroups, err)
+		return fmt.Errorf("ifa fault: %s: %w", faultscript.KindRestartBackendBetweenPhaseGroups, err)
 	}
 	fmt.Fprintf(
 		os.Stderr,
@@ -213,7 +213,7 @@ func (fe *FaultingExecutor) maybeRestartAfterGroup(
 	if err := os.WriteFile(fe.sentinelPath, []byte("waiting-for-backend-restart\n"), 0o644); err != nil {
 		return fmt.Errorf(
 			"ifa fault: %s: write sentinel %q: %w",
-			faultreplay.KindRestartBackendBetweenPhaseGroups,
+			faultscript.KindRestartBackendBetweenPhaseGroups,
 			fe.sentinelPath,
 			err,
 		)
@@ -225,7 +225,7 @@ func (fe *FaultingExecutor) maybeRestartAfterGroup(
 		case <-ctx.Done():
 			return fmt.Errorf(
 				"ifa fault: %s: canceled waiting for sentinel %q removal: %w",
-				faultreplay.KindRestartBackendBetweenPhaseGroups,
+				faultscript.KindRestartBackendBetweenPhaseGroups,
 				fe.sentinelPath,
 				ctx.Err(),
 			)

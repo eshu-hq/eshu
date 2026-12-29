@@ -10,11 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // relPattern matches a Cypher relationship pattern's type list inside a string
@@ -146,24 +147,7 @@ func skipDynamic(tok string) bool {
 	return false
 }
 
-// moduleRoot walks upward from this test file until it finds the directory that
-// contains go.mod, returning the Go module root so the scan covers the whole
-// module regardless of where `go test` is invoked.
 func moduleRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed; cannot locate module root")
-	}
-	dir := filepath.Dir(thisFile)
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("reached filesystem root without finding go.mod")
-		}
-		dir = parent
-	}
+	return reporoot.Join(t, "go")
 }

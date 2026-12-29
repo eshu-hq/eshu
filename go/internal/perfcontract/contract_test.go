@@ -6,24 +6,13 @@ package perfcontract
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-)
 
-// repoRoot resolves the repository root from this test file's location
-// (go/internal/perfcontract -> three levels up), so the doc files can be read
-// regardless of the working directory the test runs from.
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "..")
-}
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
+)
 
 func readDoc(t *testing.T, root, rel string) string {
 	t.Helper()
@@ -40,7 +29,7 @@ func readDoc(t *testing.T, root, rel string) string {
 // number (or a code edit that diverges from the doc) fails CI here — the
 // documented contract and the code cannot silently drift.
 func TestPerformanceContractMatchesDocs(t *testing.T) {
-	root := repoRoot(t)
+	root := reporoot.MustRoot(t)
 	docCache := map[string]string{}
 	doc := func(rel string) string {
 		if _, ok := docCache[rel]; !ok {

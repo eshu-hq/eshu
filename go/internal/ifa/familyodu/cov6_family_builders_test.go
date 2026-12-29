@@ -5,21 +5,11 @@ package familyodu
 
 import (
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
-)
 
-// cov6RepoRoot resolves the repository root the same way the
-// materializededges lockstep tests do: four directories above this package.
-func cov6RepoRoot(t *testing.T) string {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", ".."))
-}
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
+)
 
 // assertCov6OduWellFormed pins the live-ingest invariants every family Odù
 // must hold: a catalog name, at least one fact, and a distinct non-empty
@@ -69,7 +59,7 @@ func TestCov6PureFamilyBuildersWellFormed(t *testing.T) {
 
 func TestCov6CassetteFamilyLoadersWellFormed(t *testing.T) {
 	t.Parallel()
-	root := cov6RepoRoot(t)
+	root := reporoot.MustRoot(t)
 	loaders := []struct {
 		name string
 		path string
@@ -97,7 +87,7 @@ func TestCov6CassetteFamilyLoadersWellFormed(t *testing.T) {
 
 func TestCov6RepoDependencyCassetteCountsAndCoordinates(t *testing.T) {
 	t.Parallel()
-	root := cov6RepoRoot(t)
+	root := reporoot.MustRoot(t)
 	odu, err := LoadRepoDependencyFamilyOdu(RepoDependencyFamilyCassetteFullPath(root))
 	if err != nil {
 		t.Fatalf("LoadRepoDependencyFamilyOdu: %v", err)
@@ -123,7 +113,7 @@ func TestCov6RepoDependencyCassetteCountsAndCoordinates(t *testing.T) {
 
 func TestCov6CassetteFullPathsJoinRepoRoot(t *testing.T) {
 	t.Parallel()
-	root := cov6RepoRoot(t)
+	root := reporoot.MustRoot(t)
 	cases := map[string]string{
 		RepoDependencyFamilyCassetteFullPath(root):     "testdata/cassettes/repodependency/ifa-repo-dependency-family.json",
 		CodeCallFamilyCassetteFullPath(root):           "testdata/cassettes/codecalls/ifa-code-call-family.json",
@@ -168,7 +158,7 @@ func TestCov6FamilyStableKeyHelpers(t *testing.T) {
 
 func TestCov6LoadCassetteEnvelopesReadsCommittedCassette(t *testing.T) {
 	t.Parallel()
-	root := cov6RepoRoot(t)
+	root := reporoot.MustRoot(t)
 	envs, err := LoadCassetteEnvelopes(WorkloadDependencyFamilyCassetteFullPath(root))
 	if err != nil {
 		t.Fatalf("LoadCassetteEnvelopes: %v", err)

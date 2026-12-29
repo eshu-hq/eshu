@@ -18,7 +18,7 @@ Build-tagged fault-injection and lease-expiry barrier wiring for the
 
 - Imports `internal/app/reducer/graph`, `internal/reducer`,
   `internal/storage/cypher`, `internal/telemetry`, and (under
-  `ifafaultinjection`) `internal/replay/faultreplay` and
+  `ifafaultinjection`) `internal/storage/cypher/fault/script` and
   `internal/storage/cypher/fault/executor`.
 
 ## Telemetry and Operations

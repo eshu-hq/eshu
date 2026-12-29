@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 // fakeExecutorRetryArmer is a minimal ExecutorRetryArmer test double that
@@ -39,7 +39,7 @@ func TestFaultingExecutorExecutorRetryLaneArmsBelowTheSeamAndDelegatesWhenWired(
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{}
-	script := onceThenSucceedScript(faultreplay.LaneExecutorRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneExecutorRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 	arm := &fakeExecutorRetryArmer{}
 	fe.SetExecutorRetryArmer(arm)
@@ -73,7 +73,7 @@ func TestFaultingExecutorExecuteGroupExecutorRetryLaneArmsAndDelegates(t *testin
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{supportsGrp: true}
-	script := onceThenSucceedScript(faultreplay.LaneExecutorRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneExecutorRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 	arm := &fakeExecutorRetryArmer{}
 	fe.SetExecutorRetryArmer(arm)

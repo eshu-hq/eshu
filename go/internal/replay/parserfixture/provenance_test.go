@@ -18,7 +18,7 @@ import (
 // recordGoFixture records the Go demo tree to a fresh file and returns the path.
 func recordGoFixture(t *testing.T) string {
 	t.Helper()
-	tc := demoCases()[0] // go
+	tc := demoCases(t)[0] // go
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
 		ScopeID:         tc.scopeID,
 		RepoID:          tc.repoID,
@@ -45,7 +45,7 @@ func recordGoFixture(t *testing.T) string {
 // This guards against a silent provenance loss going undetected.
 func TestProvenanceRegressionDroppedSourceURIIsCaught(t *testing.T) {
 	// Live (correct) envelopes straight from the parser + emission seam.
-	tc := demoCases()[0]
+	tc := demoCases(t)[0]
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
 		ScopeID:         tc.scopeID,
 		RepoID:          tc.repoID,
@@ -91,7 +91,7 @@ func TestProvenanceRegressionDroppedSourceURIIsCaught(t *testing.T) {
 // accepts the fixture (source_uri is still present), but the replayed envelope's
 // provenance no longer matches the live one.
 func TestProvenanceRegressionChangedSourceURIIsCaught(t *testing.T) {
-	tc := demoCases()[0]
+	tc := demoCases(t)[0]
 	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
 		ScopeID:         tc.scopeID,
 		RepoID:          tc.repoID,

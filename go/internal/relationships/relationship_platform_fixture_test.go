@@ -5,11 +5,10 @@ package relationships
 
 import (
 	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func TestRelationshipPlatformFixtureWorkflowEmitsReusableWorkflowEvidence(t *testing.T) {
@@ -244,17 +243,11 @@ func TestRelationshipPlatformFixtureLocalWorkflowDoesNotEmitCanonicalRepoEvidenc
 
 func readRelationshipPlatformFixture(t *testing.T, pathParts ...string) string {
 	t.Helper()
-
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-
 	parts := append(
-		[]string{filepath.Dir(file), "..", "..", "..", "tests", "fixtures", "relationship_platform"},
+		[]string{"tests", "fixtures", "relationship_platform"},
 		pathParts...,
 	)
-	path := filepath.Join(parts...)
+	path := reporoot.Join(t, parts...)
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("os.ReadFile(%q) error = %v", path, err)

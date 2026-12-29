@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // TestDemoFirstAnswers is the failing-test-first referential-integrity oracle
@@ -19,7 +20,7 @@ import (
 // MCP/CLI/HTTP query-shape key) does not exist, so the manifest can never
 // silently drift from the corpus and read surfaces it claims to pin down.
 func TestDemoFirstAnswers(t *testing.T) {
-	root := moduleRoot(t)
+	root := reporoot.MustRoot(t)
 	manifestPath := filepath.Join(root, "specs", ManifestFileName)
 
 	m, err := LoadManifest(manifestPath)
@@ -279,30 +280,4 @@ func loadGoldenSnapshot(t *testing.T, root string) goldenSnapshot {
 		t.Fatalf("parse golden snapshot %s: %v", path, err)
 	}
 	return snapshot
-}
-
-// moduleRoot walks upward from this test file until it finds the repository
-// root (identified by the specs/ and testdata/golden/ directories sitting
-// alongside go/), so the test resolves specs/ and testdata/ paths correctly
-// regardless of where `go test` is invoked from. specs/ lives outside the Go
-// module (go/go.mod), so go:embed cannot reach it; this mirrors moduleRoot in
-// go/internal/graph/edgetype/coverage_schema_test.go, extended one level up
-// past go.mod to the repository root that contains specs/.
-func moduleRoot(t *testing.T) string {
-	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed; cannot locate repository root")
-	}
-	dir := filepath.Dir(thisFile)
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "specs", ManifestFileName)); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("reached filesystem root without finding specs/" + ManifestFileName)
-		}
-		dir = parent
-	}
 }

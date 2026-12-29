@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 var (
@@ -36,7 +36,7 @@ var (
 
 // FaultingExecutor decorates a cypher Executor with the graph-executor-seam
 // faults from the Layer 4 fault-script vocabulary
-// (go/internal/replay/faultreplay): fail-graph-write-once-then-succeed (both
+// (go/internal/storage/cypher/fault/script): fail-graph-write-once-then-succeed (both
 // lanes), restart-backend-between-phase-groups, and
 // hold-statement-before-delegation (see hold.go). It exists ONLY under the
 // ifafaultinjection build tag (see off.go); no production,
@@ -172,7 +172,7 @@ func (fe *FaultingExecutor) SetExecutorRetryArmer(arm ExecutorRetryArmer) {
 // NewFaultingExecutor wraps inner with the fail-graph-write-once-then-succeed,
 // restart-backend-between-phase-groups, and hold-statement-before-delegation
 // faults found in script. script
-// MUST already be Script.Validate'd (faultreplay.Load does this). The other
+// MUST already be Script.Validate'd (faultscript.Load does this). The other
 // three fault kinds (kill-worker-after-claim, expire-lease-mid-handler,
 // fail-terminal) target the WorkSource/intent seam, not this graph-executor
 // seam; a script naming them alongside a graph-executor fault is accepted
@@ -183,7 +183,7 @@ func (fe *FaultingExecutor) SetExecutorRetryArmer(arm ExecutorRetryArmer) {
 // fault creates when it pauses and polls for removal. It MUST be non-empty
 // when the script contains that fault kind; construction fails closed
 // otherwise rather than silently building an unusable fault.
-func NewFaultingExecutor(inner cypher.Executor, script faultreplay.Script, sentinelPath string) (cypher.Executor, error) {
+func NewFaultingExecutor(inner cypher.Executor, script faultscript.Script, sentinelPath string) (cypher.Executor, error) {
 	fe := &FaultingExecutor{inner: inner}
 	for _, f := range script.Faults {
 		if err := fe.applyFault(f, sentinelPath); err != nil {
@@ -195,11 +195,11 @@ func NewFaultingExecutor(inner cypher.Executor, script faultreplay.Script, senti
 
 // applyFault records one scripted fault op's effect on fe, or returns a
 // construction-time error for an ambiguous or unusable script.
-func (fe *FaultingExecutor) applyFault(f faultreplay.FaultOp, sentinelPath string) error {
+func (fe *FaultingExecutor) applyFault(f faultscript.FaultOp, sentinelPath string) error {
 	switch f.Kind {
-	case faultreplay.KindFailGraphWriteOnceThenSucceed:
+	case faultscript.KindFailGraphWriteOnceThenSucceed:
 		if fe.onceLane != "" {
-			return fmt.Errorf("faulting executor: script names more than one %s fault; only one is supported per run", faultreplay.KindFailGraphWriteOnceThenSucceed)
+			return fmt.Errorf("faulting executor: script names more than one %s fault; only one is supported per run", faultscript.KindFailGraphWriteOnceThenSucceed)
 		}
 		fe.onceLane = f.Target.Lane
 		if f.Trigger.OperationMatch != nil {
@@ -215,19 +215,19 @@ func (fe *FaultingExecutor) applyFault(f faultreplay.FaultOp, sentinelPath strin
 			fe.onceFiredPath = sentinelPath + onceFiredMarkerSuffix
 		}
 		return nil
-	case faultreplay.KindRestartBackendBetweenPhaseGroups:
+	case faultscript.KindRestartBackendBetweenPhaseGroups:
 		if fe.restartAfterGroups != 0 {
-			return fmt.Errorf("faulting executor: script names more than one %s fault; only one is supported per run", faultreplay.KindRestartBackendBetweenPhaseGroups)
+			return fmt.Errorf("faulting executor: script names more than one %s fault; only one is supported per run", faultscript.KindRestartBackendBetweenPhaseGroups)
 		}
 		if strings.TrimSpace(sentinelPath) == "" {
-			return fmt.Errorf("faulting executor: %s requires a non-empty sentinel path", faultreplay.KindRestartBackendBetweenPhaseGroups)
+			return fmt.Errorf("faulting executor: %s requires a non-empty sentinel path", faultscript.KindRestartBackendBetweenPhaseGroups)
 		}
 		fe.restartAfterGroups = *f.Trigger.AfterPhaseGroups
 		fe.sentinelPath = sentinelPath
 		return nil
-	case faultreplay.KindHoldStatementBeforeDelegation:
+	case faultscript.KindHoldStatementBeforeDelegation:
 		return fe.applyHoldFault(f, sentinelPath)
-	case faultreplay.KindKillWorkerAfterClaim, faultreplay.KindExpireLeaseMidHandler, faultreplay.KindFailTerminal:
+	case faultscript.KindKillWorkerAfterClaim, faultscript.KindExpireLeaseMidHandler, faultscript.KindFailTerminal:
 		// WorkSource/intent-seam faults; a different decorator owns them,
 		// not this graph-executor seam. Deliberately inert here.
 		return nil
@@ -392,9 +392,9 @@ func (fe *FaultingExecutor) maybeFailOnce(
 	// does not depend on the reducer's stderr reaching its captured file in time.
 	fe.writeOnceFiredMarker(ordinal, matched)
 	switch fe.onceLane {
-	case faultreplay.LaneQueueRetry:
+	case faultscript.LaneQueueRetry:
 		return ctx, &ifaFaultQueueRetryError{ordinal: ordinal}
-	case faultreplay.LaneExecutorRetry:
+	case faultscript.LaneExecutorRetry:
 		if allowArm && fe.executorRetryArm != nil {
 			return fe.executorRetryArm.Arm(ctx), nil
 		}
@@ -432,7 +432,7 @@ type ifaFaultQueueRetryError struct{ ordinal int }
 
 func (e *ifaFaultQueueRetryError) Error() string {
 	return fmt.Sprintf("ifa fault: %s (queue-retry) injected one failure for graph-write call #%d",
-		faultreplay.KindFailGraphWriteOnceThenSucceed, e.ordinal)
+		faultscript.KindFailGraphWriteOnceThenSucceed, e.ordinal)
 }
 
 // Retryable reports the fault error as retryable so reducer.IsRetryable (an
@@ -472,7 +472,7 @@ type ifaFaultExecutorRetryShapedError struct{ ordinal int }
 func (e *ifaFaultExecutorRetryShapedError) Error() string {
 	return fmt.Sprintf(
 		"ifa fault: %s (executor-retry, Neo.TransientError.Transaction.LockClientStopped-shaped) injected one failure for graph-write call #%d",
-		faultreplay.KindFailGraphWriteOnceThenSucceed, e.ordinal,
+		faultscript.KindFailGraphWriteOnceThenSucceed, e.ordinal,
 	)
 }
 

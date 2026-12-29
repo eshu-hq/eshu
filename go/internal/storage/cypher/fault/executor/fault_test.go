@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 )
 
 func intPtr(v int) *int       { return &v }
@@ -95,7 +95,7 @@ func (e *faultExecuteOnlyRecordingExecutor) Execute(ctx context.Context, stmt cy
 // concrete type back out of NewFaultingExecutor's Executor return, so tests
 // can reach the inspector methods (OnceThenSucceedFired, RestartFired) and
 // the cypher.GroupExecutor/PhaseGroupExecutor surface directly.
-func mustFaultingExecutor(t *testing.T, inner cypher.Executor, script faultreplay.Script, sentinelPath string) *FaultingExecutor {
+func mustFaultingExecutor(t *testing.T, inner cypher.Executor, script faultscript.Script, sentinelPath string) *FaultingExecutor {
 	t.Helper()
 	got, err := NewFaultingExecutor(inner, script, sentinelPath)
 	if err != nil {
@@ -108,17 +108,17 @@ func mustFaultingExecutor(t *testing.T, inner cypher.Executor, script faultrepla
 	return fe
 }
 
-func onceThenSucceedScript(lane string, ordinal *int, match *string) faultreplay.Script {
-	return faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+func onceThenSucceedScript(lane string, ordinal *int, match *string) faultscript.Script {
+	return faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind: faultreplay.KindFailGraphWriteOnceThenSucceed,
-				Trigger: faultreplay.Trigger{
+				Kind: faultscript.KindFailGraphWriteOnceThenSucceed,
+				Trigger: faultscript.Trigger{
 					StatementOrdinal: ordinal,
 					OperationMatch:   match,
 				},
-				Target: faultreplay.Target{Lane: lane},
+				Target: faultscript.Target{Lane: lane},
 			},
 		},
 	}
@@ -131,7 +131,7 @@ func TestFaultingExecutorQueueRetryLaneFiresOnceThenDelegates(t *testing.T) {
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{}
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, intPtr(2), nil)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, intPtr(2), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	ctx := context.Background()
@@ -184,7 +184,7 @@ func TestFaultingExecutorExecutorRetryLaneWithoutArmerFallsBackAboveTheSeam(t *t
 
 	base := &faultRecordingExecutor{}
 	retrying := &cypher.RetryingExecutor{Inner: base, MaxRetries: 3, BaseDelay: time.Millisecond}
-	script := onceThenSucceedScript(faultreplay.LaneExecutorRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneExecutorRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, retrying, script, "")
 
 	err := fe.Execute(context.Background(), cypher.Statement{Cypher: "MERGE (a) RETURN a"})
@@ -218,7 +218,7 @@ func TestFaultingExecutorMatchesByOperationSubstring(t *testing.T) {
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{}
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, nil, strPtr("CloudResource"))
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, nil, strPtr("CloudResource"))
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	ctx := context.Background()
@@ -240,7 +240,7 @@ func TestFaultingExecutorExecuteGroupFiresOnceThenDelegates(t *testing.T) {
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{supportsGrp: true}
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, intPtr(1), nil)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, intPtr(1), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	ctx := context.Background()
@@ -263,7 +263,7 @@ func TestFaultingExecutorExecuteGroupErrorsWhenInnerLacksGroupSupport(t *testing
 	t.Parallel()
 
 	inner := newFaultExecuteOnlyRecordingExecutor()
-	fe := mustFaultingExecutor(t, inner, faultreplay.Script{Version: faultreplay.CurrentVersion}, "")
+	fe := mustFaultingExecutor(t, inner, faultscript.Script{Version: faultscript.CurrentVersion}, "")
 	if err := fe.ExecuteGroup(context.Background(), []cypher.Statement{{Cypher: "MERGE (a) RETURN a"}}); !errors.Is(err, errFaultingExecutorInnerNoGroup) {
 		t.Fatalf("expected errFaultingExecutorInnerNoGroup, got %v", err)
 	}
@@ -279,12 +279,12 @@ func TestFaultingExecutorRestartBackendBlocksUntilSentinelRemoved(t *testing.T) 
 
 	inner := &faultRecordingExecutor{supportsGrp: true}
 	sentinel := filepath.Join(t.TempDir(), "restart.sentinel")
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindRestartBackendBetweenPhaseGroups,
-				Trigger: faultreplay.Trigger{AfterPhaseGroups: intPtr(1)},
+				Kind:    faultscript.KindRestartBackendBetweenPhaseGroups,
+				Trigger: faultscript.Trigger{AfterPhaseGroups: intPtr(1)},
 			},
 		},
 	}
@@ -340,12 +340,12 @@ func TestFaultingExecutorRestartBackendRespectsContextCancellation(t *testing.T)
 
 	inner := &faultRecordingExecutor{supportsGrp: true}
 	sentinel := filepath.Join(t.TempDir(), "restart.sentinel")
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindRestartBackendBetweenPhaseGroups,
-				Trigger: faultreplay.Trigger{AfterPhaseGroups: intPtr(1)},
+				Kind:    faultscript.KindRestartBackendBetweenPhaseGroups,
+				Trigger: faultscript.Trigger{AfterPhaseGroups: intPtr(1)},
 			},
 		},
 	}
@@ -374,12 +374,12 @@ func TestFaultingExecutorRestartBackendRespectsContextCancellation(t *testing.T)
 func TestFaultingExecutorRestartRequiresSentinelPath(t *testing.T) {
 	t.Parallel()
 
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindRestartBackendBetweenPhaseGroups,
-				Trigger: faultreplay.Trigger{AfterPhaseGroups: intPtr(1)},
+				Kind:    faultscript.KindRestartBackendBetweenPhaseGroups,
+				Trigger: faultscript.Trigger{AfterPhaseGroups: intPtr(1)},
 			},
 		},
 	}
@@ -395,18 +395,18 @@ func TestFaultingExecutorRestartRequiresSentinelPath(t *testing.T) {
 func TestFaultingExecutorRejectsDuplicateFaultsOfTheSameKind(t *testing.T) {
 	t.Parallel()
 
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
 			{
-				Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-				Trigger: faultreplay.Trigger{StatementOrdinal: intPtr(1)},
-				Target:  faultreplay.Target{Lane: faultreplay.LaneQueueRetry},
+				Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+				Trigger: faultscript.Trigger{StatementOrdinal: intPtr(1)},
+				Target:  faultscript.Target{Lane: faultscript.LaneQueueRetry},
 			},
 			{
-				Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-				Trigger: faultreplay.Trigger{StatementOrdinal: intPtr(2)},
-				Target:  faultreplay.Target{Lane: faultreplay.LaneQueueRetry},
+				Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+				Trigger: faultscript.Trigger{StatementOrdinal: intPtr(2)},
+				Target:  faultscript.Target{Lane: faultscript.LaneQueueRetry},
 			},
 		},
 	}
@@ -422,12 +422,12 @@ func TestFaultingExecutorRejectsDuplicateFaultsOfTheSameKind(t *testing.T) {
 func TestFaultingExecutorIgnoresWorkSourceSeamFaultKinds(t *testing.T) {
 	t.Parallel()
 
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{
-			{Kind: faultreplay.KindKillWorkerAfterClaim, Trigger: faultreplay.Trigger{AfterClaims: intPtr(1)}},
-			{Kind: faultreplay.KindExpireLeaseMidHandler, Trigger: faultreplay.Trigger{IntentID: strPtr("intent-1")}},
-			{Kind: faultreplay.KindFailTerminal, Trigger: faultreplay.Trigger{IntentID: strPtr("intent-2")}},
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{
+			{Kind: faultscript.KindKillWorkerAfterClaim, Trigger: faultscript.Trigger{AfterClaims: intPtr(1)}},
+			{Kind: faultscript.KindExpireLeaseMidHandler, Trigger: faultscript.Trigger{IntentID: strPtr("intent-1")}},
+			{Kind: faultscript.KindFailTerminal, Trigger: faultscript.Trigger{IntentID: strPtr("intent-2")}},
 		},
 	}
 	fe, err := NewFaultingExecutor(&faultRecordingExecutor{}, script, "")
@@ -444,9 +444,9 @@ func TestFaultingExecutorIgnoresWorkSourceSeamFaultKinds(t *testing.T) {
 func TestFaultingExecutorRejectsUnknownFaultKind(t *testing.T) {
 	t.Parallel()
 
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults:  []faultreplay.FaultOp{{Kind: "not-a-real-fault-kind"}},
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults:  []faultscript.FaultOp{{Kind: "not-a-real-fault-kind"}},
 	}
 	if _, err := NewFaultingExecutor(&faultRecordingExecutor{}, script, ""); err == nil {
 		t.Fatal("expected an error for an unknown fault kind")
@@ -461,7 +461,7 @@ func TestFaultingExecutorCallOrdinalIsSharedAcrossExecuteAndExecuteGroup(t *test
 	t.Parallel()
 
 	inner := &faultRecordingExecutor{supportsGrp: true}
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, intPtr(2), nil)
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, intPtr(2), nil)
 	fe := mustFaultingExecutor(t, inner, script, "")
 
 	ctx := context.Background()
@@ -487,7 +487,7 @@ func TestFaultingExecutorConcurrentCallsFireExactlyOnce(t *testing.T) {
 	inner := &faultRecordingExecutor{}
 	// Match every statement, so every concurrent caller is a fault
 	// candidate; only the CompareAndSwap winner may observe an error.
-	script := onceThenSucceedScript(faultreplay.LaneQueueRetry, nil, strPtr("MATCHALL"))
+	script := onceThenSucceedScript(faultscript.LaneQueueRetry, nil, strPtr("MATCHALL"))
 	fe, err := NewFaultingExecutor(inner, script, "")
 	if err != nil {
 		t.Fatalf("NewFaultingExecutor: %v", err)

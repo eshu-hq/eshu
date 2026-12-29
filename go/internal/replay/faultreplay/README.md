@@ -6,9 +6,10 @@ runner** for the Ifá conformance platform (design doc
 
 This package has two halves:
 
-- **S1 — the fault script** (`script.go`): versioned, fail-closed **data**
-  describing what to break and when. No reducer wiring, no decorator, no
-  backend restart logic lives here.
+- **S1 — the fault script** (`script.go`): re-exports the versioned,
+  fail-closed **data** schema owned by
+  `go/internal/storage/cypher/fault/script`. No reducer wiring, no decorator,
+  no backend restart logic lives in the schema package.
 - **S2 — the hermetic runner** (`source.go`, `executor.go`, `runner.go`):
   drives a validated `Script` through the **real** `reducer.Service` loop, no
   Docker/Postgres/graph backend, by decorating the two seams `service.go`

@@ -7,13 +7,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // deployableUnitCassetteRegressionFile mirrors the small slice of
@@ -32,19 +31,6 @@ type deployableUnitCassetteRegressionFile struct {
 			Payload  map[string]any `json:"payload"`
 		} `json:"facts"`
 	} `json:"scopes"`
-}
-
-// deployableUnitCassetteRegressionRepoRoot returns the repo root from this
-// file's own location, same pattern as javaRouteFixtureRepoRoot
-// (handles_route_java_test.go).
-func deployableUnitCassetteRegressionRepoRoot(t *testing.T) string {
-	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	// This file lives at <repoRoot>/go/internal/reducer/correlation/.
-	return filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..")
 }
 
 // TestDeployableUnitCorrelationCommittedCassetteEntityKeySurvivesFilter is a
@@ -81,7 +67,7 @@ func deployableUnitCassetteRegressionRepoRoot(t *testing.T) string {
 func TestDeployableUnitCorrelationCommittedCassetteEntityKeySurvivesFilter(t *testing.T) {
 	t.Parallel()
 
-	repoRoot := deployableUnitCassetteRegressionRepoRoot(t)
+	repoRoot := reporoot.MustRoot(t)
 	cassettePath := filepath.Join(repoRoot, "testdata", "cassettes", "deployableunit", "ifa-deployable-unit-family.json")
 
 	raw, err := os.ReadFile(cassettePath) // #nosec G304 -- checked-in repo fixture under testdata/, not external input
@@ -206,7 +192,7 @@ func TestCommittedCassetteWorkloadKeySelectsByRepositoryID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			repoRoot := deployableUnitCassetteRegressionRepoRoot(t)
+			repoRoot := reporoot.MustRoot(t)
 			raw, err := os.ReadFile(filepath.Join(repoRoot, tc.cassettePath)) // #nosec G304 -- checked-in repo fixture under testdata/, not external input
 			if err != nil {
 				t.Fatalf("read committed cassette %s: %v", tc.cassettePath, err)

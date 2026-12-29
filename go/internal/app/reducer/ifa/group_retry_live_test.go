@@ -21,10 +21,10 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/replay/faultreplay"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	faultexecutor "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/executor"
+	faultscript "github.com/eshu-hq/eshu/go/internal/storage/cypher/fault/script"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -70,12 +70,12 @@ func TestReducerGroupedRetrySeamLive(t *testing.T) {
 		Inner: graph.NewReducerNeo4jExecutor(runner, instruments),
 	}
 	ordinal := 1
-	script := faultreplay.Script{
-		Version: faultreplay.CurrentVersion,
-		Faults: []faultreplay.FaultOp{{
-			Kind:    faultreplay.KindFailGraphWriteOnceThenSucceed,
-			Trigger: faultreplay.Trigger{StatementOrdinal: &ordinal},
-			Target:  faultreplay.Target{Lane: faultreplay.LaneExecutorRetry},
+	script := faultscript.Script{
+		Version: faultscript.CurrentVersion,
+		Faults: []faultscript.FaultOp{{
+			Kind:    faultscript.KindFailGraphWriteOnceThenSucceed,
+			Trigger: faultscript.Trigger{StatementOrdinal: &ordinal},
+			Target:  faultscript.Target{Lane: faultscript.LaneExecutorRetry},
 		}},
 	}
 	raw, err := json.Marshal(script)
