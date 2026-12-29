@@ -124,9 +124,12 @@ func createRefWorktrees(
 		if hasGitMarker(refWorktreePath) {
 			// Existing worktree: reset to the fetched ref so it picks up
 			// upstream advances (P1-1 fix: was frozen at first HEAD).
-			if _, resetErr := gitRun(ctx, refWorktreePath, config, token,
-				"reset", "--hard", remoteRef,
-			); resetErr != nil {
+			if resetErr := runWithStaleGitLockRecovery(ctx, refWorktreePath, logger, event, func() error {
+				_, err := gitRun(ctx, refWorktreePath, config, token,
+					"reset", "--hard", remoteRef,
+				)
+				return err
+			}); resetErr != nil {
 				if logger != nil {
 					logger.WarnContext(ctx, "failed to reset existing pinned ref worktree; skipping",
 						slog.String("repo_id", repoID),
@@ -153,9 +156,12 @@ func createRefWorktrees(
 				}
 			}
 			// Create a linked worktree at refWorktreePath pointing at the fetched ref.
-			if _, worktreeErr := gitRun(ctx, repoPath, config, token,
-				"worktree", "add", "--detach", refWorktreePath, remoteRef,
-			); worktreeErr != nil {
+			if worktreeErr := runWithStaleGitLockRecovery(ctx, repoPath, logger, event, func() error {
+				_, err := gitRun(ctx, repoPath, config, token,
+					"worktree", "add", "--detach", refWorktreePath, remoteRef,
+				)
+				return err
+			}); worktreeErr != nil {
 				if logger != nil {
 					logger.WarnContext(ctx, "failed to create worktree for pinned ref; skipping",
 						slog.String("repo_id", repoID),
@@ -205,22 +211,28 @@ func gitFetchPinnedRef(
 	// Try branch fetch first (the common case).
 	branchRefspec := fmt.Sprintf("+refs/heads/%s:refs/remotes/origin/%s", ref, ref)
 	branchRemoteRef := "refs/remotes/origin/" + ref
-	_, branchErr := gitRunWithStderrWriter(
-		ctx, repoPath, config, token,
-		newGitProgressWriter(ctx, logger, event, nil), deadline.Fetch,
-		append(config.GitDeadlines.LowSpeedArgs(), "fetch", "--progress", "origin", branchRefspec,
-			fmt.Sprintf("--depth=%d", config.CloneDepth))...,
-	)
+	branchErr := runWithStaleGitLockRecovery(ctx, repoPath, logger, event, func() error {
+		_, err := gitRunWithStderrWriter(
+			ctx, repoPath, config, token,
+			newGitProgressWriter(ctx, logger, event, nil), deadline.Fetch,
+			append(config.GitDeadlines.LowSpeedArgs(), "fetch", "--progress", "origin", branchRefspec,
+				fmt.Sprintf("--depth=%d", config.CloneDepth))...,
+		)
+		return err
+	})
 
 	// Try tag fetch.
 	tagRefspec := fmt.Sprintf("+refs/tags/%s:refs/tags/%s", ref, ref)
 	tagRemoteRef := "refs/tags/" + ref
-	_, tagErr := gitRunWithStderrWriter(
-		ctx, repoPath, config, token,
-		newGitProgressWriter(ctx, logger, event, nil), deadline.Fetch,
-		append(config.GitDeadlines.LowSpeedArgs(), "fetch", "--progress", "origin", tagRefspec,
-			fmt.Sprintf("--depth=%d", config.CloneDepth))...,
-	)
+	tagErr := runWithStaleGitLockRecovery(ctx, repoPath, logger, event, func() error {
+		_, err := gitRunWithStderrWriter(
+			ctx, repoPath, config, token,
+			newGitProgressWriter(ctx, logger, event, nil), deadline.Fetch,
+			append(config.GitDeadlines.LowSpeedArgs(), "fetch", "--progress", "origin", tagRefspec,
+				fmt.Sprintf("--depth=%d", config.CloneDepth))...,
+		)
+		return err
+	})
 
 	switch {
 	case branchErr == nil && tagErr == nil:

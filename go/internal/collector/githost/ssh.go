@@ -40,7 +40,7 @@ func buildSSHCommand(config RepoSyncConfig) string {
 // gitCommandEnv returns the environment for a managed git command: the
 // process environment, auth settings for config's method, and LC_ALL=C.
 // Callers match git stderr by its English text (gitMissingRemoteRef,
-// recoverStaleGitShallowLock), so messages must never be translated.
+// recoverStaleGitLock), so messages must never be translated.
 //
 // repoPath is the managed checkout the command runs against (or clones
 // into). Token auth derives the remote's provider from it, so the credential
