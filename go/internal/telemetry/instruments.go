@@ -1135,6 +1135,15 @@ type Instruments struct {
 	// guessed). Lets an operator see at 3 AM whether Crossplane resources such
 	// as iam.aws.upbound.io Roles are bridging to their AWS resources.
 	KubernetesTopologyCrossplaneAWSBridge metric.Int64Counter
+	// KubernetesTopologyOwnership counts the reducer-derived ownership rows
+	// the topology domain persisted into
+	// kubernetes_live_object_ownership_current (#13488). Label: outcome
+	// (written or pruned: rows changed; superseded: a generation skipped
+	// because a newer one is active; skipped_ambiguous or
+	// skipped_multi_repo: objects that failed closed with no row). Lets an
+	// operator see at 3 AM whether live workloads are gaining owners or
+	// failing closed.
+	KubernetesTopologyOwnership metric.Int64Counter
 	// CrossplaneSatisfiedByEdges counts canonical SATISFIED_BY edges the
 	// Crossplane Claim/XR -> XRD correlation edge projection committed
 	// (issues #5347, #12641). Label: resolution_mode (group_claim_kind for a
@@ -5827,6 +5836,14 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register KubernetesTopologyCrossplaneAWSBridge counter: %w", err)
+	}
+
+	inst.KubernetesTopologyOwnership, err = meter.Int64Counter(
+		"eshu_dp_kubernetes_topology_ownership_total",
+		metric.WithDescription("Total reducer-derived live Kubernetes object ownership outcomes, by outcome (written, pruned, superseded, skipped_ambiguous, skipped_multi_repo)"),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("register KubernetesTopologyOwnership counter: %w", err)
 	}
 
 	inst.CrossplaneSatisfiedByEdges, err = meter.Int64Counter(

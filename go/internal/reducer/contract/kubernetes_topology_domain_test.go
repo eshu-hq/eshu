@@ -17,10 +17,11 @@ func TestDomainKubernetesTopologyMaterializationIsKnown(t *testing.T) {
 	}
 }
 
-func TestKubernetesTopologyMaterializationLogicVersionBumpedForCrossClusterSyncs(t *testing.T) {
+func TestKubernetesTopologyMaterializationLogicVersionBumpedForOwnership(t *testing.T) {
 	t.Parallel()
 
-	if KubernetesTopologyMaterializationLogicVersion != 2 {
-		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 2", KubernetesTopologyMaterializationLogicVersion)
+	// 3 (#13488): ownership derivation; 2 was cross-cluster syncs (#13458).
+	if KubernetesTopologyMaterializationLogicVersion != 3 {
+		t.Fatalf("KubernetesTopologyMaterializationLogicVersion = %d, want 3", KubernetesTopologyMaterializationLogicVersion)
 	}
 }

@@ -734,9 +734,12 @@ import (
 // 557 adds crossplane_composition_targets, the per-scope CrossplaneComposition
 // target-key side table for cross-scope XRD redrive (pure DDL, zero triggers,
 // scope FK ON DELETE CASCADE; 596 = 595 + 1).
+// 558 (#13488) adds kubernetes_live_object_ownership_current, the
+// reducer-derived owning-repository side table for live Kubernetes objects
+// (pure DDL, zero triggers, scope FK ON DELETE CASCADE; 597 = 596 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "86e434226cfb2ee064168bb28ec1c2ecfab4e5a9a0cf46ac67cb979e80358654"
-	goldenBootstrapDefinitionsCount  = 596
+	goldenBootstrapDefinitionsDigest = "43fd12d96edf2dd5645a216011ac2f14131167903ebe34f1d9889efec6448d3f"
+	goldenBootstrapDefinitionsCount  = 597
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

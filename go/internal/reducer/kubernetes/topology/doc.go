@@ -51,6 +51,18 @@
 // [objects.StripURLCredentials], which drops any URL that may still hold a
 // credential.
 //
+// The same bridge resolution also derives Bridges.Ownership (#13488): the
+// owning repository of each local GitOps application (deploys_from) and
+// each synced workload (binds_live_workload when its WorkloadInstance
+// binding uniquely wins, else gitops_deploys_from from its syncing
+// application's single resolved repository). An application with an
+// ambiguous source key (two or more repositories for one canonical URL) or
+// more than one resolved repository fails closed with no row, unless the
+// workload binding uniquely disambiguates it; an unresolved external
+// source key is tolerated. Nothing propagates through OWNS_WORKLOAD. The
+// handler persists the rows through OwnershipWriter into
+// kubernetes_live_object_ownership_current after the bridge retracts.
+//
 // [Handler] waits for the canonical-nodes-committed phase of the
 // KubernetesWorkload keyspace, so edges never resolve against uncommitted
 // workload nodes. It resolves the bridges before any write, then writes

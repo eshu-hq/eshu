@@ -2,8 +2,7 @@
 
 ## Purpose
 
-`telemetry` owns Eshu's frozen Go data-plane OpenTelemetry contract: metric instruments, span names,
-structured log keys, pipeline phase constants, attribute helpers, OTEL provider
+`telemetry` owns Eshu's frozen Go data-plane OpenTelemetry contract: metric instruments, span names, structured log keys, pipeline phase constants, attribute helpers, OTEL provider
 initialization, and the trace-injecting `slog` handler. Every runtime-affecting
 package in the data plane imports this package and nothing imports it back.
 
@@ -333,6 +332,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `KubernetesTopologyWrites` | `eshu_dp_kubernetes_topology_writes_total` (labels: `write_kind` = `node` \| `edge`, `graph_label`) |
 | `KubernetesTopologyRefsSkipped` | `eshu_dp_kubernetes_topology_refs_skipped_total` (labels: `skip_reason`) |
 | `KubernetesTopologyCrossplaneAWSBridge` | `eshu_dp_kubernetes_topology_crossplane_aws_bridge_total` (labels: `outcome` = `linked` \| `unresolved` \| `ambiguous`) |
+| `KubernetesTopologyOwnership` | `eshu_dp_kubernetes_topology_ownership_total` (labels: `outcome` = `written` \| `pruned` \| `superseded` \| `skipped_ambiguous` \| `skipped_multi_repo`) |
 | `CloudflareMatchedOrigins` | `eshu_dp_cloudflare_matched_origins_total` (labels: `provider`, `resolution_mode` = `hostname_exact` \| `ip_unique`) |
 | `CloudflareUnresolvedOriginTargets` | `eshu_dp_cloudflare_unresolved_origin_targets_total` (labels: `reason` = `no_matching_origin` \| `ambiguous_origin_match` \| `target_redacted` \| `origin_evidence_truncated`) |
 | `CloudflareOriginBypassFindings` | `eshu_dp_cloudflare_origin_bypass_findings_total` (labels: `outcome` = `protected` \| `bypass_risk` \| `unknown`, `reason`) |

@@ -16,6 +16,12 @@
 // No column holds Secret or ConfigMap data values or object annotations;
 // callers must pass metadata only.
 //
+// Store.ReplaceClusterOwnership persists the reducer-derived owning
+// repository per live object (kubernetes_live_object_ownership_current,
+// migration 558, #13488): one transaction under its own cluster advisory
+// lock, the same superseded-generation skip, a batched UNNEST upsert, and a
+// desired-set retract (complete) or observed-set retract (non-complete).
+//
 // CrossScopeStore is the read-only lookup the kubernetes topology bridges use
 // (#12231, #13458, #13461): active aws_resource facts by target key or exact
 // ARN (probing fact_records_aws_resource_target_keys_v1_idx), active ELB and

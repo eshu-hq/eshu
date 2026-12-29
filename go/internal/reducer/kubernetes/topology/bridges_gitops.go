@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
 // resolveGitOpsBridges links each tracked live workload to the Argo CD
@@ -25,11 +26,11 @@ func resolveGitOpsBridges(ctx context.Context, lookup CrossScopeLookup, snapshot
 	if err != nil {
 		return err
 	}
-	appRepos, err := resolveDeploysFrom(ctx, lookup, snapshot, crossScopeApps, set)
+	appRepos, appAmbiguous, err := resolveDeploysFrom(ctx, lookup, snapshot, crossScopeApps, set)
 	if err != nil {
 		return err
 	}
-	return resolveBindsLiveWorkload(ctx, lookup, snapshot, workloadApp, appRepos, set)
+	return resolveBindsLiveWorkload(ctx, lookup, snapshot, workloadApp, appRepos, appAmbiguous, set)
 }
 
 func resolveArgoSyncs(
@@ -195,13 +196,18 @@ func canonicalRepoKeys(urls []string) []string {
 	return sortedUnique(keys)
 }
 
+// resolveDeploysFrom returns each application's resolved repositories and,
+// per application, whether any canonical source key matched two or more
+// repositories (ambiguousKey). An unresolved key (an un-ingested external
+// chart repository) is tolerated and never sets the flag. Local
+// applications also emit their deploys_from ownership row here (#13488).
 func resolveDeploysFrom(
 	ctx context.Context,
 	lookup CrossScopeLookup,
 	snapshot Snapshot,
 	crossScopeApps map[string]ArgoApplicationIdentity,
 	set *bridgeSet,
-) (map[string][]string, error) {
+) (map[string][]string, map[string]bool, error) {
 	type localApp struct {
 		uid       string
 		clusterID string
@@ -238,13 +244,14 @@ func resolveDeploysFrom(
 	}
 
 	appRepos := map[string][]string{}
+	appAmbiguous := map[string]bool{}
 	if len(locals) == 0 && len(crosses) == 0 {
-		return appRepos, nil
+		return appRepos, appAmbiguous, nil
 	}
 
 	envelopes, err := lookup.ListActiveRepositoryFacts(ctx)
 	if err != nil {
-		return nil, lookupError("repositories", err)
+		return nil, nil, lookupError("repositories", err)
 	}
 	byKey := map[string]map[string]struct{}{}
 	for _, repo := range source.ExtractRepositories(envelopes) {
@@ -263,6 +270,7 @@ func resolveDeploysFrom(
 
 	for _, a := range locals {
 		var resolved []string
+		ambiguousKey := false
 		for _, key := range a.keys {
 			ids := slices.Sorted(maps.Keys(byKey[key]))
 			switch len(ids) {
@@ -273,11 +281,27 @@ func resolveDeploysFrom(
 					resolutionGitOpsRepoURL, key, optionalString(a.clusterID))
 				resolved = append(resolved, ids[0])
 			default:
+				ambiguousKey = true
 				set.skip(skipAmbiguous)
 			}
 		}
-		if repos := sortedUnique(resolved); len(repos) > 0 {
+		if ambiguousKey {
+			appAmbiguous[a.uid] = true
+		}
+		repos := sortedUnique(resolved)
+		if len(repos) > 0 {
 			appRepos[a.uid] = repos
+		}
+		switch {
+		case ambiguousKey:
+			set.skipOwnership(ownershipSkipAmbiguous)
+		case len(repos) > 1:
+			set.skipOwnership(ownershipSkipMultiRepo)
+		case len(repos) == 1:
+			set.addOwnership(k8sstore.OwnershipRow{
+				ClusterID: a.clusterID, ObjectID: a.uid, OwningRepoID: repos[0],
+				OwnershipSource: OwnershipSourceDeploysFrom, GitOpsApplicationUID: a.uid,
+			})
 		}
 	}
 
@@ -287,15 +311,18 @@ func resolveDeploysFrom(
 		var resolved []string
 		for _, key := range a.keys {
 			ids := slices.Sorted(maps.Keys(byKey[key]))
-			if len(ids) == 1 {
+			switch {
+			case len(ids) == 1:
 				resolved = append(resolved, ids[0])
+			case len(ids) >= 2:
+				appAmbiguous[a.uid] = true
 			}
 		}
 		if repos := sortedUnique(resolved); len(repos) > 0 {
 			appRepos[a.uid] = repos
 		}
 	}
-	return appRepos, nil
+	return appRepos, appAmbiguous, nil
 }
 
 func preferWorkloadCandidate(next, prior WorkloadInstanceCandidate) bool {
@@ -320,6 +347,7 @@ func resolveBindsLiveWorkload(
 	snapshot Snapshot,
 	workloadApp map[string]string,
 	appRepos map[string][]string,
+	appAmbiguous map[string]bool,
 	set *bridgeSet,
 ) error {
 	workloadRepos := map[string][]string{}
@@ -336,7 +364,9 @@ func resolveBindsLiveWorkload(
 		workloadRepos[w.UID] = repos
 		allRepoIDs = append(allRepoIDs, repos...)
 	}
+	workloadBoundRepo := map[string]string{}
 	if len(workloadRepos) == 0 {
+		emitWorkloadOwnership(snapshot, workloadApp, appRepos, appAmbiguous, workloadBoundRepo, set)
 		return nil
 	}
 	candidates, err := lookup.LookupWorkloadInstances(ctx, sortedUnique(allRepoIDs))
@@ -382,9 +412,56 @@ func resolveBindsLiveWorkload(
 			}
 			set.add(relBindsLiveWorkload, workloadLabel, w.UID, workloadInstanceLabel, winner.InstanceID,
 				method, winner.RepoID+"/"+w.Name, optionalString(w.ClusterID))
+			workloadBoundRepo[w.UID] = winner.RepoID
 		default:
 			set.skip(skipAmbiguous)
 		}
 	}
+	emitWorkloadOwnership(snapshot, workloadApp, appRepos, appAmbiguous, workloadBoundRepo, set)
 	return nil
+}
+
+// emitWorkloadOwnership derives one ownership row per synced workload
+// (#13488). A unique BINDS_LIVE_WORKLOAD winner wins first, disambiguating
+// even a multi-source or ambiguous-key application; otherwise the syncing
+// application must resolve to exactly one repository with no ambiguous
+// key. Nothing propagates through OWNS_WORKLOAD: only workloads with a
+// direct SYNCS_RESOURCE (workloadApp) are considered.
+func emitWorkloadOwnership(
+	snapshot Snapshot,
+	workloadApp map[string]string,
+	appRepos map[string][]string,
+	appAmbiguous map[string]bool,
+	workloadBoundRepo map[string]string,
+	set *bridgeSet,
+) {
+	for _, w := range snapshot.Bridge.Workloads {
+		appUID, ok := workloadApp[w.UID]
+		if !ok {
+			continue
+		}
+		if winnerRepo := workloadBoundRepo[w.UID]; winnerRepo != "" {
+			// The winner came from the syncing app's repo pool by
+			// construction; keep the graph-reproducibility invariant
+			// explicit before stamping it as the owner.
+			if slices.Contains(appRepos[appUID], winnerRepo) {
+				set.addOwnership(k8sstore.OwnershipRow{
+					ClusterID: w.ClusterID, ObjectID: w.UID, OwningRepoID: winnerRepo,
+					OwnershipSource: OwnershipSourceBindsLiveWorkload, GitOpsApplicationUID: appUID,
+				})
+				continue
+			}
+		}
+		switch repos := appRepos[appUID]; {
+		case appAmbiguous[appUID]:
+			set.skipOwnership(ownershipSkipAmbiguous)
+		case len(repos) > 1:
+			set.skipOwnership(ownershipSkipMultiRepo)
+		case len(repos) == 1:
+			set.addOwnership(k8sstore.OwnershipRow{
+				ClusterID: w.ClusterID, ObjectID: w.UID, OwningRepoID: repos[0],
+				OwnershipSource: OwnershipSourceGitOpsDeploysFrom, GitOpsApplicationUID: appUID,
+			})
+		}
+	}
 }

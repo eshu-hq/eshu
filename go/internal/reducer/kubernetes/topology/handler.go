@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -179,12 +180,17 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err := h.retractBridges(ctx, intent, plan, clusterID, complete); err != nil {
 		return reducercontract.Result{}, err
 	}
+	ownershipResult, err := h.writeOwnership(ctx, intent, plan, snapshot, clusterID, complete)
+	if err != nil {
+		return reducercontract.Result{}, err
+	}
 	if err := h.recordReopenEpoch(ctx, intent, plan); err != nil {
 		return reducercontract.Result{}, err
 	}
 	h.recordSkipped(ctx, snapshot.Skipped)
 	h.recordSkipped(ctx, plan.bridges.Skipped)
 	h.recordCrossplaneAWSBridgeOutcomes(ctx, plan.bridges.CrossplaneAWSOutcomes)
+	h.recordOwnershipOutcomes(ctx, plan, ownershipResult)
 
 	skipped := 0
 	for _, count := range snapshot.Skipped {
@@ -201,6 +207,9 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		attribute.Int("skipped_ref_count", skipped),
 		attribute.Int("bridge_count", bridgeCount),
 		attribute.Int("bridge_skipped_count", bridgeSkipped),
+		attribute.Int64("ownership_written_count", ownershipResult.Written),
+		attribute.Int64("ownership_pruned_count", ownershipResult.Pruned),
+		attribute.Bool("ownership_superseded", ownershipResult.Superseded),
 	)
 	slog.InfoContext(ctx, "kubernetes topology materialization completed",
 		slog.String(telemetry.LogKeyDomain, string(domain)),
@@ -214,6 +223,11 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		slog.Int("skipped_endpoint_missing", snapshot.Skipped[skipEndpointMissing]),
 		slog.Int("bridge_count", bridgeCount),
 		slog.Int("bridge_skipped", bridgeSkipped),
+		slog.Int64("ownership_written_count", ownershipResult.Written),
+		slog.Int64("ownership_pruned_count", ownershipResult.Pruned),
+		slog.Bool("ownership_superseded", ownershipResult.Superseded),
+		slog.Int("ownership_skipped_ambiguous", plan.bridges.OwnershipSkipped[ownershipSkipAmbiguous]),
+		slog.Int("ownership_skipped_multi_repo", plan.bridges.OwnershipSkipped[ownershipSkipMultiRepo]),
 		slog.Bool("bridges_enabled", plan.enabled),
 		slog.Int("input_invalid_count", invalid),
 		slog.String("reconciliation", reconciliation),
@@ -313,6 +327,29 @@ func (h Handler) recordCrossplaneAWSBridgeOutcomes(ctx context.Context, outcomes
 			telemetry.AttrOutcome(outcome),
 		))
 	}
+}
+
+// recordOwnershipOutcomes emits eshu_dp_kubernetes_topology_ownership_total
+// after the ownership write and epoch record succeed, so a retried write
+// does not double-count. Skipped outcomes count the objects that failed
+// closed this generation; written/pruned/superseded describe the store.
+func (h Handler) recordOwnershipOutcomes(ctx context.Context, plan bridgePlan, result k8sstore.OwnershipWriteResult) {
+	if h.Instruments == nil || h.Instruments.KubernetesTopologyOwnership == nil || !plan.enabled {
+		return
+	}
+	add := func(outcome string, n int64) {
+		if n == 0 {
+			return
+		}
+		h.Instruments.KubernetesTopologyOwnership.Add(ctx, n, metric.WithAttributes(telemetry.AttrOutcome(outcome)))
+	}
+	add("written", result.Written)
+	add("pruned", result.Pruned)
+	if result.Superseded {
+		add("superseded", 1)
+	}
+	add("skipped_ambiguous", int64(plan.bridges.OwnershipSkipped[ownershipSkipAmbiguous]))
+	add("skipped_multi_repo", int64(plan.bridges.OwnershipSkipped[ownershipSkipMultiRepo]))
 }
 
 type nodesNotReadyError struct{ scopeID, generationID string }

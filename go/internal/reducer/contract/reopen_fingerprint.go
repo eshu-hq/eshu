@@ -195,7 +195,13 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 //   - 1: initial live Kubernetes topology bridge epoch contract (#12231).
 //   - 2: unified cross-cluster hub-and-spoke Argo CD SYNCS_RESOURCE bridge and
 //     multi-source GitOps repository/workload binding (#13458).
-const KubernetesTopologyMaterializationLogicVersion = 2
+//   - 3: reducer-derived live-object ownership rows
+//     (kubernetes_live_object_ownership_current) from the same bridge
+//     evidence (#13488), so every recorded item re-opens once on deploy
+//     and backfills ownership. The epoch probe already covers the
+//     repository, kubernetes_topology_materialization, and
+//     workload_materialization arms the derivation reads.
+const KubernetesTopologyMaterializationLogicVersion = 3
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a
 // kubernetes_topology_materialization run read (#12231, #13458): the count and

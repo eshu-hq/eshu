@@ -113,6 +113,9 @@ func TestBuildReducerKubernetesHandlersWiresTopologyBridges(t *testing.T) {
 	if got, ok := bridges.BridgeWriter.(*cyphertopology.GraphWriter); !ok || got != writers.kubernetesTopology {
 		t.Fatalf("BridgeWriter = %T, want the canonical topology writer", bridges.BridgeWriter)
 	}
+	if _, ok := bridges.OwnershipWriter.(*pgkubernetes.Store); !ok {
+		t.Fatalf("OwnershipWriter = %T, want *kubernetes.Store (#13488)", bridges.OwnershipWriter)
+	}
 }
 
 // TestBuildReducerKubernetesHandlersLeavesBridgesOffWithoutGraphReader proves
