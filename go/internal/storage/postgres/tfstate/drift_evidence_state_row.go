@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
-	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/security/redact"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

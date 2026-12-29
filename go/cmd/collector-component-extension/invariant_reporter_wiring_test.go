@@ -15,7 +15,7 @@ import (
 // collector-component-extension binary: every non-test Go file in this
 // package that builds telemetry instruments must install the production
 // invariant violation reporter after the build, because the telemetry package
-// itself cannot import go/internal/invariant (leaf ban). A main that drops or
+// itself cannot import go/internal/contract/invariant (leaf ban). A main that drops or
 // reorders the line logs violations without counting them on
 // eshu_dp_runtime_invariant_violations_total.
 func TestInvariantViolationReporterWired(t *testing.T) {

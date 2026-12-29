@@ -420,5 +420,5 @@ Implementation details live with the owning packages:
 - `go/internal/collector/README.md`
 - `go/internal/workflow/README.md`
 - `go/internal/reducer/README.md`
-- `go/internal/apicontract/README.md` (HTTP query handlers live in `eshu-hq/eshu-api`; see [System Architecture](../architecture.md))
+- `go/internal/runtime/apicontract/README.md` (HTTP query handlers live in `eshu-hq/eshu-api`; see [System Architecture](../architecture.md))
 - `go/internal/storage/postgres/README.md`

@@ -193,15 +193,33 @@ func TestAppendStaticEvidenceFactID(t *testing.T) {
 	if got := appendStaticEvidenceFactID(nil, plain); !slices.Equal(got, []string{"scope-fact"}) {
 		t.Fatalf("plain envelope = %v, want [scope-fact]", got)
 	}
-	digest := facts.Envelope{FactID: "digest", Payload: map[string]any{
-		contractsupply.PayloadKeyFileReachabilityDigestFileIDs: []string{"file-b", "file-a"},
-	}}
+	nonDigestWithKey := facts.Envelope{
+		FactID:   "file-fact",
+		FactKind: "file",
+		Payload: map[string]any{
+			contractsupply.PayloadKeyFileReachabilityDigestFileIDs: []string{"file-b", "file-a"},
+		},
+	}
+	if got := appendStaticEvidenceFactID(nil, nonDigestWithKey); !slices.Equal(got, []string{"file-fact"}) {
+		t.Fatalf("non-digest envelope carrying folded_file_ids = %v, want [file-fact]", got)
+	}
+	digest := facts.Envelope{
+		FactID:   "digest",
+		FactKind: contractsupply.FactKindFileReachabilityDigest,
+		Payload: map[string]any{
+			contractsupply.PayloadKeyFileReachabilityDigestFileIDs: []string{"file-b", "file-a"},
+		},
+	}
 	if got := appendStaticEvidenceFactID(nil, digest); !slices.Equal(got, []string{"file-b", "file-a"}) {
 		t.Fatalf("digest envelope = %v, want [file-b file-a] in stashed order", got)
 	}
-	coerced := facts.Envelope{FactID: "digest", Payload: map[string]any{
-		contractsupply.PayloadKeyFileReachabilityDigestFileIDs: []any{"file-a", "file-b"},
-	}}
+	coerced := facts.Envelope{
+		FactID:   "digest",
+		FactKind: contractsupply.FactKindFileReachabilityDigest,
+		Payload: map[string]any{
+			contractsupply.PayloadKeyFileReachabilityDigestFileIDs: []any{"file-a", "file-b"},
+		},
+	}
 	if got := appendStaticEvidenceFactID(nil, coerced); !slices.Equal(got, []string{"file-a", "file-b"}) {
 		t.Fatalf("coerced envelope = %v, want [file-a file-b]", got)
 	}
@@ -215,7 +233,11 @@ func TestAppendStaticEvidenceFactID(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			env := facts.Envelope{FactID: "digest", Payload: payload}
+			env := facts.Envelope{
+				FactID:   "digest",
+				FactKind: contractsupply.FactKindFileReachabilityDigest,
+				Payload:  payload,
+			}
 			if got := appendStaticEvidenceFactID([]string{"prior"}, env); !slices.Equal(got, []string{"prior", "digest"}) {
 				t.Fatalf("fallback = %v, want [prior digest]", got)
 			}

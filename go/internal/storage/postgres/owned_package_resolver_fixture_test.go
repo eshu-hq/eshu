@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 )
 
 // resolverFixtureRow is one dependency fact of the resolver differential

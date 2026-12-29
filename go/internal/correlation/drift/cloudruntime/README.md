@@ -206,7 +206,7 @@ signal a decoder can act on.
 string. When the terraform-state or AWS-cloud collector fail-closed-redacts
 a scalar (unknown/unparseable provider schema, or a known-sensitive key),
 the persisted attribute is a `{"marker","reason","source"}` object
-(`go/internal/redact.Value`), not a plain string. The `postgres` package
+(`go/internal/security/redact.Value`), not a plain string. The `postgres` package
 loaders (`cloudObservedValueAttributes`/`stateDeclaredValueAttributes` in
 `go/internal/storage/postgres/aws_cloud_runtime_drift_value_attributes.go`)
 recognize that shape via `redact.IsRedactedValue` and omit the key from

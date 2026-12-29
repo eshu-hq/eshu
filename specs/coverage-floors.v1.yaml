@@ -60,8 +60,8 @@ packages:
   github.com/eshu-hq/eshu/go/tools/internal/admissionaudit: 85
   github.com/eshu-hq/eshu/go/internal/app: 73
   github.com/eshu-hq/eshu/go/internal/conformance/backend: 85
-  github.com/eshu-hq/eshu/go/internal/buildinfo: 95
-  github.com/eshu-hq/eshu/go/internal/capabilitycatalog: 84
+  github.com/eshu-hq/eshu/go/internal/contract/build: 95
+  github.com/eshu-hq/eshu/go/internal/conformance/catalog: 84
   github.com/eshu-hq/eshu/go/tools/internal/cigates: 89
   github.com/eshu-hq/eshu/go/internal/cli/admin: 57
   github.com/eshu-hq/eshu/go/internal/cli/apierr: 100
@@ -105,7 +105,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/scannercomponent: 94
   github.com/eshu-hq/eshu/go/internal/collector/sdk: 82
   github.com/eshu-hq/eshu/go/internal/collector: 82
-  github.com/eshu-hq/eshu/go/internal/component: 85
+  github.com/eshu-hq/eshu/go/internal/workflow/component: 85
   github.com/eshu-hq/eshu/go/internal/discovery/component: 84
   github.com/eshu-hq/eshu/go/tools/internal/conformance: 83
   github.com/eshu-hq/eshu/go/internal/content/artifacts/prefilter: 96
@@ -113,15 +113,15 @@ packages:
   github.com/eshu-hq/eshu/go/internal/content/shape: 90
   github.com/eshu-hq/eshu/go/internal/content: 81
   github.com/eshu-hq/eshu/go/internal/content/refs: 84
-  github.com/eshu-hq/eshu/go/internal/freshness/aws: 78
-  github.com/eshu-hq/eshu/go/internal/cicd/run: 79
-  github.com/eshu-hq/eshu/go/internal/component/activation: 77
-  github.com/eshu-hq/eshu/go/internal/component/extension: 83
-  github.com/eshu-hq/eshu/go/internal/derivedplanner/contract: 100
-  github.com/eshu-hq/eshu/go/internal/reachability: 94
-  github.com/eshu-hq/eshu/go/internal/schedule: 71
-  github.com/eshu-hq/eshu/go/internal/derivedplanner/alertplanner: 85
-  github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel: 93
+  github.com/eshu-hq/eshu/go/internal/runtime/freshness/aws: 78
+  github.com/eshu-hq/eshu/go/internal/workflow/cicd/run: 79
+  github.com/eshu-hq/eshu/go/internal/workflow/component/activation: 77
+  github.com/eshu-hq/eshu/go/internal/workflow/component/extension: 83
+  github.com/eshu-hq/eshu/go/internal/workflow/planner/contract: 100
+  github.com/eshu-hq/eshu/go/internal/correlation/reachability: 94
+  github.com/eshu-hq/eshu/go/internal/runtime/schedule: 71
+  github.com/eshu-hq/eshu/go/internal/workflow/planner/alert: 85
+  github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel: 93
   github.com/eshu-hq/eshu/go/internal/correlation/admission: 75
   github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory: 95
   github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime: 90
@@ -144,9 +144,9 @@ packages:
   github.com/eshu-hq/eshu/go/internal/env/eol: 91
   github.com/eshu-hq/eshu/go/internal/eshulocal: 62
   github.com/eshu-hq/eshu/go/tools/internal/evidencecontinuity: 84
-  github.com/eshu-hq/eshu/go/internal/exposure: 89
+  github.com/eshu-hq/eshu/go/internal/correlation/exposure: 89
   github.com/eshu-hq/eshu/go/internal/conformance/extension: 88
-  github.com/eshu-hq/eshu/go/internal/extraction: 89
+  github.com/eshu-hq/eshu/go/internal/correlation/extraction: 89
   github.com/eshu-hq/eshu/go/internal/factenvelope: 76
   github.com/eshu-hq/eshu/go/internal/facts/cloud: 86
   github.com/eshu-hq/eshu/go/internal/facts/code: 0
@@ -159,7 +159,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/facts/supply/chain: 100
   github.com/eshu-hq/eshu/go/internal/facts: 90
   github.com/eshu-hq/eshu/go/internal/contract/actions/ref: 90
-  github.com/eshu-hq/eshu/go/internal/github/app: 68
+  github.com/eshu-hq/eshu/go/internal/collector/github/app: 68
   github.com/eshu-hq/eshu/go/tools/internal/goldengate: 90
   github.com/eshu-hq/eshu/go/internal/graph/anchor: 93
   github.com/eshu-hq/eshu/go/internal/graph/edgetype: 90
@@ -168,15 +168,15 @@ packages:
   github.com/eshu-hq/eshu/go/internal/graph/pressure: 57
   github.com/eshu-hq/eshu/go/internal/graph/owner: 77
   github.com/eshu-hq/eshu/go/internal/graph/compat: 74
-  github.com/eshu-hq/eshu/go/internal/iacreachability: 87
+  github.com/eshu-hq/eshu/go/internal/contract/iac/reachability: 87
   github.com/eshu-hq/eshu/go/tools/internal/ifa/familyodu: 88
   github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump: 89
   github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges: 82
   github.com/eshu-hq/eshu/go/tools/internal/ifa/saturation: 89
   github.com/eshu-hq/eshu/go/tools/internal/ifa/throughput: 79
   github.com/eshu-hq/eshu/go/tools/internal/ifa: 72
-  github.com/eshu-hq/eshu/go/internal/oci/registry: 84
-  github.com/eshu-hq/eshu/go/internal/packageidentity: 94
+  github.com/eshu-hq/eshu/go/internal/collector/oci/registry: 84
+  github.com/eshu-hq/eshu/go/internal/contract/pkg/identity: 94
   github.com/eshu-hq/eshu/go/internal/parser/c: 75
   github.com/eshu-hq/eshu/go/internal/parser/cabal: 96
   github.com/eshu-hq/eshu/go/internal/parser/cloudformation: 77
@@ -279,7 +279,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/projector: 85
   github.com/eshu-hq/eshu/go/internal/contract/queue: 79
   github.com/eshu-hq/eshu/go/internal/recovery: 77
-  github.com/eshu-hq/eshu/go/internal/redact: 84
+  github.com/eshu-hq/eshu/go/internal/security/redact: 84
   github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision: 0
   github.com/eshu-hq/eshu/go/internal/reducer/advisory/group: 96
   github.com/eshu-hq/eshu/go/internal/reducer/awscloud: 79
@@ -400,7 +400,7 @@ packages:
   github.com/eshu-hq/eshu/go/tools/internal/replay/schemacompat: 73
   github.com/eshu-hq/eshu/go/internal/replay: 93
   github.com/eshu-hq/eshu/go/tools/internal/replaycoverage: 91
-  github.com/eshu-hq/eshu/go/internal/repomembership: 95
+  github.com/eshu-hq/eshu/go/internal/scope/membership: 95
   github.com/eshu-hq/eshu/go/internal/contract/repo/identity: 65
   github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby: 92
   github.com/eshu-hq/eshu/go/internal/runtime/postgres: 73
@@ -413,8 +413,8 @@ packages:
   github.com/eshu-hq/eshu/go/internal/search/provider: 76
   github.com/eshu-hq/eshu/go/internal/search/engine: 84
   github.com/eshu-hq/eshu/go/internal/search/vector: 83
-  github.com/eshu-hq/eshu/go/internal/secretcrypto/detect: 100
-  github.com/eshu-hq/eshu/go/internal/secretcrypto: 93
+  github.com/eshu-hq/eshu/go/internal/security/cipher/detect: 100
+  github.com/eshu-hq/eshu/go/internal/security/cipher: 93
   github.com/eshu-hq/eshu/go/internal/semantic/policy: 78
   github.com/eshu-hq/eshu/go/internal/semantic/profile: 76
   github.com/eshu-hq/eshu/go/internal/contract/source/tool: 100
@@ -520,10 +520,10 @@ packages:
   github.com/eshu-hq/eshu/go/internal/testutil/contentreader: 91
   github.com/eshu-hq/eshu/go/internal/testutil/postgresproof: 30
   github.com/eshu-hq/eshu/go/internal/contract/truth: 90
-  github.com/eshu-hq/eshu/go/internal/redact/uri: 91
-  github.com/eshu-hq/eshu/go/internal/vulnsource: 90
-  github.com/eshu-hq/eshu/go/internal/webhook/intake: 90
-  github.com/eshu-hq/eshu/go/internal/webhook: 82
+  github.com/eshu-hq/eshu/go/internal/security/redact/uri: 91
+  github.com/eshu-hq/eshu/go/internal/contract/vulnsource: 90
+  github.com/eshu-hq/eshu/go/internal/workflow/webhook/intake: 90
+  github.com/eshu-hq/eshu/go/internal/workflow/webhook: 82
   github.com/eshu-hq/eshu/go/internal/workflow: 82
   github.com/eshu-hq/eshu/go/internal/workflowimage: 80
   github.com/eshu-hq/eshu/go/internal/contract/workload/id: 95

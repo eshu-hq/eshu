@@ -11,7 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	eshucomponent "github.com/eshu-hq/eshu/go/internal/component"
+	eshucomponent "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // satelliteIDs lists every satellite component identity the host-side seed

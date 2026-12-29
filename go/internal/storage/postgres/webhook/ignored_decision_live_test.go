@@ -13,7 +13,7 @@ import (
 	"time"
 
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
 // storeIgnoredRedelivery stores an ignored trigger carrying the same

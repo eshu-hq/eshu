@@ -62,7 +62,7 @@ A path is fast-path-safe only when it matches one of these:
 | `.agents/skills/<skill>/**/*.md` | skill entrypoints and reference prose; bundled scripts and discovery configuration stay on the full lane |
 | `specs/capability-matrix.v1.yaml` | the exact file, not a `capability-matrix`-prefixed sibling |
 | `specs/capability-matrix/**` | matrix rows |
-| `go/internal/capabilitycatalog/data/*.generated.json` | **one directory level only** — a nested path like "data/sub/x.generated.json" takes the full lane |
+| `go/internal/conformance/catalog/data/*.generated.json` | **one directory level only** — a nested path like "data/sub/x.generated.json" takes the full lane |
 
 Anything else takes the FULL lane, including every other `specs/*.yaml`, every
 `go/**/*.go` (a generated file such as `openapi*.go` included), `go.mod`,
@@ -80,7 +80,7 @@ Three rules narrow the allowlist further:
   --name-only` prints a deleted path exactly like a modified one. That matters
   most for the generated catalog JSON. Two `go:embed` directives name two files
   by their literal names, no wildcard in either —
-  `go/internal/capabilitycatalog/load.go` embeds `data/catalog.generated.json`
+  `go/internal/conformance/catalog/load.go` embeds `data/catalog.generated.json`
   and `surfaces_load.go` embeds `data/surface-inventory.generated.json`. Editing
   the content of either cannot break `go build`; removing one fails the build
   with `pattern …: no matching files found`, because `go:embed` calls a literal
@@ -215,7 +215,7 @@ are no changed Go files. Package documentation runs through the selected
 
 ### A `go/` fast path skips less than a `docs/` one
 
-`go/internal/capabilitycatalog/data/*.generated.json` is fast-path-safe and also
+`go/internal/conformance/catalog/data/*.generated.json` is fast-path-safe and also
 lives under `go/**`, which several registry gates trigger on. Selecting for that
 one path returns `go-fmt`, `go-lint`, `go-vet`, `go-file-cap` and `package-docs`
 among others — so for that input, `gofumpt`, `golangci-lint` and `go vet` still
@@ -237,7 +237,7 @@ root/docs/scripts JSON (`*.json`, `docs/**/*.json`, `scripts/**/*.json`),
 `mkdocs.yml`, `.github/**/*.md`, and `.agents/**` (#9200). This local classifier:
 
 - **adds** `specs/capability-matrix.v1.yaml`, `specs/capability-matrix/**`, and
-  `go/internal/capabilitycatalog/data/*.generated.json`
+  `go/internal/conformance/catalog/data/*.generated.json`
 - **narrows** `.agents/**` to Markdown under `.agents/skills/<skill>/`;
   instruction-canon, generated-skill, and workflow-reference gates still run
   when selected, as do focused root-canon fixture tests

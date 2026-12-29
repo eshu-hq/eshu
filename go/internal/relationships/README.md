@@ -441,7 +441,7 @@ matching.
 - `docs/public/architecture.md` — ownership table and pipeline overview
 - `docs/public/reference/local-testing.md` — verification gates
 - `go/internal/relationships/tfconfig/README.md` — Terraform/OpenTofu HCL reads
-- `go/internal/iacreachability/README.md` — complement: reachability analysis
+- `go/internal/contract/iac/reachability/README.md` — complement: reachability analysis
 
 ## Byte-level evidence citation
 

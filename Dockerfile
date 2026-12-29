@@ -53,7 +53,7 @@ COPY go/ ./go/
 RUN cd go \
     && export CGO_ENABLED=0 \
     && export GOFLAGS="-buildvcs=false" \
-    && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
+    && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/contract/build.Version=${ESHU_VERSION}" \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-admin ./cmd/eshu-admin \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-ingester ./cmd/ingester \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-bootstrap-index ./cmd/bootstrap-index \

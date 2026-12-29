@@ -5,6 +5,7 @@ package telemetry
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -108,4 +109,30 @@ func TestInvariantReporter_NilInstrumentsIsNoOp(t *testing.T) {
 	t.Parallel()
 	report := InvariantReporter(nil)
 	report("invariant.test_nil_reporter")
+}
+
+func TestRuntimeInvariantCounterDescriptionReferencesContractInvariant(t *testing.T) {
+	t.Parallel()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	inst, err := NewInstruments(provider.Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments() error = %v, want nil", err)
+	}
+	RecordInvariantViolation(context.Background(), inst, "invariant.test_description")
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name == "eshu_dp_runtime_invariant_violations_total" {
+				if !strings.Contains(m.Description, "go/internal/contract/invariant") {
+					t.Fatalf("description = %q, want reference to go/internal/contract/invariant", m.Description)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("eshu_dp_runtime_invariant_violations_total metric not found")
 }

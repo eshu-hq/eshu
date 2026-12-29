@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/github/app"
 	"github.com/eshu-hq/eshu/go/internal/collector/sdk"
-	"github.com/eshu-hq/eshu/go/internal/github/app"
-	"github.com/eshu-hq/eshu/go/internal/vulnsource"
+	"github.com/eshu-hq/eshu/go/internal/contract/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
 	"github.com/eshu-hq/eshu/go/internal/status"
 )
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
-	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/security/redact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 

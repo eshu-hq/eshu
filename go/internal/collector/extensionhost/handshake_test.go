@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // testSourceConfig builds the source configuration the handshake tests share,

@@ -8,7 +8,7 @@ under `go/internal/contract/` is a strict Layer 0 leaf enforced by
 `TestContractPackagesStayDependencyNeutral` in `go/internal/invariants/`:
 production code under `contract/` may import only the Go standard library,
 `github.com/eshu-hq/eshu-sdk/...`, sibling `contract/` packages, and Layer 0
-leaf peers (`scope`, `invariant`, `graph/edgetype`).
+leaf peers (`scope`, `graph/edgetype`).
 
 ## Subpackages
 
@@ -18,12 +18,14 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 | `aws/carry` | AWS carry-forward evidence slices and non-carried fact-kind predicates |
 | `aws/drift` | AWS cloud runtime drift transaction and readiness failure classes |
 | `aws/iam` | AWS IAM CAN_PERFORM cross-scope target lookup DTOs and loader port |
+| `build` | Build version metadata (`Version`, `AppVersion`) and CLI buildinfo formatting |
 | `cicd` | CI/CD completion-change gate constants, recorder port, and emit predicate |
 | `cloud/inventory` | Cloud inventory and evidence records with loader ports and attribute allowlists |
 | `cloud/join` | AWS sibling-target, global exposure, Cloudflare WAF, and ECS tfstate lookup ports |
 | `cloud/tfstate` | Terraform state-to-cloud ARN match and Phase 2 cross-stack lookup DTOs and port |
 | `code/call` | Code-call projection partition-key version and file-prefix helpers |
 | `code/divergence` | Code-drift candidate DTOs and per-entity budgets |
+| `code/divergence/suppress` | Code-divergence suppression types and matching helpers |
 | `code/intel` | Code-reachability projection and code-root verdict DTOs |
 | `code/value` | Interprocedural program-assembly DTOs (`ProgramInput`, `CallEdge`) |
 | `code/value/affected` | Value-flow refresh signal key and emit gate |
@@ -31,6 +33,7 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 | `collector` | Collector crawl state, admission disposition, and dead-letter DTOs |
 | `content` | Content projection result DTOs |
 | `cross/plane` | Crossplane composition target key and store port |
+| `crossplane/chain` | Crossplane composition chain path helpers |
 | `cross/repo` | Cross-repo dependency projection row and refresh DTOs |
 | `cross/scope` | Cross-scope readiness wait, dependency catalog, and completion DTOs |
 | `drift/cloud` | AWS cloud runtime drift classification, image extraction, and attribute allowlists |
@@ -41,8 +44,10 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 | `fact/write` | Fact-write execer port, batch bound, dedupe helper, and versioned rows |
 | `freshness/aws` | AWS freshness trigger types and service-kind vocabulary |
 | `freshness/gcp` | GCP freshness trigger types and parent-scope-kind enum |
+| `iac/reachability` | Dead-IaC reachability analyzer and Kustomize/Terraform/Compose reference extraction |
 | `incident` | Incident routing declared/raw evidence, repository correlation, and incident URL DTOs |
 | `incident/finding` | Incident-to-security-finding evidence and key-row DTOs |
+| `invariant` | Closed runtime invariant assertion names (`Always`, `Never`) and reporter hook |
 | `maint/accepted` | Relationship-generation lookup func types |
 | `maint/backstop` | Relationship-backstop DTOs, store ports, and bounds |
 | `maint/obligation` | Activation-obligation DTOs, ports, defaults, and hold errors |
@@ -50,6 +55,7 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 | `maint/request` | Scan/reindex request DTOs and the status request store port |
 | `oci/identity` | Container image identity support-set transaction, prior support, publish verdict, and gate |
 | `phase` | Graph-projection phase/keyspace vocabulary and publisher port |
+| `pkg/identity` | Canonical package identity normalization, visibility, and alert reconciliation keys |
 | `pkg/owner` | In-tree manifest package owner declaration DTO |
 | `projector` | Projector work item, delta baseline, sweeper, and generic reducer intent contracts |
 | `readiness` | Readiness-gate failure classes and producer-state DTOs |
@@ -83,6 +89,7 @@ leaf peers (`scope`, `invariant`, `graph/edgetype`).
 | `source/tool` | Closed canonical `source_tool` provenance vocabulary |
 | `str` | Shared blank-aware string and payload helpers (`FirstNonEmpty`, `PayloadStr`) |
 | `truth` | Evidence truth model aliases and deployment truth tier classification |
+| `vulnsource` | Shared vulnerability-source freshness, checkpoint, retry-state, and status enums |
 | `workload/id` | Canonical workload and workload-instance identifiers and selectors |
 
 ## Dependencies

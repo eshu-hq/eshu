@@ -1,4 +1,4 @@
-# internal/workloadid
+# internal/contract/workload/id
 
 Builds the canonical graph identifiers for `Workload` and `WorkloadInstance`
 nodes.
@@ -25,7 +25,7 @@ because the readable composite has no parser. The repository segment itself
 carries colons (`repository:r_<hex>`) and is exempt.
 
 **Identity construction should not carry a dependency closure.** This mirrors
-`internal/repositoryidentity`, which owns `repository:r_<hex>` for the same
+`internal/contract/repo/identity`, which owns `repository:r_<hex>` for the same
 reason. A leaf package means any layer can build an id without taking on the
 reducer's 74-package closure, and it survives the reducer split tracked under
  — the type would otherwise have to move twice.

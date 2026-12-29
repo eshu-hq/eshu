@@ -9,15 +9,15 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
-	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
-	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
-	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
+	derivedsecalert "github.com/eshu-hq/eshu/go/internal/workflow/planner/securityalert"
+	derivedtfstate "github.com/eshu-hq/eshu/go/internal/workflow/planner/tfstate"
 )
 
 func buildScannerImageAdapters(sqlDB *sql.DB, planner *derivedscanner.Planner) {

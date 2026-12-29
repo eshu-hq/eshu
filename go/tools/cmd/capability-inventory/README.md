@@ -12,7 +12,7 @@ routes, MCP tools) enumerated from live code, specs, the
 source tree, and the satellite's served OpenAPI document (API routes, fetched
 with the admin/all-scope bearer token), reconciled against `specs/surface-inventory.v1.yaml`. The drift gate
 fails CI when a surface is added or removed in code without regenerating the
-committed `internal/capabilitycatalog/data/surface-inventory.generated.json`.
+committed `internal/conformance/catalog/data/surface-inventory.generated.json`.
 Collector rows also carry a `collector_contract` manifest that maps emitted fact
 kinds to projection/read surfaces, proof gates, and fixtures. The verifier fails
 when a live collector fact kind is not covered by that manifest.
@@ -82,8 +82,8 @@ go run ./cmd/capability-inventory -mode graph-read-probe
 | --- | --- | --- |
 | `-mode` | `report` | `report`, `generate`, `verify`, `docs`, `product-claims`, `budget-proof`, `remote-validation`, or `graph-read-probe` |
 | `-specs` | `../../specs` | path to the specs directory (matrix, overlay, surface overlay) |
-| `-out` | `../internal/capabilitycatalog/data/catalog.generated.json` | catalog artifact output path (generate mode) |
-| `-surface-out` | `../internal/capabilitycatalog/data/surface-inventory.generated.json` | surface artifact output path (generate mode) |
+| `-out` | `../internal/conformance/catalog/data/catalog.generated.json` | catalog artifact output path (generate mode) |
+| `-surface-out` | `../internal/conformance/catalog/data/surface-inventory.generated.json` | surface artifact output path (generate mode) |
 | `-budget-artifact` | empty | public capability budget proof artifact path (budget-proof mode) |
 | `-docs` | `../../docs/public` | path to the docs directory (docs and product-claims modes) |
 | `-root` | `../..` | path to the repository root (surface enumeration, remote-validation mode) |
@@ -97,7 +97,7 @@ go run ./cmd/capability-inventory -mode graph-read-probe
 ## Invariants
 
 - The binary is a thin driver: all reconciliation lives in
-  `internal/capabilitycatalog`. `main.go` collects the MCP registry through
+  `internal/conformance/catalog`. `main.go` collects the MCP registry through
   `mcp.ReadOnlyTools` and the live surfaces through `scope`, `reducer`, the
   satellite's served OpenAPI document (API routes), and the source tree,
   builds, and dispatches on `-mode`.
@@ -156,5 +156,5 @@ go run ./cmd/capability-inventory -mode graph-read-probe
 
 ## Related
 
-- `go/internal/capabilitycatalog/README.md`
+- `go/internal/conformance/catalog/README.md`
 - `docs/public/reference/capability-catalog.md`

@@ -386,7 +386,7 @@ func TestNoDirgateSuppression(t *testing.T) {
 // TestInternalMCPRetired pins the #13258 satellite extraction and the
 // subsequent retirement of go/internal/localmcp: neither in-tree MCP transport
 // exists and no core Go file imports either package. Tool names and schemas
-// come from internal/apicontract/toolcatalog; the eshu-mcp satellite owns
+// come from internal/runtime/apicontract/toolcatalog; the eshu-mcp satellite owns
 // registration, routing, and transport (including --transport stdio
 // --local-sqlite).
 func TestInternalMCPRetired(t *testing.T) {
@@ -413,7 +413,7 @@ func TestInternalMCPRetired(t *testing.T) {
 				t.Fatalf("%s: %v", file.repoRel, err)
 			}
 			if value == retiredMCPImportPrefix || strings.HasPrefix(value, retiredMCPImportPrefix+"/") {
-				t.Errorf("%s imports retired %s; use internal/apicontract/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+				t.Errorf("%s imports retired %s; use internal/runtime/apicontract/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 			}
 			if value == retiredLocalMCPImportPrefix || strings.HasPrefix(value, retiredLocalMCPImportPrefix+"/") {
 				t.Errorf("%s imports retired %s; delegate to eshu-mcp", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)

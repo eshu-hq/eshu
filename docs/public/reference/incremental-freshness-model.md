@@ -155,7 +155,7 @@ and its telemetry.
 
 Webhooks make refresh timely; they never substitute for source observation.
 
-The webhook package (`go/internal/webhook`) verifies provider authentication
+The webhook package (`go/internal/workflow/webhook`) verifies provider authentication
 (GitHub, GitLab, Bitbucket, PagerDuty, Jira) and normalizes a verified delivery
 into a `Trigger` or `IncidentFreshnessTrigger` decision. That decision is
 persisted as a durable trigger; the webhook listener runtime then hands a
@@ -253,7 +253,7 @@ timing, not validity.
 
 When a handler holds the evidence, it attaches a bounded `cause` and a
 `next_check`. The cause enumeration and the cause-to-next-check mapping live in
-`go/internal/apicontract/freshness.go`. Causes are wired into handlers
+`go/internal/runtime/apicontract/freshness.go`. Causes are wired into handlers
 incrementally and a handler that cannot prove a cause leaves it unset. The closed
 cause set is:
 

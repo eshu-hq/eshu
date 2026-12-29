@@ -73,7 +73,7 @@ fixpoint solver itself), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/su
 `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow` (`BuildProgram`, used by the durable-snapshot
 solve path — note this is a *different* package also named `valueflow`;
 Go's own-package name is never an identifier inside itself, so importing it
-here is unambiguous), `internal/exposure` (`SinkSpec`/`MatchSink` for cloud
+here is unambiguous), `internal/correlation/exposure` (`SinkSpec`/`MatchSink` for cloud
 sink target matching), `internal/cpubudget`, `internal/reducer/code/taint`
 (the direct evidence writer/ledger/uid-namespace surface the projector
 writes through), and `internal/reducer/payloadcore` (`AnyToString`). No

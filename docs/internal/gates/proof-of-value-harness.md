@@ -14,7 +14,7 @@ corpus and scores two strategies against curated ground truth:
   calls an artifact `used` when its name appears elsewhere in the corpus and
   `unused` otherwise. It has no graph and no notion of a dynamic/ambiguous
   reference, exactly like an agent restricted to `grep`.
-- **eshu** — the real `internal/iacreachability` analyzer over the same files.
+- **eshu** — the real `internal/contract/iac/reachability` analyzer over the same files.
 
 Both verdicts are computed at run time from real tool output. Ground truth comes
 from the curated fixture truth file, never from the tool under measurement, so
@@ -89,7 +89,7 @@ The harness was an offline scoring and aggregation tool. It ran over a small
 static fixture corpus and touched no runtime hot path: there
 was no Cypher, no graph write, no queue, no worker, no lease, and no batching in
 the retired internal/proofofvalue or cmd/proof-of-value packages. The Eshu strategy reused the
-`internal/iacreachability` analyzer (via the now-retired `Analyze` wrapper over `AnalyzeContext`).
+`internal/contract/iac/reachability` analyzer (via the now-retired `Analyze` wrapper over `AnalyzeContext`).
 
 ## Extending
 

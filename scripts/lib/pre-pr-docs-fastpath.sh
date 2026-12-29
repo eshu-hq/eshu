@@ -100,13 +100,13 @@ pre_pr_resolve_lane_base() {
 #     capability-matrix rows are data the capability-inventory tool verifies
 #     as part of the fast path itself (`-mode verify` / `-mode docs`); they
 #     do not feed a Go build.
-#   - go/internal/capabilitycatalog/data/*.generated.json, one level only --
+#   - go/internal/conformance/catalog/data/*.generated.json, one level only --
 #     the embedded catalog/surface-inventory data capability-inventory
 #     verifies. Its CONTENT is go:embed'd as raw bytes and never parsed at
 #     compile time, so editing it cannot break `go build`. Deleting or
 #     renaming it can and does. Two directives embed two files by their
 #     literal names, with no wildcard in either:
-#     go/internal/capabilitycatalog/load.go embeds data/catalog.generated.json
+#     go/internal/conformance/catalog/load.go embeds data/catalog.generated.json
 #     and surfaces_load.go embeds data/surface-inventory.generated.json.
 #     Removing either fails the build with "pattern ...: no matching files
 #     found" -- go:embed calls a literal name a pattern in its error text.
@@ -149,8 +149,8 @@ pre_pr_path_is_fastpath_safe() {
 		# also match data/nested/dir/x.generated.json. Only the single level the
 		# two go:embed directives actually read is allowlisted, so reject the
 		# deeper shape first -- code and docs agree on "one level".
-		go/internal/capabilitycatalog/data/*/*) return 1 ;;
-		go/internal/capabilitycatalog/data/*.generated.json) : ;;
+		go/internal/conformance/catalog/data/*/*) return 1 ;;
+		go/internal/conformance/catalog/data/*.generated.json) : ;;
 		# Anything else with a path separator is nested and unrecognized.
 		*/*) return 1 ;;
 		# Root-anchored markdown: no separator anywhere in the path, so only a

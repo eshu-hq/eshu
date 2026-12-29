@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/iacreachability"
+	iacreachability "github.com/eshu-hq/eshu/go/internal/contract/iac/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )

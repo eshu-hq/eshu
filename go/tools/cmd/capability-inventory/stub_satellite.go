@@ -34,7 +34,7 @@ import (
 	"syscall"
 	"time"
 
-	openapi "github.com/eshu-hq/eshu/go/internal/apicontract/openapispec"
+	openapi "github.com/eshu-hq/eshu/go/internal/runtime/apicontract/openapispec"
 )
 
 // satelliteOpenAPIPath is the only path this double serves, mirroring the

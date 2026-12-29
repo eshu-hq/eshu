@@ -17,8 +17,8 @@ import (
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // DefaultCommitHandlerTimeout bounds one core commit from envelope read to

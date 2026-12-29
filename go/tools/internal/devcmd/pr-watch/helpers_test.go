@@ -133,7 +133,7 @@ func TestClassifyConflictFollowsTheRecipeList(t *testing.T) {
 		{"generated list glob", []string{"scripts/lib/live_postgres_readiness_inventory_gen_aws.py"}, "4a"},
 		{"all recipe kinds together", []string{"CHANGELOG.md", "specs/live-tests.v1.yaml"}, "4a"},
 
-		{"surface inventory is not a recipe file", []string{"go/internal/capabilitycatalog/data/surface-inventory.generated.json"}, "count-choice-lines"},
+		{"surface inventory is not a recipe file", []string{"go/internal/conformance/catalog/data/surface-inventory.generated.json"}, "count-choice-lines"},
 		{"other generated go file", []string{"go/internal/facts/fact_kind_registry.generated.go"}, "count-choice-lines"},
 		{"pin file in another directory", []string{"go/other/testdata/content_version_pin.json"}, "count-choice-lines"},
 		{"other weights file", []string{"specs/other-readiness-weights.v1.json"}, "count-choice-lines"},

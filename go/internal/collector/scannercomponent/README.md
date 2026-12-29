@@ -57,7 +57,7 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- `go/internal/component` — manifest, grant, and registry types the
+- `go/internal/workflow/component` — manifest, grant, and registry types the
   admission contract is expressed in.
 - `go/internal/facts`, `go/internal/facts/supply/chain` — fact-kind and
   schema-version constants for emitted families.

@@ -110,7 +110,7 @@ func TestDriftCheck_PerFileTriggersDoNotCoverPackageTest(t *testing.T) {
 
 // A trigger narrowed to the package's Go SOURCES does not cover the package. A
 // package's compiled output depends on more than its .go files:
-// go/internal/capabilitycatalog embeds data/catalog.generated.json, so editing
+// go/internal/conformance/catalog embeds data/catalog.generated.json, so editing
 // that file changes what a package-level test does while a `*.go` trigger
 // selects nothing (#5955 review, codex). Coverage must be directory-wide.
 func TestDriftCheck_GoSourceGlobDoesNotCoverPackage(t *testing.T) {

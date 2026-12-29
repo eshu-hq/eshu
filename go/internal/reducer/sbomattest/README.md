@@ -32,8 +32,8 @@ document that does not apply and one that applies but could not be verified.
 
 Imports point strictly downward. This package reaches `reducer/contract`,
 `reducer/factdecode`, `reducer/factload`, `reducer/factwrite`,
-`reducer/payloadcore`, `reducer/schemadecode`, `internal/boundedset`,
-`internal/facts`, `internal/telemetry` and `internal/truth`, and it never
+`reducer/payloadcore`, `reducer/schemadecode`, `internal/facts`,
+`internal/telemetry` and `internal/contract/truth`, and it never
 imports the parent `internal/reducer` package. The dependency runs the other
 way: the root keeps compatibility aliases in the sbom stanza of `compat_correlation.go`
 (plus `intent.go` for the fact-kind constant) so its own callers compile

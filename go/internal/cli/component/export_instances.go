@@ -16,9 +16,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 )
 
 // ExportInstancesOptions configures RunExportInstances.

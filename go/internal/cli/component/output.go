@@ -7,9 +7,9 @@ import (
 	"io"
 	"time"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
 	extensionconformance "github.com/eshu-hq/eshu/go/internal/conformance/extension"
 	componentindex "github.com/eshu-hq/eshu/go/internal/discovery/component"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // componentOutputSchemaVersion identifies the JSON payload shape every

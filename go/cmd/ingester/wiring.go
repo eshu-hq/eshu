@@ -24,7 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reduceradmission "github.com/eshu-hq/eshu/go/internal/reducer/admission"
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"

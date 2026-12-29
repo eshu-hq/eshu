@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
+	ociregistry "github.com/eshu-hq/eshu/go/internal/collector/oci/registry"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	ociregistry "github.com/eshu-hq/eshu/go/internal/oci/registry"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -402,7 +402,7 @@ func inferECSTaskRegistryProvider(host string) ociregistry.Provider {
 //
 // The registry/repository portion AND the digest are lowercased to match the
 // OCI registry normalization
-// (internal/oci/registry/identity.go NormalizeRepositoryIdentity; digest rules
+// (internal/collector/oci/registry/identity.go NormalizeRepositoryIdentity; digest rules
 // moved to the extracted satellite with #10620): the normalization
 // unconditionally lowercases the scanned registry, repository, and digest
 // before computing repository_id/descriptor identity, so the REAL
@@ -424,7 +424,7 @@ func inferECSTaskRegistryProvider(host string) ociregistry.Provider {
 // restriction, not a convention). By contrast, ECS task containers can name
 // arbitrary registries including Docker Hub shorthands ("nginx", "myorg/app"),
 // so containerImageNodeUIDFromECSTaskContainer normalizes through
-// internal/oci/registry (NormalizeRepositoryIdentity and
+// internal/collector/oci/registry (NormalizeRepositoryIdentity and
 // DockerHubRepositoryIdentity) instead of calling this function on bare refs.
 // For ECR hostnames, normalizeRegistry lowercases only the leading host
 // segment when its input contains an embedded path; a bare ECR hostname never

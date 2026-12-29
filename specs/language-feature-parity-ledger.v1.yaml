@@ -377,7 +377,7 @@ language_features:
     partial_features: [broader-play-http4s-route-truth, outbound-contracts, build-sbt-non-literal-dependency-forms]
     derived_features: []
     source_files: [eshu-parser:scala_language.go, eshu-parser:scala/language.go, eshu-parser:scala/framework_routes.go, eshu-parser:gradle_language.go, eshu-parser:sbt/parser.go]
-    test_files: [eshu-parser:sbt/grammar_test.go, eshu-parser:sbt/fuzz_test.go, eshu-parser:sbt/parser_test.go, eshu-parser:sbt/adversarial_test.go, eshu-parser:registry_sbt_test.go, go/internal/packageidentity/sbt_test.go, go/internal/reducer/packages/correlation/consumption_sbt_test.go, go/internal/content/dependency_identity_sbt_test.go, go/internal/content/dependency_identity_sbt_proof_test.go, eshu-parser:scala/engine_scala_imports_test.go, eshu-parser:scala/scala_dead_code_roots_test.go, eshu-parser:scala/scala_route_entries_test.go, go/internal/reducer/code/call/materialization/routes_scala_test.go]
+    test_files: [eshu-parser:sbt/grammar_test.go, eshu-parser:sbt/fuzz_test.go, eshu-parser:sbt/parser_test.go, eshu-parser:sbt/adversarial_test.go, eshu-parser:registry_sbt_test.go, go/internal/contract/pkg/identity/sbt_test.go, go/internal/reducer/packages/correlation/consumption_sbt_test.go, go/internal/content/dependency_identity_sbt_test.go, go/internal/content/dependency_identity_sbt_proof_test.go, eshu-parser:scala/engine_scala_imports_test.go, eshu-parser:scala/scala_dead_code_roots_test.go, eshu-parser:scala/scala_route_entries_test.go, go/internal/reducer/code/call/materialization/routes_scala_test.go]
     docs: [docs/public/languages/scala.md]
     read_surfaces: [execute_language_query, find_dead_code, trace_route_callers]
     tracking_issues: [4038, 4164]

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/invariant"
+	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
+	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"

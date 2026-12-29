@@ -29,7 +29,7 @@ See `doc.go` for the godoc contract.
   types the readers implement.
 - `internal/correlation/drift/tfconfigstate` for the drift row types.
 - `internal/relationships/tfstatebackend` for commit anchors and resolvers.
-- `internal/redact` and `internal/telemetry` for payload handling and
+- `internal/security/redact` and `internal/telemetry` for payload handling and
   loader instruments.
 - `internal/storage/postgres/migrations` (tests only) for live-Postgres
   schema setup.

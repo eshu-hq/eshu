@@ -101,8 +101,10 @@ type AuthorizedSupplyChainImpactEvidenceLoader struct {
 // projection. A digest-shaped payload without a well-typed ID list falls
 // back to the FactID rather than dropping evidence silently.
 func appendStaticEvidenceFactID(dst []string, envelope facts.Envelope) []string {
-	if ids, ok := staticEvidenceFoldedFileIDs(envelope.Payload); ok {
-		return append(dst, ids...)
+	if envelope.FactKind == contractsupply.FactKindFileReachabilityDigest {
+		if ids, ok := staticEvidenceFoldedFileIDs(envelope.Payload); ok {
+			return append(dst, ids...)
+		}
 	}
 	return append(dst, envelope.FactID)
 }

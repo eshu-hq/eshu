@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
-	"github.com/eshu-hq/eshu/go/internal/exposure"
+	"github.com/eshu-hq/eshu/go/internal/correlation/exposure"
 )
 
 // statementCloudSinkGraph answers the two cloud sink statements separately so a

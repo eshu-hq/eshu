@@ -11,14 +11,14 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
-	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
-	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
-	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
-	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
-	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
+	derivedsecalert "github.com/eshu-hq/eshu/go/internal/workflow/planner/securityalert"
+	derivedtfstate "github.com/eshu-hq/eshu/go/internal/workflow/planner/tfstate"
+	derivedvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerability"
 )
 
 func TestParsePlannerFlags(t *testing.T) {

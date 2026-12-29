@@ -6,8 +6,8 @@ package reach
 import (
 	"strings"
 
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"

@@ -447,12 +447,12 @@ linters:
         linters:
           - exhaustive
       # Component readback handles a subset of error codes by design.
-      - path: 'internal/component/readback\.go'
+      - path: 'internal/workflow/component/readback\.go'
         linters:
           - exhaustive
       # Iacreachability analyzer handles a subset of reachability
       # values; the missing case routes to a default branch.
-      - path: 'internal/iacreachability/analyzer\.go'
+      - path: 'internal/contract/iac/reachability/analyzer\.go'
         linters:
           - exhaustive
       # Storage/cypher writer handles a subset of cypher operations;
@@ -491,7 +491,7 @@ linters:
           - wrapcheck
       # Webhook normalizers and signature verifier are at the
       # boundary with upstream webhook providers.
-      - path: 'internal/webhook/'
+      - path: 'internal/workflow/webhook/'
         linters:
           - wrapcheck
       # App lifecycle and runner are at the boundary with the
@@ -504,7 +504,7 @@ linters:
       # Derived-planner scheduling (the former internal/coordinator tree,
       # relocated in the Wave 2 pure-Go core excision) is at the boundary
       # between runtime and collector registry.
-      - path: 'internal/(derivedplanner/(vulnerabilityintel|alertplanner|contract)|schedule|reachability|freshness|cicd|component/(activation|extension))/'
+      - path: 'internal/(workflow/(planner/(vulnerabilityintel|alert|contract)|cicd|component/(activation|extension))|runtime/(schedule|freshness)|correlation/reachability)/'
         linters:
           - wrapcheck
       # Runtime config and status surface are at the boundary with
@@ -525,12 +525,12 @@ linters:
           - wrapcheck
       # Buildinfo CLI is a leaf one-shot tool; the wrap context is
       # the operator-facing message.
-      - path: 'internal/buildinfo/'
+      - path: 'internal/contract/build/'
         linters:
           - wrapcheck
       # Capability catalog readback and docs freshness are at the
       # boundary with the capability matrix and documentation index.
-      - path: 'internal/capabilitycatalog/'
+      - path: 'internal/conformance/catalog/'
         linters:
           - wrapcheck
       # Collector SDK HTTP is at the boundary with upstream HTTP transports.
@@ -576,7 +576,7 @@ linters:
       - path: 'internal/conformance/extension/'
         linters:
           - wrapcheck
-      - path: 'internal/component/'
+      - path: 'internal/workflow/component/'
         linters:
           - wrapcheck
       # Remaining collector boundaries: service runner, confluence, eks

@@ -42,7 +42,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query ./internal/query/impact/deployment -run '^(TestBuildDeploymentTraceArtifactLineageSkipsImplicitOnlyEvidence|TestTraceDeploymentChainSkipsIndirectEvidenceWhenDirectOnly)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability|TestBuildDeploymentTraceResponseIncludesOCIRegistryTruthInOverview)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestTraceDeploymentChainSkipsIndirectEvidenceWhenDirectOnly)$' -count=1"}
@@ -66,7 +66,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestPostgresSupplyChainImpactReadinessScopesAdvisoryFacts|TestSupplyChainListImpactFindingsDefaultsToPreciseProfile)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactFindingIncludesEvidenceChain|TestSupplyChainListImpactFindingsDefaultsExcludeOperatorSuppressions)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainListImpactFindingsReadinessSurfacesNotConfigured)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainListImpactFindingsReadinessWithoutStore)$' -count=1"}
@@ -88,7 +88,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainImpactFindingsExposeReachabilityWithoutDowngradingImpact|TestDecodeSupplyChainImpactFindingRowPreservesJSTSReachabilitySeparatelyFromImpact)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestBuildSupplyChainImpactExplanationUsesEvidenceDerivedDependencyChainForMissingEvidence|TestBuildSupplyChainImpactExplanationReturnsRuntimePathAndMissingHops)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-cli:go test ./cmd/eshu -run '^(TestRunVulnScanRepoSurfacesServerNotConfiguredReadiness)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactNoEvidenceSurfacesUnsupportedEcosystem)$' -count=1"}
@@ -110,7 +110,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/secrets -run '^(TestSecretsIAMListIdentityTrustChainsUsesBoundedStore|TestSecretsIAMIdentityTrustChainFilterRejectsNilDB)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/secrets -run '^(TestSecretsIAMListIdentityTrustChainsRequiresScopeAndLimit|TestSecretsIAMIdentityTrustChainsUnsupportedWhenBackendUnavailable)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSecretsIAMEndpointsUnsupportedOnLocalLightweight)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/secrets -run '^(TestSecretsIAMIdentityTrustChainsUnsupportedWhenBackendUnavailable)$' -count=1"}
@@ -132,7 +132,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestDeveloperChangePlanBuildsReadOnlyActions)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestOpenAPIDeveloperChangePlanDocumentsWorkflow)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestDeveloperChangePlanBuildsReadOnlyActions)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestDeveloperChangePlanBuildsReadOnlyActions)$' -count=1"}
@@ -141,8 +141,8 @@ rows:
       - {case: empty_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestDeveloperChangePlanBuildsReadOnlyActions)$' -count=1"}
       - {case: missing_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestDeveloperChangePlanBuildsReadOnlyActions)$' -count=1"}
       - {case: stale_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestDeveloperChangePlanBuildsReadOnlyActions)$' -count=1"}
-      - {case: truncated_evidence, ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
-      - {case: inaccessible_evidence, ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      - {case: truncated_evidence, ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      - {case: inaccessible_evidence, ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     properties: *required_properties
 
   - id: iac-replatforming-plan
@@ -154,7 +154,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestResolveReplatformingSourceStateAppliesRejectedGate|TestAllReplatformingSourceStatesAreValidAndStable)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestComposeReplatformingPlanOrdersWavesAndBlastRadius)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestComposeReplatformingPlanUnsupportedProfile)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestComposeReplatformingPlanEmptyEvidenceIsBoundedAnswer)$' -count=1"}
@@ -176,7 +176,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsUsesBoundedStore|TestObservabilityCoverageListCorrelationsFiltersSourceAndResourceClass)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsRequiresScopeAndLimit|TestOpenAPISpecIncludesObservabilityCoverageCorrelations)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsRequiresScopeAndLimit)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsUsesBoundedStore)$' -count=1"}
@@ -185,7 +185,7 @@ rows:
       - {case: empty_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsFiltersSourceAndResourceClass)$' -count=1"}
       - {case: missing_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsRequiresScopeAndLimit)$' -count=1"}
       - {case: stale_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageCorrelationQueryUsesActiveFactReadModel)$' -count=1"}
-      - {case: truncated_evidence, ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      - {case: truncated_evidence, ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
       - {case: inaccessible_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/observability/coverage -run '^(TestObservabilityCoverageListCorrelationsRequiresScopeAndLimit)$' -count=1"}
     properties: *required_properties
 
@@ -198,7 +198,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestDocumentationEvidencePacketSQLAppliesScopedAuthorizationBeforeOrder|TestContentReaderDocumentationEvidencePacketDeniesUnknownVisibility)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestDocumentationEvidencePacketScopedEmptyGrantReturnsNotFoundWithoutRead|TestDocumentationEvidencePacketHandlerPassesScopedGrants)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestDocumentationHandlerReportsUnsupportedProfileWithStableError)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestDocumentationHandlerReportsUnavailableReadModelWithStableError)$' -count=1"}
@@ -216,19 +216,19 @@ rows:
     capability: capability_catalog.list
     api_routes: ["GET /api/v0/capabilities"]
     mcp_tools: ["get_capability_catalog"]
-    source_fact: {ref: "go test ./internal/capabilitycatalog -run '^(TestBuildDerivesEntriesAndSurfaces|TestRealSpecsResolveIssue2743ToolMappings)$' -count=1"}
+    source_fact: {ref: "go test ./internal/conformance/catalog -run '^(TestBuildDerivesEntriesAndSurfaces|TestRealSpecsResolveIssue2743ToolMappings)$' -count=1"}
     continuity:
-      projection: {ref: "go test ./internal/capabilitycatalog -run '^(TestBuildSurfaceInventoryCleanHasNoFindings)$' -count=1"}
+      projection: {ref: "go test ./internal/conformance/catalog -run '^(TestBuildSurfaceInventoryCleanHasNoFindings)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestCapabilitiesHandlerListsCatalogWithExactTruth)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestCapabilitiesHandlerListsCatalogWithExactTruth)$' -count=1"}
-      no_collector: {ref: "go test ./internal/capabilitycatalog -run '^(TestBuildSurfaceInventoryCleanHasNoFindings)$' -count=1"}
+      no_collector: {ref: "go test ./internal/conformance/catalog -run '^(TestBuildSurfaceInventoryCleanHasNoFindings)$' -count=1"}
       empty: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestCapabilitiesHandlerPagesDeterministically)$' -count=1"}
     negative_cases:
       - {case: empty_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestCapabilitiesHandlerPagesDeterministically)$' -count=1"}
-      - {case: missing_evidence, ref: "go test ./internal/capabilitycatalog -run '^(TestBuildFlagsOrphanAndUnmatched)$' -count=1"}
-      - {case: stale_evidence, ref: "go test ./internal/capabilitycatalog -run '^(TestBuildFlagsStaleOverlayAndMissingReason)$' -count=1"}
+      - {case: missing_evidence, ref: "go test ./internal/conformance/catalog -run '^(TestBuildFlagsOrphanAndUnmatched)$' -count=1"}
+      - {case: stale_evidence, ref: "go test ./internal/conformance/catalog -run '^(TestBuildFlagsStaleOverlayAndMissingReason)$' -count=1"}
       - {case: truncated_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestCapabilitiesHandlerPagesDeterministically)$' -count=1"}
       - {case: inaccessible_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestCapabilitiesHandlerRejectsBadLimit)$' -count=1"}
     properties: *required_properties
@@ -242,7 +242,7 @@ rows:
     continuity:
       projection: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query/visualization -run '^(TestEvidenceCitationVisualizationTruncates|TestEvidenceCitationVisualizationUnsupported)$' -count=1"}
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestAuthMiddlewareWithScopedTokensAllowsEvidenceCitationRouteWithEmptyGrant)$' -count=1"}
-      mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
+      mcp: {ref: "go test ./internal/runtime/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
       no_provider: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestEvidenceHandlerScopedCitationPacketEmptyGrantDoesNotHydrate)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestEvidenceHandlerCitationPacketReportsMissingAndTruncatedHandles)$' -count=1"}

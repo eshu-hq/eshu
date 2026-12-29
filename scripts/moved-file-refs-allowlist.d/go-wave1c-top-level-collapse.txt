@@ -1,0 +1,7 @@
+# Wave 1C-4 top-level go/internal collapse (53 -> 30):
+# Historical AGENTS.md corpus snippets recorded verbatim in
+# specs/agents-invariant-audit/ledger.tsv and immutable SQL migration 050
+# cannot be rewritten.
+go/internal/storage/postgres/migrations/050_provider_config_sealed_secret.sql:go/internal/secretcrypto/README.md
+specs/agents-invariant-audit/ledger.tsv:go/internal/buildinfo/README.md
+specs/agents-invariant-audit/ledger.tsv:go/internal/component/README.md

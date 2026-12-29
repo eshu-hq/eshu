@@ -1,6 +1,6 @@
 # Hosted Retention, Deletion, and Redaction Policy
 
-Hosted governance uses this policy contract to decide what can be retained, redacted, hashed, tombstoned, or deleted across data classes and surfaces (`go/internal/redact.HostedGovernanceRegistry`). It preserves Eshu's facts-first model: source facts record observations, tombstones and stale states record removal, reducers own retraction, and read surfaces expose bounded deletion states rather than false negatives.
+Hosted governance uses this policy contract to decide what can be retained, redacted, hashed, tombstoned, or deleted across data classes and surfaces (`go/internal/security/redact.HostedGovernanceRegistry`). It preserves Eshu's facts-first model: source facts record observations, tombstones and stale states record removal, reducers own retraction, and read surfaces expose bounded deletion states rather than false negatives.
 
 ## Retention and Deletion Invariants
 
@@ -52,7 +52,7 @@ Public-safe retention proof gate: `scripts/verify-hosted-governance-retention-pr
 
 ## Hosted Redaction Registry (`HostedGovernanceRegistry`)
 
-`go/internal/redact.HostedGovernanceRegistry` defines the shared negative-leakage contract across all hosted surfaces. Source-specific packages keep their own schema-aware redaction rules and tests.
+`go/internal/security/redact.HostedGovernanceRegistry` defines the shared negative-leakage contract across all hosted surfaces. Source-specific packages keep their own schema-aware redaction rules and tests.
 
 - **Forbidden raw classes (every surface):** raw tokens, provider keys, prompts/provider payloads, private URLs, secret values, direct personal identifiers, private source identifiers.
 - **Safe bounded classes:** `credential source kind`, `source class`, `actor class`, `reason code`, `policy state`, `collector kind` (all surfaces). Logs, graph properties, and docs examples also allow `provider profile id`, `tenant/workspace id`, and `redaction marker`. Facts, status errors, API/MCP bodies, console surfaces, audit events, and onboarding artifacts additionally allow `credential reference`. **Metric labels** deliberately exclude credential references, provider profile IDs, tenant/workspace IDs, and redaction markers to prevent high-cardinality leakage.
@@ -65,4 +65,4 @@ scripts/verify-hosted-governance-negative-leakage-proof.sh \
   --output-markdown leakage-proof.summary.md
 ```
 
-When adding a surface or class, update `go/internal/redact/registry.go`, `go/internal/redact/registry_test.go`, and this page in the same PR.
+When adding a surface or class, update `go/internal/security/redact/registry.go`, `go/internal/security/redact/registry_test.go`, and this page in the same PR.

@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // The Run functions in this file are the bodies of the `eshu component`

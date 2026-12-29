@@ -50,7 +50,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
 const webhookRefreshProofDSNEnv = "ESHU_POSTGRES_DSN"

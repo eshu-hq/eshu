@@ -267,7 +267,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
 
 | Package | Used for |
 | --- | --- |
-| `internal/buildinfo` | `AppVersion()` in runtime metrics labels |
+| `internal/contract/build` | `AppVersion()` in runtime metrics labels |
 | `internal/recovery` | `recovery.Handler` backing `RecoveryHandler` |
 | `internal/status` | `statuspkg.Reader` for admin and metrics handlers |
 | `internal/telemetry` | `Bootstrap`, `MetricDimensionKeys`, `SpanNames`, `LogKeys`, `SkippedRefreshCount`, `DefaultServiceNamespace` |

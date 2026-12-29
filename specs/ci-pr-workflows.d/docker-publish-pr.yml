@@ -32,7 +32,7 @@ workflows:
   - go/internal/collector/scannercomponent/manifest.go
   - go/internal/collector/scannercomponent/manifest_test.go
   - go/internal/collector/scannercomponent/**
-  - go/internal/buildinfo/**
+  - go/internal/contract/build/**
   - specs/ci-pr-workflows.d/docker-publish-pr.yml
   jobs:
   - build-image

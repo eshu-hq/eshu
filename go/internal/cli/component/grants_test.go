@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // grantTestClock pins issuance to the start of the test run, not a fixed

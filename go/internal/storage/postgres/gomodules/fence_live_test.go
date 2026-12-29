@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	"github.com/eshu-hq/eshu/go/internal/reachability"
+	"github.com/eshu-hq/eshu/go/internal/correlation/reachability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/workflow"

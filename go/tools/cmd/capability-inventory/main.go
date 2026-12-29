@@ -15,15 +15,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
+	"github.com/eshu-hq/eshu/go/internal/runtime/apicontract/toolcatalog"
 )
 
 const (
 	defaultSpecsDir    = "../../specs"
 	defaultDocsDir     = "../../docs/public"
 	defaultRoot        = "../.."
-	defaultArtifactOut = "../internal/capabilitycatalog/data/catalog.generated.json"
+	defaultArtifactOut = "../internal/conformance/catalog/data/catalog.generated.json"
 	envVerifyIssues    = "ESHU_VERIFY_PRODUCT_CLAIM_ISSUES_LIVE"
 	// #nosec G101 -- this is the public environment variable name; the token value is read at runtime.
 	envGitHubToken = "GITHUB_TOKEN"

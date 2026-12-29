@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel"
 )
 
 // replanLiveStores opens the isolated proof database with the owned-inventory

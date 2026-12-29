@@ -18,9 +18,9 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/app"
-	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
+	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 	graphschemacompat "github.com/eshu-hq/eshu/go/internal/graph/compat"
-	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"

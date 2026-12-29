@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	clicomponent "github.com/eshu-hq/eshu/go/internal/cli/component"
-	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // This file holds the component trust-policy wiring shared by every

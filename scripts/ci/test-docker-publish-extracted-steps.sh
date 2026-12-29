@@ -142,9 +142,9 @@ git -C "${repo}" update-ref refs/remotes/origin/main "${selector_head}"
 # Shared buildinfo package imported by the root binaries selects the image
 # lane via the generic go/* arm.
 buildinfo_base="$(git -C "${repo}" rev-parse HEAD)"
-mkdir -p "${repo}/go/internal/buildinfo"
-printf 'package buildinfo\n' > "${repo}/go/internal/buildinfo/buildinfo.go"
-git -C "${repo}" add go/internal/buildinfo/buildinfo.go
+mkdir -p "${repo}/go/internal/contract/build"
+printf 'package buildinfo\n' > "${repo}/go/internal/contract/build/buildinfo.go"
+git -C "${repo}" add go/internal/contract/build/buildinfo.go
 git -C "${repo}" commit -qm buildinfo-change
 run_selection pull_request "$(git -C "${repo}" rev-parse HEAD)" "${buildinfo_base}"
 rg -q '^image=true$' "${scratch}/output"

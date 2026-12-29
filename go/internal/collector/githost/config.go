@@ -20,7 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/gitlab"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/resolve"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 )
 
 // RepoSyncRepositoryRule constrains repository selection for one sync cycle.

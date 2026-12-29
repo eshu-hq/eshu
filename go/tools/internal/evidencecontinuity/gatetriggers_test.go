@@ -67,7 +67,7 @@ var validatorInputTriggerGlobs = []string{
 	contractSpecPath,
 	capabilityMatrixPath,
 	capabilityFragmentDir + "/**",
-	"go/internal/capabilitycatalog/**",
+	"go/internal/conformance/catalog/**",
 	gateRegistryPath,
 	gateWorkflowPath,
 }
@@ -210,12 +210,12 @@ func TestValidatorGateTriggerCoverage_AllValidatorInputsAnchored(t *testing.T) {
 
 // TestValidatorGateTriggerCoverage_SurfaceInventoryAnchorSurvivesPackageNarrowing
 // pins the third input family: ValidateRepository reads the generated surface
-// inventory under go/internal/capabilitycatalog/data/ through LoadSurfaceIndex
+// inventory under go/internal/conformance/catalog/data/ through LoadSurfaceIndex
 // -> loadSurfaces, alongside the contract spec and the capability matrix.
 //
 // Today the repo covers that file transitively, because the proof refs name
-// ./internal/capabilitycatalog and the package check demands a trigger spanning
-// go/internal/capabilitycatalog. But the package check only probes _test.go
+// ./internal/conformance/catalog and the package check demands a trigger spanning
+// go/internal/conformance/catalog. But the package check only probes _test.go
 // files directly in the package root (packageTestProbes), so a `dir/*_test.go`
 // glob satisfies it -- TestValidatorGateTriggerCoverage_TestFileGlobAccepted
 // pins that as intended coverage. Narrowing the trigger that way therefore
@@ -234,12 +234,12 @@ func TestValidatorGateTriggerCoverage_SurfaceInventoryAnchorSurvivesPackageNarro
 			ID:         "surface-inventory-row",
 			Domain:     "code_to_cloud",
 			Capability: "platform_impact.deployment_chain",
-			SourceFact: ProofRef{Ref: "go test ./internal/capabilitycatalog -run '^(TestSomething)$' -count=1"},
+			SourceFact: ProofRef{Ref: "go test ./internal/conformance/catalog -run '^(TestSomething)$' -count=1"},
 		}},
 	}
 	// The narrowed glob spans the package's root _test.go files but nothing
 	// under data/, so the package check passes and only the anchor can fail.
-	narrowed := coveredExcept("go/internal/capabilitycatalog/*_test.go", "go/internal/capabilitycatalog/**")
+	narrowed := coveredExcept("go/internal/conformance/catalog/*_test.go", "go/internal/conformance/catalog/**")
 	root := writeGateTriggerFixture(t, narrowed, narrowed)
 
 	findings, err := validateGateTriggerCoverage(root, contract)

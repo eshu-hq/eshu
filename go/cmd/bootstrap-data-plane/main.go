@@ -23,7 +23,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	graphschemacompat "github.com/eshu-hq/eshu/go/internal/graph/compat"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"

@@ -14,7 +14,7 @@ Only two bespoke cursor tables exist today:
 
 Both are hard-coded to monotonic `BIGINT` Unix microsecond timestamps for vulnerability feeds. Opaque HTTP ETags, Terraform state serials, registry digests, and Kubernetes `resourceVersion` tokens cannot use `GREATEST(cursor_unix_micro)` ordering because they are not totally ordered integers.
 
-In parallel, AWS EventBridge/Config (`go/internal/freshness/aws`) and GCP Cloud Asset Inventory Pub/Sub (`go/internal/freshness/gcp/freshness`) normalize incoming change notifications into coarse slice wake-ups (`(account, region, service)` and `(parent_scope, asset_type, location)`), discarding the change action (`upsert` vs `delete`), AWS Config `configurationItemStatus`/`configurationStateId`, and GCP CAI `asset.name`. High-churn live infrastructure therefore rescans entire service or asset-type slices for every single-resource change, and `kubernetes_live` has no coordinator/checkpoint contract for `resourceVersion` watch deltas.
+In parallel, AWS EventBridge/Config (`go/internal/runtime/freshness/aws`) and GCP Cloud Asset Inventory Pub/Sub (`go/internal/runtime/freshness/gcp/freshness`) normalize incoming change notifications into coarse slice wake-ups (`(account, region, service)` and `(parent_scope, asset_type, location)`), discarding the change action (`upsert` vs `delete`), AWS Config `configurationItemStatus`/`configurationStateId`, and GCP CAI `asset.name`. High-churn live infrastructure therefore rescans entire service or asset-type slices for every single-resource change, and `kubernetes_live` has no coordinator/checkpoint contract for `resourceVersion` watch deltas.
 
 ## Goals and Non-Goals
 
@@ -191,7 +191,7 @@ Registered in `go/internal/telemetry/instruments_collector_cursor.go` and wired 
 
 ### 6. Delta-Aware Live Infrastructure Freshness Contracts
 
-#### AWS Config / CloudTrail (`go/internal/freshness/aws/`)
+#### AWS Config / CloudTrail (`go/internal/runtime/freshness/aws/`)
 - Additive fields on `Trigger`:
   - `DeltaAction DeltaAction` (`""`, `"upsert"`, `"delete"`, `"unknown"`): derived from AWS Config `configurationItem.configurationItemStatus` (`OK` / `ResourceDiscovered` -> `upsert`; `ResourceDeleted` / `ResourceDeletedNotRecorded` -> `delete`) and CloudTrail delete/create/update verbs (conservative: unknown CloudTrail verbs default to `DeltaActionUnknown` so full slice scan backstop applies).
   - `ResourceARN string` (bounded <= 512 bytes, from `configurationItem.ARN` when present).
@@ -201,7 +201,7 @@ Registered in `go/internal/telemetry/instruments_collector_cursor.go` and wired 
   - If any event lacks a `ResourceID`, has `DeltaActionUnknown`, or distinct resources exceed 64, sets `RequiresFullSliceScan = true` and clears partial hints so collectors never silently miss a change.
   - Scheduled full slice reconciliation remains the authoritative backstop (`ReconciliationModeFullBackstop` vs `ReconciliationModeResourceDelta`).
 
-#### GCP Cloud Asset Inventory (`go/internal/freshness/gcp/freshness/`)
+#### GCP Cloud Asset Inventory (`go/internal/runtime/freshness/gcp/freshness/`)
 - Additive fields on `Trigger`:
   - `AssetName string` (bounded <= 512 bytes, from `caiAsset.Name`, e.g. `//compute.googleapis.com/projects/p/zones/z/instances/i`).
   - `DeltaAction DeltaAction` (`"upsert"` when `!feed.Deleted`, `"delete"` when `feed.Deleted`).

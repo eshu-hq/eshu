@@ -55,7 +55,7 @@ See `doc.go` for the full godoc contract.
   (pinned at `v0.2.0` in `go/go.mod`); tests also import
   an in-process `httptest.Server` over the SDK route table for the contract proof, with a
   stubbed storage interface (no database)
-- `go/internal/component` — `ProducerGrant`, `EvaluateEmission`,
+- `go/internal/workflow/component` — `ProducerGrant`, `EvaluateEmission`,
   `ClassifyEmission`, deny reasons (single authority implementation,
   reused not reimplemented)
 

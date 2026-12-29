@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/contract/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // CollectorInstanceProjectionVersion is the derivation version the coordinator

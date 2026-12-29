@@ -4,13 +4,13 @@
 # eshu-collector-git). Active docs, package docs, and CI specs were updated
 # directly; only immutable fixtures, generated ledgers, synthetic gate test
 # vectors, and historical provenance comments remain listed here.
-go/internal/capabilitycatalog/data/surface-inventory.generated.json:go/internal/collector/repo/git/documentation_facts_test.go
+go/internal/conformance/catalog/data/surface-inventory.generated.json:go/internal/collector/repo/git/documentation_facts_test.go
 go/internal/cigates/prplan_test.go:go/internal/parser/rust/README.md
 go/internal/cigates/stacked_base_plan_test.go:go/internal/collector/repo/git/fact_builder.go
 go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/internal/parser/cloudformation/parser_helpers.go
 go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/internal/parser/hcl/pagerduty_declarations.go
 go/internal/content/artifacts/testdata/guard/fixtures.jsonl:go/internal/parser/yaml/node_decode.go
-go/internal/derivedplanner/vulnerabilityintel/intelligence_derivation_sbt.go:go/internal/parser/sbt/element.go
+go/internal/workflow/planner/vulnerabilityintel/intelligence_derivation_sbt.go:go/internal/parser/sbt/element.go
 go/tools/internal/devcmd/ci-gates/parserkit/contracts_test.go:go/internal/parser/cloudformation/parser.go
 go/tools/internal/devcmd/ci-gates/parserkit/contracts_test.go:go/internal/parser/cloudformation/parser_test.go
 go/tools/internal/devcmd/ci-gates/parserkit/contracts_test.go:go/internal/parser/dockerfile/metadata.go
@@ -33,7 +33,7 @@ go/internal/ifa/familyodu/inheritance_family_odu.go:go/internal/collector/git/co
 go/internal/ifa/familyodu/inheritance_family_odu.go:go/internal/collector/repo/git/followup_facts.go
 go/internal/ifa/materializededges/inheritance_test.go:go/internal/collector/repo/git/followup_facts.go
 go/internal/ifa/testdata/incidentroutingevidence/pagerduty.tf:go/internal/parser/hcl/pagerduty_declarations.go
-go/internal/packageidentity/sbt.go:go/internal/parser/sbt/element.go
+go/internal/contract/pkg/identity/sbt.go:go/internal/parser/sbt/element.go
 go/internal/projector/canonical/codegraph_extract.go:go/internal/collector/repo/discovery/filesystem_walk.go
 go/internal/projector/canonical/import_extract.go:go/internal/parser/registry_definitions.go
 go/internal/projector/runtime/phase0_candidate_projection_cost_shim_test.go:go/internal/collector/git/content/envelopes.go

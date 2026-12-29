@@ -23,8 +23,8 @@ claims:
       - id: code_search.symbol_lookup
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/collector/gitsatellite, internal/content/shape, internal/apicontract]
-    implementation_paths: [go/internal/collector/gitsatellite, go/internal/content/shape, go/internal/apicontract]
+    owner_packages: [internal/collector/gitsatellite, internal/content/shape, internal/runtime/apicontract]
+    implementation_paths: [go/internal/collector/gitsatellite, go/internal/content/shape, go/internal/runtime/apicontract]
     mcp_surfaces: [find_symbol]
     deterministic_evidence_source: "Capability matrix proof signals, parser support docs, Git satellite contract fixtures, and content-shape/query tests guard the deterministic code-intelligence surface."
     semantic_output: not_used
@@ -47,8 +47,8 @@ claims:
       - id: incident.context.read
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [tools/internal/doctruth, internal/apicontract]
-    implementation_paths: [go/tools/internal/doctruth, go/internal/apicontract]
+    owner_packages: [tools/internal/doctruth, internal/runtime/apicontract]
+    implementation_paths: [go/tools/internal/doctruth, go/internal/runtime/apicontract]
     mcp_surfaces: [list_documentation_findings, get_incident_context]
     deterministic_evidence_source: "Capability matrix proof signals and query/doctruth tests verify deterministic documentation findings and incident context reads."
     semantic_output: not_used
@@ -73,7 +73,7 @@ claims:
         claimed_maturity: general_availability
     truth_level: derived
     owner_packages: [internal/reducer, internal/relationships]
-    implementation_paths: [go/internal/reducer, go/internal/relationships, go/internal/apicontract]
+    implementation_paths: [go/internal/reducer, go/internal/relationships, go/internal/runtime/apicontract]
     reducer_paths: [go/internal/reducer]
     collector_paths: [go/internal/collector]
     mcp_surfaces: [trace_exposure_path]
@@ -96,14 +96,14 @@ claims:
       - id: supply_chain.impact_findings.list
         claimed_maturity: gated
     truth_level: exact
-    owner_packages: [internal/collector, internal/capabilitycatalog]
-    implementation_paths: [go/internal/collector, go/internal/capabilitycatalog]
+    owner_packages: [internal/collector, internal/conformance/catalog]
+    implementation_paths: [go/internal/collector, go/internal/conformance/catalog]
     collector_paths: [go/internal/collector]
     mcp_surfaces: [list_supply_chain_impact_findings]
     deterministic_evidence_source: "Capability maturity is gated by the catalog overlay, while collector-backed package/advisory/SBOM proof remains deterministic when configured."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/capabilitycatalog -count=1"
+      command: "cd go && go test ./internal/conformance/catalog -count=1"
       signals:
         - capability: supply_chain.impact_findings.list
           kind: go_test
@@ -126,13 +126,13 @@ claims:
       - id: secrets_iam.secret_access_paths.list
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/reducer, internal/apicontract]
-    implementation_paths: [go/internal/reducer, go/internal/apicontract]
+    owner_packages: [internal/reducer, internal/runtime/apicontract]
+    implementation_paths: [go/internal/reducer, go/internal/runtime/apicontract]
     mcp_surfaces: [investigate_hardcoded_secrets, list_secrets_iam_secret_access_paths]
     deterministic_evidence_source: "Scanner, collector, reducer, and query tests verify deterministic evidence packets before any narration layer."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/secretcrypto/detect ./internal/reducer/secretsiam -count=1"
+      command: "cd go && go test ./internal/security/cipher/detect ./internal/reducer/secretsiam -count=1"
       signals:
         - capability: security.hardcoded_secrets
           kind: go_test
@@ -151,8 +151,8 @@ claims:
       - id: platform_impact.blast_radius
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/apicontract, internal/relationships]
-    implementation_paths: [go/internal/apicontract, go/internal/relationships]
+    owner_packages: [internal/runtime/apicontract, internal/relationships]
+    implementation_paths: [go/internal/runtime/apicontract, go/internal/relationships]
     mcp_surfaces: [find_blast_radius]
     deterministic_evidence_source: "Graph-backed query handlers and MCP routing tests prove the deterministic blast-radius read path."
     semantic_output: not_used
@@ -173,8 +173,8 @@ claims:
       - id: replatforming.plan.readiness
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/relationships, internal/apicontract]
-    implementation_paths: [go/internal/relationships, go/internal/apicontract]
+    owner_packages: [internal/relationships, internal/runtime/apicontract]
+    implementation_paths: [go/internal/relationships, go/internal/runtime/apicontract]
     mcp_surfaces: [compose_replatforming_plan]
     deterministic_evidence_source: "Relationship extraction, query, and MCP tests verify deterministic re-platforming readiness before any external assistant handoff."
     semantic_output: not_used
@@ -195,13 +195,13 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/apicontract/toolcatalog, internal/capabilitycatalog]
-    implementation_paths: [go/internal/apicontract/toolcatalog, go/internal/capabilitycatalog]
+    owner_packages: [internal/runtime/apicontract/toolcatalog, internal/conformance/catalog]
+    implementation_paths: [go/internal/runtime/apicontract/toolcatalog, go/internal/conformance/catalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "ReadOnlyTools count tests and the capability catalog artifact prove the 221-tool verified core MCP catalog without provider keys; the companion parenthetical notes the shipped eshu-mcp v0.3.0 (228 / 224 under the opt-in production profile) registry counts."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/apicontract/toolcatalog -run '^TestReadOnlyTools$' -count=1"
+      command: "cd go && go test ./internal/runtime/apicontract/toolcatalog -run '^TestReadOnlyTools$' -count=1"
       surface_counts:
         - category: mcp_tool
           count: 221
@@ -242,15 +242,15 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/capabilitycatalog]
-    implementation_paths: [go/internal/capabilitycatalog]
+    owner_packages: [internal/conformance/catalog]
+    implementation_paths: [go/internal/conformance/catalog]
     api_surfaces: [GET /api/v0/capabilities]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "The generated capability catalog artifact carries owner, maturity, surfaces, proof signals, known gaps, linked issues, and docs."
     semantic_output: not_used
     proof:
       command: "cd go/tools && go run ./cmd/capability-inventory -mode verify"
-      artifact: go/internal/capabilitycatalog/data/catalog.generated.json
+      artifact: go/internal/conformance/catalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list
           kind: go_test
@@ -266,15 +266,15 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/capabilitycatalog, internal/apicontract, internal/apicontract/toolcatalog]
-    implementation_paths: [go/internal/capabilitycatalog, go/internal/apicontract, go/internal/apicontract/toolcatalog]
+    owner_packages: [internal/conformance/catalog, internal/runtime/apicontract, internal/runtime/apicontract/toolcatalog]
+    implementation_paths: [go/internal/conformance/catalog, go/internal/runtime/apicontract, go/internal/runtime/apicontract/toolcatalog]
     api_surfaces: [GET /api/v0/capabilities]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "API and MCP tests compare against the same embedded capability catalog artifact."
     semantic_output: not_used
     proof:
-      command: "(cd go/tools && go test ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1) && (cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1)"
-      artifact: go/internal/capabilitycatalog/data/catalog.generated.json
+      command: "(cd go/tools && go test ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1) && (cd go && go test ./internal/runtime/apicontract/toolcatalog ./internal/conformance/catalog -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1)"
+      artifact: go/internal/conformance/catalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list
           kind: go_test
@@ -290,14 +290,14 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/apicontract/toolcatalog, internal/capabilitycatalog]
-    implementation_paths: [go/internal/apicontract/toolcatalog, go/internal/capabilitycatalog]
+    owner_packages: [internal/runtime/apicontract/toolcatalog, internal/conformance/catalog]
+    implementation_paths: [go/internal/runtime/apicontract/toolcatalog, go/internal/conformance/catalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "MCP runtime tests route get_capability_catalog to the same bounded catalog endpoint backed by the embedded artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capability|TestVerify' -count=1"
-      artifact: go/internal/capabilitycatalog/data/catalog.generated.json
+      command: "cd go && go test ./internal/runtime/apicontract/toolcatalog ./internal/conformance/catalog -run 'Test.*Capability|TestVerify' -count=1"
+      artifact: go/internal/conformance/catalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list
           kind: go_test

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 )
 
 // RouteLatency is one route's outcome from a sweep.
@@ -112,7 +112,7 @@ const catalogCIMultiplier = 1.5
 
 // RouteCapability maps a no-arg GET route to its capability id in the
 // capability catalog (specs/capability-matrix.v1.yaml, embedded as
-// go/internal/capabilitycatalog/data/catalog.generated.json). This is a
+// go/internal/conformance/catalog/data/catalog.generated.json). This is a
 // manually-curated, test-verified subset (TestCatalogBudgetWinsWhenTighter,
 // TestConfiguredBudgetWinsWhenCatalogLooser), not an exhaustive generated
 // mapping — no such mapping is derivable at build time today (the capability

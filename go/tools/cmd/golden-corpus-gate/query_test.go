@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/wirecontract/httpwire"
 
-	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/runtime/apicontract"
 )
 
 func TestQueryClientChecksHTTPShapes(t *testing.T) {

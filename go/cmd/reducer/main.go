@@ -11,7 +11,7 @@ import (
 	"os"
 
 	appreducer "github.com/eshu-hq/eshu/go/internal/app/reducer"
-	"github.com/eshu-hq/eshu/go/internal/buildinfo"
+	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
 )
 
 func runMain(args []string, stdout, stderr io.Writer, runFn func(context.Context) error) int {

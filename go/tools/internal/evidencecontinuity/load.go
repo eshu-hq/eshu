@@ -67,7 +67,7 @@ func LoadSurfaceIndex(repoRoot string) (SurfaceIndex, error) {
 	if err != nil {
 		return SurfaceIndex{}, err
 	}
-	apiRoutes, mcpTools, err := loadSurfaces(filepath.Join(repoRoot, "go", "internal", "capabilitycatalog", "data", "surface-inventory.generated.json"))
+	apiRoutes, mcpTools, err := loadSurfaces(filepath.Join(repoRoot, "go", "internal", "conformance", "catalog", "data", "surface-inventory.generated.json"))
 	if err != nil {
 		return SurfaceIndex{}, err
 	}

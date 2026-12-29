@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/vulnsource"
+	"github.com/eshu-hq/eshu/go/internal/contract/vulnsource"
 )
 
 // Shared baseline position vector (eshu-hq/eshu-sdk#97 and #98,

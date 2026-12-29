@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 

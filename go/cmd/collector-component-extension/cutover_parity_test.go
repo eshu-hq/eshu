@@ -11,7 +11,7 @@ import (
 	"time"
 
 	remoteclaim "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim"
-	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // parityRow is one hostile grant state replayed through both the

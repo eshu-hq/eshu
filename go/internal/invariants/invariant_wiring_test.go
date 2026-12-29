@@ -13,7 +13,7 @@ import (
 // TestRuntimeMainsWireInvariantReporter guards the B1 wiring: every non-test
 // Go file under go/cmd that builds telemetry instruments must install the
 // production violation reporter, because the telemetry package itself cannot
-// (leaf ban: telemetry prod code may not import go/internal/invariant). A
+// (leaf ban: telemetry prod code may not import go/internal/contract/invariant). A
 // runtime that drops the line logs violations without counting them on
 // eshu_dp_runtime_invariant_violations_total.
 func TestRuntimeMainsWireInvariantReporter(t *testing.T) {

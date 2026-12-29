@@ -21,14 +21,14 @@ import (
 
 	"go.opentelemetry.io/otel/metric/noop"
 
-	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
-	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
+	derivedvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerability"
 )
 
 func TestDerivedPlannerVulnerabilityLivePostgresContract(t *testing.T) {

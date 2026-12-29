@@ -48,7 +48,7 @@ f01690e503	not-a-ban	Bailing on the first error loses coverage data the report c
 d8242fc3e6	ban	repo !self
 97b82591f0	not-a-ban	- Add a table-driven or shuffled-property test before changing this file; every reducer/query caller depends on this package never silently regressing back to two independently-drifting implementation
 53496d9ef5	not-a-ban	- Symptom: `AppVersion()` always returns `"dev"` in production images → cause: `-ldflags` path mismatch — the import path passed to `-X` must exactly match `github.com/eshu-hq/eshu/go/internal/buildin
-53ca391823	ban	internal/mcp/... internal/query/...
+53ca391823	ban	from:internal/conformance/catalog internal/mcp/... internal/query/...
 cdc37d77cf	not-a-ban	Resolve globs against the TRACKED set, never a filesystem walk: a walk lets a build artifact satisfy a trigger CI can never fire on, and makes the verdict depend on the developer's tree.
 7e47f2d69e	none	bans glob libraries as a category without naming an import path
 9e54bd4d12	not-a-ban	Sourcing, and Python import (#9479), is followed transitively: golden-corpus-lock-cases.sh is the real case, sourced directly by scripts/test-verify-golden-corpus-gate.sh and itself sourcing two more
@@ -406,8 +406,8 @@ bddf433d77	not-a-ban	- Symptom: an in-scope manifest dependency's entity id chur
 f0fd5006cd	not-a-ban	- `materialize_dependency_identity_test.go` — section-keyed dependency identity: reorder-no-churn and cross-section distinctness (#5357)
 ebe0d015c8	not-a-ban	The child keeps its own copy of the tiny `firstNonBlank` helper rather than importing `schedule.FirstNonBlank`, which #6781 lifted out of root and which now serves the extracted `registry/package` and
 e5211761d7	not-a-ban	The package is not named `awsfreshness` because that name is already the repo-wide import alias for `internal/coordinator/aws/freshness` (the host-owned trigger and service-kind vocabulary, Refs #9296
-a5349ac1be	ban	from:internal/component/activation internal/coordinator
-bdc756776c	ban	from:internal/schedule internal/derivedplanner/vulnerabilityintel internal/coordinator/registry/package
+a5349ac1be	ban	from:internal/workflow/component/activation internal/coordinator
+bdc756776c	ban	from:internal/runtime/schedule internal/workflow/planner/vulnerabilityintel internal/coordinator/registry/package
 78c18dff50	ban	from:@children self
 a8c5ced5b1	not-a-ban	`semantic` declares its own `GovernanceAuditAppender`, and `semantic.NewProviderWorkerMetrics` takes the instrument prefix as an argument rather than importing `coordinator` for `MetricPrefix`.
 d3531c8166	not-a-ban	- **Shared plan-key validation stays dependency-neutral** — schedulers and extension egress parsing call `contract.ValidateSafePlanKey` directly.
@@ -436,7 +436,7 @@ c2ad48ef6e	ban	from:self/... internal/coordinator
 e1e63eede5	ban	tests internal/collector/...
 4d362a0f9f	ban	internal/coordinator
 b49b9c4246	ban	tests internal/collector/awscloud/awsruntime/bindings
-aefe92d22a	ban	from:internal/component/activation internal/derivedplanner/...
+aefe92d22a	ban	from:internal/workflow/component/activation internal/workflow/planner/...
 fa45d54aaf	ban	internal/coordinator
 9fcfafb9ce	ban	nonstd
 1681fa22a3	not-a-ban	Two root call sites depend on this package's parsing beyond `PlanGCPWork`: `service_gcp_freshness.go`'s `resolveGCPFreshnessScopeIDs` (matching an inbound Cloud Asset Inventory change-event trigger ag

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 )
 
 // probeHTTPTimeout bounds one upstream classification probe. The probe runs

@@ -6,7 +6,7 @@ package workflow
 import (
 	"slices"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 )
 
 // osvEcosystemDirectories is the closed list of top-level directories in the

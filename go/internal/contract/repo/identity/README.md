@@ -23,7 +23,7 @@ flowchart LR
 `repositoryidentity` owns remote URL normalization, slug extraction, and
 canonical ID hashing for git-style repos. It does not own fact emission,
 graph writes, or collection scheduling. Those belong to `internal/collector`
-and `internal/projector`. This package imports only `internal/invariant`
+and `internal/projector`. This package imports only `internal/contract/invariant`
 (stdlib-only) and has no runtime state.
 
 ## Exported surface
@@ -55,7 +55,7 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 Standard library (`crypto/sha1`, `encoding/hex`, `fmt`, `net/url`,
-`path/filepath`, `strings`) plus `go/internal/invariant` for the
+`path/filepath`, `strings`) plus `go/internal/contract/invariant` for the
 canonical-remote-key assertion in `CanonicalRepositoryID`.
 
 ## Telemetry

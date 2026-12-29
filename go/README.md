@@ -32,7 +32,7 @@ runtime.
 - Standalone `eshu-api` (`eshu-hq/eshu-api`) serves all HTTP query, auth,
   Ask Eshu, and OpenAPI routes directly against Postgres and Neo4j.
 - Standalone `eshu-mcp-server` (`eshu-hq/eshu-mcp`) serves the read-only MCP
-  tool catalog (mirrored as 221 tools in `internal/apicontract/toolcatalog`,
+  tool catalog (mirrored as 221 tools in `internal/runtime/apicontract/toolcatalog`,
   `ReadOnlyTools`, pinned by `TestReadOnlyTools`, for CLI and audit/gate
   checks) and routes HTTP tool calls to `eshu-api`.
 

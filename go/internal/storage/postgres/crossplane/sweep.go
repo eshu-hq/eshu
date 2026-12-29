@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
+	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"go.opentelemetry.io/otel/metric"

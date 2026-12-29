@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/apicontract/docstruth"
+	"github.com/eshu-hq/eshu/go/internal/runtime/apicontract/docstruth"
 )
 
 func TestDocsTruthSurfaceMatchesCommittedSpec(t *testing.T) {

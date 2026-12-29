@@ -43,7 +43,7 @@ const (
 	// and .yaml-only by loadCapabilities.
 	capabilityFragmentDir = "specs/capability-matrix"
 	// surfaceInventoryPath is the generated API-route/MCP-tool inventory.
-	surfaceInventoryPath = "go/internal/capabilitycatalog/data/surface-inventory.generated.json"
+	surfaceInventoryPath = "go/internal/conformance/catalog/data/surface-inventory.generated.json"
 	// gateRegistryPath is the CI gate registry this check reads its own gate's
 	// triggers back from.
 	gateRegistryPath = "specs/ci-gates.v1.yaml"
@@ -87,7 +87,7 @@ type validatorInput struct {
 // never run this check at all.
 //
 // The surface inventory is anchored explicitly even though the repo covers it
-// today through the "go/internal/capabilitycatalog/**" trigger the package
+// today through the "go/internal/conformance/catalog/**" trigger the package
 // check already demands. That coverage is incidental, not enforced: the package
 // check probes only _test.go files directly in the package root
 // (packageTestProbes), so narrowing that trigger to "*_test.go" keeps the

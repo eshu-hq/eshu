@@ -1,7 +1,7 @@
 # cmd/reducer
 
 `cmd/reducer` is the thin `eshu-reducer` binary entrypoint. It handles
-`--version` / `-v` via `internal/buildinfo` and delegates all runtime wiring
+`--version` / `-v` via `internal/contract/build` and delegates all runtime wiring
 and lifecycle orchestration to `go/internal/app/reducer.Run` (which composes
 `graph/`, `handlers/`, `maintenance/`, `telemetry/`, and build-tagged `ifa/`).
 The deployed service identity is `resolution-engine`.

@@ -255,7 +255,7 @@ func TestUncoveredEmissionsNamespaceBoundary(t *testing.T) {
 //
 // A grant binds only when it names this producer and version, its scope is one
 // of spec.collectorKinds, and it is neither revoked nor expired, matching the
-// host's grant lookup in go/internal/component.
+// host's grant lookup in go/internal/workflow/component.
 func uncoveredEmissions(manifest conformance.Manifest, grants []GrantRequest, now time.Time) []string {
 	var problems []string
 	for _, family := range manifest.Spec.EmittedFacts {

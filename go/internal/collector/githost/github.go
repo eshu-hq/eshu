@@ -16,8 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/gitlab"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
-	"github.com/eshu-hq/eshu/go/internal/github/app"
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	"github.com/eshu-hq/eshu/go/internal/collector/github/app"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

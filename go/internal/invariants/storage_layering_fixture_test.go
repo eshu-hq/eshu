@@ -71,7 +71,7 @@ func TestContractLayeringProblemsRejectsUpwardAndAllowsLayer0(t *testing.T) {
 import (
 	_ "fmt"
 	_ "github.com/eshu-hq/eshu/go/internal/scope"
-	_ "github.com/eshu-hq/eshu/go/internal/invariant"
+	_ "github.com/eshu-hq/eshu/go/internal/contract/invariant"
 	_ "github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
 `)

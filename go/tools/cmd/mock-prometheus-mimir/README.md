@@ -21,7 +21,7 @@ The package exports no Go API. The binary reads
 
 ## Dependencies
 
-The command uses only the Go standard library and `go/internal/buildinfo` for
+The command uses only the Go standard library and `go/internal/contract/build` for
 the version flag.
 
 ## Telemetry

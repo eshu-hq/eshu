@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 )
 
 // ownedPackageManagerAliasTargets maps a raw dependency-fact package_manager

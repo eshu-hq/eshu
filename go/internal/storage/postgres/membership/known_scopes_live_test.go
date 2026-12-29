@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 )
 
 // TestKnownScopesHostFilterLive proves the github_org host filter against

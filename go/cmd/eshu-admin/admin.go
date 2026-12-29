@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/cli/admin"
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
+	secretcrypto "github.com/eshu-hq/eshu/go/internal/security/cipher"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/spf13/cobra"

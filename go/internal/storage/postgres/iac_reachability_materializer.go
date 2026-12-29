@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/iacreachability"
+	iacreachability "github.com/eshu-hq/eshu/go/internal/contract/iac/reachability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

@@ -6,8 +6,8 @@ package securityalert
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
-	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 )
 
 // ExactSecurityAlertConsumptions returns every exact candidate

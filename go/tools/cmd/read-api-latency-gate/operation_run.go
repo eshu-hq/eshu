@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 )
 
 func selectedOperations(inventory capabilitycatalog.SurfaceInventory, includePilots bool) ([]string, map[string]Operation, error) {

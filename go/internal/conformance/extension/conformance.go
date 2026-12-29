@@ -14,8 +14,8 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	conformance "github.com/eshu-hq/eshu-sdk/collector/conformance"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // The host wrapper re-exports the public collector conformance report contract

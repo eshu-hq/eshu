@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
-	"github.com/eshu-hq/eshu/go/internal/exposure"
+	"github.com/eshu-hq/eshu/go/internal/correlation/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/invariant"
+	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 )
 
 // Metadata describes one canonical repository identity.

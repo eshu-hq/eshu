@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 )
 
 // PilotOperations returns the additional read shapes backed by the seeded

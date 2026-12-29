@@ -186,7 +186,7 @@ semantics; the directory spelling does not change that format or its ownership.
   subtree.** `planner/component/extension` continues to use
   `component/activation` for configuration parsing and values. Its in-tree
   production consumer is workflow planning
-  (`go/internal/component/extension/planner.go`); the
+  (`go/internal/workflow/component/extension/planner.go`); the
   configuration-construction, component-extension scheduling, governance
   audit, and PagerDuty exclusion consumers moved to the eshu-workflow
   satellite with #8875.

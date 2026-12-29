@@ -64,7 +64,7 @@ flowchart LR
 4. **`go/internal/collector/gitsatellite/`**:
    - Add `SCIPArtifactPaths []string` (single form `[]string` in `Request.Config["scip_artifact_paths"]`; CSV parsing only at env layer `ESHU_SCIP_ARTIFACT_PATHS`) and `GoTypesEnabled *bool` (tri-state: nil/absent defaults to `true` in satellite, explicit `false` disables) in `CollectRequest` and `request.go`.
 5. **Capability catalog (`specs/capability-matrix.v1.yaml` + `go run ./cmd/capability-inventory`)**:
-   - Raise `code_quality.dead_code` `max_truth_level` from `derived` to `exact` for `local_authoritative`, `local_full_stack`, and `production`, and regenerate `go/internal/capabilitycatalog/data/catalog.generated.json` via its owning generator.
+   - Raise `code_quality.dead_code` `max_truth_level` from `derived` to `exact` for `local_authoritative`, `local_full_stack`, and `production`, and regenerate `go/internal/conformance/catalog/data/catalog.generated.json` via its owning generator.
 
 ### 4.2 `eshu-collector-git` Prebuilt CI `.scip` Artifact Ingestion
 

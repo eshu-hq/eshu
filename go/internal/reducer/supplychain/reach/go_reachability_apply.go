@@ -6,8 +6,8 @@ package reach
 import (
 	"strings"
 
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 )
 
 // GoSupplyChainReachabilityEvidencePath executes supply-chain reducer logic in the reach package.

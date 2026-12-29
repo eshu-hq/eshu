@@ -20,7 +20,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
+	secretcrypto "github.com/eshu-hq/eshu/go/internal/security/cipher"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

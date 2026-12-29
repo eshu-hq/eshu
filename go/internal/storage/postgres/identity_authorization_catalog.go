@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

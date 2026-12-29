@@ -33,6 +33,13 @@ const FanOutStampSentinel = "*"
 // those scopes with the unbounded sentinel stamp (["*"]).
 const PayloadKeyFanOutSBOMRemaining = "fanout_sbom_remaining"
 
+// FactKindFileReachabilityDigest is the synthetic FactKind of an in-memory
+// file-reachability digest envelope produced by the reach package. Storage
+// loaders gate folded-file ID expansion on this exact FactKind so an unrelated
+// envelope that happens to carry PayloadKeyFileReachabilityDigestFileIDs still
+// contributes its own FactID.
+const FactKindFileReachabilityDigest = "reducer_file_reachability_digest"
+
 // PayloadKeyFileReachabilityDigestFileIDs is the digest-envelope payload key
 // holding the sorted fact IDs of the parser file facts the fold absorbed, as
 // plain strings. The reach package stashes the same fold object beside it

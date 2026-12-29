@@ -13,9 +13,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
 	remoteclaim "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // parityNamespacedNonCoreKind is the dotted non-core kind for the

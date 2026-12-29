@@ -13,7 +13,7 @@ import (
 	"text/template"
 	"unicode"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 const componentInitDigestPlaceholder = "0000000000000000000000000000000000000000000000000000000000000000"

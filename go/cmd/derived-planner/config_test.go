@@ -16,14 +16,14 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
-	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
-	coordvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	derivedreach "github.com/eshu-hq/eshu/go/internal/workflow/planner/reachability"
+	derivedvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerability"
+	coordvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel"
 )
 
 func TestLoadPlannerConfig(t *testing.T) {

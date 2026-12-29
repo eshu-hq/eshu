@@ -9,7 +9,7 @@ repository refresh handoff: dedupe by refresh key, ordered claiming with
 ## Ownership boundary
 
 This package owns the `webhook_refresh_triggers` table, its DDL, and the
-claim/handoff/failure lifecycle on those rows. `internal/webhook` owns the
+claim/handoff/failure lifecycle on those rows. `internal/workflow/webhook` owns the
 trigger domain types and intake decisions. The parent `postgres` package,
 `cmd/webhook-intake`, `cmd/ingester`, and `cmd/collector-git` own wiring:
 they construct the store and call it. `internal/query` and the collectors
@@ -38,7 +38,7 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 - `internal/storage/postgres/db` for the shared `ExecQueryer`/`Rows` contracts.
-- `internal/facts` and `internal/webhook` for domain types.
+- `internal/facts` and `internal/workflow/webhook` for domain types.
 
 ## Telemetry
 

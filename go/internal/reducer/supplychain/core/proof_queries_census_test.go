@@ -91,10 +91,10 @@ func TestProofSeamCensusFlagsASeededCaller(t *testing.T) {
 	t.Parallel()
 
 	clean := map[string][]byte{
-		proofSeamDefinition:                     []byte("func ProofStoredFindingsQuery() string { return q }"),
-		"internal/storage/postgres/x_test.go":   []byte("postgres.ProofSyncSupportsFromFacts(ctx, db)"),
-		"internal/capabilitycatalog/catalog.go": []byte("seen[ProofSignal(verification)] = struct{}{}"),
-		"internal/storage/postgres/writer.go":   []byte("func write() {}"),
+		proofSeamDefinition:                       []byte("func ProofStoredFindingsQuery() string { return q }"),
+		"internal/storage/postgres/x_test.go":     []byte("postgres.ProofSyncSupportsFromFacts(ctx, db)"),
+		"internal/conformance/catalog/catalog.go": []byte("seen[ProofSignal(verification)] = struct{}{}"),
+		"internal/storage/postgres/writer.go":     []byte("func write() {}"),
 	}
 	if got := proofSeamCallers(clean); len(got) != 0 {
 		t.Fatalf("the clean tree reported callers %v", got)

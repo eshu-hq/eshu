@@ -22,9 +22,9 @@ import (
 // family. Keys are slash paths under go/internal plus the exact value
 // expression.
 var sourceSystemFamilyCensusAllowlist = map[string]string{
-	"component/extension/planner.go|sourceSystem": "component extension: source_system is the activation host claim of one " +
+	"workflow/component/extension/planner.go|sourceSystem": "component extension: source_system is the activation host claim of one " +
 		"instance's config, so one (collector_kind, collector_instance_id) family serves one source",
-	"derivedplanner/vulnerabilityintel/activation_derivation.go|sourceSystem": "activation-derived vulnerability work: the planner refuses a foreign " +
+	"workflow/planner/vulnerabilityintel/activation_derivation.go|sourceSystem": "activation-derived vulnerability work: the planner refuses a foreign " +
 		"source system (TestActivationDerivedWorkRefusesForeignSourceSystem), pinning it to the instance's one host source",
 }
 
@@ -47,10 +47,10 @@ func TestWorkflowFamilySourceCensusIsSingleSource(t *testing.T) {
 	// The trees that lived under go/internal/coordinator before the Wave 2
 	// pure-Go core excision retired that namespace.
 	censusRoots := []string{
-		"cicd", "component/activation", "component/extension",
-		"derivedplanner/alertplanner", "derivedplanner/contract",
-		"derivedplanner/vulnerabilityintel", "freshness", "reachability",
-		"schedule",
+		"workflow/cicd", "workflow/component/activation", "workflow/component/extension",
+		"workflow/planner/alert", "workflow/planner/contract",
+		"workflow/planner/vulnerabilityintel", "runtime/freshness", "correlation/reachability",
+		"runtime/schedule",
 	}
 	fset := token.NewFileSet()
 	var violations []string

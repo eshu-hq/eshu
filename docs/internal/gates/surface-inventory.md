@@ -79,7 +79,7 @@ go run ./cmd/capability-inventory -mode generate
 go run ./cmd/capability-inventory -mode verify
 ```
 
-The committed artifact is `go/internal/capabilitycatalog/data/surface-inventory.generated.json`.
+The committed artifact is `go/internal/conformance/catalog/data/surface-inventory.generated.json`.
 
 ## Product surfaces
 

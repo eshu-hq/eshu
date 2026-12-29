@@ -27,7 +27,7 @@ The package imports the Go standard library, `gopkg.in/yaml.v3`, and
 is itself anchored in both trigger sets — see the code-dependency anchor below.
 It reads
 the capability matrix under `specs/`, the generated surface inventory under
-`go/internal/capabilitycatalog/data/`, the CI gate registry
+`go/internal/conformance/catalog/data/`, the CI gate registry
 `specs/ci-gates.v1.yaml`, and the workflow
 `.github/workflows/static-contract-gates.yml`.
 
@@ -56,7 +56,7 @@ to any of them can change what this gate reports:
 - the contract spec `specs/evidence-continuity.v1.yaml`
 - `specs/capability-matrix.v1.yaml` and the `specs/capability-matrix/` fragments
 - the generated surface inventory
-  `go/internal/capabilitycatalog/data/surface-inventory.generated.json`
+  `go/internal/conformance/catalog/data/surface-inventory.generated.json`
 - the CI gate registry `specs/ci-gates.v1.yaml` and the workflow
   `.github/workflows/static-contract-gates.yml`, the two files the check itself
   reads to decide the coverage above
@@ -69,7 +69,7 @@ rather than "the spec". An earlier version anchored only the contract spec
 while the validator also read the capability matrix, so a capability-id rename
 passed this gate green and surfaced later as `unknown_capability` on an
 unrelated pull request. The surface inventory is anchored for the same reason
-even though `go/internal/capabilitycatalog/**` covers it today: that trigger is
+even though `go/internal/conformance/catalog/**` covers it today: that trigger is
 demanded by the package check, which probes only `_test.go` files in the package
 root, so narrowing it to `*_test.go` would keep the package check green and drop
 `data/` from the gate's reach. The registry and the workflow are anchored for the

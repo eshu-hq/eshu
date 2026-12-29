@@ -25,7 +25,7 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
-	"github.com/eshu-hq/eshu/go/internal/exposure"
+	"github.com/eshu-hq/eshu/go/internal/correlation/exposure"
 )
 
 // cloudSinkLiveSeed uses literal property values only: on the pinned v1.3.3

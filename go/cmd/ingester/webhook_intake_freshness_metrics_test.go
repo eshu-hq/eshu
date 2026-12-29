@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
-	"github.com/eshu-hq/eshu/go/internal/freshness/gcp"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/freshness/gcp/freshness"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/runtime/freshness/aws"
+	"github.com/eshu-hq/eshu/go/internal/runtime/freshness/gcp"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/runtime/freshness/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

@@ -82,7 +82,7 @@ jobs:
         working-directory: go
         run: |
           VERSION="${GITHUB_SHA::12}"
-          CGO_ENABLED=1 go build -ldflags "-X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o eshu-admin ./cmd/eshu-admin
+          CGO_ENABLED=1 go build -ldflags "-X github.com/eshu-hq/eshu/go/internal/contract/build.Version=${VERSION}" -o eshu-admin ./cmd/eshu-admin
 
       - name: Run Go tests
         working-directory: go

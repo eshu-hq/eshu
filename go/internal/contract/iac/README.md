@@ -1,0 +1,15 @@
+# iac
+
+Container for Layer 0 Infrastructure-as-Code reachability contracts (`reachability/`).
+
+## Dependencies
+
+Layer 0 only: standard library and sibling `contract/` packages only.
+
+## Telemetry
+
+Emits no metrics or spans; callers own instrumentation.
+
+## Related docs
+
+- `go/internal/contract/README.md`

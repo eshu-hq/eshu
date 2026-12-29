@@ -39,7 +39,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/apicontract/toolcatalog/**"
+      - "go/internal/runtime/apicontract/toolcatalog/**"
       - "docs/dashboards/**"
       - "scripts/generate-operator-dashboard.sh"
       - "scripts/lib/operator-dashboard-*.json.tmpl"

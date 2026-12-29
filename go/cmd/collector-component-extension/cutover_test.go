@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/claim/store"
 	remoteclaim "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 func testCutoverManifest() component.Manifest {

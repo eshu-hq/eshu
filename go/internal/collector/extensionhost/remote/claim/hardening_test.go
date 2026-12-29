@@ -15,7 +15,7 @@ import (
 
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // A nil Config.Clock must read the wall clock on every call. The default was

@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/eshu-hq/eshu/go/internal/buildinfo"
-	"github.com/eshu-hq/eshu/go/internal/component"
+	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // mainBranchBuildVersion is what a main-branch image reports: docker-publish

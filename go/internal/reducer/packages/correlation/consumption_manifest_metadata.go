@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 

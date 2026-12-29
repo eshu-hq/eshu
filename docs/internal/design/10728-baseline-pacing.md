@@ -59,7 +59,7 @@ eshu-hq/eshu#13252 after live QA drain measurements showed ~60s chunk cycles and
 CVE id (B2 of the superseded measurements), so concurrent years touch disjoint
 rows. The resume position is per year (section 3), so no global monotone stamp
 is needed across years. Shipped: `deriveNVDBaselineLanes` in
-`go/internal/derivedplanner/vulnerabilityintel/nvd_baseline_planner.go` plans these
+`go/internal/workflow/planner/vulnerabilityintel/nvd_baseline_planner.go` plans these
 lanes (C1, corrected by the slot rule in #10814) from request inputs that no
 production caller fills before the #10746 enable lane. The durable source of
 the per-year state is the per-year plan row (#10828, migration 312;
@@ -178,12 +178,12 @@ the generation's snapshot verdict says should-advance
 (the `nvdWindowShouldAdvancePayloadKey` check in `armNVDWindowCursorWriter`
 in the same file). Baseline claims use a
 scope family **outside** the `nvd/_window/` prefix (prefix constant
-`nvdWindowScopePrefix` in `go/internal/vulnsource/nvd_window_scope.go`),
+`nvdWindowScopePrefix` in `go/internal/contract/vulnsource/nvd_window_scope.go`),
 so the arming function returns nil for them by construction, and the CAS
 query (`NVDWindowCursorAdvanceQuery`) never sees a baseline candidate. A wrong
 scope prefix is therefore a fail-closed shape error (the scope parser
 rejects non-window ids in `ParseNVDWindowScope` in
-`go/internal/vulnsource/nvd_window_scope.go`), not a cursor
+`go/internal/contract/vulnsource/nvd_window_scope.go`), not a cursor
 corruption.
 
 Resume rule: after a crash, the next baseline claim re-reads the checkpoint and
@@ -197,7 +197,7 @@ trimmed, upper-cased, `[A-Z0-9-]{1,64}`; a record id outside that is
 (`resume_unix_micro`, `resume_cve_id`). Committed prefix records replay
 idempotently under stable keys (section 6); uncommitted records were never
 checkpointed, so they re-emit. Shipped in C1: the scope grammar in
-`go/internal/vulnsource/nvd_baseline_scope.go`, the row-comparison advance in
+`go/internal/contract/vulnsource/nvd_baseline_scope.go`, the row-comparison advance in
 `go/internal/storage/postgres/vulnerability/nvd_baseline_checkpoint.go`, and the
 commit policy's strict-forward rule.
 
@@ -265,7 +265,7 @@ The ruled replacement is a refusal at commit (ruling decision 6):
 
 The window planner is pure planning math with no I/O and no locks (per the
 planner doc comment in
-`go/internal/derivedplanner/vulnerabilityintel/nvd_window_planner.go`): one bounded
+`go/internal/workflow/planner/vulnerabilityintel/nvd_window_planner.go`): one bounded
 window per call, windows tile, next start is the committed cursor
 (`planNVDWindow` in that file). The baseline lane mirrors this shape with its
 own planner over the checkpoint instead of the cursor: one chunk per call for
@@ -447,10 +447,10 @@ cap. The adaptive pace in section 4 adds `soft_quiet_streak` to that row
    (`NVDRecordEnvelopes` in nvd_envelope.go, in the collector repository).
 3. Same chunk, same scope. Same window bounds mint the same scope id on
    every run (prefix doc and `nvdWindowScopePrefix` in
-   `go/internal/vulnsource/nvd_window_scope.go`, mint in `NVDWindowScopeID`); a
+   `go/internal/contract/vulnsource/nvd_window_scope.go`, mint in `NVDWindowScopeID`); a
    refusal, skip, or crash re-plans the same scope and the commit path
    fences it as a same-scope successor (`deriveNVDWindowTarget` in
-   `go/internal/derivedplanner/vulnerabilityintel/nvd_window_derivation.go`).
+   `go/internal/workflow/planner/vulnerabilityintel/nvd_window_derivation.go`).
    The baseline lane must mint its chunk scopes with the same determinism
    (bounds in, same id out) so replays converge instead of superseding.
 4. Same scope, one row set. State writes run inside the generation's own

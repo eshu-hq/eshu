@@ -359,7 +359,7 @@ and `Backlog` field that together give a quick one-line read on each component.
 
 ## Dependencies
 
-- `internal/buildinfo` — `AppVersion()` for the version field in rendered output
+- `internal/contract/build` — `AppVersion()` for the version field in rendered output
 - `internal/tfstatewarning` — closed Terraform-state warning
   severity/actionability classification shared with collector emission
 

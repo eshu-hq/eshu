@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
 // ESHU_WEBHOOK_CLAIM_LEASE_PROOF_DSN gates this suite against a real

@@ -61,7 +61,7 @@ Commit-level pre-release engineering history remains in `git log`.
 ### AI assistants and MCP
 
 - **Verified 221-tool core MCP catalog and `eshu-mcp` `v0.3.0` default stack.**
-  Core's verified catalog (`go/internal/apicontract/toolcatalog`) defines 221
+  Core's verified catalog (`go/internal/runtime/apicontract/toolcatalog`) defines 221
   read-only tools. The default Compose stack pins
   `ghcr.io/eshu-hq/eshu-mcp:0.3.0`, which serves the 228-tool registry (all
   228 advertised by default, or 224 when opt-in

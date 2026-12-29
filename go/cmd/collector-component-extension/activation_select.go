@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // selectActivation picks the single trusted, claim-capable activation this

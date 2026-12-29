@@ -181,7 +181,7 @@ func TestVerifierIgnoresEnvironmentVariablePrefixExamples(t *testing.T) {
 	})
 
 	result, err := verifier.Verify(context.Background(), []doctruth.DocumentInput{{
-		Path:       "go/internal/schedule/README.md",
+		Path:       "go/internal/runtime/schedule/README.md",
 		RevisionID: "rev-prefix",
 		Content: "" +
 			"`ESHU_WORKFLOW_COORDINATOR_*` names a variable family, not one variable.\n" +

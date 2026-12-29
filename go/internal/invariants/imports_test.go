@@ -24,7 +24,7 @@ const repoRoot = "../../.."
 // support packages were deleted and their bans transitioned to gone (964 remain).
 // Lowered from 900 -> 850 in #13355 after internal/parser/{cfg,taint,summary,
 // interproc,valueflow,shared/toml/nesting} moved to eshu-sdk/parsercontract
-// and internal/collector/repo/git/membership moved to internal/repomembership
+// and internal/collector/repo/git/membership moved to internal/scope/membership
 // (890 enforced bans remain).
 // Lowered from 850 -> 650 in #13355 Wave 3A-2b after internal/parser,
 // internal/collector/repo, internal/collector/git, and internal/workflowimage

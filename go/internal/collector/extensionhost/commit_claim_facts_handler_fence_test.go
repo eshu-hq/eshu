@@ -14,9 +14,9 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // commitHandlerPlaneHits counts the plane operations a test's handler
