@@ -210,7 +210,7 @@ f327d27e74	ban	transitive internal/reducer
 f8af69a87d	not-a-ban	This package imports `reducer/crossscope` for the elapsed bound and the cycle anchor the log line reports; that is a downward import to a shared tier.
 74022cee3a	ban	internal/reducer
 1e0d85e2fd	ban	transitive internal/reducer
-f5762470d9	ban	nonstd !internal/reducer/payloadcore !internal/reducer/contract
+f5762470d9	ban	nonstd !internal/reducer/payloadcore !internal/reducer/contract !internal/contract/intent
 6a8be07a35	not-a-ban	Removing or renaming one is not: the root aliases these types under their original names, so every caller in `internal/storage/postgres`, `internal/ifa/materializededges` and `internal/replay/offlinet
 3ca39bf551	ban	internal/reducer
 865d77286f	not-a-ban	- **Two small pure helpers are duplicated from the reducer root, not imported:** `codeCallInt` and `codeCallDeltaRelativePathsFromRepository` in `sql_relationship_aliases.go`.

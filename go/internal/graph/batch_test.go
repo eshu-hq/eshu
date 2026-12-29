@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 func TestBatchMergeEntitiesUIDRows(t *testing.T) {
@@ -520,11 +522,11 @@ func TestBatchMergeRelationshipsPropagatesError(t *testing.T) {
 }
 
 type batchRecordingExecutor struct {
-	calls     []CypherStatement
+	calls     []sdkgraph.CypherStatement
 	errAtCall error
 }
 
-func (r *batchRecordingExecutor) ExecuteCypher(_ context.Context, stmt CypherStatement) error {
+func (r *batchRecordingExecutor) ExecuteCypher(_ context.Context, stmt sdkgraph.CypherStatement) error {
 	r.calls = append(r.calls, stmt)
 	if r.errAtCall != nil {
 		return r.errAtCall

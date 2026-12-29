@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
 // CypherExecutor executes parameterized Cypher write statements. Matches
-// reducer.CypherExecutor structurally without importing parent reducer.
-type CypherExecutor interface {
-	ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error
-}
+// contractwrite.Executor structurally without importing parent reducer.
+type CypherExecutor = contractwrite.Executor
 
 // ProvenanceInstanceRow is one WorkloadInstance node + INSTANCE_OF edge payload
 // materialized when provenance resolves uniquely to one Workload in a known
@@ -189,10 +189,10 @@ func (w CypherProvenanceInstanceWriter) WriteWorkloadInstances(
 	for start := 0; start < len(payloadRows); start += batchSize {
 		end := min(start+batchSize, len(payloadRows))
 		batch := payloadRows[start:end]
-		if err := w.Executor.ExecuteCypher(ctx, provenanceInstanceNodeUpsertCypher, map[string]any{"rows": batch}); err != nil {
+		if err := w.Executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalUpsert, Cypher: provenanceInstanceNodeUpsertCypher, Parameters: map[string]any{"rows": batch}}); err != nil {
 			return fmt.Errorf("write provenance workload instances: %w", err)
 		}
-		if err := w.Executor.ExecuteCypher(ctx, provenanceInstanceOfEdgeUpsertCypher, map[string]any{"rows": batch}); err != nil {
+		if err := w.Executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalUpsert, Cypher: provenanceInstanceOfEdgeUpsertCypher, Parameters: map[string]any{"rows": batch}}); err != nil {
 			return fmt.Errorf("write provenance INSTANCE_OF edges: %w", err)
 		}
 	}
@@ -254,11 +254,11 @@ func (w CypherProvenanceInstanceWriter) RetractWorkloadInstances(
 	}
 	for start := 0; start < len(ids); start += batchSize {
 		end := min(start+batchSize, len(ids))
-		if err := w.Executor.ExecuteCypher(ctx, retractProvenanceWorkloadInstancesCypher, map[string]any{
+		if err := w.Executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalRetract, Cypher: retractProvenanceWorkloadInstancesCypher, Parameters: map[string]any{
 			"scope_ids":       scopeIDs,
 			"instance_ids":    ids[start:end],
 			"evidence_source": evidenceSource,
-		}); err != nil {
+		}}); err != nil {
 			return fmt.Errorf("retract provenance workload instances: %w", err)
 		}
 	}

@@ -6,8 +6,9 @@ package main
 import (
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -44,7 +45,7 @@ import (
 //     writers derive from the aggregate-then-canonical-gate-wrapped base
 //     Executor (boundExecutor);
 //   - the workload / infrastructure-platform materializers, which write through
-//     the separate reducer.CypherExecutor adapter, derive from the
+//     the separate contractwrite.Executor adapter, derive from the
 //     aggregate-then-canonical-gate-wrapped CypherExecutor (boundCypherExecutor)
 //     — they share the canonical pool with the writers above, matching #3652's
 //     original "materializer writes must not bypass the bound" intent, just
@@ -108,7 +109,7 @@ func (g reducerGraphWriteGate) boundExecutor(inner sourcecypher.Executor) source
 // canonical permits as the other canonical-class writers (#3652 P2, scoped to
 // the canonical gate by #4448). A disabled gate at either layer is a
 // passthrough for that layer.
-func (g reducerGraphWriteGate) boundCypherExecutor(inner reducer.CypherExecutor) reducer.CypherExecutor {
+func (g reducerGraphWriteGate) boundCypherExecutor(inner contractwrite.Executor) contractwrite.Executor {
 	aggregateBound := graphbackpressure.WrapCypherExecutorWithGate(inner, g.aggregateGate)
 	return graphbackpressure.WrapCypherExecutorWithGate(aggregateBound, g.canonicalGate)
 }

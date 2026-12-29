@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
@@ -21,7 +22,7 @@ func TestDropOversizedIndexKeysModuleImportKeyBoundary(t *testing.T) {
 	t.Parallel()
 
 	const suffix = "@typescript"
-	nameLimit := MaxIndexedKeyBytes - len(suffix)
+	nameLimit := contractcanonical.MaxIndexedKeyBytes - len(suffix)
 	tests := []struct {
 		name     string
 		value    string
@@ -30,7 +31,7 @@ func TestDropOversizedIndexKeysModuleImportKeyBoundary(t *testing.T) {
 		{name: "key limit minus one", value: strings.Repeat("a", nameLimit-1), wantKept: true},
 		{name: "key at limit", value: strings.Repeat("a", nameLimit), wantKept: true},
 		{name: "key limit plus one", value: strings.Repeat("a", nameLimit+1), wantKept: false},
-		{name: "name at limit overflows the key", value: strings.Repeat("a", MaxIndexedKeyBytes), wantKept: false},
+		{name: "name at limit overflows the key", value: strings.Repeat("a", contractcanonical.MaxIndexedKeyBytes), wantKept: false},
 		// The limit is UTF-8 bytes, not characters: Neo4j sizes the index key
 		// by its encoded bytes. 2663 three-byte runes are 7989 bytes, 8000
 		// with the suffix; one more rune is 8003, which a rune-counting guard
@@ -50,7 +51,7 @@ func TestDropOversizedIndexKeysModuleImportKeyBoundary(t *testing.T) {
 					{Name: tt.value, Language: "typescript"},
 				},
 			}
-			got, dropped := DropOversizedIndexKeys(mat)
+			got, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 
 			if tt.wantKept {
 				if len(dropped) != 0 {
@@ -83,12 +84,12 @@ func TestDropOversizedIndexKeysModuleImportKeyBoundary(t *testing.T) {
 func TestDropOversizedIndexKeysDropsImportOfOverflowingModuleKey(t *testing.T) {
 	t.Parallel()
 
-	name := strings.Repeat("n", MaxIndexedKeyBytes)
+	name := strings.Repeat("n", contractcanonical.MaxIndexedKeyBytes)
 	mat := CanonicalMaterialization{
 		Modules: []ModuleRow{{Name: name, Language: "go"}},
 		Imports: []ImportRow{{FilePath: "/r/a.go", ModuleName: name, ModuleLanguage: "go"}},
 	}
-	got, dropped := DropOversizedIndexKeys(mat)
+	got, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 	if len(got.Modules) != 0 || len(got.Imports) != 0 || len(dropped) != 1 {
 		t.Fatalf("kept %d modules and %d imports, dropped %d; want 0, 0, 1", len(got.Modules), len(got.Imports), len(dropped))
 	}
@@ -105,13 +106,13 @@ func TestDropOversizedIndexKeysEntityCompositeKey(t *testing.T) {
 	atLimit := EntityRow{
 		EntityID:   "content-entity:e_000000000002",
 		Label:      "Function",
-		EntityName: strings.Repeat("n", MaxIndexedKeyBytes-len(path)),
+		EntityName: strings.Repeat("n", contractcanonical.MaxIndexedKeyBytes-len(path)),
 		FilePath:   path,
 	}
 	overByName := EntityRow{
 		EntityID:   "content-entity:e_000000000003",
 		Label:      "Function",
-		EntityName: strings.Repeat("n", MaxIndexedKeyBytes-len(path)+1),
+		EntityName: strings.Repeat("n", contractcanonical.MaxIndexedKeyBytes-len(path)+1),
 		FilePath:   path,
 	}
 	longPath := "/" + strings.Repeat("p", 7000)
@@ -123,7 +124,7 @@ func TestDropOversizedIndexKeysEntityCompositeKey(t *testing.T) {
 	}
 	mat := CanonicalMaterialization{Entities: []EntityRow{normal, atLimit, overByName, overByPath}}
 
-	got, dropped := DropOversizedIndexKeys(mat)
+	got, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 
 	if len(got.Entities) != 2 || got.Entities[0].EntityID != normal.EntityID || got.Entities[1].EntityID != atLimit.EntityID {
 		t.Fatalf("Entities kept = %v, want normal and atLimit", entityIDs(got.Entities))
@@ -132,7 +133,7 @@ func TestDropOversizedIndexKeysEntityCompositeKey(t *testing.T) {
 		t.Fatalf("dropped len = %d, want 2", len(dropped))
 	}
 	if d := dropped[0]; d.Label != "Function" || d.Property != "name" || d.EntityID != overByName.EntityID ||
-		d.FilePath != path || d.KeyBytes != MaxIndexedKeyBytes+1 {
+		d.FilePath != path || d.KeyBytes != contractcanonical.MaxIndexedKeyBytes+1 {
 		t.Fatalf("dropped[0] = %+v, want Function/name over by one byte", d)
 	}
 	if d := dropped[1]; d.Label != "Class" || d.Property != "path" || d.EntityID != overByPath.EntityID {
@@ -143,7 +144,7 @@ func TestDropOversizedIndexKeysEntityCompositeKey(t *testing.T) {
 func TestDropOversizedIndexKeysDropsRowsReferencingOversizedKeys(t *testing.T) {
 	t.Parallel()
 
-	big := strings.Repeat("x", MaxIndexedKeyBytes+1)
+	big := strings.Repeat("x", contractcanonical.MaxIndexedKeyBytes+1)
 	path := "/repo/a.ts"
 	mat := CanonicalMaterialization{
 		Modules: []ModuleRow{{Name: "react", Language: "typescript"}, {Name: big, Language: "typescript"}},
@@ -166,7 +167,7 @@ func TestDropOversizedIndexKeysDropsRowsReferencingOversizedKeys(t *testing.T) {
 		},
 	}
 
-	got, dropped := DropOversizedIndexKeys(mat)
+	got, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 
 	if len(got.Imports) != 1 || got.Imports[0].ModuleName != "react" {
 		t.Fatalf("Imports kept = %d, want only the react import", len(got.Imports))
@@ -209,7 +210,7 @@ func TestDropOversizedIndexKeysLeavesNormalMaterializationUntouched(t *testing.T
 		NestedFuncs:  []NestedFunctionRow{{OuterName: "render", InnerName: "inner", FilePath: "/r/a.ts"}},
 	}
 
-	got, dropped := DropOversizedIndexKeys(mat)
+	got, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 
 	if len(dropped) != 0 {
 		t.Fatalf("dropped = %+v, want none", dropped)
@@ -226,8 +227,8 @@ func TestDropOversizedIndexKeysLeavesNormalMaterializationUntouched(t *testing.T
 func TestDropOversizedIndexKeysValuePrefixIsBoundedValidUTF8(t *testing.T) {
 	t.Parallel()
 
-	mat := CanonicalMaterialization{Modules: []ModuleRow{{Name: strings.Repeat("é", MaxIndexedKeyBytes)}}}
-	_, dropped := DropOversizedIndexKeys(mat)
+	mat := CanonicalMaterialization{Modules: []ModuleRow{{Name: strings.Repeat("é", contractcanonical.MaxIndexedKeyBytes)}}}
+	_, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 	if len(dropped) != 1 {
 		t.Fatalf("dropped len = %d, want 1", len(dropped))
 	}
@@ -269,7 +270,7 @@ func BenchmarkDropOversizedIndexKeysNoneDropped(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		_, dropped := DropOversizedIndexKeys(mat)
+		_, dropped := contractcanonical.DropOversizedIndexKeys(mat)
 		if len(dropped) != 0 {
 			b.Fatal("unexpected drop")
 		}

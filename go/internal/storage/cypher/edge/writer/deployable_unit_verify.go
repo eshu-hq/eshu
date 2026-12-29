@@ -7,15 +7,15 @@ import (
 	"context"
 	"fmt"
 
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // Closed outcome values for the DeployableUnitEdgeVerify counter, the span
@@ -79,9 +79,9 @@ func (e *deployableUnitEdgeUnverifiedError) Error() string {
 func (e *deployableUnitEdgeUnverifiedError) Retryable() bool { return true }
 
 // FailureClass tags the error with the counting
-// reducer.DeployableUnitEdgeWriteUnverifiedFailureClass.
+// contractfailure.DeployableUnitEdgeWriteUnverifiedFailureClass.
 func (e *deployableUnitEdgeUnverifiedError) FailureClass() string {
-	return reducer.DeployableUnitEdgeWriteUnverifiedFailureClass
+	return contractfailure.DeployableUnitEdgeWriteUnverifiedFailureClass
 }
 
 // VerifyDeployableUnitEdges proves every routable admitted
@@ -96,9 +96,9 @@ func (e *deployableUnitEdgeUnverifiedError) FailureClass() string {
 // targetMissingError (the #7268 elapsed bound still applies in the handler);
 // two present endpoints return the counting deployableUnitEdgeUnverifiedError.
 // A probe failure returns the counting targetProbeError. An executor without
-// probe capability returns reducer.ErrDeployableUnitEdgeVerificationUnavailable.
+// probe capability returns contractfailure.ErrDeployableUnitEdgeVerificationUnavailable.
 // Rows the write path cannot route are skipped: they were never written.
-// It implements reducer.DeployableUnitEdgeVerifier.
+// It implements contractwrite.DeployableUnitEdgeVerifier.
 func (w *EdgeWriter) VerifyDeployableUnitEdges(
 	ctx context.Context,
 	rows []sharedintent.Row,
@@ -106,7 +106,7 @@ func (w *EdgeWriter) VerifyDeployableUnitEdges(
 ) error {
 	prober, ok := w.executor.(sourcecypher.ProbeExecutor)
 	if !ok {
-		return reducer.ErrDeployableUnitEdgeVerificationUnavailable
+		return contractfailure.ErrDeployableUnitEdgeVerificationUnavailable
 	}
 	seen := make(map[[2]string]struct{}, len(rows))
 	present := 0

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -220,11 +222,11 @@ type failingRepoEdgeRetractExecutor struct {
 	recordingCypherExecutor
 }
 
-func (f *failingRepoEdgeRetractExecutor) ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error {
-	if strings.Contains(cypher, retractDefinesShape) && strings.Contains(cypher, "DELETE rel") {
+func (f *failingRepoEdgeRetractExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
+	if strings.Contains(stmt.Cypher, retractDefinesShape) && strings.Contains(stmt.Cypher, "DELETE rel") {
 		return errors.New("graph unavailable")
 	}
-	return f.recordingCypherExecutor.ExecuteCypher(ctx, cypher, params)
+	return f.recordingCypherExecutor.Execute(ctx, stmt)
 }
 
 func TestWorkloadMaterializationRetractFailureFailsTheIntent(t *testing.T) {
@@ -252,7 +254,7 @@ type countingRetractExecutor struct {
 func (c *countingRetractExecutor) ExecuteCypherCountingRelationshipDeletes(
 	ctx context.Context, cypher string, params map[string]any,
 ) (int64, error) {
-	if err := c.ExecuteCypher(ctx, cypher, params); err != nil {
+	if err := c.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalRetract, Cypher: cypher, Parameters: params}); err != nil {
 		return 0, err
 	}
 	if c.uncounted {

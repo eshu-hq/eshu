@@ -5,7 +5,8 @@ package canonical
 
 import (
 	"strings"
-	"time"
+
+	contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 
@@ -19,31 +20,7 @@ import (
 // ChecksumAlgorithms property drops (it keeps only algorithm names, not
 // digests). This row is the #5458 provenance-backbone gap this kind's
 // promotion to a real consumer closes.
-type PackageRegistryArtifactRow struct {
-	UID                 string
-	PackageID           string
-	VersionID           string
-	ArtifactKey         string
-	Version             string
-	Ecosystem           string
-	Registry            string
-	ArtifactType        string
-	ArtifactURL         string
-	ArtifactPath        string
-	SizeBytes           int64
-	Hashes              map[string]string
-	Classifier          string
-	PlatformTags        []string
-	SourceFactID        string
-	StableFactKey       string
-	SourceSystem        string
-	SourceRecordID      string
-	SourceConfidence    string
-	CollectorKind       string
-	CorrelationAnchors  []string
-	CollectorInstanceID string
-	ObservedAt          time.Time
-}
+type PackageRegistryArtifactRow = contractcanonical.PackageRegistryArtifactRow
 
 // packageRegistryArtifactRow decodes one package_registry.package_artifact
 // envelope through the typed factschema seam and builds its canonical row. A

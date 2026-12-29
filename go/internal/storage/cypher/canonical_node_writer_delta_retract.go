@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 func (w *CanonicalNodeWriter) buildDeltaRetractStatements(mat canonical.CanonicalMaterialization) []Statement {

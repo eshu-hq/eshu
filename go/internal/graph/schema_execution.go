@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 type schemaExecutionState struct {
@@ -21,7 +23,7 @@ type schemaExecutionState struct {
 
 func ensureSchemaWithBackend(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	logger *slog.Logger,
 	backend SchemaBackend,
 	strict bool,
@@ -138,7 +140,7 @@ func ensureSchemaWithBackend(
 // ensureSchemaWithBackend.
 func (s *schemaExecutionState) executeList(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	phase string,
 	stmts []string,
 ) (int, error) {
@@ -156,7 +158,7 @@ func (s *schemaExecutionState) executeList(
 
 func (s *schemaExecutionState) execute(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	phase string,
 	cypher string,
 ) error {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 const identitySlowLockWait = 100 * time.Millisecond

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/envregistry"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
@@ -138,7 +139,7 @@ func TestRunAdoptionOnlyRejectsIncompleteNeo4jSchemaWithoutDDL(t *testing.T) {
 						close:     func() error { return nil },
 					}, nil
 				},
-				func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
+				func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
 					graphDDLCalls++
 					return nil
 				},
@@ -184,7 +185,7 @@ func TestRunAdoptionOnlyRejectsInvalidConfigurationBeforeOpeningStores(t *testin
 					opened = true
 					return neo4jDeps{}, errors.New("unexpected graph open")
 				},
-				func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
+				func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
 					t.Fatal("unexpected graph DDL")
 					return nil
 				})
@@ -238,7 +239,7 @@ func TestRunAdoptionOnlyHandlesCompleteAndUnavailableCatalog(t *testing.T) {
 					}
 					return deps, nil
 				},
-				func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
+				func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
 					graphDDLCalls++
 					return nil
 				})
@@ -289,7 +290,7 @@ func TestRunAdoptionOnlyKeepsCompatibleMarkerSkip(t *testing.T) {
 					graphOpened = true
 					return neo4jDeps{}, errors.New("unexpected graph open")
 				},
-				func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
+				func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error {
 					t.Fatal("unexpected graph DDL")
 					return nil
 				})

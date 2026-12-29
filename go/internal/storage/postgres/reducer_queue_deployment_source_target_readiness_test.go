@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -26,7 +27,7 @@ func (absentTargetProber) ProbeGraphExists(context.Context, string, map[string]a
 // before any deployment-source statement runs.
 type discardCypherExecutor struct{}
 
-func (discardCypherExecutor) ExecuteCypher(context.Context, string, map[string]any) error {
+func (discardCypherExecutor) Execute(context.Context, contractwrite.Statement) error {
 	return nil
 }
 

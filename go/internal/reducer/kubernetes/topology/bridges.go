@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sort"
 
+	contractkube "github.com/eshu-hq/eshu/go/internal/contract/model/kube"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
@@ -44,23 +46,17 @@ type CrossScopeLookup interface {
 }
 
 // WorkloadInstanceVia names the graph path that found a candidate.
-type WorkloadInstanceVia string
+type WorkloadInstanceVia = contractkube.WorkloadInstanceVia
 
 const (
-	// WorkloadInstanceViaRepoID marks an instance whose repo_id is the
-	// GitOps source repository.
-	WorkloadInstanceViaRepoID WorkloadInstanceVia = "repo_id"
-	// WorkloadInstanceViaDeploymentSource marks an instance whose
-	// DEPLOYMENT_SOURCE edge points at the GitOps source repository.
-	WorkloadInstanceViaDeploymentSource WorkloadInstanceVia = "deployment_source"
+	// WorkloadInstanceViaRepoID resolves a workload instance through its GitOps repo ID.
+	WorkloadInstanceViaRepoID = contractkube.WorkloadInstanceViaRepoID
+	// WorkloadInstanceViaDeploymentSource resolves a workload instance through its deployment source.
+	WorkloadInstanceViaDeploymentSource = contractkube.WorkloadInstanceViaDeploymentSource
 )
 
-// WorkloadInstanceCandidate is one declared WorkloadInstance reachable from a
-// GitOps source repository.
-type WorkloadInstanceCandidate struct {
-	RepoID, InstanceID, Name, Environment string
-	Via                                   WorkloadInstanceVia
-}
+// WorkloadInstanceCandidate aliases the Layer 0 contract.
+type WorkloadInstanceCandidate = contractkube.WorkloadInstanceCandidate
 
 // Bridge target labels and resolution methods.
 const (

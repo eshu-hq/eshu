@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
@@ -83,7 +84,7 @@ func runNeo4jAdoptionWithTimeout(t *testing.T, runner *slowGraphRunner, timeout 
 				close:     func() error { return nil },
 			}, nil
 		},
-		func(context.Context, graph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error { return nil },
+		func(context.Context, sdkgraph.CypherExecutor, *slog.Logger, graph.SchemaBackend) error { return nil },
 	)
 	return db, logs.String(), err
 }

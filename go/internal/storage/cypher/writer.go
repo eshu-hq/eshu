@@ -17,12 +17,13 @@ import (
 	"maps"
 	"strings"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
 const (
-	// DefaultBatchSize is the default number of records per batch when writing Cypher.
-	DefaultBatchSize = 500
+	// DefaultBatchSize is the default UNWIND batch size for source-local writes.
+	DefaultBatchSize = contractwrite.DefaultBatchSize
 
 	upsertNodeCypher = `MERGE (n:SourceLocalRecord {scope_id: $scope_id, generation_id: $generation_id, record_id: $record_id})
 SET n.source_system = $source_system,
@@ -46,48 +47,34 @@ DELETE n`
 )
 
 // Operation identifies the supported source-local Cypher write type.
-type Operation string
+type Operation = contractwrite.Operation
 
 const (
 	// OperationUpsertNode writes or refreshes one source-local node.
-	OperationUpsertNode Operation = "upsert_node"
+	OperationUpsertNode = contractwrite.OperationUpsertNode
 	// OperationDeleteNode removes one source-local node tombstoned by the source.
-	OperationDeleteNode Operation = "delete_node"
+	OperationDeleteNode = contractwrite.OperationDeleteNode
 )
 
 // Statement captures one executable Cypher statement.
-type Statement struct {
-	Operation  Operation
-	Cypher     string
-	Parameters map[string]any
-}
+type Statement = contractwrite.Statement
 
 // Plan is the deterministic source-local write plan for one materialization.
-type Plan struct {
-	ScopeID      string
-	GenerationID string
-	Statements   []Statement
-}
+type Plan = contractwrite.Plan
 
 // Executor executes one Cypher statement.
-type Executor interface {
-	Execute(context.Context, Statement) error
-}
+type Executor = contractwrite.Executor
 
 // GroupExecutor executes multiple Cypher statements in a single atomic
 // transaction. Implementations should retry on transient errors (deadlock,
 // leader switch). If the executor does not support grouping, callers fall
 // back to sequential Execute calls.
-type GroupExecutor interface {
-	ExecuteGroup(ctx context.Context, stmts []Statement) error
-}
+type GroupExecutor = contractwrite.GroupExecutor
 
 // PhaseGroupExecutor executes a bounded batch of statements for one canonical
 // write phase. Unlike GroupExecutor, callers should not assume the entire
 // materialization is atomic across phases.
-type PhaseGroupExecutor interface {
-	ExecutePhaseGroup(ctx context.Context, stmts []Statement) error
-}
+type PhaseGroupExecutor = contractwrite.PhaseGroupExecutor
 
 // ProbeExecutor is an optional capability an Executor implementation can add
 // to answer whether a read-only Cypher statement would match at least one row,
@@ -106,11 +93,7 @@ type PhaseGroupExecutor interface {
 // returns, as "unknown", never "zero rows". A DELETE guard then runs the DELETE
 // anyway (a redundant one only costs time); a MERGE guard, the #6759
 // deployment-source guard, fails the pass, as a MERGE on a missing node no-ops.
-type ProbeExecutor interface {
-	// ExecuteProbe runs stmt as a read-only query and reports whether it
-	// matched at least one row. found is meaningful only when err is nil.
-	ExecuteProbe(ctx context.Context, stmt Statement) (bool, error)
-}
+type ProbeExecutor = contractwrite.ProbeExecutor
 
 // Adapter writes source-local graph records through an Executor.
 type Adapter struct {

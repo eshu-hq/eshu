@@ -3,7 +3,7 @@
 
 package terraform
 
-import "github.com/eshu-hq/eshu/go/internal/projector/canonical"
+import "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 
 // TerraformStateTracksStateEdgeRetractCypher deletes a stale TRACKS_STATE edge
 // whose TerraformStateResource endpoint was refreshed this generation

@@ -31,7 +31,7 @@ type incidentField struct {
 
 // fields returns the matchable fields in proof order: alert_key, summary,
 // then title. The order decides matched_field when several fields match.
-func (inc IncidentEvidence) fields() []incidentField {
+func incidentFields(inc IncidentEvidence) []incidentField {
 	return []incidentField{
 		{MatchedFieldAlertKey, inc.AlertKey},
 		{MatchedFieldSummary, inc.Summary},
@@ -62,7 +62,7 @@ func ExtractKeys(inc IncidentEvidence) []string {
 		seen[k] = struct{}{}
 		keys = append(keys, k)
 	}
-	for _, f := range inc.fields() {
+	for _, f := range incidentFields(inc) {
 		for _, arn := range findingARNPattern.FindAllString(f.text, -1) {
 			add(trimARN(arn))
 		}
@@ -72,7 +72,7 @@ func ExtractKeys(inc IncidentEvidence) []string {
 	}
 	account := extractAccount(inc)
 	if account != "" {
-		for _, f := range inc.fields() {
+		for _, f := range incidentFields(inc) {
 			for _, typ := range findingTypePattern.FindAllString(f.text, -1) {
 				add(DerivedKey(account, typ))
 			}
@@ -101,14 +101,14 @@ func FindingKeys(f FindingCandidate) []string {
 // extractAccount returns the first AWS account id in the incident fields:
 // the account segment of a finding ARN first, else a bare 12-digit token.
 func extractAccount(inc IncidentEvidence) string {
-	for _, f := range inc.fields() {
+	for _, f := range incidentFields(inc) {
 		for _, arn := range findingARNPattern.FindAllString(f.text, -1) {
 			if acct := accountPattern.FindString(trimARN(arn)); acct != "" {
 				return acct
 			}
 		}
 	}
-	for _, f := range inc.fields() {
+	for _, f := range incidentFields(inc) {
 		if acct := accountPattern.FindString(f.text); acct != "" {
 			return acct
 		}
@@ -200,7 +200,7 @@ func exactMatch(inc IncidentEvidence, c FindingCandidate) (method, key, field st
 // fieldContaining returns the first incident field, in proof order, that
 // contains needle verbatim.
 func fieldContaining(inc IncidentEvidence, needle string) (string, bool) {
-	for _, f := range inc.fields() {
+	for _, f := range incidentFields(inc) {
 		if f.text != "" && strings.Contains(f.text, needle) {
 			return f.name, true
 		}

@@ -8,14 +8,15 @@ import (
 	"fmt"
 	"time"
 
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
 	"go.opentelemetry.io/otel/metric"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -128,7 +129,7 @@ func unroutableReasonForRow(domain string, row sharedintent.Row) string {
 // miss. The worker treats a WriteEdges error as a failed cycle: nothing is
 // completed, the rows stay open, and the next cycle re-selects them. A
 // detected miss self-classifies with the non-counting
-// reducer.SharedEdgeTargetNotReadyFailureClass, so a handler that owns a
+// contractfailure.SharedEdgeTargetNotReadyFailureClass, so a handler that owns a
 // fact_work_items attempt budget (deployable_unit_correlation) defers without
 // spending it; that handler bounds the wait by elapsed time (#7268).
 // A failing existence probe (the backend did not answer) also fails the batch
@@ -174,12 +175,12 @@ func (e *targetMissingError) Error() string {
 // re-polls failed batches every cycle.
 func (e *targetMissingError) Retryable() bool { return true }
 
-// FailureClass tags the miss with reducer.SharedEdgeTargetNotReadyFailureClass
+// FailureClass tags the miss with contractfailure.SharedEdgeTargetNotReadyFailureClass
 // so the reducer queue defers it without spending the retry budget: counting
 // a timing state dead-lettered deployable_unit_correlation intents, and a
 // dead letter is never reopened (#7268).
 func (e *targetMissingError) FailureClass() string {
-	return reducer.SharedEdgeTargetNotReadyFailureClass
+	return contractfailure.SharedEdgeTargetNotReadyFailureClass
 }
 
 // SampleTarget returns the repository whose node was absent and the batch's

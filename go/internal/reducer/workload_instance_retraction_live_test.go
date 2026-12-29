@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
@@ -89,14 +91,14 @@ func (r *reducerBoltLiveRunner) write(ctx context.Context, cypher string, params
 // dispatch. This is the exact call shape WorkloadMaterializer uses in
 // production, so passing this runner directly to NewWorkloadMaterializer
 // exercises the real statement-execution contract.
-func (r *reducerBoltLiveRunner) ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error {
+func (r *reducerBoltLiveRunner) Execute(ctx context.Context, stmt contractwrite.Statement) error {
 	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
 		AccessMode:   neo4jdriver.AccessModeWrite,
 		DatabaseName: r.databaseName,
 	})
 	defer func() { _ = session.Close(ctx) }()
 
-	result, err := session.Run(ctx, cypher, params)
+	result, err := session.Run(ctx, stmt.Cypher, stmt.Parameters)
 	if err != nil {
 		return err
 	}
@@ -104,9 +106,9 @@ func (r *reducerBoltLiveRunner) ExecuteCypher(ctx context.Context, cypher string
 	return err
 }
 
-func (r *reducerBoltLiveRunner) ExecuteCypherGroup(
+func (r *reducerBoltLiveRunner) ExecuteGroup(
 	ctx context.Context,
-	statements []CypherGroupStatement,
+	statements []contractwrite.Statement,
 ) error {
 	session := r.driver.NewSession(ctx, neo4jdriver.SessionConfig{
 		AccessMode:   neo4jdriver.AccessModeWrite,

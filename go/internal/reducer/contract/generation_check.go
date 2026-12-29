@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 // GenerationFreshnessCheck reports whether the given generation is still
@@ -16,7 +18,7 @@ import (
 // neither: the check returns (false, GenerationNotYetActiveError), a retryable,
 // self-classifying error, so callers must propagate the error (wrapped with
 // %w) rather than treat false as supersession (#6686).
-type GenerationFreshnessCheck func(ctx context.Context, scopeID, generationID string) (bool, error)
+type GenerationFreshnessCheck = contractdomain.GenerationFreshnessCheck
 
 // ActiveGenerationID returns the scope's currently active generation id.
 // It reports found=false when the scope is unknown or has no active

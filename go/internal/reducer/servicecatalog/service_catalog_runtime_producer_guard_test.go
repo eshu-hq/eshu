@@ -75,6 +75,11 @@ var runtimeWriterClasses = map[string]runtimeWriterClass{
 	"internal/reducer/workloadinstance/cloud_provenance_writer.go": {
 		excluded: "cloud-scoped AWS provenance writer (workload_cloud_relationship_materialization); runs under AWS scopes after Workload nodes exist and writes no RUNS_ON edges",
 	},
+	// Layer 0 contract holding RUNS_ON replay-group templates for verification
+	// only; it writes nothing itself.
+	"internal/contract/graph/write/verify.go": {
+		excluded: "Layer 0 verification helper carrying RUNS_ON cypher templates for IsWorkloadRunsOnReplayGroup; not a reducer runtime writer",
+	},
 }
 
 // goModuleRoot is the go/ module root relative to this package directory.

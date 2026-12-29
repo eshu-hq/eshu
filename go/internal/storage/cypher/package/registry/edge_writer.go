@@ -4,7 +4,7 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // Package registry edges are written in a deferred second write group, separate

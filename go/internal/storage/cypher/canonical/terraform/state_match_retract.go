@@ -4,7 +4,7 @@
 package terraform
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // TerraformStateMatchesConfigEdgeRetractCypher deletes a stale

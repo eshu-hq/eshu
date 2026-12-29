@@ -3,14 +3,13 @@
 
 package contract
 
-import (
-	"fmt"
-	"sort"
-	"strings"
-)
+import contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 
-// Domain identifies a reducer-owned truth or projection domain.
-type Domain string
+// Domain identifies a reducer-owned truth or projection domain. It aliases
+// the Layer 0 contract domain: this package keeps the constant names its
+// callers use, and every behavior delegates to contract/domain, the single
+// implementation.
+type Domain = contractdomain.Domain
 
 const (
 	// DomainAdvisoryGroupProjection projects qualifying supply-chain impact
@@ -243,22 +242,7 @@ const (
 // deployable_unit_edges are driven by dedicated projection runners but are
 // still reducer-owned domains that must appear in the inventory.
 func ProjectionDomains() []Domain {
-	return []Domain{
-		DomainRepoDependency,
-		DomainWorkloadDependency,
-		DomainCodeCalls,
-		DomainSQLRelationships,
-		DomainShellExec,
-		DomainInheritanceEdges,
-		DomainDocumentationEdges,
-		DomainRationaleEdges,
-		DomainDeployableUnitEdges,
-		DomainHandlesRoute,
-		DomainRunsIn,
-		DomainInvokesCloudAction,
-		DomainCodeownersOwnershipEdges,
-		DomainSubmodulePinEdges,
-	}
+	return contractdomain.ProjectionDomains()
 }
 
 // RationaleEvidenceSource is the evidence_source the rationale EXPLAINS edge
@@ -268,118 +252,14 @@ func ProjectionDomains() []Domain {
 // root's rationale_edge_materialization.go, issue #6061).
 const RationaleEvidenceSource = "reducer/rationale"
 
-var knownDomains = map[Domain]struct{}{
-	DomainAdvisoryGroupProjection:                  {},
-	DomainWorkloadIdentity:                         {},
-	DomainDeployableUnitCorrelation:                {},
-	DomainCloudAssetResolution:                     {},
-	DomainDeploymentMapping:                        {},
-	DomainDNSRecordMaterialization:                 {},
-	DomainDataLineage:                              {},
-	DomainCodeInterprocEvidence:                    {},
-	DomainCodeTaintEvidence:                        {},
-	DomainCodeFunctionSummary:                      {},
-	DomainCodeValueFlowRefresh:                     {},
-	DomainOwnership:                                {},
-	DomainGovernance:                               {},
-	DomainWorkloadMaterialization:                  {},
-	DomainCodeCallMaterialization:                  {},
-	DomainCodeDrifted:                              {},
-	DomainPlatformInfraMaterialization:             {},
-	DomainSemanticEntityMaterialization:            {},
-	DomainSQLRelationshipMaterialization:           {},
-	DomainShellExecMaterialization:                 {},
-	DomainInheritanceMaterialization:               {},
-	DomainDocumentationMaterialization:             {},
-	DomainRationaleMaterialization:                 {},
-	DomainCodeownersOwnership:                      {},
-	DomainSubmodulePin:                             {},
-	DomainRuntimeDeclarationProjection:             {},
-	DomainConfigStateDrift:                         {},
-	DomainPackageSourceCorrelation:                 {},
-	DomainCodeImportRepoEdge:                       {},
-	DomainContainerImageIdentity:                   {},
-	DomainCICDRunCorrelation:                       {},
-	DomainServiceCatalogCorrelation:                {},
-	DomainSBOMAttestationAttachment:                {},
-	DomainSSMHostInventoryMaterialization:          {},
-	DomainTerraformCatalogProjection:               {},
-	DomainTerraformStateCloudMaterialization:       {},
-	DomainSupplyChainImpact:                        {},
-	DomainSecurityAlertReconciliation:              {},
-	DomainSecretsIAMTrustChain:                     {},
-	DomainAWSCloudRuntimeDrift:                     {},
-	DomainMultiCloudRuntimeDrift:                   {},
-	DomainAWSResourceMaterialization:               {},
-	DomainGCPResourceMaterialization:               {},
-	DomainAzureResourceMaterialization:             {},
-	DomainGCPRelationshipMaterialization:           {},
-	DomainAzureRelationshipMaterialization:         {},
-	DomainWorkloadCloudRelationshipMaterialization: {},
-	DomainEC2InstanceNodeMaterialization:           {},
-	DomainEC2InstanceIdentityMaterialization:       {},
-	DomainAWSRelationshipMaterialization:           {},
-	DomainAWSCloudImageMaterialization:             {},
-	DomainObservabilityCoverageCorrelation:         {},
-	DomainObservabilityCoverageMaterialization:     {},
-	DomainKubernetesCorrelation:                    {},
-	DomainKubernetesWorkloadMaterialization:        {},
-	DomainKubernetesCorrelationMaterialization:     {},
-	DomainKubernetesNamespaceMaterialization:       {},
-	DomainKubernetesTopologyMaterialization:        {},
-	DomainCrossplaneSatisfiedByMaterialization:     {},
-	DomainSecurityGroupCidrMaterialization:         {},
-	DomainSecurityGroupRuleMaterialization:         {},
-	DomainSecurityGroupReachabilityMaterialization: {},
-	DomainIAMCanAssumeMaterialization:              {},
-	DomainS3LogsToMaterialization:                  {},
-	DomainS3ExternalPrincipalGrantMaterialization:  {},
-	DomainRDSPostureMaterialization:                {},
-	DomainEC2UsesProfileMaterialization:            {},
-	DomainIAMInstanceProfileRoleMaterialization:    {},
-	DomainEC2InternetExposureMaterialization:       {},
-	DomainEC2BlockDeviceKMSPostureMaterialization:  {},
-	DomainS3InternetExposureMaterialization:        {},
-	DomainIAMEscalationMaterialization:             {},
-	DomainIAMCanPerformMaterialization:             {},
-	DomainIncidentRoutingMaterialization:           {},
-	DomainIncidentRepositoryCorrelation:            {},
-	DomainWorkItemReadModel:                        {},
-	DomainGCPIAMBindingReadModel:                   {},
-	DomainSecretsIAMGraphProjection:                {},
-	DomainCloudInventoryAdmission:                  {},
-	DomainCloudResourceOwnershipCorrelation:        {},
-	DomainCloudSecurityFindingMaterialization:      {},
-	DomainCloudflareResourceMaterialization:        {},
-	DomainEshuSearchDocument:                       {},
-}
-
-// KnownDomains returns the validation set in deterministic order.
+// KnownDomains returns the validation set in deterministic order. It
+// delegates to contract/domain, the single implementation.
 func KnownDomains() []Domain {
-	domains := make([]Domain, 0, len(knownDomains))
-	for domain := range knownDomains {
-		domains = append(domains, domain)
-	}
-	sort.Slice(domains, func(i, j int) bool { return domains[i] < domains[j] })
-	return domains
+	return contractdomain.KnownDomains()
 }
 
-// ParseDomain converts one raw string into a known reducer domain.
+// ParseDomain converts one raw string into a known reducer domain. It
+// delegates to contract/domain, the single implementation.
 func ParseDomain(raw string) (Domain, error) {
-	domain := Domain(strings.TrimSpace(raw))
-	if err := domain.Validate(); err != nil {
-		return "", err
-	}
-	return domain, nil
-}
-
-// Validate checks that the reducer domain is explicit and known.
-func (domain Domain) Validate() error {
-	if strings.TrimSpace(string(domain)) == "" {
-		return fmt.Errorf("domain must not be blank")
-	}
-	if _, ok := knownDomains[domain]; !ok {
-		return fmt.Errorf("unknown reducer domain %q", domain)
-	}
-	return nil
+	return contractdomain.ParseDomain(raw)
 }

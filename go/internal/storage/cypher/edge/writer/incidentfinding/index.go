@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/contract/model/incident"
 )
 
 // candidateLimit bounds one derived-tier candidate read and sets the floor

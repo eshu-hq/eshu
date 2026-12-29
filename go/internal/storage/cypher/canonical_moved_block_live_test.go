@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 )
@@ -45,13 +47,13 @@ var movedBlockLegacyConstraints = []string{
 	"CREATE CONSTRAINT tg_config_unique IF NOT EXISTS FOR (tg:TerragruntConfig) REQUIRE tg.path IS UNIQUE",
 }
 
-// boltSchemaExecutor adapts the bolt test runner to graph.CypherExecutor so
+// boltSchemaExecutor adapts the bolt test runner to sdkgraph.CypherExecutor so
 // the test applies the production schema through graph.EnsureSchema*.
 type boltSchemaExecutor struct {
 	runner *boltRetractTestRunner
 }
 
-func (e boltSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e boltSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.runner.runCypherGroup(ctx, Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

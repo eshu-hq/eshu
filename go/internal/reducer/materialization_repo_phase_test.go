@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -588,7 +590,11 @@ func (e *failingGroupExecutor) ExecuteCypher(context.Context, string, map[string
 	return e.err
 }
 
-func (e *failingGroupExecutor) ExecuteCypherGroup(context.Context, []CypherGroupStatement) error {
+func (e *failingGroupExecutor) Execute(_ context.Context, _ contractwrite.Statement) error {
+	return e.err
+}
+
+func (e *failingGroupExecutor) ExecuteGroup(ctx context.Context, _ []contractwrite.Statement) error {
 	e.calls++
 	return e.err
 }

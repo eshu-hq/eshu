@@ -33,10 +33,11 @@ import (
 //     families' literal types (observability's AWS_COVERS_*), which the
 //     evidence_source conjunct separates.
 //   - An evidence_source STAMP reaches an edge only through a writer's
-//     evidenceSource parameter. The census pins each stamp literal and each
-//     exported accessor call to its handler plus the wiring/registry files
-//     that must name the same value, so no other handler can stamp its
-//     edges into (or retract edges out of) this family.
+//     evidenceSource parameter. The census pins each stamp literal to the
+//     Layer 0 contract file and each exported accessor call to its handler
+//     plus the wiring/registry files that must name the same value, so no
+//     other handler can stamp its edges into (or retract edges out of)
+//     this family.
 //
 // A second creator turning this build red is the route-2 proof obligation
 // from the #8358 issue: the predicate removes/asserts exactly the family's
@@ -45,13 +46,17 @@ import (
 
 // cloudResourceCensusStamps pairs each registered stamp (via its handler
 // accessor, never a copied literal in this test's expectations other than
-// the handler file that must define it) with the one file allowed to define
-// the literal.
+// the contract file that must define it) with the one file allowed to define
+// the literal. The literals live in go/internal/contract/evidence/evidence.go;
+// each handler holds only a package-level var initialized from the contract
+// accessor plus a delegating accessor of its own, so no handler file may
+// contain the literal. A second literal definition anywhere else can stamp
+// foreign edges into (or retract edges out of) this family.
 func cloudResourceCensusStamps() map[string]string {
 	return map[string]string{
-		reducer.AWSRelationshipEvidenceSource():   "go/internal/reducer/aws_relationship_materialization.go",
-		reducer.GCPRelationshipEvidenceSource():   "go/internal/reducer/gcp_relationship_materialization.go",
-		reducer.AzureRelationshipEvidenceSource(): "go/internal/reducer/azure_relationship_materialization.go",
+		reducer.AWSRelationshipEvidenceSource():   "go/internal/contract/evidence/evidence.go",
+		reducer.GCPRelationshipEvidenceSource():   "go/internal/contract/evidence/evidence.go",
+		reducer.AzureRelationshipEvidenceSource(): "go/internal/contract/evidence/evidence.go",
 	}
 }
 
@@ -175,7 +180,7 @@ func TestCloudResourcePredicateSoleCreatorCensus(t *testing.T) {
 					if rel == wantFile {
 						sawStampLiteral[value] = true
 					} else if _, isReader := stampLiteralReaders[value][rel]; !isReader {
-						t.Errorf("evidence_source literal %q defined in %s, want only its handler %s (plus allowlisted readers); a second definition can stamp foreign edges into the predicate", value, rel, wantFile)
+						t.Errorf("evidence_source literal %q defined in %s, want only its canonical definition %s (plus allowlisted readers); a second definition can stamp foreign edges into the predicate", value, rel, wantFile)
 					}
 				}
 				if wantFile, isPrefix := prefixLiterals[value]; isPrefix {

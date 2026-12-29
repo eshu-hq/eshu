@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 type RepoDependencyRetractStatement struct {

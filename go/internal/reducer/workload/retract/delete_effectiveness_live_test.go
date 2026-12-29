@@ -16,6 +16,10 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
@@ -200,15 +204,12 @@ func (db *proofDB) count(ctx context.Context, cypher string, params map[string]a
 	return count, nil
 }
 
-// ExecuteCypher implements the retract.Executor port: the DEFINES cell drives
-// the production RepositoryEdges path through this Bolt backend.
-func (db *proofDB) ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error {
-	return db.write(ctx, cypher, params)
-}
-
-// Execute implements sourcecypher.Executor: the cloud-USES cell drives the
-// production writer through this Bolt backend.
-func (db *proofDB) Execute(ctx context.Context, stmt sourcecypher.Statement) error {
+// Execute implements both the retract.Executor port (the DEFINES cell drives
+// the production RepositoryEdges path through this Bolt backend) and the
+// sourcecypher.Executor port (the cloud-USES cell drives the production
+// writer through this Bolt backend): sourcecypher.Statement aliases
+// contractwrite.Statement, so one method satisfies both interfaces.
+func (db *proofDB) Execute(ctx context.Context, stmt contractwrite.Statement) error {
 	return db.write(ctx, stmt.Cypher, stmt.Parameters)
 }
 
@@ -446,7 +447,7 @@ type proofSchemaExecutor struct {
 	db *proofDB
 }
 
-func (e proofSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e proofSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.db.write(ctx, stmt.Cypher, stmt.Parameters)
 }
 

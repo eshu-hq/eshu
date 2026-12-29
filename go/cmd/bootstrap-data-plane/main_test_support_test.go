@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/graph"
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 type fakeBootstrapDB struct {
@@ -138,7 +138,7 @@ type fakeNeo4jExecutor struct {
 	version string
 }
 
-func (f *fakeNeo4jExecutor) ExecuteCypher(_ context.Context, statement graph.CypherStatement) error {
+func (f *fakeNeo4jExecutor) ExecuteCypher(_ context.Context, statement sdkgraph.CypherStatement) error {
 	f.calls++
 	f.cyphers = append(f.cyphers, statement.Cypher)
 	return nil
@@ -180,7 +180,7 @@ type deadlineRecordingExecutor struct {
 	deadlineRemaining time.Duration
 }
 
-func (d *deadlineRecordingExecutor) ExecuteCypher(ctx context.Context, _ graph.CypherStatement) error {
+func (d *deadlineRecordingExecutor) ExecuteCypher(ctx context.Context, _ sdkgraph.CypherStatement) error {
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		return nil

@@ -14,6 +14,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 // SchemaBackend identifies the graph database dialect used for schema DDL.
@@ -38,19 +40,19 @@ var neo4jRetiredUIDIndexDrops = []string{
 // EnsureSchema creates all constraints and indexes required by the platform
 // context graph. Each statement is executed individually; failures are logged
 // as warnings but do not abort the remaining statements.
-func EnsureSchema(ctx context.Context, executor CypherExecutor, logger *slog.Logger) error {
+func EnsureSchema(ctx context.Context, executor sdkgraph.CypherExecutor, logger *slog.Logger) error {
 	return EnsureSchemaWithBackend(ctx, executor, logger, SchemaBackendNeo4j)
 }
 
 // EnsureSchemaWithBackend creates all constraints and indexes required by the
 // selected graph backend.
-func EnsureSchemaWithBackend(ctx context.Context, executor CypherExecutor, logger *slog.Logger, backend SchemaBackend) error {
+func EnsureSchemaWithBackend(ctx context.Context, executor sdkgraph.CypherExecutor, logger *slog.Logger, backend SchemaBackend) error {
 	return ensureSchemaWithBackend(ctx, executor, logger, backend, false)
 }
 
 // EnsureSchemaWithBackendStrict creates the selected graph backend schema and
 // returns an error when any non-context DDL statement fails.
-func EnsureSchemaWithBackendStrict(ctx context.Context, executor CypherExecutor, logger *slog.Logger, backend SchemaBackend) error {
+func EnsureSchemaWithBackendStrict(ctx context.Context, executor sdkgraph.CypherExecutor, logger *slog.Logger, backend SchemaBackend) error {
 	return ensureSchemaWithBackend(ctx, executor, logger, backend, true)
 }
 
@@ -117,8 +119,8 @@ func neo4jSchemaConstraint(cypher string) string {
 }
 
 // executeSchemaStatement runs one DDL statement through the executor.
-func executeSchemaStatement(ctx context.Context, executor CypherExecutor, cypher string) error {
-	return executor.ExecuteCypher(ctx, CypherStatement{
+func executeSchemaStatement(ctx context.Context, executor sdkgraph.CypherExecutor, cypher string) error {
+	return executor.ExecuteCypher(ctx, sdkgraph.CypherStatement{
 		Cypher:     cypher,
 		Parameters: map[string]any{},
 	})

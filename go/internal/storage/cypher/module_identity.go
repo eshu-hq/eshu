@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // canonicalNodeModuleUpsertCypher MERGEs the import-graph Module node on its

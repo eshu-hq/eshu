@@ -79,7 +79,7 @@ func TestEveryProjectorLabelHasASource(t *testing.T) {
 	buckets := parseBucketLabelSlice(t,
 		filepath.Join(root, "go/internal/content/shape/materialize_tables.go"), "contentEntityBuckets")
 	projector := parseStringMapValues(t,
-		filepath.Join(root, "go/internal/projector/canonical/materialization.go"), "entityTypeLabelMap")
+		filepath.Join(root, "go/internal/contract/canonical/material.go"), "entityTypeLabelMap")
 
 	if len(buckets) == 0 || len(projector) == 0 {
 		t.Fatalf("extracted %d bucket rows and %d projector labels; an empty side means the parse lost a "+

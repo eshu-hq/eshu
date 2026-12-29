@@ -8,13 +8,15 @@ import (
 	"errors"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
 type plainMaterializerExecutor struct{ calls int }
 
-func (p *plainMaterializerExecutor) ExecuteCypher(context.Context, string, map[string]any) error {
+func (p *plainMaterializerExecutor) Execute(_ context.Context, _ contractwrite.Statement) error {
 	p.calls++
 	return nil
 }
@@ -26,7 +28,7 @@ type countingMaterializerExecutor struct {
 func (c *countingMaterializerExecutor) ExecuteCypherCountingRelationshipDeletes(
 	ctx context.Context, cypherText string, params map[string]any,
 ) (int64, error) {
-	_ = c.ExecuteCypher(ctx, cypherText, params)
+	_ = c.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalRetract, Cypher: cypherText, Parameters: params})
 	return 5, nil
 }
 

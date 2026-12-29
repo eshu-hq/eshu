@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	reducertopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
+	reducertopology "github.com/eshu-hq/eshu/go/internal/contract/model/kube"
 )
 
 // WorkloadInstanceGraphReader runs one read-only Cypher statement and returns its rows.

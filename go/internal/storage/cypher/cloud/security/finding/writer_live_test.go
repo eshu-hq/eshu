@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -90,7 +92,7 @@ func (r *findingBoltRunner) ExecuteGroup(ctx context.Context, stmts []sourcecyph
 	return nil
 }
 
-func (r *findingBoltRunner) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (r *findingBoltRunner) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return r.Execute(ctx, sourcecypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

@@ -12,6 +12,8 @@ import (
 	"os"
 	"strings"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -43,7 +45,7 @@ type platformPrerequisiteVerifier interface {
 }
 
 type platformPrerequisiteBackend interface {
-	reducer.CypherExecutor
+	contractwrite.Executor
 	platformPrerequisiteVerifier
 }
 
@@ -225,16 +227,15 @@ type boltPlatformPrerequisiteBackend struct {
 	db     string
 }
 
-func (b *boltPlatformPrerequisiteBackend) ExecuteCypher(
+func (b *boltPlatformPrerequisiteBackend) Execute(
 	ctx context.Context,
-	cypher string,
-	params map[string]any,
+	stmt contractwrite.Statement,
 ) error {
 	result, err := neo4j.ExecuteQuery(
 		ctx,
 		b.driver,
-		cypher,
-		params,
+		stmt.Cypher,
+		stmt.Parameters,
 		neo4j.EagerResultTransformer,
 		neo4j.ExecuteQueryWithDatabase(b.db),
 	)

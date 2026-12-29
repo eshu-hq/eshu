@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -34,7 +35,7 @@ type orderedSchemaExecutor struct {
 	events *[]string
 }
 
-func (e orderedSchemaExecutor) ExecuteCypher(context.Context, graph.CypherStatement) error {
+func (e orderedSchemaExecutor) ExecuteCypher(context.Context, sdkgraph.CypherStatement) error {
 	if n := len(*e.events); n == 0 || (*e.events)[n-1] != "ddl" {
 		*e.events = append(*e.events, "ddl")
 	}

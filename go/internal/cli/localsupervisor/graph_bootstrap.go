@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"os"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
@@ -138,7 +140,7 @@ type localGraphSchemaExecutor struct {
 	databaseName string
 }
 
-func (e localGraphSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e localGraphSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	session := e.driver.NewSession(ctx, neo4jdriver.SessionConfig{
 		AccessMode:   neo4jdriver.AccessModeWrite,
 		DatabaseName: e.databaseName,

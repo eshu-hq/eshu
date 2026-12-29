@@ -9,7 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 	terraformstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/terraform"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

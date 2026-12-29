@@ -34,7 +34,7 @@ func TestImportEdgeFixtureImportsResolveToDeclaredModules(t *testing.T) {
 
 		declared := make(map[canonical.ModuleRow]struct{}, len(mat.Modules))
 		for _, m := range mat.Modules {
-			declared[canonical.ModuleRow{Name: m.Name, Language: m.Language}] = struct{}{}
+			declared[canonical.ModuleRow(m)] = struct{}{}
 		}
 		for _, imp := range mat.Imports {
 			key := canonical.ModuleRow{Name: imp.ModuleName, Language: imp.ModuleLanguage}

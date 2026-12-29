@@ -3,7 +3,7 @@
 
 package terraform
 
-import "github.com/eshu-hq/eshu/go/internal/projector/canonical"
+import "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 
 // TerraformStateTracksStateEdgeCypher links the uniquely owning config-declared
 // TerraformBackend node to every TerraformStateResource node projected from its

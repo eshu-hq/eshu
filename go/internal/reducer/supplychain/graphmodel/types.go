@@ -3,10 +3,9 @@
 
 package graphmodel
 
-import (
-	"context"
-	"time"
+import contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
+import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -66,37 +65,7 @@ const (
 //
 // It is the same rule the #12257 read models use. The writer treats an empty
 // GenerationID as the write's own generation.
-type Fence struct {
-	GenerationID string
-	Token        int64
-	ObservedAt   time.Time
-}
-
-// After reports whether f is strictly newer than other.
-func (f Fence) After(other Fence) bool {
-	if f.GenerationID == other.GenerationID {
-		if f.Token != other.Token {
-			return f.Token > other.Token
-		}
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if !f.ObservedAt.Equal(other.ObservedAt) {
-		return f.ObservedAt.After(other.ObservedAt)
-	}
-	if f.Token != other.Token {
-		return f.Token > other.Token
-	}
-	return f.GenerationID > other.GenerationID
-}
-
-// Equal reports whether f and other are the same fence: the same
-// GenerationID, the same Token, and the same ObservedAt instant. It compares instants with time.Time.Equal, so
-// one instant in two locations (time.UTC and a zero-offset zone, or a
-// monotonic and a stripped reading) is one fence. Never compare Fence values
-// with ==, which also compares the location and monotonic reading.
-func (f Fence) Equal(other Fence) bool {
-	return f.GenerationID == other.GenerationID && f.Token == other.Token && f.ObservedAt.Equal(other.ObservedAt)
-}
+type Fence = contractsupply.Fence
 
 // FenceOf returns the envelope's fence.
 func FenceOf(env facts.Envelope) Fence {
@@ -107,91 +76,31 @@ func FenceOf(env facts.Envelope) Fence {
 // anchor by its exact identity property (digest, id, uid, or name; see the
 // writer vocabulary). TargetVersion narrows a PackageVersion anchor.
 // ViaDigest names the ContainerImage a CONTAINS_COMPONENT edge starts from.
-type Edge struct {
-	Type          string
-	TargetLabel   string
-	TargetKey     string
-	TargetVersion string
-	ViaDigest     string
-}
+type Edge = contractsupply.Edge
 
 // Node is one entity node and the full desired set of edges it owns.
 // Properties must use only the label's declared keys; the writer rejects any
 // other key, which is the metadata-only fence for SecurityAlert.
-type Node struct {
-	Label      string
-	ID         string
-	Fence      Fence
-	Properties map[string]any
-	Edges      []Edge
-	// ComponentsComplete reports that Edges lists every CONTAINS_COMPONENT
-	// edge the SBOM document owns, so stale ones may be retracted. False
-	// when a component fact of the document failed to decode.
-	ComponentsComplete bool
-}
+type Node = contractsupply.Node
 
 // Deletion is positive evidence (a tombstoned fact) that one node no longer
 // exists. The writer deletes the node and its edges only when Fence is not
 // older than the stored node's fence.
-type Deletion struct {
-	Label string
-	ID    string
-	Fence Fence
-}
+type Deletion = contractsupply.Deletion
 
 // Write is one scope generation's graph projection for one family.
-type Write struct {
-	Family       string
-	ScopeID      string
-	GenerationID string
-	Nodes        []Node
-	Deletions    []Deletion
-}
-
-// EvidenceSource is the evidence_source the writer stamps for the family.
-func (w Write) EvidenceSource() string {
-	return "reducer/supply-chain-graph/" + w.Family
-}
+type Write = contractsupply.Write
 
 // WriteStats counts what one write changed, summed from the driver result
 // summaries of every statement it executed.
-type WriteStats struct {
-	NodesCreated  int
-	NodesDeleted  int
-	EdgesCreated  int
-	EdgesDeleted  int
-	PropertiesSet int
-	// FenceRejected counts node updates and node deletions the stored node's
-	// fence outranked, so the write left the node unchanged (#12769). The
-	// writer reports it only when its executor supports counted writes;
-	// otherwise it stays 0.
-	FenceRejected int
-}
+type WriteStats = contractsupply.WriteStats
 
 // Writer persists the supply-chain graph families. The storage/cypher
 // supplychain writer implements it.
-type Writer interface {
-	WriteSBOMAttestationGraph(ctx context.Context, write Write) (WriteStats, error)
-	WriteCICDGraph(ctx context.Context, write Write) (WriteStats, error)
-	WriteSecurityAlertGraph(ctx context.Context, write Write) (WriteStats, error)
-}
+type Writer = contractsupply.Writer
 
 // BuildStats reports what a builder decided before any write.
-type BuildStats struct {
-	// Edges counts desired edges.
-	Edges int
-	// AmbiguousSkipped counts edges or nodes withheld because the evidence
-	// disagreed (conflicting subjects, repositories, or advisory sets).
-	AmbiguousSkipped int
-	// UndecodableSkipped counts own facts that failed decode. The hosting
-	// handler's read-model projector already quarantines them.
-	UndecodableSkipped int
-	// UnresolvedSkipped counts decoded evidence that names no exact anchor
-	// identity, so no edge is guessed: an SBOM component with no package_id
-	// and no parseable purl, or a security alert whose provider repository
-	// resolves to no canonical repository.
-	UnresolvedSkipped int
-}
+type BuildStats = contractsupply.BuildStats
 
 func ownEnvelopes(envelopes []facts.Envelope, scopeID, generationID string, kinds ...string) []facts.Envelope {
 	out := make([]facts.Envelope, 0, len(envelopes))

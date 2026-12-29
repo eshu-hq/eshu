@@ -4,7 +4,7 @@
 package cypher
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 	terraformstate "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/terraform"
 )
 

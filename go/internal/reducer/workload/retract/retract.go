@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
@@ -79,9 +81,7 @@ type Result struct {
 
 // Executor is the graph write port: one parameterized Cypher statement. It is
 // the same shape as the reducer's CypherExecutor.
-type Executor interface {
-	ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error
-}
+type Executor = contractwrite.Executor
 
 // CountingExecutor is an optional Executor capability: it runs one write
 // statement exactly as ExecuteCypher does and also returns the number of
@@ -263,7 +263,7 @@ func executeBatches(
 		end := min(start+batchSize, len(rows))
 		params := map[string]any{"rows": rows[start:end], "evidence_source": evidenceSource}
 		if !counted {
-			if err := executor.ExecuteCypher(ctx, cypher, params); err != nil {
+			if err := executor.Execute(ctx, contractwrite.Statement{Operation: contractwrite.OperationCanonicalRetract, Cypher: cypher, Parameters: params}); err != nil {
 				return deleted, false, err
 			}
 			continue

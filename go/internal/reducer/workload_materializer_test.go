@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 )
 
 // fakeNeo4jExecutor records all executed statements for assertion.
 type fakeNeo4jExecutor struct {
 	calls     []fakeExecutorCall
-	groups    [][]CypherGroupStatement
+	groups    [][]contractwrite.Statement
 	errOnCall int // 0 = never error, N = error on Nth call (1-indexed)
 	err       error
 }
@@ -22,21 +24,21 @@ type fakeExecutorCall struct {
 	Parameters map[string]any
 }
 
-func (f *fakeNeo4jExecutor) ExecuteCypher(ctx context.Context, cypher string, params map[string]any) error {
-	f.calls = append(f.calls, fakeExecutorCall{Cypher: cypher, Parameters: params})
+func (f *fakeNeo4jExecutor) Execute(ctx context.Context, stmt contractwrite.Statement) error {
+	f.calls = append(f.calls, fakeExecutorCall{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 	if f.errOnCall > 0 && len(f.calls) == f.errOnCall {
 		return f.err
 	}
 	return nil
 }
 
-func (f *fakeNeo4jExecutor) ExecuteCypherGroup(
+func (f *fakeNeo4jExecutor) ExecuteGroup(
 	ctx context.Context,
-	statements []CypherGroupStatement,
+	statements []contractwrite.Statement,
 ) error {
-	f.groups = append(f.groups, append([]CypherGroupStatement(nil), statements...))
+	f.groups = append(f.groups, append([]contractwrite.Statement(nil), statements...))
 	for _, statement := range statements {
-		if err := f.ExecuteCypher(ctx, statement.Cypher, statement.Parameters); err != nil {
+		if err := f.Execute(ctx, statement); err != nil {
 			return err
 		}
 	}

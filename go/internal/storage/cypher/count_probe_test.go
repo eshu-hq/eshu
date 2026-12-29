@@ -3,7 +3,35 @@
 
 package cypher
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+)
+
+// TestUnsupportedSentinelsMatchLayer0Contract pins the single source of
+// truth: the cypher sentinels alias the contractwrite sentinels, so a guard
+// wrapping one package's sentinel still matches with errors.Is from the
+// other package. A duplicate errors.New with the same message would fail
+// these assertions while keeping every message-based check green.
+func TestUnsupportedSentinelsMatchLayer0Contract(t *testing.T) {
+	t.Parallel()
+
+	if !errors.Is(fmt.Errorf("wrapped: %w", ErrCountProbeUnsupported), contractwrite.ErrCountProbeUnsupported) {
+		t.Fatal("cypher.ErrCountProbeUnsupported does not match contractwrite.ErrCountProbeUnsupported")
+	}
+	if !errors.Is(fmt.Errorf("wrapped: %w", contractwrite.ErrCountProbeUnsupported), ErrCountProbeUnsupported) {
+		t.Fatal("contractwrite.ErrCountProbeUnsupported does not match cypher.ErrCountProbeUnsupported")
+	}
+	if !errors.Is(fmt.Errorf("wrapped: %w", ErrCountedWriteUnsupported), contractwrite.ErrCountedWriteUnsupported) {
+		t.Fatal("cypher.ErrCountedWriteUnsupported does not match contractwrite.ErrCountedWriteUnsupported")
+	}
+	if !errors.Is(fmt.Errorf("wrapped: %w", contractwrite.ErrCountedWriteUnsupported), ErrCountedWriteUnsupported) {
+		t.Fatal("contractwrite.ErrCountedWriteUnsupported does not match cypher.ErrCountedWriteUnsupported")
+	}
+}
 
 // TestCountProbeIntValue pins the shared Bolt integer conversion both the
 // projector and ingester executors use: one implementation, one behavior.

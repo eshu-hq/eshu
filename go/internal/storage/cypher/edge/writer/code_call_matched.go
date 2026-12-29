@@ -9,14 +9,14 @@ import (
 	"log/slog"
 	"time"
 
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
-	"go.opentelemetry.io/otel/metric"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // codeCallShortfallEnforced names the code-call relationship types whose
@@ -80,7 +80,7 @@ func (e *codeCallMatchShortfallError) Retryable() bool { return true }
 // timing state never dead-letters: only the staleness drains may end the
 // wait, by no longer selecting the rows.
 func (e *codeCallMatchShortfallError) FailureClass() string {
-	return reducer.SharedEdgeTargetNotReadyFailureClass
+	return contractfailure.SharedEdgeTargetNotReadyFailureClass
 }
 
 // SampleTarget names the batch's sample repository and intent ids for the

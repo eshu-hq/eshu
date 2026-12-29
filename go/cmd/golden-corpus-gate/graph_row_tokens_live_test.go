@@ -27,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
@@ -39,7 +41,7 @@ type liveSchemaExecutor struct {
 	db     string
 }
 
-func (e liveSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e liveSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	_, err := neo4j.ExecuteQuery(ctx, e.driver, stmt.Cypher, stmt.Parameters,
 		neo4j.EagerResultTransformer, neo4j.ExecuteQueryWithDatabase(e.db))
 	return err

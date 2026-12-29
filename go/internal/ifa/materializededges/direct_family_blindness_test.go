@@ -97,6 +97,21 @@ func TestDirectMaterializedEdgePortsMatchTheExecutedCypher(t *testing.T) {
 	// narrower and still worth the derivation.
 	declaredNode := setOf(reducer.DirectMaterializedEdgeNodeOnlyWritePorts())
 	sharedPort := reducer.SharedProjectionEdgeWritePort()
+	// genericExecutorPort is the bare Layer 0 graph-write port name
+	// (contractwrite.Executor.Execute, aliased by workload/retract.Executor
+	// and workloadinstance.CypherExecutor). It is the cross-cutting carrier
+	// every family writes through — retry, backpressure, timeout, and
+	// instrumented decorators all implement it — so it names no family of
+	// its own. Before the Layer 0 inversion these aliases were named
+	// ExecuteCypher, which matched no cypher-package method and was skipped
+	// above; the rename to Execute makes the scan resolve it to the six
+	// decorator methods, one of which (RetryingExecutor.Execute via
+	// runWithRetry into the replay-safe classifier) textually reaches a
+	// relationship template. That reachability is a classifier READ, not a
+	// write: pinning the carrier to one family would be wrong, and every
+	// family stays covered through its own declared Write* port. A
+	// family-specific writer must never be named bare "Execute".
+	genericExecutorPort := "Execute"
 
 	merging := 0
 	seen := map[string]struct{}{}
@@ -127,6 +142,14 @@ func TestDirectMaterializedEdgePortsMatchTheExecutedCypher(t *testing.T) {
 			// `domain` argument, and those values are MaterializedEdgeFamilies().
 			if isEdge || isNode {
 				t.Errorf("%s is the shared-projection port and must be in neither direct table", row.Port)
+			}
+		case row.Port == genericExecutorPort:
+			// The generic Layer 0 carrier port: it can execute any family's
+			// statements, so it belongs to no single direct family. Its
+			// MERGE reachability runs through the replay-safe classifier,
+			// not through a family write of its own.
+			if isEdge || isNode {
+				t.Errorf("%s is the generic graph-write carrier port and must be in neither direct table", row.Port)
 			}
 		// Node-only first. A port declared node-only has isEdge == false, so
 		// the undeclared case below subsumes it: ordered the other way this

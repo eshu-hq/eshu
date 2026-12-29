@@ -9,8 +9,9 @@ import (
 	"sort"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -127,6 +128,6 @@ func assertProvenanceReplayLabels(t *testing.T, value any, want []string) {
 	}
 }
 
-func (e provenanceReplayExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e provenanceReplayExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return e.Execute(ctx, cypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }

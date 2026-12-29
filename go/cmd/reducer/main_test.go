@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -29,7 +31,7 @@ func (stubGraphExecutor) Execute(_ context.Context, _ sourcecypher.Statement) er
 // stubCypherExecutor is a no-op CypherExecutor for tests that do not exercise graph writes.
 type stubCypherExecutor struct{}
 
-func (stubCypherExecutor) ExecuteCypher(_ context.Context, _ string, _ map[string]any) error {
+func (stubCypherExecutor) Execute(_ context.Context, _ contractwrite.Statement) error {
 	return nil
 }
 

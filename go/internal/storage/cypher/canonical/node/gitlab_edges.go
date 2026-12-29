@@ -6,7 +6,7 @@ package node
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // canonicalNodeGitlabDefinesJobEdgeCypher links a GitLab CI pipeline to a job it

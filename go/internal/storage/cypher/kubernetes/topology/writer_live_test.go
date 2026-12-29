@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
@@ -65,7 +67,7 @@ func (r *liveRunner) Execute(ctx context.Context, stmt sourcecypher.Statement) e
 	return err
 }
 
-func (r *liveRunner) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (r *liveRunner) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	return r.Execute(ctx, sourcecypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
 }
 

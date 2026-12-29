@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -54,8 +55,9 @@ func awsRelationshipMaterializationDomainDefinition() DomainDefinition {
 // awsRelationshipEvidenceSource tags AWS relationship edges written by this
 // reducer so the prior-generation retract path scopes its delete to
 // reducer-owned AWS relationship edges and never touches edges owned by other
-// writers.
-const awsRelationshipEvidenceSource = "reducer/aws-relationships"
+// writers. It aliases the Layer 0 contract so the sole-creator census holds
+// exactly one literal definition (in contract/evidence).
+var awsRelationshipEvidenceSource = evidence.AWSRelationshipEvidenceSource()
 
 // AWSRelationshipEvidenceSource returns the evidence-source string for
 // reducer-owned AWS relationship edges, exported so cmd/reducer can wire the

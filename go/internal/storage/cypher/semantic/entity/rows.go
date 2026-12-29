@@ -9,7 +9,7 @@ import (
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/semantic"
 )
 
 func newSemanticRowsByLabel() map[string][]map[string]any {

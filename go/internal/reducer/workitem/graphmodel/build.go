@@ -69,7 +69,7 @@ func BuildIncidentIndex(incidents []IncidentURL) IncidentIndex {
 // that alone carries one of the item's link fingerprints. A fingerprint more
 // than one distinct Incident carries is ambiguous and adds nothing.
 func (idx IncidentIndex) TrackingFor(scopeID string, item pgworkitem.WorkItem) (TrackingRow, int) {
-	row := TrackingRow{UID: itemUID(scopeID, item.Key), ScopeID: scopeID, Fence: item.Fence, IncidentUIDs: []string{}}
+	row := TrackingRow{UID: itemUID(scopeID, item.Key), ScopeID: scopeID, Fence: Fence(item.Fence), IncidentUIDs: []string{}}
 	ambiguous := 0
 	seen := map[string]struct{}{}
 	for _, link := range item.ExternalLinks {
@@ -120,7 +120,7 @@ func BuildGraph(scopeID, generationID string, rows []pgworkitem.CurrentItem, del
 	for _, del := range deletions {
 		write.Deletions = append(write.Deletions, Deletion{
 			UID:   itemUID(scopeID, del.Key),
-			Fence: del.OrGeneration(generationID),
+			Fence: Fence(del.OrGeneration(generationID)),
 		})
 	}
 	sort.Slice(write.Nodes, func(i, j int) bool { return write.Nodes[i].UID < write.Nodes[j].UID })
@@ -166,7 +166,7 @@ func buildNode(scopeID string, item pgworkitem.WorkItem) (Node, int) {
 		Provider:      strings.TrimSpace(item.Provider),
 		Key:           key,
 		ParentKey:     parent,
-		Fence:         item.Fence,
+		Fence:         Fence(item.Fence),
 		Properties:    nodeProperties(item, key, parent),
 		RepositoryIDs: cleanSorted(item.LinkedRepositoryIDs),
 	}
@@ -223,9 +223,6 @@ func issueLinkEdges(self string, links []pgworkitem.IssueLink) ([]Edge, int) {
 }
 
 func edgeKey(e Edge) string { return e.Type + "|" + string(e.Direction) + "|" + e.TargetKey }
-
-// EdgeKey is the keep-list identity the writer compares stored edges with.
-func EdgeKey(e Edge) string { return edgeKey(e) }
 
 // nodeProperties is the WorkItem property set. It is the read model's own
 // non-personal columns: assignee and reporter identity are never stored.

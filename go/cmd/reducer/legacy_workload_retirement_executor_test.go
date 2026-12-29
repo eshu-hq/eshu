@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -72,7 +74,7 @@ func TestReducerCypherExecutorCountingNodeDeletesRetriesATransientErrorOnce(t *t
 
 type stubRetirementExecutor struct{ deleted int64 }
 
-func (stubRetirementExecutor) ExecuteCypher(context.Context, string, map[string]any) error {
+func (stubRetirementExecutor) Execute(_ context.Context, _ contractwrite.Statement) error {
 	return nil
 }
 

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
@@ -111,7 +113,7 @@ type fakeCypherExec struct {
 	err   error
 }
 
-func (f *fakeCypherExec) ExecuteCypher(context.Context, string, map[string]any) error {
+func (f *fakeCypherExec) Execute(_ context.Context, _ contractwrite.Statement) error {
 	f.calls++
 	return f.err
 }

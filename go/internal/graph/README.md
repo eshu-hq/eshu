@@ -8,8 +8,11 @@ the `Materialization` and `Record` input types, canonical entity merge
 builders, batched UNWIND helpers, and the `EnsureSchema` constraint and index
 contract for Neo4j.
 
-`CypherStatement` and `CypherExecutor` live here rather than in
-`internal/storage/cypher` to avoid an import cycle between the two packages.
+`CypherStatement` and `CypherExecutor` live in
+`github.com/eshu-hq/eshu-sdk/runtimecontract/graph` (imported here as
+`sdkgraph`). `internal/contract/graph/write` aliases them as the Layer 0
+write contract and `internal/storage/cypher` aliases that contract, so all
+three layers share one definition.
 
 ## Where this fits
 
@@ -27,7 +30,6 @@ flowchart LR
 ```
 graph/
   writer.go      — Writer, Materialization, Record, Result, MemoryWriter
-  cypher.go      — CypherStatement, CypherExecutor
   entity.go      — EntityProps, BuildEntityMergeStatement, MergeEntity, validators
   batch.go       — BatchEntityRow, BatchFileRow, BatchRelationshipRow, batch helpers
   schema.go      — SchemaBackend, EnsureSchema, EnsureSchemaWithBackend
@@ -157,9 +159,12 @@ drivers, connection pooling, or telemetry instrumentation. Those live in
 
 ### Cypher seam
 
-- `CypherStatement` — one executable statement: `Cypher` string,
-  `Parameters map[string]any`.
-- `CypherExecutor` — interface: `ExecuteCypher(context.Context, CypherStatement) error`.
+The schema bootstrap and batch helpers execute through the SDK-owned seam
+(`sdkgraph.CypherStatement`: one executable statement with a `Cypher`
+string and `Parameters map[string]any`; `sdkgraph.CypherExecutor`:
+`ExecuteCypher(context.Context, CypherStatement) error`). This package
+defines no Cypher types of its own; the write-path contracts live in
+`internal/contract/graph/write`.
 
 ### Entity merges
 
@@ -267,9 +272,10 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 Standard library (`context`, `crypto/sha256`, `encoding/hex`, `fmt`,
-`log/slog`, `regexp`, `strings`). No internal-package imports.
-`CypherStatement` and `CypherExecutor` duplicate their `storage/cypher`
-counterparts by design to avoid a cycle.
+`log/slog`, `regexp`, `strings`). No internal-package imports. Cypher
+execution goes through `github.com/eshu-hq/eshu-sdk/runtimecontract/graph`
+(`sdkgraph`); see `internal/contract/graph/write` for the aliased write
+contracts this package's callers use.
 
 ## Telemetry
 

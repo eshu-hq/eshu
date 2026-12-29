@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -1042,13 +1044,13 @@ func (g *simWorkloadCloudProvenanceGraph) runImageProvenanceQuery(
 	return rows
 }
 
-func (g *simWorkloadCloudProvenanceGraph) ExecuteCypher(_ context.Context, cypher string, params map[string]any) error {
+func (g *simWorkloadCloudProvenanceGraph) Execute(_ context.Context, stmt contractwrite.Statement) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
 	switch {
-	case strings.Contains(cypher, "MERGE (i:WorkloadInstance {id: row.instance_id})"):
-		rows, _ := params["rows"].([]map[string]any)
+	case strings.Contains(stmt.Cypher, "MERGE (i:WorkloadInstance {id: row.instance_id})"):
+		rows, _ := stmt.Parameters["rows"].([]map[string]any)
 		for _, row := range rows {
 			id, _ := row["instance_id"].(string)
 			scopeID, _ := row["scope_id"].(string)
@@ -1075,8 +1077,8 @@ func (g *simWorkloadCloudProvenanceGraph) ExecuteCypher(_ context.Context, cyphe
 				}
 			}
 		}
-	case strings.Contains(cypher, "MERGE (i)-[rel:INSTANCE_OF]->(w)"):
-		rows, _ := params["rows"].([]map[string]any)
+	case strings.Contains(stmt.Cypher, "MERGE (i)-[rel:INSTANCE_OF]->(w)"):
+		rows, _ := stmt.Parameters["rows"].([]map[string]any)
 		for _, row := range rows {
 			id := anyToString(row["instance_id"])
 			wid := anyToString(row["workload_id"])
@@ -1090,10 +1092,10 @@ func (g *simWorkloadCloudProvenanceGraph) ExecuteCypher(_ context.Context, cyphe
 			}
 			g.instanceOf[id] = wid
 		}
-	case strings.Contains(cypher, "DETACH DELETE i"):
-		scopeIDs, _ := params["scope_ids"].([]string)
-		instanceIDs, _ := params["instance_ids"].([]string)
-		evSrc, _ := params["evidence_source"].(string)
+	case strings.Contains(stmt.Cypher, "DETACH DELETE i"):
+		scopeIDs, _ := stmt.Parameters["scope_ids"].([]string)
+		instanceIDs, _ := stmt.Parameters["instance_ids"].([]string)
+		evSrc, _ := stmt.Parameters["evidence_source"].(string)
 		for _, id := range instanceIDs {
 			inst, ok := g.instances[id]
 			if !ok || inst.evidenceSource != evSrc {

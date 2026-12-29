@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 )
 
@@ -214,7 +215,7 @@ func raceItem(gen string, token int64, urls ...string) pgworkitem.CurrentItem {
 		links = append(links, pgworkitem.ExternalLink{URLFingerprint: IncidentFingerprint(u)})
 	}
 	return pgworkitem.CurrentItem{ScopeID: raceScope, WorkItem: pgworkitem.WorkItem{
-		Fence:         Fence{GenerationID: gen, Token: token, ObservedAt: raceT0.Add(time.Duration(token) * time.Second)},
+		Fence:         fenced.Fence{GenerationID: gen, Token: token, ObservedAt: raceT0.Add(time.Duration(token) * time.Second)},
 		Key:           pgworkitem.Key{Provider: "jira", ProviderWorkItemID: raceItemID},
 		WorkItemKey:   "PROJ-1",
 		ExternalLinks: links,

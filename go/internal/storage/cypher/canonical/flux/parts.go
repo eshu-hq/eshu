@@ -4,7 +4,7 @@
 package flux
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // Part is one leaf-local edge statement part: the static Cypher template,

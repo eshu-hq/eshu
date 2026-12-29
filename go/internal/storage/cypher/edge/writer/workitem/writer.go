@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
+	graphmodel "github.com/eshu-hq/eshu/go/internal/contract/model/workitem"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	documentwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/document"
 )

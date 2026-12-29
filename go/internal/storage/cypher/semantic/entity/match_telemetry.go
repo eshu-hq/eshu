@@ -5,8 +5,8 @@ package entity
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/semantic"
 )
 
 // verifySemanticEntityMatchIdentities reconciles every admitted semantic row

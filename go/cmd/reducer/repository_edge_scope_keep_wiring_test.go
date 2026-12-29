@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -105,7 +107,8 @@ type scopeKeepRecordingExecutor struct {
 	deletes []string
 }
 
-func (e *scopeKeepRecordingExecutor) ExecuteCypher(_ context.Context, cypher string, _ map[string]any) error {
+func (e *scopeKeepRecordingExecutor) Execute(_ context.Context, stmt contractwrite.Statement) error {
+	cypher := stmt.Cypher
 	if strings.Contains(cypher, ":DEFINES]") && strings.Contains(cypher, "DELETE rel") {
 		e.mu.Lock()
 		e.deletes = append(e.deletes, strings.Join(strings.Fields(cypher), " "))
@@ -114,9 +117,9 @@ func (e *scopeKeepRecordingExecutor) ExecuteCypher(_ context.Context, cypher str
 	return nil
 }
 
-func (e *scopeKeepRecordingExecutor) ExecuteCypherGroup(ctx context.Context, statements []reducer.CypherGroupStatement) error {
+func (e *scopeKeepRecordingExecutor) ExecuteGroup(ctx context.Context, statements []contractwrite.Statement) error {
 	for _, statement := range statements {
-		if err := e.ExecuteCypher(ctx, statement.Cypher, statement.Parameters); err != nil {
+		if err := e.Execute(ctx, statement); err != nil {
 			return err
 		}
 	}

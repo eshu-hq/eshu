@@ -3,32 +3,6 @@
 # Shrink-only allowlist of pre-existing production imports from go/internal/storage/**
 # into upper layers (reducer, projector, collector, coordinator, runtime, testutil,
 # relationships, correlation). Ratcheted to 0 in Wave 1.
-go/internal/storage/cypher	go/internal/projector/canonical
-go/internal/storage/cypher	go/internal/reducer
-go/internal/storage/cypher	go/internal/reducer/documentation/graphmodel
-go/internal/storage/cypher	go/internal/reducer/workitem/graphmodel
-go/internal/storage/cypher/canonical/flux	go/internal/projector/canonical
-go/internal/storage/cypher/canonical/node	go/internal/projector/canonical
-go/internal/storage/cypher/canonical/terraform	go/internal/correlation/drift/tfconfigstate
-go/internal/storage/cypher/canonical/terraform	go/internal/projector/canonical
-go/internal/storage/cypher/cloud/ownership	go/internal/reducer/cloud/ownership
-go/internal/storage/cypher/edge/materialized	go/internal/reducer
-go/internal/storage/cypher/edge/materialized	go/internal/reducer/crossrepo
-go/internal/storage/cypher/edge/writer	go/internal/reducer
-go/internal/storage/cypher/edge/writer	go/internal/reducer/advisory/group
-go/internal/storage/cypher/edge/writer	go/internal/reducer/contract
-go/internal/storage/cypher/edge/writer	go/internal/reducer/documentation/graphmodel
-go/internal/storage/cypher/edge/writer	go/internal/reducer/sharedintent
-go/internal/storage/cypher/edge/writer/document	go/internal/reducer/documentation/graphmodel
-go/internal/storage/cypher/edge/writer/incidentfinding	go/internal/reducer/incidentfinding
-go/internal/storage/cypher/edge/writer/supplychain	go/internal/reducer/advisory/group
-go/internal/storage/cypher/edge/writer/supplychain	go/internal/reducer/supplychain/graphmodel
-go/internal/storage/cypher/edge/writer/workitem	go/internal/reducer/workitem/graphmodel
-go/internal/storage/cypher/kubernetes/topology	go/internal/reducer/kubernetes/topology
-go/internal/storage/cypher/package/registry	go/internal/projector/canonical
-go/internal/storage/cypher/semantic/entity	go/internal/projector/canonical
-go/internal/storage/cypher/semantic/entity	go/internal/reducer/code/semantic
-go/internal/storage/cypher/semantic/entity	go/internal/reducer/contract
 go/internal/storage/postgres	go/internal/collector
 go/internal/storage/postgres	go/internal/collector/extensionhost/awscarry
 go/internal/storage/postgres	go/internal/collector/scannercomponent

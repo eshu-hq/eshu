@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -24,7 +26,7 @@ import (
 // dispatched rows only, so the handler can ack the superseded run with proof
 // of what landed. It unwraps with errors.Is; a fence lookup error (including
 // GenerationNotYetActiveError) never maps to it and propagates wrapped.
-var ErrGenerationSuperseded = errors.New("semantic entity write superseded by a newer generation")
+var ErrGenerationSuperseded = contractfailure.ErrGenerationSuperseded
 
 func (h Handler) shouldSkipSemanticRetract(ctx context.Context, intent reducercontract.Intent) (bool, error) {
 	if h.PriorGenerationCheck == nil || intent.AttemptCount > 1 {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 )
 
@@ -58,7 +59,7 @@ func TestRunReappliesGraphSchemaWhenForcedAfterGraphWipe(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},
@@ -103,7 +104,7 @@ func TestRunKeepsMarkerSkipWhenForceReapplyUnset(t *testing.T) {
 			return nil
 		},
 		noopNeo4j,
-		func(_ context.Context, _ graph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
+		func(_ context.Context, _ sdkgraph.CypherExecutor, _ *slog.Logger, _ graph.SchemaBackend) error {
 			graphApplied = true
 			return nil
 		},

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/contract/model/advisory"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 // DefaultBatchSize is the default number of rows per UNWIND batch.
@@ -77,7 +79,7 @@ type BatchRelationshipRow struct {
 // This mirrors the Python run_entity_unwind in graph/persistence/unwind.py.
 func BatchMergeEntities(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	label string,
 	rows []BatchEntityRow,
 	batchSize int,
@@ -149,7 +151,7 @@ MERGE (f)-[:CONTAINS]->(n)`, label, setClause)
 // BatchMergeFiles executes batched UNWIND merges for file nodes.
 func BatchMergeFiles(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	rows []BatchFileRow,
 	batchSize int,
 ) error {
@@ -193,7 +195,7 @@ SET f.name = row.name,
 // type.
 func BatchMergeRelationships(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	rows []BatchRelationshipRow,
 	batchSize int,
 ) error {
@@ -283,7 +285,7 @@ MERGE (src)-[rel:%s]->(tgt)%s`, sourceMatch, targetMatch, relType, relSetClause)
 // executeBatched splits rows into chunks and executes each as an UNWIND query.
 func executeBatched(
 	ctx context.Context,
-	executor CypherExecutor,
+	executor sdkgraph.CypherExecutor,
 	cypher string,
 	rows []map[string]any,
 	batchSize int,
@@ -295,7 +297,7 @@ func executeBatched(
 		}
 		chunk := rows[start:end]
 
-		if err := executor.ExecuteCypher(ctx, CypherStatement{
+		if err := executor.ExecuteCypher(ctx, sdkgraph.CypherStatement{
 			Cypher: cypher,
 			Parameters: map[string]any{
 				"rows": chunk,

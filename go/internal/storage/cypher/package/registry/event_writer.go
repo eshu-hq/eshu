@@ -4,7 +4,7 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // PhaseEvents is the node-write phase for RegistryEvent nodes. PhaseEventEdges

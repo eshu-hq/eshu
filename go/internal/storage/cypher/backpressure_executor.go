@@ -63,7 +63,7 @@ type BackpressureExecutor struct {
 // BackpressureGate is the shared in-flight permit pool behind one or more
 // backpressure wrappers. Extracting the semaphore from BackpressureExecutor lets
 // the single-statement Executor path, the grouped-write path, and the
-// reducer.CypherExecutor materializer path all draw from ONE pool, so the
+// contractwrite.Executor materializer path all draw from ONE pool, so the
 // ESHU_GRAPH_WRITE_MAX_IN_FLIGHT ceiling bounds every reducer graph write rather
 // than per-wrapper sub-pools that would each admit maxInFlight writers (#3652).
 //

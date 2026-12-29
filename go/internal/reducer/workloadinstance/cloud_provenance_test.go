@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 )
 
@@ -50,8 +52,8 @@ type recordingCypherWriter struct {
 	err   error
 }
 
-func (e *recordingCypherWriter) ExecuteCypher(_ context.Context, cypher string, params map[string]any) error {
-	e.calls = append(e.calls, recordedCypherWrite{cypher: cypher, params: params})
+func (e *recordingCypherWriter) Execute(_ context.Context, stmt contractwrite.Statement) error {
+	e.calls = append(e.calls, recordedCypherWrite{cypher: stmt.Cypher, params: stmt.Parameters})
 	return e.err
 }
 
@@ -329,12 +331,12 @@ func (g *simProvenanceGraph) Run(_ context.Context, cypher string, params map[st
 	return rows, nil
 }
 
-func (g *simProvenanceGraph) ExecuteCypher(_ context.Context, cypher string, params map[string]any) error {
+func (g *simProvenanceGraph) Execute(_ context.Context, stmt contractwrite.Statement) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	switch {
-	case strings.Contains(cypher, "MERGE (i:WorkloadInstance {id: row.instance_id})"):
-		for _, row := range params["rows"].([]map[string]any) {
+	case strings.Contains(stmt.Cypher, "MERGE (i:WorkloadInstance {id: row.instance_id})"):
+		for _, row := range stmt.Parameters["rows"].([]map[string]any) {
 			id := row["instance_id"].(string)
 			scopeID := row["scope_id"].(string)
 			evSrc := row["evidence_source"].(string)
@@ -363,16 +365,16 @@ func (g *simProvenanceGraph) ExecuteCypher(_ context.Context, cypher string, par
 				}
 			}
 		}
-	case strings.Contains(cypher, "DETACH DELETE i"):
-		if !strings.Contains(cypher, "{id: instance_id}") {
+	case strings.Contains(stmt.Cypher, "DETACH DELETE i"):
+		if !strings.Contains(stmt.Cypher, "{id: instance_id}") {
 			return errors.New("unindexed retract rejected")
 		}
 		scopeSet := map[string]struct{}{}
-		for _, s := range params["scope_ids"].([]string) {
+		for _, s := range stmt.Parameters["scope_ids"].([]string) {
 			scopeSet[s] = struct{}{}
 		}
-		evSrc := params["evidence_source"].(string)
-		for _, id := range params["instance_ids"].([]string) {
+		evSrc := stmt.Parameters["evidence_source"].(string)
+		for _, id := range stmt.Parameters["instance_ids"].([]string) {
 			node, ok := g.nodes[id]
 			if !ok || node.evidenceSource != evSrc {
 				continue

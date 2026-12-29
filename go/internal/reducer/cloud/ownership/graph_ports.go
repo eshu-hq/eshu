@@ -6,6 +6,8 @@ package ownership
 import (
 	"context"
 
+	contractownership "github.com/eshu-hq/eshu/go/internal/contract/model/ownership"
+
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 )
 
@@ -17,19 +19,11 @@ type GraphQueryRunner interface {
 
 // EdgeMetricKey identifies one (resource_type, match_basis) telemetry bucket
 // for exact written and endpoint_missing accounting.
-type EdgeMetricKey struct {
-	ResourceType string
-	MatchBasis   string
-}
+type EdgeMetricKey = contractownership.EdgeMetricKey
 
 // DerivedOwnershipWriteResult reports exact written and endpoint_missing edge
 // counts broken down by (resource_type, match_basis) alongside totals.
-type DerivedOwnershipWriteResult struct {
-	Admitted        int
-	EndpointMissing int
-	AdmittedByKey   map[EdgeMetricKey]int
-	MissingByKey    map[EdgeMetricKey]int
-}
+type DerivedOwnershipWriteResult = contractownership.DerivedOwnershipWriteResult
 
 // EdgeWriter persists and retracts DERIVED_OWNED_BY edges for CloudResource
 // and OciRegistryRepository endpoints. Implemented by

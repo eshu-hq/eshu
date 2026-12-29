@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
-	workitemgraph "github.com/eshu-hq/eshu/go/internal/reducer/workitem/graphmodel"
+	docgraph "github.com/eshu-hq/eshu/go/internal/contract/model/doc"
+	workitemgraph "github.com/eshu-hq/eshu/go/internal/contract/model/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 

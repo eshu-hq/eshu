@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
@@ -176,7 +178,7 @@ func (g *liveSearchKeyGraph) profileDBHits(ctx context.Context, t *testing.T, cy
 // liveSchemaExecutor applies schema DDL through the live session.
 type liveSchemaExecutor struct{ g *liveSearchKeyGraph }
 
-func (e liveSchemaExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+func (e liveSchemaExecutor) ExecuteCypher(ctx context.Context, stmt sdkgraph.CypherStatement) error {
 	_, err := e.g.Run(ctx, stmt.Cypher, stmt.Parameters)
 	return err
 }
