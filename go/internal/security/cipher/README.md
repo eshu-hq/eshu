@@ -30,8 +30,8 @@ flowchart LR
   B --> C["Keyring"]
   C -->|"Seal(plaintext, aad)"| D["ESK1 envelope (TEXT column)"]
   D -->|"Open(envelope, aad)"| E["plaintext"]
-  D --> F["identity_bootstrap_credentials.sealed_credential (#4963)"]
-  D --> G["identity_provider_config_revisions.sealed_secret (#4966)"]
+  D --> F["identity_bootstrap_credentials.sealed_credential"]
+  D --> G["identity_provider_config_revisions.sealed_secret"]
 ```
 
 Callers own the database columns, the AAD construction, and all telemetry.
