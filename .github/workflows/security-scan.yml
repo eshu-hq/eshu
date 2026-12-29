@@ -91,6 +91,7 @@ jobs:
               - 'scripts/lib/precommit-go-filecap.sh'
               - 'scripts/lib/cgo-cflags.sh'
               - 'scripts/lib/precommit-go-gosec.sh'
+              - 'scripts/lib/precommit-go-govulncheck.sh'
               - 'scripts/lib/gosec-json-to-sarif.py'
               - 'scripts/test-gosec-json-to-sarif.py'
               - 'scripts/lib/ci-gates-resolved-fixtures.sh'

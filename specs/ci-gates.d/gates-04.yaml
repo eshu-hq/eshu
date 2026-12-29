@@ -20,6 +20,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     local:
@@ -361,6 +362,7 @@ gates:
       - "scripts/lib/precommit-go-filecap.sh"
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/precommit-go-gosec.sh"
+      - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     # #9655: the machine-readable file classes whose changes can alter the
