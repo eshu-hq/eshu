@@ -5,52 +5,29 @@ package advisory
 
 import (
 	"context"
-	"strings"
 	"time"
+
+	modeladvisory "github.com/eshu-hq/eshu/go/internal/contract/model/advisory"
 )
 
 // WinnerRow is one grouped advisory row the projection handler reconciles:
 // the winning (repository, package, advisory) triple plus every member of
 // the group it won. Members holds the full membership, including the
 // winner itself.
-type WinnerRow struct {
-	RepositoryID string
-	PackageID    string
-	Ecosystem    string
-	PURL         string
-	CVEID        string
-	AdvisoryID   string
-	Members      []string
-	// SubjectDigest is the winner's image subject digest, blank for a
-	// repository-only finding (#12258).
-	SubjectDigest string
-	// WorkloadIDs are the workloads the winner's finding reached (#12258).
-	WorkloadIDs []string
-}
+type WinnerRow = modeladvisory.WinnerRow
 
 // EntityKeyPrefix prefixes the entity keys that name advisory groups. The
 // projection handler derives group ids from these keys with
 // GroupIDFromEntityKey; the graph writer never sees the prefixed form.
-const EntityKeyPrefix = "advisory_group:"
+const EntityKeyPrefix = modeladvisory.EntityKeyPrefix
 
 // EntityKey returns the entity key naming groupID on a projection intent.
-func EntityKey(groupID string) string {
-	return EntityKeyPrefix + groupID
-}
+var EntityKey = modeladvisory.EntityKey
 
 // GroupIDFromEntityKey strips EntityKeyPrefix from key and reports whether
 // the prefix was present. The empty remainder is rejected: a bare prefix
 // names no group.
-func GroupIDFromEntityKey(key string) (string, bool) {
-	if !strings.HasPrefix(key, EntityKeyPrefix) {
-		return "", false
-	}
-	id := strings.TrimPrefix(key, EntityKeyPrefix)
-	if strings.TrimSpace(id) == "" {
-		return "", false
-	}
-	return id, true
-}
+var GroupIDFromEntityKey = modeladvisory.GroupIDFromEntityKey
 
 // WinnersFullSweepState is the read-only snapshot of the bounded full
 // winners resweep singleton (supply_chain_impact_winners_full_sweep,
