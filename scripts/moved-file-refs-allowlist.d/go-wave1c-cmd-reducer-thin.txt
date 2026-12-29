@@ -45,3 +45,10 @@ specs/agents-invariant-audit/imports-3.tsv:go/cmd/reducer/search_vector_build_wi
 specs/agents-invariant-audit/ledger.tsv:go/cmd/reducer/admission_decision_wiring.go
 specs/agents-invariant-audit/ledger.tsv:go/cmd/reducer/config.go
 specs/agents-invariant-audit/ledger.tsv:go/cmd/reducer/search_vector_build_wiring.go
+# Deliberate negative assertions: each names the vacated go/cmd/reducer path
+# only to assert it is absent (retired-path guards in the lockstep case, the
+# wiring-refs test, and the scheduled-events inventory test). Repointing the
+# literal to the live go/internal/app/reducer path would invert the guard.
+scripts/lib/test-ifa-determinism-registry-lockstep-cases.sh:go/cmd/reducer/executor_adapters.go
+scripts/lib/ifa_family_registry/rows/test_wiring_refs.py:go/cmd/reducer/secrets_iam_graph_wiring.go
+scripts/test-ifa-scheduled-events.py:go/cmd/reducer/ifa_group_retry_live_test.go
