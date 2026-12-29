@@ -201,45 +201,69 @@ func NewCommitClaimFactsMux(handler *CommitHandler) *http.ServeMux {
 	return mux
 }
 
+// decodeValidatedCommitRequest runs the envelope half of the commit
+// order — method, version gate, bounded body read, strict decode, and
+// the wire contract — and returns the validated envelope. ok is false
+// when a refusal envelope was already written. CommitHandler and
+// CommitRouter share this preamble so multi-instance routing can never
+// weaken a gate the single-instance path enforces, and neither side
+// ever reads or decodes the body twice.
+func decodeValidatedCommitRequest(writer http.ResponseWriter, request *http.Request) (wire workflowv1.CommitClaimFactsRequest, ok bool) {
+	const operation = "CommitClaimFacts"
+	if request.Method != http.MethodPost {
+		writeCommitError(writer, http.StatusMethodNotAllowed, workflowv1.CodeInvalid, "commit requires POST")
+		return wire, false
+	}
+	if err := workflowv1.CheckVersion(request.Header.Get(workflowv1.VersionHeader)); err != nil {
+		if proto, ok := asProtocolError(err); ok {
+			writeCommitError(writer, proto.HTTPStatus(), proto.Code, proto.Message)
+			return wire, false
+		}
+		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeVersionMismatch, "unsupported protocol version")
+		return wire, false
+	}
+	raw := readCommitBody(writer, request)
+	if raw == nil {
+		return wire, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&wire); err != nil {
+		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeInvalid, fmt.Sprintf("decode %s request: %v", operation, err))
+		return wire, false
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeInvalid, fmt.Sprintf("decode %s request: trailing data after JSON document", operation))
+		return wire, false
+	}
+	if err := wire.Validate(); err != nil {
+		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeInvalid, fmt.Sprintf("invalid %s request: %v", operation, err))
+		return wire, false
+	}
+	return wire, true
+}
+
 // ServeHTTP implements the core commit endpoint. The order is fixed: version
 // gate, bounded body read, strict envelope decode, envelope contract, strict
 // result decode, full admission, fenced commit, ack-only-after-COMMIT. Every
 // refusal carries the workflow.v1 error envelope the proxy copies back
 // verbatim, so fence and lease refusals keep their 409 shape end to end.
 func (h *CommitHandler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	const operation = "CommitClaimFacts"
-	if request.Method != http.MethodPost {
-		writeCommitError(writer, http.StatusMethodNotAllowed, workflowv1.CodeInvalid, "commit requires POST")
+	wire, ok := decodeValidatedCommitRequest(writer, request)
+	if !ok {
 		return
 	}
-	if err := workflowv1.CheckVersion(request.Header.Get(workflowv1.VersionHeader)); err != nil {
-		if proto, ok := asProtocolError(err); ok {
-			writeCommitError(writer, proto.HTTPStatus(), proto.Code, proto.Message)
-			return
-		}
-		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeVersionMismatch, "unsupported protocol version")
-		return
-	}
-	raw := readCommitBody(writer, request)
-	if raw == nil {
-		return
-	}
-	var wire workflowv1.CommitClaimFactsRequest
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&wire); err != nil {
-		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeInvalid, fmt.Sprintf("decode %s request: %v", operation, err))
-		return
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeInvalid, fmt.Sprintf("decode %s request: trailing data after JSON document", operation))
-		return
-	}
-	if err := wire.Validate(); err != nil {
-		writeCommitError(writer, http.StatusBadRequest, workflowv1.CodeInvalid, fmt.Sprintf("invalid %s request: %v", operation, err))
-		return
-	}
+	h.serveValidated(writer, request, wire)
+}
+
+// serveValidated runs the instance half of the commit order on an
+// envelope that already passed decodeValidatedCommitRequest: full
+// admission against this handler's manifest, grants, and producer
+// identity, then the fenced commit, acking only after COMMIT.
+// CommitRouter dispatches here so a routed request runs exactly the
+// admission a direct request would, with no second body read.
+func (h *CommitHandler) serveValidated(writer http.ResponseWriter, request *http.Request, wire workflowv1.CommitClaimFactsRequest) {
 	mutation := wireMutationToMutation(wire)
 	result, err := h.admitResult(mutation, wire.ResultJSON)
 	if err != nil {

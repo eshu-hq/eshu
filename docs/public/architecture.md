@@ -124,9 +124,17 @@ its deployment names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 | Git intake, parsing, and source-local projection | `eshu-ingester` (`--role=collect\|project\|all`) | core image | `eshu` | `ingester` | `ingester` |
 | Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |
 | Workflow coordinator | `eshu-workflow` | `ghcr.io/eshu-hq/eshu-workflow` (standalone service; in-tree coordinator removed from core) | `eshu-workflow` | `workflowCoordinator` | `workflow-coordinator` |
+| Derived-target planning | `eshu-derived-planner` | core image | `eshu` | — | not in the default stack |
 | Schema bootstrap | `eshu-bootstrap-data-plane` | core image | `eshu` | `schemaBootstrap` | `db-migrate` |
 | Webhook receiver | `eshu-webhook` | `ghcr.io/eshu-hq/eshu-webhook` | `eshu-webhook` | `webhookSatellite` | `webhook-satellite` |
 | Optional collectors | `eshu-collector-*` | per-collector images or the core image | `eshu-collector-*` | one key per collector, off by default | not in the default stack |
+
+Planning splits by where targets come from. `eshu-workflow` plans static
+collector targets from configuration and owns all claim and lease state.
+Core's `eshu-derived-planner` plans targets derived from facts already in
+Postgres and submits them to `eshu-workflow` over `workflow.v1`; it holds no
+workflow tables of its own
+([ADR-006](decisions/index.md#adr-006-core-read-side-derived-target-planning-over-workflowv1)).
 
 For the CLI, standalone [eshu-cli](https://github.com/eshu-hq/eshu-cli)
 (`v0.2.3+`) ships full user CLI parity: API queries, `eshu mcp setup`,

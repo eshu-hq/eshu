@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package registry
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestDefaultRegistryIncludesCommitRoutesPath(t *testing.T) {
+	t.Parallel()
+
+	entry, ok := Default().Lookup("ESHU_COMMIT_ROUTES_PATH")
+	if !ok {
+		t.Fatal("ESHU_COMMIT_ROUTES_PATH missing from default registry")
+	}
+	if entry.Type != VarString || entry.Subsystem != "api" {
+		t.Fatalf("ESHU_COMMIT_ROUTES_PATH metadata = (%q, %q), want (string, api)", entry.Type, entry.Subsystem)
+	}
+
+	grants, ok := Default().Lookup("ESHU_COMMIT_GRANTS_PATH")
+	if !ok {
+		t.Fatal("ESHU_COMMIT_GRANTS_PATH missing from default registry")
+	}
+	if !strings.Contains(grants.Description, "ESHU_COMMIT_ROUTES_PATH") {
+		t.Fatalf("ESHU_COMMIT_GRANTS_PATH description %q missing routes-mode exclusion", grants.Description)
+	}
+}

@@ -39,6 +39,7 @@ const (
 	commitEnvSourceSystem = "ESHU_COMMIT_SOURCE_SYSTEM"
 	commitEnvScopeKind    = "ESHU_COMMIT_SCOPE_KIND"
 	commitEnvInstanceID   = "ESHU_COMMIT_INSTANCE_ID"
+	commitEnvRoutesPath   = "ESHU_COMMIT_ROUTES_PATH"
 )
 
 // commitListenerClaimPlaneTimeout bounds one claim-plane call the listener
@@ -72,6 +73,10 @@ type commitListenerConfig struct {
 	sourceSystem  string
 	scopeKind     scope.ScopeKind
 	instanceID    string
+	// routesPath selects multi-instance mode (commit_listener_routes.go):
+	// when set, the single-instance fields above stay empty and every
+	// route comes from the JSON file it names.
+	routesPath string
 }
 
 // commitListenerConfigFromEnv reads the commit-listener contract: unset
@@ -94,6 +99,9 @@ func commitListenerConfigFromEnv(getenv func(string) string) (*commitListenerCon
 	}
 	if err := validateCommitListenAddr(listenAddr); err != nil {
 		return nil, err
+	}
+	if routesPath := strings.TrimSpace(getenv(commitEnvRoutesPath)); routesPath != "" {
+		return commitRoutesListenerConfig(getenv, listenAddr, routesPath)
 	}
 	cfg := &commitListenerConfig{listenAddr: listenAddr}
 	// Fixed declaration order: the missing-variable error must read the
@@ -193,18 +201,27 @@ func validateCommitClaimPlaneURL(raw string) error {
 	return nil
 }
 
-// loadCommitGrants decodes the optional producer-grants file: either a bare
-// JSON array of grants or an object holding them under "grants". An object
-// without the "grants" key fails closed instead of decoding to zero grants
-// silently. An empty path pairs nothing, so namespaced-only manifests need
-// no file.
+// loadCommitGrants decodes the single-instance producer-grants file, so
+// its errors name ESHU_COMMIT_GRANTS_PATH for the operator.
 func loadCommitGrants(path string) ([]component.ProducerGrant, error) {
+	return loadCommitGrantsFromPath(path, commitEnvGrantsPath)
+}
+
+// loadCommitGrantsFromPath decodes the optional producer-grants file:
+// either a bare JSON array of grants or an object holding them under
+// "grants". An object without the "grants" key fails closed instead of
+// decoding to zero grants silently. An empty path pairs nothing, so
+// namespaced-only manifests need no file. The label is the
+// operator-facing name of the setting that supplied the path
+// (ESHU_COMMIT_GRANTS_PATH in single-instance mode, grants_path in
+// routes mode), so a failure points at the contract being fixed.
+func loadCommitGrantsFromPath(path, label string) ([]component.ProducerGrant, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, nil
 	}
 	raw, err := os.ReadFile(path) // #nosec G304 -- operator-supplied config path, same trust as the manifest path.
 	if err != nil {
-		return nil, fmt.Errorf("commit listener %s: read grants: %w", commitEnvGrantsPath, err)
+		return nil, fmt.Errorf("commit listener %s: read grants: %w", label, err)
 	}
 	var grants []component.ProducerGrant
 	if err := json.Unmarshal(raw, &grants); err == nil {
@@ -214,14 +231,14 @@ func loadCommitGrants(path string) ([]component.ProducerGrant, error) {
 		Grants []component.ProducerGrant `json:"grants"`
 	}
 	if err := json.Unmarshal(raw, &wrapped); err != nil {
-		return nil, fmt.Errorf("commit listener %s: decode grants: %w", commitEnvGrantsPath, err)
+		return nil, fmt.Errorf("commit listener %s: decode grants: %w", label, err)
 	}
 	var shape map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &shape); err != nil {
-		return nil, fmt.Errorf("commit listener %s: decode grants: %w", commitEnvGrantsPath, err)
+		return nil, fmt.Errorf("commit listener %s: decode grants: %w", label, err)
 	}
 	if _, ok := shape["grants"]; !ok {
-		return nil, fmt.Errorf("commit listener %s: decode grants: object holds no %q key", commitEnvGrantsPath, "grants")
+		return nil, fmt.Errorf("commit listener %s: decode grants: object holds no %q key", label, "grants")
 	}
 	return wrapped.Grants, nil
 }
@@ -270,6 +287,9 @@ func buildCommitListenerMux(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (*http.ServeMux, error) {
+	if cfg.routesPath != "" {
+		return buildCommitListenerRoutesMux(cfg, database, instruments, logger)
+	}
 	grants, err := loadCommitGrants(cfg.grantsPath)
 	if err != nil {
 		return nil, err
