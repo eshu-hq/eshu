@@ -1,8 +1,8 @@
-# graphschemacompat
+# compat
 
 ## Purpose
 
-`graphschemacompat` validates that a graph-writing runtime is starting against a
+`compat` validates that a graph-writing runtime is starting against a
 schema bootstrap marker that is safe for the writer compiled into the process.
 
 ## Ownership boundary

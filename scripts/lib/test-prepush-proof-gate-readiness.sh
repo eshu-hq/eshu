@@ -455,4 +455,21 @@ GO
   sed -i 's/package postgres/package newpkg/' "${dir}/go/internal/newpkg/enrolled_live_test.go"
   commit_all "${dir}" "rename enrolled live test without updating enrollment"
   expect_fail "${dir}" "${out}" "renamed enrolled live test without enrollment update" "[FAIL] pr-live-enrollment" "go/internal/newpkg/enrolled_live_test.go"
+
+  # Renaming + appending a new live test MUST fail closed: grandfathering
+  # must not carry a body-changed rename.
+  dir="${tmp_root}/gf-rename-append-fail" out="${tmp_root}/gf-rename-append-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/go/internal/oldpkg" "${dir}/go/internal/newpkg"
+  { echo 'package oldpkg'; echo 'import ("os"; "testing")'; echo 'func TestGrandfatheredRename(t *testing.T) {'; echo '	if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("dsn") }'; for i in $(seq 1 40); do echo "	_ = ${i}"; done; echo '}'; } >"${dir}/go/internal/oldpkg/proof_live_test.go"
+  git_in "${dir}" add . && git_in "${dir}" commit -q -m "seed grandfathered append" && git_in "${dir}" update-ref refs/remotes/origin/main HEAD
+  git_in "${dir}" mv "go/internal/oldpkg/proof_live_test.go" "go/internal/newpkg/proof_live_test.go"
+  sed -i 's/package oldpkg/package newpkg/' "${dir}/go/internal/newpkg/proof_live_test.go"
+  cat >>"${dir}/go/internal/newpkg/proof_live_test.go" <<'GO'
+func TestExtraLive(t *testing.T) {
+	if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("dsn") }
+}
+GO
+  commit_all "${dir}" "rename and append live test"
+  expect_fail "${dir}" "${out}" "renamed grandfathered live test with appended live test" "[FAIL] pr-live-enrollment (requirement: live-postgres)" "go/internal/newpkg/proof_live_test.go"
 }

@@ -1,4 +1,4 @@
-# graphowner
+# owner
 
 Owner-ledger gate for canonical graph node writes.
 
@@ -11,7 +11,7 @@ property-write conflicts on a shared *existing* node (tracked as), so the
 graph write alone cannot pick a deterministic winner — the Ifá determinism
 matrix would see the node's `source_fact_id`/state flip with commit order.
 
-`graphowner` resolves the winner in Postgres (which *does* have trustworthy
+`owner` resolves the winner in Postgres (which *does* have trustworthy
 row-level locking) and gates the graph write on that decision.
 
 ## Mechanic (design (b), proven)

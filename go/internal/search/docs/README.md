@@ -1,8 +1,8 @@
-# Searchdocs
+# docs
 
 ## Purpose
 
-`searchdocs` defines the curated search-document contract for Eshu's search
+`docs` defines the curated search-document contract for Eshu's search
 lane. It projects already-indexed content and bounded read-model summaries into
 documents that can feed BM25, vector, or hybrid retrieval without turning the
 canonical graph into the search corpus.

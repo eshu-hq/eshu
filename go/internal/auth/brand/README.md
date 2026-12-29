@@ -1,4 +1,4 @@
-# authbrand
+# brand
 
 ## Purpose
 

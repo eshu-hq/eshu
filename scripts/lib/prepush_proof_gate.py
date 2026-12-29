@@ -427,6 +427,15 @@ def _renamed_test_origins(repo_dir, merge_base, gated_set):
     return {p[2]: p[1] for ln in res.stdout.splitlines() if len(p := ln.split("\t")) == 3 and p[2] in gated_set}
 
 
+def _renamed_live_equiv(old_text, new_text):
+    if old_text is None or new_text is None: return False
+    t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
+    s1, s2 = (_go_split_imports(t) if t is not None else None for t in (t1, t2))
+    if s1 is None or s2 is None or s1[1] != s2[1] or s1[2] != s2[2]: return False
+    norm = lambda h: [("ID", "_") if i and h[i - 1] == ("KW", "package") else t for i, t in enumerate(h)]
+    return norm(s1[0]) == norm(s2[0])
+
+
 def grandfathered_live_tests(
     repo_dir, merge_base, gated_rels, is_live_fn, re_env_read,
     parse_workflow_fn, inventory_dir, pr_workflow_spec, contention_inventory, live_tests_dir,
@@ -440,6 +449,10 @@ def grandfathered_live_tests(
     preexisting = {rel: orig for rel, orig in base_map.items() if (txt := base_blobs.get(f"{merge_base}:{orig}")) is not None and is_live_fn(orig, txt, re_env_read)}
     if not preexisting:
         return set()
+    renamed = {r: o for r, o in preexisting.items() if o != r}
+    if renamed:
+        heads = batch_cat_file(repo_dir, [f"HEAD:{r}" for r in renamed])
+        preexisting = {r: o for r, o in preexisting.items() if r not in renamed or _renamed_live_equiv(base_blobs.get(f"{merge_base}:{o}"), heads.get(f"HEAD:{r}"))}
     ls_res = subprocess.run(
         ["git", "-C", repo_dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
          "ls-tree", "--name-only", merge_base, f"{inventory_dir}/", f"{live_tests_dir}/"],

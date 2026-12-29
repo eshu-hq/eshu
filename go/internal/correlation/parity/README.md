@@ -1,4 +1,4 @@
-# resolutionparity
+# parity
 
 Per-language call-resolution accuracy goldens and the CI parity gate for
 code-edge resolution provenance, plus the

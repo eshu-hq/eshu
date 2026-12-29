@@ -1,4 +1,4 @@
-# localhooks
+# hooks
 
 ## Purpose
 
