@@ -382,7 +382,7 @@ func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error, out
 	if waitErr != nil {
 		err := fmt.Errorf("gitsatellite: collect process exited: %w (stderr=%q)",
 			waitErr, SanitizeStderr(a.stderr.String(), stderrErrorDetailBytes))
-		if out.ctxErr == nil && !errors.Is(waitErr, context.Canceled) && !errors.Is(waitErr, context.DeadlineExceeded) {
+		if out.framesRead && out.ctxErr == nil && !errors.Is(waitErr, context.Canceled) && !errors.Is(waitErr, context.DeadlineExceeded) {
 			return &RepositoryCollectionError{Class: collector.QuarantineClassProcessExit, Err: err}
 		}
 		return err

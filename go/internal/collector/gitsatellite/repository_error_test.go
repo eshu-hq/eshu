@@ -58,6 +58,15 @@ func TestFinalizeDoesNotQuarantineBeforeAnyFrame(t *testing.T) {
 			t.Fatalf("readErr %v with no frames: err = %v, want fatal non-quarantinable", readErr, err)
 		}
 	}
+
+	waitErr := &exec.ExitError{}
+	err := finalizeFixture("exec format error\n").finalize(stream.Terminal{}, nil, waitErr, runOutcome{})
+	if err == nil || collector.IsQuarantinable(err) {
+		t.Fatalf("waitErr with no frames: err = %v, want fatal non-quarantinable", err)
+	}
+	if !errors.Is(err, waitErr) {
+		t.Fatalf("waitErr with no frames: cause not preserved: %v", err)
+	}
 }
 
 func TestFinalizeNeverQuarantinesCancellationOrHostFaults(t *testing.T) {
