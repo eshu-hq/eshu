@@ -26,23 +26,23 @@
 # fault-free baseline, cannot catch a family silently empty in ALL cells; the
 # absolute expected set can.
 sql_cassette="${repo_root}/testdata/cassettes/sqlrelationships/ifa-sql-family.json"
-sql_expected_edges="${repo_root}/go/internal/ifa/testdata/sqlrelationships/ifa-sql-family-expected-edges.json"
+sql_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/sqlrelationships/ifa-sql-family-expected-edges.json"
 sql_delta_cassette="${repo_root}/testdata/cassettes/sqlrelationships/ifa-sql-family-delta.json"
-sql_delta_expected_edges="${repo_root}/go/internal/ifa/testdata/sqlrelationships/ifa-sql-family-delta-live-expected-edges.json"
+sql_delta_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/sqlrelationships/ifa-sql-family-delta-live-expected-edges.json"
 
 # code_call_edges family cassette (#5991): the CALLS edge family, exact-set
 # asserted at five edges by both gates.
 code_call_cassette="${repo_root}/testdata/cassettes/codecalls/ifa-code-call-family.json"
-code_call_expected_edges="${repo_root}/go/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
+code_call_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
 
 # rationale_edges family cassette (#5998): the EXPLAINS edge family. Driven
 # into every cell of both gates; the delta cassette carries the generation-2
 # retract that must converge to exact-one EXPLAINS plus the exact surviving
 # Charge node, asserted against the full expected-record set (not a digest).
 rationale_cassette="${repo_root}/testdata/cassettes/rationale/ifa-rationale-family.json"
-rationale_expected_edges="${repo_root}/go/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json"
+rationale_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json"
 rationale_delta_cassette="${repo_root}/testdata/cassettes/rationale/ifa-rationale-family-delta.json"
-rationale_delta_expected_records="${repo_root}/go/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json"
+rationale_delta_expected_records="${repo_root}/go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json"
 
 # documentation_edges family cassette (#5994): a committed cassette exercising
 # the reducer's DOCUMENTS and DOCUMENTS_REPO (#12263) edge materialization,
@@ -51,7 +51,7 @@ rationale_delta_expected_records="${repo_root}/go/internal/ifa/testdata/rational
 # fault-injection gate cell_killworker_documentation and
 # cell_failgraphwrite_documentation back its manifest row's proof_gate claim.
 documentation_cassette="${repo_root}/testdata/cassettes/documentation/ifa-documentation-family.json"
-documentation_expected_edges="${repo_root}/go/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json"
+documentation_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json"
 
 # deployable_unit_edges family cassette (#5993). On the determinism gate this
 # is driven in its OWN standalone cell after the N-loop, not into the shared
@@ -62,7 +62,7 @@ documentation_expected_edges="${repo_root}/go/internal/ifa/testdata/documentatio
 # tests). On the fault-injection gate it is driven only by the three
 # deployable_unit-targeted cells, never by drive_all_cassettes.
 deployable_unit_cassette="${repo_root}/testdata/cassettes/deployableunit/ifa-deployable-unit-family.json"
-deployable_unit_expected_edges="${repo_root}/go/internal/ifa/testdata/deployableunit/ifa-deployable-unit-family-expected-edges.json"
+deployable_unit_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/deployableunit/ifa-deployable-unit-family-expected-edges.json"
 
 # codeowners_ownership_edges family cassette (#5992): the DECLARES_CODEOWNER
 # edge family, exact-set asserted at five edges by both gates. Driven uniformly
@@ -71,12 +71,12 @@ deployable_unit_expected_edges="${repo_root}/go/internal/ifa/testdata/deployable
 # fault-injection gate -- never by drive_all_cassettes, per that driver's rule
 # that a new family cassette must not join the shared drive.
 codeowners_cassette="${repo_root}/testdata/cassettes/codeowners/ifa-codeowners-family.json"
-codeowners_expected_edges="${repo_root}/go/internal/ifa/testdata/codeowners/ifa-codeowners-family-expected-edges.json"
+codeowners_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/codeowners/ifa-codeowners-family-expected-edges.json"
 
 # repo_dependency is resolver-owned and requires a fixture-only Platform
 # prerequisite after its first, deliberately gated drain.
 repo_dependency_cassette="${repo_root}/testdata/cassettes/repodependency/ifa-repo-dependency-family.json"
-repo_dependency_expected_edges="${repo_root}/go/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
+repo_dependency_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
 # submodule_pin_edges family cassette (#6002): the PINS_SUBMODULE edge family,
 # exact-set asserted by both gates. Driven uniformly into every N-cell on the
 # determinism gate (a plain reducer family needing no maintenance pass), and
@@ -84,7 +84,7 @@ repo_dependency_expected_edges="${repo_root}/go/internal/ifa/testdata/repodepend
 # -- never by drive_all_cassettes, per that driver's rule that a new family
 # cassette must not join the shared drive.
 submodule_pin_cassette="${repo_root}/testdata/cassettes/submodulepin/ifa-submodule-pin-family.json"
-submodule_pin_expected_edges="${repo_root}/go/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json"
+submodule_pin_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json"
 
 # inheritance_edges family cassette (#5996): the INHERITS / IMPLEMENTS /
 # OVERRIDES / ALIASES edge family, exact-set asserted at five edges by both
@@ -95,7 +95,7 @@ submodule_pin_expected_edges="${repo_root}/go/internal/ifa/testdata/submodulepin
 # drive_all_cassettes, per that driver's rule that a new family cassette must
 # not join the shared drive.
 inheritance_cassette="${repo_root}/testdata/cassettes/inheritance/ifa-inheritance-family.json"
-inheritance_expected_edges="${repo_root}/go/internal/ifa/testdata/inheritance/ifa-inheritance-family-expected-edges.json"
+inheritance_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/inheritance/ifa-inheritance-family-expected-edges.json"
 
 # shell_exec family cassette (#6001): the EXECUTES_SHELL edge family, exact-set
 # asserted at two edges by both gates. Two rather than three because
@@ -105,13 +105,13 @@ inheritance_expected_edges="${repo_root}/go/internal/ifa/testdata/inheritance/if
 # the determinism N-cells, targeted-only on the fault gate, never
 # drive_all_cassettes.
 shell_exec_cassette="${repo_root}/testdata/cassettes/shellexec/ifa-shell-exec-family.json"
-shell_exec_expected_edges="${repo_root}/go/internal/ifa/testdata/shellexec/ifa-shell-exec-family-expected-edges.json"
+shell_exec_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/shellexec/ifa-shell-exec-family-expected-edges.json"
 
 # workload_dependency is maintenance-backed too, but its prerequisite is the
 # three Repository DEPENDS_ON edges resolved from this family's own cassette.
 workload_dependency_cassette="${repo_root}/testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
-workload_dependency_expected_edges="${repo_root}/go/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-expected-edges.json"
-workload_dependency_repo_expected_edges="${repo_root}/go/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-repo-prerequisite-expected-edges.json"
+workload_dependency_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-expected-edges.json"
+workload_dependency_repo_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-repo-prerequisite-expected-edges.json"
 
 # symbol-runtime trio cassette (#5995 handles_route / #6000 runs_in / #5997
 # invokes_cloud_action): ONE shared cassette drives all three families --
@@ -123,9 +123,9 @@ workload_dependency_repo_expected_edges="${repo_root}/go/internal/ifa/testdata/w
 # fault gate, never drive_all_cassettes. Three SEPARATE expected-edge files
 # because each family asserts its own relationship type's exact set.
 symbol_runtime_cassette="${repo_root}/testdata/cassettes/symbolruntime/ifa-symbol-runtime-family.json"
-handles_route_expected_edges="${repo_root}/go/internal/ifa/testdata/handlesroute/ifa-handles-route-family-expected-edges.json"
-runs_in_expected_edges="${repo_root}/go/internal/ifa/testdata/runsin/ifa-runs-in-family-expected-edges.json"
-invokes_cloud_action_expected_edges="${repo_root}/go/internal/ifa/testdata/invokescloudaction/ifa-invokes-cloud-action-family-expected-edges.json"
+handles_route_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/handlesroute/ifa-handles-route-family-expected-edges.json"
+runs_in_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/runsin/ifa-runs-in-family-expected-edges.json"
+invokes_cloud_action_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/invokescloudaction/ifa-invokes-cloud-action-family-expected-edges.json"
 
 # kubernetes_namespace_environment, iam_instance_profile_role, iam_can_assume,
 # iam_can_perform, and workload_cloud_relationship (#6228) are the
@@ -154,37 +154,37 @@ invokes_cloud_action_expected_edges="${repo_root}/go/internal/ifa/testdata/invok
 # with iam_instance_profile_role and did exactly that (diagnosed live
 # 2026-09-27); it now drives aws:eshu-fixture-can-assume-account.
 kubernetes_namespace_environment_cassette="${repo_root}/testdata/cassettes/kubernetesnamespaceenvironment/ifa-kubernetes-namespace-environment-family.json"
-kubernetes_namespace_environment_expected_edges="${repo_root}/go/internal/ifa/testdata/kubernetesnamespaceenvironment/ifa-kubernetes-namespace-environment-family-expected-edges.json"
+kubernetes_namespace_environment_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/kubernetesnamespaceenvironment/ifa-kubernetes-namespace-environment-family-expected-edges.json"
 iam_instance_profile_role_cassette="${repo_root}/testdata/cassettes/iaminstanceprofilerole/ifa-iam-instance-profile-role-family.json"
-iam_instance_profile_role_expected_edges="${repo_root}/go/internal/ifa/testdata/iaminstanceprofilerole/ifa-iam-instance-profile-role-family-expected-edges.json"
+iam_instance_profile_role_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/iaminstanceprofilerole/ifa-iam-instance-profile-role-family-expected-edges.json"
 iam_can_assume_cassette="${repo_root}/testdata/cassettes/iamcanassume/ifa-iam-can-assume-family.json"
-iam_can_assume_expected_edges="${repo_root}/go/internal/ifa/testdata/iamcanassume/ifa-iam-can-assume-family-expected-edges.json"
+iam_can_assume_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/iamcanassume/ifa-iam-can-assume-family-expected-edges.json"
 iam_can_perform_cassette="${repo_root}/testdata/cassettes/iamcanperform/ifa-iam-can-perform-family.json"
-iam_can_perform_expected_edges="${repo_root}/go/internal/ifa/testdata/iamcanperform/ifa-iam-can-perform-family-expected-edges.json"
+iam_can_perform_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/iamcanperform/ifa-iam-can-perform-family-expected-edges.json"
 workload_cloud_relationship_cassette="${repo_root}/testdata/cassettes/workloadcloudrelationship/ifa-workload-cloud-relationship-family.json"
-workload_cloud_relationship_expected_edges="${repo_root}/go/internal/ifa/testdata/workloadcloudrelationship/ifa-workload-cloud-relationship-family-expected-edges.json"
+workload_cloud_relationship_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/workloadcloudrelationship/ifa-workload-cloud-relationship-family-expected-edges.json"
 iam_escalation_cassette="${repo_root}/testdata/cassettes/iamescalation/ifa-iam-escalation-family.json"
-iam_escalation_expected_edges="${repo_root}/go/internal/ifa/testdata/iamescalation/ifa-iam-escalation-family-expected-edges.json"
+iam_escalation_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/iamescalation/ifa-iam-escalation-family-expected-edges.json"
 ec2_uses_profile_cassette="${repo_root}/testdata/cassettes/ec2usesprofile/ifa-ec2-uses-profile-family.json"
-ec2_uses_profile_expected_edges="${repo_root}/go/internal/ifa/testdata/ec2usesprofile/ifa-ec2-uses-profile-family-expected-edges.json"
+ec2_uses_profile_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/ec2usesprofile/ifa-ec2-uses-profile-family-expected-edges.json"
 s3_logs_to_cassette="${repo_root}/testdata/cassettes/s3logsto/ifa-s3-logs-to-family.json"
-s3_logs_to_expected_edges="${repo_root}/go/internal/ifa/testdata/s3logsto/ifa-s3-logs-to-family-expected-edges.json"
+s3_logs_to_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/s3logsto/ifa-s3-logs-to-family-expected-edges.json"
 authenticates_vault_role_cassette="${repo_root}/testdata/cassettes/authenticatesvaultrole/ifa-authenticates-vault-role-family.json"
-authenticates_vault_role_expected_edges="${repo_root}/go/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges.json"
-authenticates_vault_role_live_expected_edges="${repo_root}/go/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges-live.json"
+authenticates_vault_role_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges.json"
+authenticates_vault_role_live_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/authenticatesvaultrole/ifa-authenticates-vault-role-family-expected-edges-live.json"
 uses_vault_policy_cassette="${repo_root}/testdata/cassettes/usesvaultpolicy/ifa-uses-vault-policy-family.json"
-uses_vault_policy_expected_edges="${repo_root}/go/internal/ifa/testdata/usesvaultpolicy/ifa-uses-vault-policy-family-expected-edges.json"
-uses_vault_policy_live_expected_edges="${repo_root}/go/internal/ifa/testdata/usesvaultpolicy/ifa-uses-vault-policy-family-expected-edges-live.json"
+uses_vault_policy_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/usesvaultpolicy/ifa-uses-vault-policy-family-expected-edges.json"
+uses_vault_policy_live_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/usesvaultpolicy/ifa-uses-vault-policy-family-expected-edges-live.json"
 grants_secret_read_cassette="${repo_root}/testdata/cassettes/grantssecretread/ifa-grants-secret-read-family.json"
-grants_secret_read_expected_edges="${repo_root}/go/internal/ifa/testdata/grantssecretread/ifa-grants-secret-read-family-expected-edges.json"
+grants_secret_read_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/grantssecretread/ifa-grants-secret-read-family-expected-edges.json"
 assumes_iam_role_cassette="${repo_root}/testdata/cassettes/assumesiamrole/ifa-assumes-iam-role-family.json"
-assumes_iam_role_expected_edges="${repo_root}/go/internal/ifa/testdata/assumesiamrole/ifa-assumes-iam-role-family-expected-edges.json"
-assumes_iam_role_live_expected_edges="${repo_root}/go/internal/ifa/testdata/assumesiamrole/ifa-assumes-iam-role-family-expected-edges-live.json"
+assumes_iam_role_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/assumesiamrole/ifa-assumes-iam-role-family-expected-edges.json"
+assumes_iam_role_live_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/assumesiamrole/ifa-assumes-iam-role-family-expected-edges-live.json"
 uses_service_account_cassette="${repo_root}/testdata/cassettes/usesserviceaccount/ifa-uses-service-account-family.json"
-uses_service_account_expected_edges="${repo_root}/go/internal/ifa/testdata/usesserviceaccount/ifa-uses-service-account-family-expected-edges.json"
-uses_service_account_live_expected_edges="${repo_root}/go/internal/ifa/testdata/usesserviceaccount/ifa-uses-service-account-family-expected-edges-live.json"
+uses_service_account_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/usesserviceaccount/ifa-uses-service-account-family-expected-edges.json"
+uses_service_account_live_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/usesserviceaccount/ifa-uses-service-account-family-expected-edges-live.json"
 kubernetes_correlation_cassette="${repo_root}/testdata/cassettes/kubernetescorrelation/ifa-kubernetes-correlation-family.json"
-kubernetes_correlation_expected_edges="${repo_root}/go/internal/ifa/testdata/kubernetescorrelation/ifa-kubernetes-correlation-family-expected-edges.json"
+kubernetes_correlation_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/kubernetescorrelation/ifa-kubernetes-correlation-family-expected-edges.json"
 # semantic_entity_containment family cassette (#8359, #6228 arbiter verdict
 # (a)): the repo-scoped four-edge CONTAINS family, driven through the shared
 # N={1,2,4} determinism cell via registry row 22. Like every cassette
@@ -197,13 +197,13 @@ kubernetes_correlation_expected_edges="${repo_root}/go/internal/ifa/testdata/kub
 # expected-edge variant (asserted on every backend since #10138) records the
 # canonical writer's stamp on those three pairs (scripts/lib/ifa_direct_family_live.sh).
 semantic_entity_containment_cassette="${repo_root}/testdata/cassettes/semanticentitycontainment/ifa-semantic-entity-containment-family.json"
-semantic_entity_containment_expected_edges="${repo_root}/go/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.json"
-semantic_entity_containment_expected_edges_nornicdb="${repo_root}/go/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.nornicdb.json"
+semantic_entity_containment_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.json"
+semantic_entity_containment_expected_edges_nornicdb="${repo_root}/go/tools/internal/ifa/testdata/semanticentitycontainment/ifa-semantic-entity-containment-family-expected-edges.nornicdb.json"
 # cloud_resource (#8358) is the predicate-scoped direct family: one cassette
 # carrying THREE scope generations (one per provider writer), each owning
 # its scope like every sibling above.
 cloud_resource_cassette="${repo_root}/testdata/cassettes/cloudresource/ifa-cloud-resource-family.json"
-cloud_resource_expected_edges="${repo_root}/go/internal/ifa/testdata/cloudresource/ifa-cloud-resource-family-expected-edges.json"
+cloud_resource_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/cloudresource/ifa-cloud-resource-family-expected-edges.json"
 # built_from (#6228 slice C live leaf): a projection of the compiled
 # BuiltFromFamilyOdu by construction (TestDirectFamilyCassettesMatchTheirCompiledOdu
 # holds it to that) -- one repository fact, four OCI manifest facts (two
@@ -212,7 +212,7 @@ cloud_resource_expected_edges="${repo_root}/go/internal/ifa/testdata/cloudresour
 # reference never confers build provenance (#5796). The single git
 # repository scope owns its own ACTIVE generation, like every sibling above.
 built_from_cassette="${repo_root}/testdata/cassettes/builtfrom/ifa-built-from-family.json"
-built_from_expected_edges="${repo_root}/go/internal/ifa/testdata/builtfrom/ifa-built-from-family-expected-edges.json"
+built_from_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/builtfrom/ifa-built-from-family-expected-edges.json"
 # cloud_resource_container_image (#6228 slice D live leaf): a projection of
 # the compiled CloudResourceContainerImageFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- five
@@ -226,7 +226,7 @@ built_from_expected_edges="${repo_root}/go/internal/ifa/testdata/builtfrom/ifa-b
 # single aws region scope owns its own ACTIVE generation, like every
 # sibling above.
 cloud_resource_container_image_cassette="${repo_root}/testdata/cassettes/cloudresourcecontainerimage/ifa-cloud-resource-container-image-family.json"
-cloud_resource_container_image_expected_edges="${repo_root}/go/internal/ifa/testdata/cloudresourcecontainerimage/ifa-cloud-resource-container-image-family-expected-edges.json"
+cloud_resource_container_image_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/cloudresourcecontainerimage/ifa-cloud-resource-container-image-family-expected-edges.json"
 # crossplane_satisfied_by (#6228, #12641, #13461): projection of compiled
 # CrossplaneSatisfiedByFamilyOdu (TestDirectFamilyCassettesMatchTheirCompiledOdu)
 # -- 2 repo, 12 file, and 12 content_entity facts (7 K8sResource in claims
@@ -237,7 +237,7 @@ cloud_resource_container_image_expected_edges="${repo_root}/go/internal/ifa/test
 # non-producers cover ambiguous, zero-match, core-group, and tombstone. Both
 # git scopes carry repo_id; platform gen must be ACTIVE before cross-scope read.
 crossplane_satisfied_by_cassette="${repo_root}/testdata/cassettes/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family.json"
-crossplane_satisfied_by_expected_edges="${repo_root}/go/internal/ifa/testdata/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json"
+crossplane_satisfied_by_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json"
 # derived_from (#6228 derived_from live leaf): a projection of the compiled
 # DerivedFromFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- one
@@ -247,7 +247,7 @@ crossplane_satisfied_by_expected_edges="${repo_root}/go/internal/ifa/testdata/cr
 # reference never confers derivation. The single git repository scope owns
 # its own ACTIVE generation, like every sibling above.
 derived_from_cassette="${repo_root}/testdata/cassettes/derivedfrom/ifa-derived-from-family.json"
-derived_from_expected_edges="${repo_root}/go/internal/ifa/testdata/derivedfrom/ifa-derived-from-family-expected-edges.json"
+derived_from_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/derivedfrom/ifa-derived-from-family-expected-edges.json"
 # observability_coverage (#6228 observability_coverage live leaf): a projection
 # of the compiled ObservabilityCoverageFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- five
@@ -259,7 +259,7 @@ derived_from_expected_edges="${repo_root}/go/internal/ifa/testdata/derivedfrom/i
 # rule, alarm naming an unscanned target). The single aws account scope owns
 # its own ACTIVE generation, like every sibling above.
 observability_coverage_cassette="${repo_root}/testdata/cassettes/obscoverage/ifa-observability-coverage-family.json"
-observability_coverage_expected_edges="${repo_root}/go/internal/ifa/testdata/obscoverage/ifa-observability-coverage-family-expected-edges.json"
+observability_coverage_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/obscoverage/ifa-observability-coverage-family-expected-edges.json"
 # code_interproc_evidence (#6228 code_interproc_evidence live leaf): a
 # projection of the compiled CodeInterprocEvidenceFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- one
@@ -275,7 +275,7 @@ observability_coverage_expected_edges="${repo_root}/go/internal/ifa/testdata/obs
 # The single git scope owns its generation and carries repo_id in scope
 # metadata (the projector keys content materialization off it).
 code_interproc_evidence_cassette="${repo_root}/testdata/cassettes/codeinterproc/ifa-code-interproc-evidence-family.json"
-code_interproc_evidence_expected_edges="${repo_root}/go/internal/ifa/testdata/codeinterproc/ifa-code-interproc-evidence-family-expected-edges.json"
+code_interproc_evidence_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/codeinterproc/ifa-code-interproc-evidence-family-expected-edges.json"
 # code_taint_evidence (#6228 code_taint_evidence live leaf): a
 # projection of the compiled CodeTaintEvidenceFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- one
@@ -293,7 +293,7 @@ code_interproc_evidence_expected_edges="${repo_root}/go/internal/ifa/testdata/co
 # carries repo_id in scope metadata (the projector keys content
 # materialization off it).
 code_taint_evidence_cassette="${repo_root}/testdata/cassettes/codetaint/ifa-code-taint-evidence-family.json"
-code_taint_evidence_expected_edges="${repo_root}/go/internal/ifa/testdata/codetaint/ifa-code-taint-evidence-family-expected-edges.json"
+code_taint_evidence_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/codetaint/ifa-code-taint-evidence-family-expected-edges.json"
 # runtime_declaration (#6228 runtime_declaration live leaf): a
 # projection of the compiled RuntimeDeclarationFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- one
@@ -311,7 +311,7 @@ code_taint_evidence_expected_edges="${repo_root}/go/internal/ifa/testdata/codeta
 # materializes zero edges. The single git scope owns its generation and
 # carries repo_id in scope metadata.
 runtime_declaration_cassette="${repo_root}/testdata/cassettes/runtimedeclaration/ifa-runtime-declaration-family.json"
-runtime_declaration_expected_edges="${repo_root}/go/internal/ifa/testdata/runtimedeclaration/ifa-runtime-declaration-family-expected-edges.json"  # advisory_group (#10466) globals: sibling sourced at file end (line cap)
+runtime_declaration_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/runtimedeclaration/ifa-runtime-declaration-family-expected-edges.json"  # advisory_group (#10466) globals: sibling sourced at file end (line cap)
 # incident_routing_evidence (#6228 incident_routing_evidence live leaf): a
 # projection of the compiled IncidentRoutingEvidenceFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- one
@@ -325,7 +325,7 @@ runtime_declaration_expected_edges="${repo_root}/go/internal/ifa/testdata/runtim
 # service-name-scoped declared read is race-free. The single PagerDuty
 # scope owns its own ACTIVE generation, like every sibling above.
 incident_routing_evidence_cassette="${repo_root}/testdata/cassettes/incidentrouting/ifa-incident-routing-evidence-family.json"
-incident_routing_evidence_expected_edges="${repo_root}/go/internal/ifa/testdata/incidentroutingevidence/ifa-incident-routing-evidence-family-expected-edges.json"
+incident_routing_evidence_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/incidentroutingevidence/ifa-incident-routing-evidence-family-expected-edges.json"
 # publishes (#6228 publishes live leaf): a projection of the compiled
 # PublishesFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- four
@@ -337,7 +337,7 @@ incident_routing_evidence_expected_edges="${repo_root}/go/internal/ifa/testdata/
 # produces it. The single package-registry scope owns its own ACTIVE
 # generation, like every sibling above.
 publishes_cassette="${repo_root}/testdata/cassettes/publishes/ifa-publishes-family.json"
-publishes_expected_edges="${repo_root}/go/internal/ifa/testdata/publishes/ifa-publishes-family-expected-edges.json"
+publishes_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/publishes/ifa-publishes-family-expected-edges.json"
 # security-group pair (#6228 secgroup-pair live leaf): ONE shared cassette
 # projecting the compiled SecurityGroupReachabilityFamilyOdu
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- three
@@ -350,8 +350,8 @@ publishes_expected_edges="${repo_root}/go/internal/ifa/testdata/publishes/ifa-pu
 # security-group-reachability scope owns its own ACTIVE generation, like
 # every sibling above.
 security_group_reachability_cassette="${repo_root}/testdata/cassettes/securitygroup/ifa-security-group-reachability-family.json"
-security_group_sg_rule_expected_edges="${repo_root}/go/internal/ifa/testdata/securitygroup/ifa-security-group-sg-rule-family-expected-edges.json"
-security_group_rule_endpoint_expected_edges="${repo_root}/go/internal/ifa/testdata/securitygroup/ifa-security-group-rule-endpoint-family-expected-edges.json"
+security_group_sg_rule_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/securitygroup/ifa-security-group-sg-rule-family-expected-edges.json"
+security_group_rule_endpoint_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/securitygroup/ifa-security-group-rule-endpoint-family-expected-edges.json"
 # s3_external_principal_grant (#6228 s3-grant live leaf): a projection of
 # the compiled S3ExternalPrincipalGrantFamilyOdu by construction
 # (TestDirectFamilyCassettesMatchTheirCompiledOdu holds it to that) -- four
@@ -361,7 +361,7 @@ security_group_rule_endpoint_expected_edges="${repo_root}/go/internal/ifa/testda
 # bucket proves a scanned node alone never gains an edge. The single
 # s3-grant scope owns its own ACTIVE generation, like every sibling above.
 s3_external_principal_grant_cassette="${repo_root}/testdata/cassettes/s3grant/ifa-s3-external-principal-grant-family.json"
-s3_external_principal_grant_expected_edges="${repo_root}/go/internal/ifa/testdata/s3grant/ifa-s3-external-principal-grant-family-expected-edges.json"
+s3_external_principal_grant_expected_edges="${repo_root}/go/tools/internal/ifa/testdata/s3grant/ifa-s3-external-principal-grant-family-expected-edges.json"
 
 # ifa_family_fixtures_require fails fast, before any Compose stack is started,
 # when a committed fixture is missing. Each message names the specific fixture

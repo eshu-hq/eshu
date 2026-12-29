@@ -14,9 +14,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/testutil/repodepfixture"
 )
 
 const (
@@ -113,7 +113,7 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 		}
 	}
 
-	odu, _, _ := seedRelationshipFamilyProofOdu(t, ctx, proof.scoped)
+	proofFacts, _, _ := seedRelationshipFamilyProofOdu(t, ctx, proof.scoped)
 	partitions, err := backfill.LoadActiveScopeGenerationPartitions(ctx, SQLDB{DB: proof.scoped})
 	if err != nil {
 		t.Fatalf("load local proof partitions: %v", err)
@@ -122,9 +122,9 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load local proof repositories: %v", err)
 	}
-	expectedEvidence := relationships.DedupeEvidenceFacts(ifa.DiscoveredEvidence(odu))
+	expectedEvidence := relationships.DedupeEvidenceFacts(repodepfixture.DiscoveredEvidence(proofFacts))
 	expected := relationshipFamilyBinaryProofExpected{
-		facts:          int64(len(odu.Facts)),
+		facts:          int64(len(proofFacts)),
 		references:     countRelationshipFamilyBinaryProofRows(t, ctx, proof.scoped, "relationship_reference_candidate_keys"),
 		partitions:     int64(len(partitions)),
 		loaded:         84,

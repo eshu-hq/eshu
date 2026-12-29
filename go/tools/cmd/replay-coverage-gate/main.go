@@ -12,10 +12,10 @@ import (
 	"path/filepath"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/cigates"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
-	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
 
 func main() {

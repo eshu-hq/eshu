@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	impactdigest "github.com/eshu-hq/eshu/go/internal/ifa/impact/digest"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
 
 // The faults, the duplicate delivery and the write-stop assertions of the impact family (#10880 PR-C2; arbiter-impact-

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // runLayers prints the "Gates by layer" section of the generated CI gates

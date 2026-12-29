@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 // fakeEdgeReader is an in-memory graphdump.Reader for the hermetic
@@ -354,7 +354,7 @@ func builtFromScopedEdge(fromUID, toID, scopeID string) graphdump.Edge {
 
 // builtFromScopedExpected is the two-edge built_from fixture shape with
 // scope_id pinned in identity, mirroring
-// go/internal/ifa/testdata/builtfrom/ifa-built-from-family-expected-edges.json.
+// go/tools/internal/ifa/testdata/builtfrom/ifa-built-from-family-expected-edges.json.
 func builtFromScopedExpected(scopeID string) []materializededges.ExpectedEdge {
 	return []materializededges.ExpectedEdge{
 		{

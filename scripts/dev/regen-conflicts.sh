@@ -71,7 +71,7 @@ tab="$(printf '\t')"
 # gate above it). regenerate: values are double-quoted and carry no double
 # quotes or backslash escapes themselves, so the raw text the awk reads is
 # byte-identical to the YAML-decoded value Go's Load sees — see the field's
-# doc comment in go/internal/cigates/registry.go.
+# doc comment in go/tools/internal/cigates/registry.go.
 regen_map_extract() {
 	local root="$1" frag line
 	local frags

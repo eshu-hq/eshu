@@ -22,7 +22,7 @@ LIVE_TESTS_DIR = "specs/live-tests.d"
 CONTRACT_SPEC = "scripts/lib/postgres_scheduled_contract.py"
 PR_WORKFLOW_SPEC = "specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
 POSTGRES_STORAGE_PREFIX = "go/internal/storage/postgres/"
-LOCKSTEP_GENERATED_GO = "go/internal/cigates/lockstep_manifest_generated.go"
+LOCKSTEP_GENERATED_GO = "go/tools/internal/cigates/lockstep_manifest_generated.go"
 LOCKSTEP_MANIFEST_TXT = "specs/ci-docs-lockstep-paths.txt"
 LOCKSTEP_GENERATOR_SH = "scripts/generate-ci-lockstep.sh"
 

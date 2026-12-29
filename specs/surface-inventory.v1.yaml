@@ -367,7 +367,7 @@ surfaces:
       fact_kinds: [gcp_cloud_relationship, gcp_cloud_resource, gcp_collection_warning, gcp_dns_record, gcp_iam_permission_policy, gcp_iam_policy_observation, gcp_iam_principal, gcp_iam_trust_policy, gcp_image_reference, gcp_tag_observation]
       projection_surfaces: [cloud_asset_resolution, dns_record_materialization, secrets_iam_trust_chain, supply_chain_impact]
       read_surfaces: [GET /api/v0/cloud/dns-records, GET /api/v0/cloud/inventory, GET /api/v0/cloud/resource-types, GET /api/v0/cloud/resources, GET /api/v0/cloud/resources/summary, count_cloud_resources, get_cloud_inventory, list_cloud_resource_types, list_cloud_resources, list_dns_records]
-      proof_gates: [cd go && go test ./internal/synth/gcp ./internal/reducer/... ./internal/query -count=1]
+      proof_gates: [(cd go/tools && go test ./internal/synth/gcp -count=1) && (cd go && go test ./internal/reducer/... ./internal/query -count=1)]
       fixture_refs: [testdata/cassettes/gcpcloud, docs/public/reference/gcp-cloud-collector-contract.md]
       truth_profile: provider_gated
   - category: collector

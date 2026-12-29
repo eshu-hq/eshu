@@ -449,7 +449,7 @@ require "workflow writes coverage profile at workspace root" 'ESHU_CODE_COVERAGE
 require "workflow uploads report artifact" "code-coverage-report" "${workflow}"
 require "workflow safe for forks" "permissions:" "${workflow}"
 # The generator step's eshu-deploy checkout and env (#10903) are checked from
-# parsed YAML by TestWorkflowDeployCheckoutsMatchPin in go/internal/cigates.
+# parsed YAML by TestWorkflowDeployCheckoutsMatchPin in go/tools/internal/cigates.
 
 require "ci gate registry workflow ref" "file: code-coverage-report.yml" "${registry}"
 

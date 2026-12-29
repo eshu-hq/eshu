@@ -17,9 +17,9 @@ prepr="${repo_root}/scripts/dev/pre-pr.sh"
 fail() { printf 'test-verify-replay-tier: %s\n' "$*" >&2; exit 1; }
 
 has_serialized_package_command() {
-	rg --quiet \
-		'^[[:space:]]*go test -p=1 \./internal/replay/offlinetier/ \./internal/reducer/\.\.\. \\$' \
-		"$1"
+	rg --quiet '^[[:space:]]*go test -p=1 "\$2" \\$' "$1" &&
+		rg --quiet '^[[:space:]]*run_tier_pkg go/tools \./internal/replay/offlinetier/ &&$' "$1" &&
+		rg --quiet '^[[:space:]]*run_tier_pkg go \./internal/reducer/\.\.\.$' "$1"
 }
 
 # has_rg_nonvacuity_guard checks the gate refuses to run without rg rather than
@@ -207,6 +207,7 @@ has_prepr_selector_parity() {
 	for required_path in \
 		'go/cmd/(ingester|projector)/' \
 		'go/internal/(replay|reducer|storage/cypher|projector|graph|runtime)/' \
+		'go/tools/internal/replay/' \
 		'testdata/cassettes/(replayoffline|replaydelta)/' \
 		'scripts/(verify-replay-tier|test-verify-replay-tier)\.sh' \
 		'scripts/dev/pre-pr\.sh' \

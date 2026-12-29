@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package offlinetier_test
+
+// delta_tier_live_test.go contains the real-backend (ESHU_REPLAY_TIER_LIVE=1)
+// tests for R-17 delta/multi-generation/tombstone correctness. These tests drive
+// the production canonical writer against a real Neo4j backend, proving retraction,
+// supersession, and idempotency on the actual graph backend. They skip cleanly
+// when the environment gate is unset so the default `go test` pass needs no Docker.
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/graph"
+	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
+)
+
+// TestDeltaTombstoneGraphTruth is the real-backend half of R-17. It:
+//  1. Writes gen1 (alpha, beta, gamma) via the production canonical writer.
+//  2. Writes gen2 (alpha, beta, delta; gamma tombstoned) with FirstGeneration=false.
+//  3. Reads back and asserts:
+//     - gamma is GONE (count=0): retraction worked.
+//     - alpha, beta, delta are PRESENT (count=1 each).
+//     - edge-child survives while its old edge-parent-a CONTAINS edge is gone
+//     and its new edge-parent-b CONTAINS edge is present.
+//     - repo name == "replay-delta-tombstone-v2" (supersession).
+//  4. Replays gen2 a second time (idempotency): graph is unchanged.
+//
+// SKIPs cleanly unless ESHU_REPLAY_TIER_LIVE=1 and Bolt env is configured.
+func TestDeltaTombstoneGraphTruth(t *testing.T) {
+	if !liveTierEnabled() {
+		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the delta/tombstone tier against a real Neo4j", liveTierEnv)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+
+	exec, writer := openDeltaLiveBackend(ctx, t)
+
+	cleanupDeltaScope(ctx, t, exec)
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cleanCancel()
+		cleanupDeltaScope(cleanCtx, t, exec)
+	})
+
+	// Write gen1.
+	src := loadDeltaCassette(t)
+	gen1, ok, err := src.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("read gen1: err=%v ok=%v", err, ok)
+	}
+	gen2, ok, err := src.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("read gen2: err=%v ok=%v", err, ok)
+	}
+
+	// One call drains gen1 and gen2 exactly once; dm.Gen1 is the baseline
+	// materialization to write first (re-deriving it would drain gen1's already
+	// closed fact channel a second time and yield an empty generation).
+	dm, err := offlinetier.DeltaMaterializationFromGenerations(gen1, gen2)
+	if err != nil {
+		t.Fatalf("DeltaMaterializationFromGenerations: %v", err)
+	}
+
+	if err := writer.Write(ctx, dm.Gen1); err != nil {
+		t.Fatalf("write gen1: %v", err)
+	}
+
+	// Verify gen1 state: gamma and its incoming CONTAINS edge must be present
+	// before the delta write.
+	assertDeltaDirCount(ctx, t, exec, deltaRepoPath+"/gamma", 1, "gen1 pre-delta: gamma present")
+	assertDeltaIncomingContainsCount(
+		ctx, t, exec, deltaRepoPath+"/gamma", 1,
+		"gen1 pre-delta: gamma CONTAINS edge present",
+	)
+	assertDeltaDirectoryContainsEdgeCount(
+		ctx, t, exec,
+		deltaRepoPath+"/edge-parent-a",
+		deltaRepoPath+"/edge-parent-a/edge-child",
+		1,
+		"gen1 pre-delta: old edge-parent-a CONTAINS edge present",
+	)
+	assertDeltaDirectoryContainsEdgeCount(
+		ctx, t, exec,
+		deltaRepoPath+"/edge-parent-b",
+		deltaRepoPath+"/edge-parent-a/edge-child",
+		0,
+		"gen1 pre-delta: new edge-parent-b CONTAINS edge absent",
+	)
+	assertDeltaGitlabNeedsEdgeCount(
+		ctx, t, exec,
+		deltaGitlabTestJobUID,
+		deltaGitlabBuildJobUID,
+		1,
+		"gen1 pre-delta: test job NEEDS build",
+	)
+	assertDeltaGitlabNeedsEdgeCount(
+		ctx, t, exec,
+		deltaGitlabTestJobUID,
+		deltaGitlabDeployJobUID,
+		0,
+		"gen1 pre-delta: test job does not NEED deploy yet",
+	)
+
+	// Write gen2 (retraction enabled: FirstGeneration=false).
+	if err := writer.Write(ctx, dm.Gen2); err != nil {
+		t.Fatalf("write gen2: %v", err)
+	}
+
+	assertDeltaGraphTruth(ctx, t, exec, dm)
+
+	// --- Idempotency: replay gen2 a second time ---
+	src2 := loadDeltaCassette(t)
+	gen1b, _, _ := src2.Next(context.Background())
+	gen2b, _, _ := src2.Next(context.Background())
+	dm2, err := offlinetier.DeltaMaterializationFromGenerations(gen1b, gen2b)
+	if err != nil {
+		t.Fatalf("DeltaMaterializationFromGenerations (idempotency): %v", err)
+	}
+	if err := writer.Write(ctx, dm2.Gen2); err != nil {
+		t.Fatalf("write gen2 second time (idempotency): %v", err)
+	}
+	assertDeltaGraphTruth(ctx, t, exec, dm2)
+	t.Log("idempotency: second gen2 write produced identical graph truth")
+}
+
+// TestDeltaTombstoneNegativeControlBrokenRetraction is the negative control that
+// proves the gate has TEETH. It writes gen2 with FirstGeneration=true (the
+// broken-retraction class: retract phase is suppressed) and asserts gamma is
+// STILL present — the held-pending-retract bug class (#3859). It then proves a
+// correct gen2 (FirstGeneration=false) DOES remove gamma.
+func TestDeltaTombstoneNegativeControlBrokenRetraction(t *testing.T) {
+	if !liveTierEnabled() {
+		t.Skipf("set %s=1 to run the broken-retraction negative control against a real Neo4j", liveTierEnv)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+
+	exec, writer := openDeltaLiveBackend(ctx, t)
+
+	cleanupDeltaScope(ctx, t, exec)
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cleanCancel()
+		cleanupDeltaScope(cleanCtx, t, exec)
+	})
+
+	// Write gen1 (FirstGeneration=true, all three dirs present).
+	src := loadDeltaCassette(t)
+	gen1, ok, err := src.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("read gen1: err=%v ok=%v", err, ok)
+	}
+	gen2, ok, err := src.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("read gen2: err=%v ok=%v", err, ok)
+	}
+
+	// Single drain of gen1/gen2; write the baseline via dm.Gen1.
+	dm, err := offlinetier.DeltaMaterializationFromGenerations(gen1, gen2)
+	if err != nil {
+		t.Fatalf("DeltaMaterializationFromGenerations: %v", err)
+	}
+	if err := writer.Write(ctx, dm.Gen1); err != nil {
+		t.Fatalf("write gen1: %v", err)
+	}
+
+	// BROKEN retraction: force FirstGeneration=true on gen2. This suppresses the
+	// retract phase — exactly the #3859 held-pending-retract class.
+	brokenGen2 := dm.Gen2
+	brokenGen2.FirstGeneration = true // DELIBERATELY BROKEN
+
+	if err := writer.Write(ctx, brokenGen2); err != nil {
+		t.Fatalf("write broken gen2: %v", err)
+	}
+
+	// Negative control: with broken retraction gamma must still be present.
+	gammaAfterBroken, err := exec.count(
+		ctx,
+		`MATCH (d:Directory {path: $path}) RETURN count(d)`,
+		map[string]any{"path": deltaRepoPath + "/gamma"},
+	)
+	if err != nil {
+		t.Fatalf("count gamma after broken retraction: %v", err)
+	}
+	if gammaAfterBroken == 0 {
+		t.Fatal("negative control broken: gamma removed with FirstGeneration=true — retraction should be suppressed but is not")
+	}
+	t.Logf("negative control confirmed: gamma count=%d after broken-retraction (node not removed)", gammaAfterBroken)
+
+	// Prove correct gen2 (FirstGeneration=false) DOES remove gamma.
+	cleanupDeltaScope(ctx, t, exec)
+
+	src2 := loadDeltaCassette(t)
+	gen1c, _, _ := src2.Next(context.Background())
+	gen2c, _, _ := src2.Next(context.Background())
+
+	dmC, err := offlinetier.DeltaMaterializationFromGenerations(gen1c, gen2c)
+	if err != nil {
+		t.Fatalf("DeltaMaterializationFromGenerations (re-run): %v", err)
+	}
+	if err := writer.Write(ctx, dmC.Gen1); err != nil {
+		t.Fatalf("write gen1 (re-run): %v", err)
+	}
+	if err := writer.Write(ctx, dmC.Gen2); err != nil {
+		t.Fatalf("write correct gen2 (re-run): %v", err)
+	}
+
+	gammaAfterCorrect, err := exec.count(
+		ctx,
+		`MATCH (d:Directory {path: $path}) RETURN count(d)`,
+		map[string]any{"path": deltaRepoPath + "/gamma"},
+	)
+	if err != nil {
+		t.Fatalf("count gamma after correct retraction: %v", err)
+	}
+	if gammaAfterCorrect != 0 {
+		t.Fatalf("correct gen2 left gamma in graph (count=%d) — retraction broken", gammaAfterCorrect)
+	}
+	t.Logf("negative control verified: correct gen2 removed gamma (count=%d)", gammaAfterCorrect)
+}
+
+// --- live-backend helpers for delta tier ---
+
+// openDeltaLiveBackend opens the real Neo4j driver, applies the Neo4j schema,
+// and returns the liveExecutor and CanonicalNodeWriter.
+func openDeltaLiveBackend(ctx context.Context, t *testing.T) (liveExecutor, *cypher.CanonicalNodeWriter) {
+	t.Helper()
+
+	driver, cfg, err := runtimecfg.OpenNeo4jDriver(ctx, os.Getenv)
+	if err != nil {
+		t.Fatalf("open Bolt driver: %v", err)
+	}
+	t.Cleanup(func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer closeCancel()
+		_ = driver.Close(closeCtx)
+	})
+
+	exec := newLiveExecutor(driver, cfg.DatabaseName)
+
+	if err := graph.EnsureSchemaWithBackendStrict(ctx, exec, nil, graph.SchemaBackendNeo4j); err != nil {
+		t.Fatalf("ensure schema: %v", err)
+	}
+
+	writer := cypher.NewCanonicalNodeWriter(exec, 500, nil).
+		WithEntityContainmentInEntityUpsert().
+		WithBatchedEntityContainmentInEntityUpsert()
+	return exec, writer
+}
+
+// assertDeltaGraphTruth reads back the graph after a gen2 delta write and asserts:
+//   - tombstoned directories are GONE (count=0).
+//   - tombstoned directories have no incoming CONTAINS edge (count=0).
+//   - surviving directories are PRESENT (count=1 each).
+//   - moved edge-child keeps its Directory node, loses the old parent edge, and
+//     gains the new parent edge.
+//   - repository name == "replay-delta-tombstone-v2" (supersession).
+func assertDeltaGraphTruth(ctx context.Context, t *testing.T, exec liveExecutor, dm offlinetier.DeltaMaterialization) {
+	t.Helper()
+
+	for _, tombstonedPath := range dm.TombstonedDirectoryPaths {
+		assertDeltaDirCount(ctx, t, exec, tombstonedPath, 0, "tombstoned directory must be absent after gen2 write")
+		assertDeltaIncomingContainsCount(
+			ctx, t, exec, tombstonedPath, 0,
+			"tombstoned directory CONTAINS edge must be absent after gen2 write",
+		)
+	}
+	assertNoAnonymousDeltaDirectoryShells(ctx, t, exec)
+	for _, d := range dm.Gen2.Directories {
+		assertDeltaDirCount(ctx, t, exec, d.Path, 1, "surviving directory must be present after gen2 write")
+	}
+	assertDeltaDirectoryContainsEdgeCount(
+		ctx, t, exec,
+		deltaRepoPath+"/edge-parent-a",
+		deltaRepoPath+"/edge-parent-a/edge-child",
+		0,
+		"old edge-parent-a CONTAINS edge must be absent after gen2 write",
+	)
+	assertDeltaDirectoryContainsEdgeCount(
+		ctx, t, exec,
+		deltaRepoPath+"/edge-parent-b",
+		deltaRepoPath+"/edge-parent-a/edge-child",
+		1,
+		"new edge-parent-b CONTAINS edge must be present after gen2 write",
+	)
+	assertDeltaGitlabNeedsEdgeCount(
+		ctx, t, exec,
+		deltaGitlabTestJobUID,
+		deltaGitlabBuildJobUID,
+		0,
+		"old test->build NEEDS edge must be absent after gen2 write",
+	)
+	assertDeltaGitlabNeedsEdgeCount(
+		ctx, t, exec,
+		deltaGitlabTestJobUID,
+		deltaGitlabDeployJobUID,
+		1,
+		"new test->deploy NEEDS edge must be present after gen2 write",
+	)
+
+	repoNameCount, err := exec.count(
+		ctx,
+		`MATCH (r:Repository {id: $repo_id, name: $name}) RETURN count(r)`,
+		map[string]any{"repo_id": deltaRepoID, "name": "replay-delta-tombstone-v2"},
+	)
+	if err != nil {
+		t.Fatalf("count repository with gen2 name: %v", err)
+	}
+	if repoNameCount != 1 {
+		t.Fatalf("supersession: repo with gen2 name count = %d, want 1", repoNameCount)
+	}
+	t.Log("supersession: repository name updated to replay-delta-tombstone-v2")
+}

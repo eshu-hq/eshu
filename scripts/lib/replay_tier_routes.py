@@ -115,6 +115,7 @@ PREPR_SELECTOR = (
     r"^(go/cmd/(ingester|projector)/"
     r"|go/internal/(replay|reducer|storage/cypher"
     r"|projector|graph|runtime)/"
+    r"|go/tools/internal/replay/"
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
     r"|scripts/(verify-replay-tier|test-verify-replay-tier)\.sh"
     r"|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh"

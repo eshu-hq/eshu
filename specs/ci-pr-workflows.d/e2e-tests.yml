@@ -44,9 +44,9 @@ workflows:
   - go/tools/internal/deploy/testdata/8871-eshu-deploy-census.md
   - go/tools/internal/deploy/testdata/8871-eshu-deploy-contract.md
   - go/internal/facts/FACT_KIND_REGISTRIES.md
-  - go/internal/ifa/README.md
-  - go/internal/ifa/materializededges/README.md
-  - go/internal/ifa/testdata/5998-rationale-relative-path.md
+  - go/tools/internal/ifa/README.md
+  - go/tools/internal/ifa/materializededges/README.md
+  - go/tools/internal/ifa/testdata/5998-rationale-relative-path.md
   - go/internal/projector/access/posture/README.md
   - go/internal/reducer/README.md
   - go/internal/reducer/awscloud/README.md

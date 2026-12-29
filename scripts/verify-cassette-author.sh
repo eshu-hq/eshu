@@ -32,7 +32,7 @@ fail() { printf 'verify-cassette-author: %s\n' "$*" >&2; exit 1; }
 source "${private_data_lib}"
 cassette_private_data_scan "${repo_root}/testdata/cassettes"
 
-cd "$go_dir"
+cd "$go_dir/tools"
 export GOCACHE="${GOCACHE:-${go_dir}/.gocache}"
 
 go test ./internal/replay/schema -count=1 \

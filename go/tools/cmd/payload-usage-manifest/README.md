@@ -58,7 +58,7 @@ unless it is intentionally reviewed into that shrinking list.
 | `-schema-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/schema` | Checked-in JSON Schemas (the gate's declared-field source of truth) |
 | `-loader-dir` | `<repo-root>/go/internal/storage/postgres` | Loader/persistence source directory |
 | `-relationships-dir` | `<repo-root>/go/internal/relationships` | Relationship evidence source directory |
-| `-replay-dir` | `<repo-root>/go/internal/replay/offlinetier` | Replay/offline-tier source directory |
+| `-replay-dir` | `<repo-root>/go/tools/internal/replay/offlinetier` | Replay/offline-tier source directory |
 | `-aws-struct-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/aws/v1` | Typed AWS struct package |
 | `-iam-struct-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/iam/v1` | Typed IAM struct package |
 | `-incident-struct-dir` | `pinned github.com/eshu-hq/eshu-sdk/factschema/incident/v1` | Typed incident struct package |
@@ -83,12 +83,12 @@ cd go && go test ./internal/reducer -run TestPayloadUsageManifest -count=1
 ```
 
 which calls `payloadusage.Gate` directly from inside the reducer package
-(see `go/internal/reducer/payload_usage_manifest_test.go`), so a red result
+(see `go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go`), so a red result
 is investigated from inside the package whose handlers it is checking.
 
 ## Dependencies
 
-Standard library plus `github.com/eshu-hq/eshu/go/internal/payloadusage`. No
+Standard library plus `github.com/eshu-hq/eshu/go/tools/internal/payloadusage`. No
 git, network, Postgres, or graph-backend dependency.
 
 ## Telemetry

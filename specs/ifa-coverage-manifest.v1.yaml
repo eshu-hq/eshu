@@ -1,8 +1,8 @@
 # Ifá coverage manifest (P1, issue #4394, epic #4389).
 #
 # This is the curated, reviewable mapping from each derived Ifá surface to the
-# cataloged Odù that proves it. go/internal/ifa's RunCoverage enumerates the
-# derived surfaces from Derive's output (go/internal/ifa/expectations.go) —
+# cataloged Odù that proves it. go/tools/internal/ifa's RunCoverage enumerates the
+# derived surfaces from Derive's output (go/tools/internal/ifa/expectations.go) —
 # one surface per fact-kind-registry entry, plus one per B-12
 # evidence-narrowed required correlation (an rc-* with a non-empty
 # evidence_kinds filter) — and reports any surface with no entry here as
@@ -16,12 +16,12 @@
 #                                  evidence_kinds)
 #
 # scenario is always "odu": every entry's ref must name an Odù returned by
-# Catalog()/CatalogByName() in go/internal/ifa/catalog_seed.go. Unlike the
+# Catalog()/CatalogByName() in go/tools/internal/ifa/catalog_seed.go. Unlike the
 # replay-coverage manifest, no other scenario kind is valid here — RunCoverage
 # rejects any entry that isn't scenario: odu as a required finding regardless
 # of blocking mode.
 #
-# Resolution semantics (see go/internal/ifa/coverage.go's OduResolver):
+# Resolution semantics (see go/tools/internal/ifa/coverage.go's OduResolver):
 #   fact_kind:K            -> true iff ref names a cataloged Odù carrying at
 #                              least one fact of kind K AND that Odù's facts of
 #                              kind K validate against the fixturepack schema
@@ -37,15 +37,15 @@
 # Only seed a row here once the referenced Odù is genuinely green under those
 # rules (the C-1 seed-only-green-rows philosophy) — an aspirational binding
 # belongs on the uncovered worklist, never in this file. See
-# go/internal/ifa/coverage_falsegreen_test.go for the proof this file's
+# go/tools/internal/ifa/coverage_falsegreen_test.go for the proof this file's
 # narrowed_correlation:rc-29 row cannot be satisfied by the wrong Odù or by an
 # unfiltered correlation.
 #
 # The five odu:demo-org-roundtrip rows (issue #4804, the W6 terminal "contract
 # system alive" proof) use proof_gate: ifa-contract-layer like every other row.
 # That advisory gate's `go test ./internal/ifa` is what re-runs
-# RoundTripTypedPayloads (go/internal/ifa/roundtrip.go) on any change under
-# go/internal/ifa or go/internal/synth/gcp, proving each emitted gcp_* fact the
+# RoundTripTypedPayloads (go/tools/internal/ifa/roundtrip.go) on any change under
+# go/tools/internal/ifa or go/tools/internal/synth/gcp, proving each emitted gcp_* fact the
 # demo-org synthetic generator produces survives Encode -> factschema Decode ->
 # re-Encode byte-identically. The golden-corpus gate is NOT the enforcement gate
 # for these rows: it replays the committed testdata cassette (not the generator)

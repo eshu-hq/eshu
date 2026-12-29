@@ -88,7 +88,7 @@ The third anchor category is the code the validator is built from, not the data
 it reads: this package and every first-party package it imports, listed in
 `validatorCodeDeps`. `cigates.MatchGlob` and `cigates.DornyFiltersFile` decide what
 `gate_trigger_gap` reports, so a semantic change to either alters this gate's
-verdict — yet neither trigger set named `go/internal/cigates`, so a
+verdict — yet neither trigger set named `go/tools/internal/cigates`, so a
 cigates-only change never selected the gate. This package's own directory is
 anchored for the same reason one layer in: no `go test` proof ref names it, so
 the package half of the check never demanded it, and dropping it from both

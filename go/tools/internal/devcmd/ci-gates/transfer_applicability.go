@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // fullCodeApplicable reads the trusted caller's code filter. This exact

@@ -65,10 +65,13 @@ else
 	[[ -d "${go_dir}" ]] || die "go directory not found at ${go_dir} (repo_root=${repo_root}, pwd=$(pwd), source=${BASH_SOURCE[0]})"
 	# discover_benchmark_packages prints the ./-prefixed package dirs (relative to
 	# go/) that contain a benchmark. rg prints absolute paths under ${go_dir}; strip
-	# that prefix and the filename to get the package directory.
+	# that prefix and the filename to get the package directory. Exclude the nested
+	# go/tools module so parent-module `go test` never fails trying to load packages
+	# outside github.com/eshu-hq/eshu/go (#13507).
 	discover_benchmark_packages() {
 		rg -l "$@" --glob '*_test.go' '^func Benchmark' "${go_dir}" |
 			sed "s#^${go_dir}/##; s#/[^/]*\$##" |
+			awk '$0 != "tools" && $0 !~ /^tools\//' |
 			sort -u |
 			sed 's#^#./#'
 	}

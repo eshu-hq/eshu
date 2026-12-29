@@ -27,13 +27,13 @@ import (
 // that test, and the one the #6189 code needs.
 
 // mirroredAwaitExitCode reads one mirrored constant out of
-// internal/cigates/requiredworkflow_publisher.go by parsing the file, not by
+// go/tools/internal/cigates/requiredworkflow_publisher.go by parsing the file, not by
 // searching it for a string. A fixed-string search would still pass if the
 // declaration were commented out or moved into dead code.
 func mirroredAwaitExitCode(t *testing.T, name string) int {
 	t.Helper()
 
-	path := filepath.Join(repoRoot(t), "go", "internal", "cigates", "requiredworkflow_publisher.go")
+	path := filepath.Join(repoRoot(t), "go", "tools", "internal", "cigates", "requiredworkflow_publisher.go")
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 	if err != nil {
 		t.Fatalf("parse %s: %v", path, err)

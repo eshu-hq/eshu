@@ -93,7 +93,7 @@ done
 # block- and flow-style YAML enforce the same contract. Its deletion fixture
 # proves that a missing path is still rejected.
 (
-	cd "${repo_root}/go" || exit
+	cd "${repo_root}/go/tools" || exit
 	go test ./internal/cigates -run '^TestIfaDeterminismWorkflowPath' -count=1
 ) || fail "IFA registry triggers are missing from the workflow's pull_request.paths"
 

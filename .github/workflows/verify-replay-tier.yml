@@ -33,6 +33,7 @@ on:
     paths:
       - 'go/cmd/ingester/**'
       - 'go/internal/replay/**'
+      - 'go/tools/internal/replay/**'
       - 'go/internal/reducer/**'
       - 'go/internal/storage/cypher/**'
       - 'go/internal/projector/**'

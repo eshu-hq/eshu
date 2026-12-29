@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // prPlan is the versioned, fail-closed interface consumed by the central PR

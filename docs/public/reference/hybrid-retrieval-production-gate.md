@@ -10,7 +10,7 @@ which defines *when the route may serve* a real embedder-backed path. This gate
 defines *when that path is good enough to call production-grade*, with measured
 thresholds.
 
-The published thresholds are contract-pinned in `go/internal/perfcontract/hybrid.go`
+The published thresholds are contract-pinned in `go/tools/internal/perfcontract/hybrid.go`
 so the doc and the performance contract cannot drift.
 
 ## Truth boundary
@@ -52,7 +52,7 @@ provider** profile can reach `production_ready`.
 | Min vector coverage | 0.95 | 0.98 |
 | False canonical claims | 0 | 0 |
 
-These numbers are contract-pinned in `go/internal/perfcontract/hybrid.go`.
+These numbers are contract-pinned in `go/tools/internal/perfcontract/hybrid.go`.
 Recall, precision, and nDCG are measured at the
 suite's bounded `limit`; p95 is the per-query latency budget; vector coverage is
 the fraction of in-scope documents with a compatible current vector.

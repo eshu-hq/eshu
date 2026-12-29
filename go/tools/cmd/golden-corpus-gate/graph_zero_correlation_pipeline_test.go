@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // A zero correlation currently reports what the GRAPH looks like: whether the

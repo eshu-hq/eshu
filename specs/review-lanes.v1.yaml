@@ -57,7 +57,7 @@ excluded_paths:
     - "docs/internal/testing/"
     - "go/tools/internal/review/"
     - "go/tools/internal/devcmd/ci-gates/"
-    - "go/internal/cigates/"
+    - "go/tools/internal/cigates/"
   exact:
     - ".pre-commit-config.yaml"
     - "scripts/dev/bootstrap-hooks.sh"

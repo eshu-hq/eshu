@@ -13,7 +13,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 manifest="${repo_root}/specs/ci-docs-lockstep-paths.txt"
-output="${repo_root}/go/internal/cigates/lockstep_manifest_generated.go"
+output="${repo_root}/go/tools/internal/cigates/lockstep_manifest_generated.go"
 
 entries=()
 while IFS= read -r line || [ -n "$line" ]; do

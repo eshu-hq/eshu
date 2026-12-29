@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 // codeownersIdentityForTest resolves codeowners_ownership_edges' declared

@@ -3,14 +3,14 @@
 # docs/internal/design/4389-ifa-conformance-platform.md, Layer 2, "the
 # determinism matrix"). Drives the SAME unmodified demo-org GCP cassette
 # (testdata/cassettes/gcpcloud/supply-chain-demo.json) PLUS a generated
-# multi-scope synthetic GCP cassette (go/internal/synth/gcp.GenerateMultiScope
+# multi-scope synthetic GCP cassette (go/tools/internal/synth/gcp.GenerateMultiScope
 # via `ifa synth-cassette`, slice 6b) through `eshu-ifa drive -workers N` for N
 # in {1, 2, 4}, each against an INDEPENDENT, FRESH Postgres + graph-backend Compose
 # stack (`docker compose down -v` between every cell — no state, no volume, no
 # container survives from one N to the next), drains the projector/reducer to the
 # exact B-12 residual bound scripts/verify-ifa-replay-drive.sh already proves via
 # `eshu-golden-corpus-gate -phase=drains`, then canonicalizes the resulting graph
-# with `ifa graph-dump` (go/internal/ifa/graphdump.Canonicalize, a
+# with `ifa graph-dump` (go/tools/internal/ifa/graphdump.Canonicalize, a
 # content-addressed, order-independent byte form — see that package's doc.go).
 #
 # Why both cassettes: the demo-org cassette alone has exactly one scope and
@@ -21,13 +21,13 @@
 # cassette (`ifa synth-cassette -projects 8 -resources 64`) adds 8 disjoint
 # GCP project scopes — disjoint by construction, since every generated
 # resource's full_resource_name embeds its own scope's distinct ProjectID
-# (go/internal/synth/gcp/README.md's "Multi-scope generation" section) — so
+# (go/tools/internal/synth/gcp/README.md's "Multi-scope generation" section) — so
 # the combined cassette set gives the driver 9 genuinely independent work
 # units, and `-workers N` actually varies commit interleaving. The synth
 # cassette is generated ONCE (one fixed seed) before the cell loop, then
 # driven into every cell identically, exactly like the demo-org cassette.
 #
-# This automates the exact 3-run shim go/internal/ifa/graphdump/README.md's
+# This automates the exact 3-run shim go/tools/internal/ifa/graphdump/README.md's
 # "Benchmark Evidence" section already proved manually: N=1 and N=4 digests on
 # a fresh DB were byte-identical, and a single mutated payload value changed
 # the digest (proving the check is not vacuous). This script is that proof as
@@ -46,13 +46,13 @@
 # root-caused, never normalized away by lowering N, retrying, or reducing
 # worker counts. A red matrix on a NORMAL (non---teeth) build here means the
 # synth scopes are not actually disjoint — fix the ProjectID derivation in
-# go/internal/synth/gcp, do not "fix" this script by normalizing the digest.
+# go/tools/internal/synth/gcp, do not "fix" this script by normalizing the digest.
 #
 # Slice scope (#4396 slice 6, "the teeth"): this file owns --teeth, the
 # acceptance clause's negative-path proof that the matrix catches a
 # deliberately non-idempotent write instead of passing vacuously. How the
 # build-tag-gated fault works, and why it is zero-cost in every normal
-# build, is in go/internal/ifa/README.md's "--teeth" section.
+# build, is in go/tools/internal/ifa/README.md's "--teeth" section.
 #
 # --teeth reuses every other line of this script's matrix logic unchanged;
 # the only difference is the build tag and the final message. Per the
@@ -248,7 +248,7 @@ ifa_det_build_bin "${bin_dir}" bootstrap-index "${build_tags}" || die "build boo
 
 # Generate the synth-multiscope cassette ONCE, before the cell loop, so every
 # cell drives the exact same byte-identical fixture (issue #4396 slice 6b).
-# This is pure disk-and-memory work (go/internal/synth/gcp.GenerateMultiScope
+# This is pure disk-and-memory work (go/tools/internal/synth/gcp.GenerateMultiScope
 # via `ifa synth-cassette`): no database or graph backend is touched, so it
 # does not need to run per-cell or after the compose stack comes up.
 log "generate synth-multiscope cassette (seed=${SYNTH_MULTISCOPE_SEED} projects=${SYNTH_MULTISCOPE_PROJECTS} resources=${SYNTH_MULTISCOPE_RESOURCES})"

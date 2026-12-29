@@ -30,7 +30,7 @@ require_direct_family_lib "crossplane-satisfied-by drive takes the labeled signa
 # fixture edit that drifts from its documented shape, or a lib that stops
 # pointing at these files.
 crossplane_cassette_rel="testdata/cassettes/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family.json"
-crossplane_edges_rel="go/internal/ifa/testdata/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json"
+crossplane_edges_rel="go/tools/internal/ifa/testdata/crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json"
 [[ "$(_ifa_det_count_code_matches 'crossplanesatisfiedby/ifa-crossplane-satisfied-by-family.json' "${fixtures_lib}")" -ge 1 ]] \
 	|| fail "ifa_family_fixtures.sh no longer points crossplane_satisfied_by_cassette at ${crossplane_cassette_rel}"
 [[ "$(_ifa_det_count_code_matches 'crossplanesatisfiedby/ifa-crossplane-satisfied-by-family-expected-edges.json' "${fixtures_lib}")" -ge 1 ]] \

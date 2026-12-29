@@ -88,8 +88,8 @@ rg --quiet --fixed-strings -- '-delta-reader-stage="${stage}"' "${delta_reader_l
 rg --quiet --fixed-strings -- '-phase=graph,query,timing,demo-answers,delta-union,delta-readers -delta-reader-stage=delta ' "${script}" \
 	|| fail "the final gate invocation must run delta-readers with -delta-reader-stage=delta"
 for delta_reader_const in 'DeltaReaderStageFull DeltaReaderStage = "full"' 'DeltaReaderStageDelta DeltaReaderStage = "delta"'; do
-	rg --quiet --fixed-strings -- "${delta_reader_const}" "${repo_root}/go/internal/goldengate/delta_readers.go" \
-		|| fail "go/internal/goldengate/delta_readers.go must declare ${delta_reader_const}"
+	rg --quiet --fixed-strings -- "${delta_reader_const}" "${repo_root}/go/tools/internal/goldengate/delta_readers.go" \
+		|| fail "go/tools/internal/goldengate/delta_readers.go must declare ${delta_reader_const}"
 done
 
 # The collector's clone dir lands in every captured graph-write param and

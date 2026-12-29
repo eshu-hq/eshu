@@ -38,7 +38,7 @@ import (
 // one exempt site never hides another minting site in the same file. Every row
 // needs a reason, and a row that no longer matches a site is itself a failure.
 var factIDProducerAllowlist = map[string]string{
-	"internal/ifa/vuln_collector_odu.go::plantedEnvelope":                                                                                 "planted Ifa fixture: scope and generation are the package constants plantedScopeID and plantedGenerationID, a single fixed pair",
+	"tools/internal/ifa/vuln_collector_odu.go::plantedEnvelope":                                                                           "planted Ifa fixture: scope and generation are the package constants plantedScopeID and plantedGenerationID, a single fixed pair",
 	"internal/storage/postgres/facts/payload/json.go::ProjectTypedFileEnvelope":                                                           "decode path: forwards the id of a fact already read from fact_records",
 	"internal/storage/postgres/active_supply_chain_impact_file_scan.go::scanTypedSizedSupplyChainImpactFact":                              "read path: forwards the id scanned from fact_records",
 	"internal/storage/postgres/backfill/scan.go::ScanTypedFileEnvelopeWithPayloadSize":                                                    "read path: forwards the id scanned from fact_records",

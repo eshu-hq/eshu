@@ -354,8 +354,8 @@ run_ifa_rationale_live_static_cases() {
 		"scripts/lib/ifa_fault_injection_rationale_cells.sh" \
 		'testdata/cassettes/rationale/ifa-rationale-family.json' \
 		'testdata/cassettes/rationale/ifa-rationale-family-delta.json' \
-		'go/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json' \
-		'go/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json'; do
+		'go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json' \
+		'go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-delta-live-expected-records.json'; do
 		rg --fixed-strings --quiet -- "${needle}" "${script}" "${sources_lib}" "${fixtures_lib}" \
 			|| fail "fault verifier missing rationale wiring: ${needle}"
 	done

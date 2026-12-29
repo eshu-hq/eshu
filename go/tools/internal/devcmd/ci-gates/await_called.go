@@ -3,7 +3,7 @@
 
 package main
 
-import "github.com/eshu-hq/eshu/go/internal/cigates"
+import "github.com/eshu-hq/eshu/go/tools/internal/cigates"
 
 // calledCheckName is the single allowed Build Test caller alias for a trusted
 // workflow filename and its existing API-visible job name.

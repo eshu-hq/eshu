@@ -231,7 +231,7 @@ run_ifa_fault_injection_cell_pins_cases() {
 	# and two dedicated cells prove queue reclaim and graph-write retry against the
 	# code-call domains rather than an unrelated row that happened to run first.
 	require_fixture "code-call cassette path" "testdata/cassettes/codecalls/ifa-code-call-family.json"
-	require_fixture "code-call expected-edge set path" "go/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
+	require_fixture "code-call expected-edge set path" "go/tools/internal/ifa/testdata/codecalls/ifa-code-call-family-expected-edges.json"
 	require_fixture "code-call cassette existence guard" "code-call cassette not found"
 	require_fixture "code-call expected-edge set existence guard" "code-call expected-edge set not found"
 	# The anchor moved into the registry when code_calls migrated onto the generic

@@ -43,7 +43,7 @@ ifa_live_gate_determinism_only_seams=(
 	# cells: the writers, cassettes, and expected-edge sets now select BOTH
 	# gates, so they moved to ifa_live_gate_common_seams beside the sibling
 	# families. The other seven of the thirteen triggers were already matched
-	# on BOTH gates by 'go/internal/ifa/*.go', 'go/internal/reducer/**' and
+	# on BOTH gates by 'go/tools/internal/ifa/*.go', 'go/internal/reducer/**' and
 	# 'scripts/lib/ifa_*_live*.sh' (each with its own seam above).
 	# workload_cloud_relationship and kubernetes_correlation
 	# (#6228) kept their three each here until the fault trios landed: the
@@ -89,27 +89,27 @@ ifa_live_gate_determinism_only_seams=(
 	# still selects determinism alone -- the same position the two #6309
 	# siblings' Odus hold (matched on determinism by the registry, with no
 	# fault trigger naming them).
-	'go/internal/ifa/familyodu/iam_can_assume_family_odu.go|go/internal/ifa/familyodu/iam_can_assume_family_odu.go'
-	'go/internal/ifa/familyodu/iam_can_perform_family_odu.go|go/internal/ifa/familyodu/iam_can_perform_family_odu.go'
-	'go/internal/ifa/familyodu/workload_cloud_relationship_family_odu.go|go/internal/ifa/familyodu/workload_cloud_relationship_family_odu.go'
-	'go/internal/ifa/familyodu/iam_escalation_family_odu.go|go/internal/ifa/familyodu/iam_escalation_family_odu.go'
-	'go/internal/ifa/familyodu/authenticates_vault_role_family_odu.go|go/internal/ifa/familyodu/authenticates_vault_role_family_odu.go'
-	'go/internal/ifa/familyodu/uses_vault_policy_family_odu.go|go/internal/ifa/familyodu/uses_vault_policy_family_odu.go'
-	'go/internal/ifa/familyodu/grants_secret_read_family_odu.go|go/internal/ifa/familyodu/grants_secret_read_family_odu.go'
-	'go/internal/ifa/familyodu/built_from_family_odu.go|go/internal/ifa/familyodu/built_from_family_odu.go'
-	'go/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go|go/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go'
-	'go/internal/ifa/familyodu/crossplane_satisfied_by_family_odu.go|go/internal/ifa/familyodu/crossplane_satisfied_by_family_odu.go'
-	'go/internal/ifa/familyodu/derived_from_family_odu.go|go/internal/ifa/familyodu/derived_from_family_odu.go'
-	'go/internal/ifa/familyodu/code_interproc_evidence_family_odu.go|go/internal/ifa/familyodu/code_interproc_evidence_family_odu.go'
-	'go/internal/ifa/familyodu/code_taint_evidence_family_odu.go|go/internal/ifa/familyodu/code_taint_evidence_family_odu.go'
-	'go/internal/ifa/familyodu/observability_coverage_family_odu.go|go/internal/ifa/familyodu/observability_coverage_family_odu.go'
-	'go/internal/ifa/familyodu/incident_routing_evidence_family_odu.go|go/internal/ifa/familyodu/incident_routing_evidence_family_odu.go'
-	'go/internal/ifa/familyodu/publishes_family_odu.go|go/internal/ifa/familyodu/publishes_family_odu.go'
-	'go/internal/ifa/familyodu/runtime_declaration_family_odu.go|go/internal/ifa/familyodu/runtime_declaration_family_odu.go'
-	'go/internal/ifa/familyodu/advisory_group_family_odu.go|go/internal/ifa/familyodu/advisory_group_family_odu.go'
-	'go/internal/ifa/familyodu/security_group_reachability_family_odu.go|go/internal/ifa/familyodu/security_group_reachability_family_odu.go'
-	'go/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go|go/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go'
-	'go/internal/ifa/familyodu/ec2_uses_profile_family_odu.go|go/internal/ifa/familyodu/ec2_uses_profile_family_odu.go'
-	'go/internal/ifa/familyodu/s3_logs_to_family_odu.go|go/internal/ifa/familyodu/s3_logs_to_family_odu.go'
-	'go/internal/ifa/familyodu/kubernetes_correlation_family_odu.go|go/internal/ifa/familyodu/kubernetes_correlation_family_odu.go'
+	'go/tools/internal/ifa/familyodu/iam_can_assume_family_odu.go|go/tools/internal/ifa/familyodu/iam_can_assume_family_odu.go'
+	'go/tools/internal/ifa/familyodu/iam_can_perform_family_odu.go|go/tools/internal/ifa/familyodu/iam_can_perform_family_odu.go'
+	'go/tools/internal/ifa/familyodu/workload_cloud_relationship_family_odu.go|go/tools/internal/ifa/familyodu/workload_cloud_relationship_family_odu.go'
+	'go/tools/internal/ifa/familyodu/iam_escalation_family_odu.go|go/tools/internal/ifa/familyodu/iam_escalation_family_odu.go'
+	'go/tools/internal/ifa/familyodu/authenticates_vault_role_family_odu.go|go/tools/internal/ifa/familyodu/authenticates_vault_role_family_odu.go'
+	'go/tools/internal/ifa/familyodu/uses_vault_policy_family_odu.go|go/tools/internal/ifa/familyodu/uses_vault_policy_family_odu.go'
+	'go/tools/internal/ifa/familyodu/grants_secret_read_family_odu.go|go/tools/internal/ifa/familyodu/grants_secret_read_family_odu.go'
+	'go/tools/internal/ifa/familyodu/built_from_family_odu.go|go/tools/internal/ifa/familyodu/built_from_family_odu.go'
+	'go/tools/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go|go/tools/internal/ifa/familyodu/cloud_resource_container_image_family_odu.go'
+	'go/tools/internal/ifa/familyodu/crossplane_satisfied_by_family_odu.go|go/tools/internal/ifa/familyodu/crossplane_satisfied_by_family_odu.go'
+	'go/tools/internal/ifa/familyodu/derived_from_family_odu.go|go/tools/internal/ifa/familyodu/derived_from_family_odu.go'
+	'go/tools/internal/ifa/familyodu/code_interproc_evidence_family_odu.go|go/tools/internal/ifa/familyodu/code_interproc_evidence_family_odu.go'
+	'go/tools/internal/ifa/familyodu/code_taint_evidence_family_odu.go|go/tools/internal/ifa/familyodu/code_taint_evidence_family_odu.go'
+	'go/tools/internal/ifa/familyodu/observability_coverage_family_odu.go|go/tools/internal/ifa/familyodu/observability_coverage_family_odu.go'
+	'go/tools/internal/ifa/familyodu/incident_routing_evidence_family_odu.go|go/tools/internal/ifa/familyodu/incident_routing_evidence_family_odu.go'
+	'go/tools/internal/ifa/familyodu/publishes_family_odu.go|go/tools/internal/ifa/familyodu/publishes_family_odu.go'
+	'go/tools/internal/ifa/familyodu/runtime_declaration_family_odu.go|go/tools/internal/ifa/familyodu/runtime_declaration_family_odu.go'
+	'go/tools/internal/ifa/familyodu/advisory_group_family_odu.go|go/tools/internal/ifa/familyodu/advisory_group_family_odu.go'
+	'go/tools/internal/ifa/familyodu/security_group_reachability_family_odu.go|go/tools/internal/ifa/familyodu/security_group_reachability_family_odu.go'
+	'go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go|go/tools/internal/ifa/familyodu/s3_external_principal_grant_family_odu.go'
+	'go/tools/internal/ifa/familyodu/ec2_uses_profile_family_odu.go|go/tools/internal/ifa/familyodu/ec2_uses_profile_family_odu.go'
+	'go/tools/internal/ifa/familyodu/s3_logs_to_family_odu.go|go/tools/internal/ifa/familyodu/s3_logs_to_family_odu.go'
+	'go/tools/internal/ifa/familyodu/kubernetes_correlation_family_odu.go|go/tools/internal/ifa/familyodu/kubernetes_correlation_family_odu.go'
 )

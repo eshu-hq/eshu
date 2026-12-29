@@ -66,8 +66,8 @@ any real collector cassette.
 | Artifact | What it proves | Where to start |
 | --- | --- | --- |
 | Collector cassette | A credentialed collector's emitted facts can be replayed as if the collector ran live. | `testdata/cassettes/<collector>/<recording>.json` |
-| Input tape | An HTTP-backed collector can replay provider responses through its real parsing and normalization code. | `go/internal/replay/inputtape` |
-| Parser fixture | A parser emits the expected facts for a committed source tree. | `go/internal/replay/parserfixture/testdata/fixtures` |
+| Input tape | An HTTP-backed collector can replay provider responses through its real parsing and normalization code. | `go/tools/internal/replay/inputtape` |
+| Parser fixture | A parser emits the expected facts for a committed source tree. | `go/tools/internal/replay/parserfixture/testdata/fixtures` |
 | API/MCP golden | A graph-backed HTTP or MCP read returns the expected bounded response shape. | `testdata/golden/e2e-20repo-snapshot.json` |
 | CLI golden | A CLI read surface matches the same offline answer contract as shared read surfaces. | `query_shapes.cli` in the B-12 snapshot |
 | Authz scoped route | In-grant and out-of-grant scoped token behavior matches the authorization catalog. | `specs/authorization-replay-coverage.v1.yaml` |

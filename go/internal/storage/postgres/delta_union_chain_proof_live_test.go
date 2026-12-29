@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
+	"github.com/eshu-hq/eshu/go/internal/testutil/deltaunion"
 )
 
 // The #8780 AC2 matrix on the harness: F = {a, b, c, d}; d1 at B (fence A,
@@ -133,14 +133,14 @@ func TestChainedDeltaUnionMatchesFullAtHeadLive(t *testing.T) {
 	if len(expectations) != 1 || expectations[0].BaseGenerationID != chainFullF.id {
 		t.Fatalf("expectations = %+v, want one scope whose base is %s (resolved at the union-base commit)", expectations, chainFullF.id)
 	}
-	observed := goldengate.DeltaUnionObservation{RepoID: expectations[0].RepoID, Files: map[string]int64{}}
+	observed := deltaunion.Observation{RepoID: expectations[0].RepoID, Files: map[string]int64{}}
 	for _, file := range mat.Files {
 		observed.Files[file.RelativePath] = 0
 	}
 	for _, entity := range mat.Entities {
 		observed.Files[entity.RelativePath]++
 	}
-	if result := goldengate.CompareDeltaUnionRepo(expectations[0], observed); result.Outcome != goldengate.DeltaUnionRepoComplete {
+	if result := deltaunion.CompareRepo(expectations[0], observed); result.Outcome != deltaunion.RepoComplete {
 		t.Fatalf("completeness = %+v, want complete", result)
 	}
 }

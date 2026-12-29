@@ -11,8 +11,8 @@ import (
 	"os"
 	"strings"
 
-	impactdigest "github.com/eshu-hq/eshu/go/internal/ifa/impact/digest"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
 
 // impactDigestOptions holds the parsed inputs of one `ifa impact-digest` run.

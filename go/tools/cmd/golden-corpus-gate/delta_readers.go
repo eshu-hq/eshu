@@ -11,8 +11,8 @@ import (
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // deltaReaderRepoEdgesCypher reads every relationship leaving an entity of one

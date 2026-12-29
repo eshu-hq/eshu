@@ -48,13 +48,13 @@ ledger_path, repo_root = sys.argv[1], sys.argv[2]
 # exit in that module must not bypass the ledger's independent source read.
 REPLAY_PROOF_SOURCE_SHA256 = {
     "scripts/verify-replay-tier.sh": (
-        "0baf8d5a82607cc5354f75f4dd4090d4bf654d6b320b07cbdffa9f1cbf93aff8"
+        "d1116350e336f644dffdbd9dda6a46ee08484345b4b1318c3f4a5f65ee81ce37"
     ),
     "scripts/lib/replay_tier_enrollment.py": (
-        "54adaece67d4503bd7e828e86a2a35e3100df32a38f231fec3b3f4f8f898b30c"
+        "40f004c64d8ee8cc4020c166307d5b37c9d524c164e6a91e6950d3fadc0b4ca3"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "58e3e3d9a4942f5ba70eb1e58ebc5a91ff62facd50de3025e83a21ff2ebc7022"
+        "8e39445eb9d9f9d0329cd8517a6e1ce2d94adcaaf6f08685d3686081a2b36c72"
     ),
 }
 replay_sources: dict[str, str] = {}

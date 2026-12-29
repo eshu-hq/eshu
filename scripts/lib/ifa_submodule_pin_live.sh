@@ -30,7 +30,7 @@ ifa_submodule_pin_drive() {
 
 # ifa_submodule_pin_assert rejects an empty, incomplete, duplicated, or
 # spurious live materialization. The committed expectation is the three-edge
-# exact set (go/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json):
+# exact set (go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json):
 # two PINS_SUBMODULE edges from the family repo to one target at two distinct
 # paths, plus one edge to a second target -- proving the {path} identity
 # property keeps the two same-target edges distinct rather than collapsing

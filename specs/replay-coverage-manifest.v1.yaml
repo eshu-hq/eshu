@@ -149,34 +149,34 @@ coverage:
   # and asserts the live parser reproduces it byte-for-byte (catching dropped or
   # mis-attributed facts) and that provenance survives the round trip. proof_gate
   # parserfixture-tests = `cd go && go test ./internal/replay/parserfixture/`.
-  - {surface: "parser:cloudformation", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:dockerfile", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/dockerfile.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:hcl", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:yaml", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/yaml.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:cloudformation", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:dockerfile", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/dockerfile.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:hcl", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:yaml", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/yaml.fixture.json", proof_gate: parserfixture-tests}
 
   # C-12 (#4365): language-ledger parser fixtures. These exact
   # parser:<language> rows satisfy the visibility-only language scoreboard
   # without expanding the blocking parser-backing-ledger denominator.
-  - {surface: "parser:json", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/json.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:sql", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/sql.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:c", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/c.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:cpp", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/cpp.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:crossplane", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/crossplane.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:csharp", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/csharp.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:dart", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/dart.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:elixir", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/elixir.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:haskell", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/haskell.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:java", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/java.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:javascript", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/javascript.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:kotlin", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/kotlin.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:perl", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/perl.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:php", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/php.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:ruby", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/ruby.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:rust", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/rust.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:scala", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/scala.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:swift", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/swift.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:typescript", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/typescript.fixture.json", proof_gate: parserfixture-tests}
-  - {surface: "parser:typescriptjsx", scenario: parser_fixture, scenario_type: baseline, ref: "go/internal/replay/parserfixture/testdata/fixtures/typescriptjsx.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:json", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/json.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:sql", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/sql.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:c", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/c.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:cpp", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/cpp.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:crossplane", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/crossplane.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:csharp", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/csharp.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:dart", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/dart.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:elixir", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/elixir.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:haskell", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/haskell.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:java", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/java.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:javascript", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/javascript.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:kotlin", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/kotlin.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:perl", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/perl.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:php", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/php.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:ruby", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/ruby.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:rust", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/rust.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:scala", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/scala.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:swift", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/swift.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:typescript", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/typescript.fixture.json", proof_gate: parserfixture-tests}
+  - {surface: "parser:typescriptjsx", scenario: parser_fixture, scenario_type: baseline, ref: "go/tools/internal/replay/parserfixture/testdata/fixtures/typescriptjsx.fixture.json", proof_gate: parserfixture-tests}
 
   # C-4 (#4176): correlation-backed capability claims. These map only the
   # capabilities whose claim is directly exercised by a B-12 required
@@ -430,7 +430,7 @@ coverage:
   # package-registry boundaries moved to their satellites in
   # eshu-hq/eshu#10620, each of which owns its client fault behavior).
   # Each row maps to a go-test-race case in
-  # go/internal/replay/inputtape/fault_collectors_test.go that drives the REAL
+  # go/tools/internal/replay/inputtape/fault_collectors_test.go that drives the REAL
   # collector with inputtape.ErrFaultTimeout (the exact value the Replayer serves
   # for a FaultKindTimeout interaction) injected at its HTTP boundary through a
   # faultTransport RoundTripper, and asserts the collector surfaces a classified
@@ -444,8 +444,8 @@ coverage:
   # collector:grafana and collector:prometheus_mimir fault rows retired with the
   # #10619 in-tree removal (cutovers #8857/#8864; no in-tree HTTP client left
   # to fault-probe).
-  - {surface: capability:platform_impact.relationships_catalog, scenario: go_test, scenario_type: ordering, ref: go/internal/replay/schedulereplay/scenario_test.go, proof_gate: go-test-race}
-  - {surface: capability:platform_impact.relationships_catalog, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
+  - {surface: capability:platform_impact.relationships_catalog, scenario: go_test, scenario_type: ordering, ref: go/tools/internal/replay/schedule/scenario_test.go, proof_gate: go-test-race}
+  - {surface: capability:platform_impact.relationships_catalog, scenario: go_test, scenario_type: crash, ref: go/tools/internal/replay/crash/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-ordering backfill: the two shared-conflict-key
   # reducer projections (a reducer_domain written by >=2 distinct
   # projection_hook values in specs/fact-kind-registry.v1.yaml) each get a
@@ -467,8 +467,8 @@ coverage:
   # reducer.DomainSupplyChainImpact domain constants, plus a cross-hook teeth
   # test that a deliberately order-sensitive applier diverges on the
   # incident_repository_correlation cassette.
-  - {surface: projection:incident_repository_correlation, scenario: go_test, scenario_type: ordering, ref: go/internal/replay/schedulereplay/projection_ordering_scenario_test.go, proof_gate: go-test-race}
-  - {surface: projection:supply_chain_impact, scenario: go_test, scenario_type: ordering, ref: go/internal/replay/schedulereplay/projection_ordering_scenario_test.go, proof_gate: go-test-race}
+  - {surface: projection:incident_repository_correlation, scenario: go_test, scenario_type: ordering, ref: go/tools/internal/replay/schedule/projection_ordering_scenario_test.go, proof_gate: go-test-race}
+  - {surface: projection:supply_chain_impact, scenario: go_test, scenario_type: ordering, ref: go/tools/internal/replay/schedule/projection_ordering_scenario_test.go, proof_gate: go-test-race}
   - {surface: capability:freshness.changed_since, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: capability:code_search.content_search, scenario: proof_artifact, scenario_type: cost, ref: specs/capability-budget-proof.v1.yaml, proof_gate: capability-budget-proof}
 
@@ -530,7 +530,7 @@ coverage:
   - {surface: retractable_node:DockerfileInstall, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: retractable_node:Enum, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: retractable_node:Function, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
-  - {surface: retractable_node:Variable, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_node:Variable, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_node:HelmChart, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: retractable_node:HelmTemplateValueUsage, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: retractable_node:HelmValueDefinition, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
@@ -571,8 +571,8 @@ coverage:
   # test proves the REPORTED_WITH edge dies with its platform endpoint (see
   # the retractable_edge row below): there is deliberately no edge-only
   # retract writer.
-  - {surface: retractable_node:SSMHostApplication, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_node:SSMHostPlatform, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_node:SSMHostApplication, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_node:SSMHostPlatform, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_node:Struct, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: retractable_node:TerraformBackend, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
   - {surface: retractable_node:TerraformCheck, scenario: cassette, scenario_type: delta_tombstone, ref: testdata/cassettes/replaydelta/multi-generation-tombstone.json, proof_gate: replay-tier}
@@ -616,54 +616,54 @@ coverage:
   # does not create these, so they are proven by a live EdgeWriter write+retract
   # against a real NornicDB rather than a delta cassette. The retract-depth class
   # is still delta_tombstone (create-then-retract-then-verify-gone).
-  - {surface: retractable_edge:CALLS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:REFERENCES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:INSTANTIATES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:CALLS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:REFERENCES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:INSTANTIATES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go, proof_gate: replay-tier}
   # Reducer-materialized inheritance edges (#4367): same node-label-disjunction
   # retract bug as the code-call edges, proven by a live EdgeWriter write+retract
   # against a real NornicDB. The live test writes and retracts all four
   # rel-types (INHERITS, IMPLEMENTS, OVERRIDES, ALIASES).
-  - {surface: retractable_edge:INHERITS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:IMPLEMENTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:OVERRIDES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:ALIASES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:INHERITS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:IMPLEMENTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:OVERRIDES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:ALIASES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go, proof_gate: replay-tier}
   # USES_METACLASS rides the per-source-label code-call retract (#5116) under
   # the parser/python-metaclass evidence source, proven by its own live
   # EdgeWriter write+retract against a real NornicDB.
-  - {surface: retractable_edge:USES_METACLASS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:USES_METACLASS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go, proof_gate: replay-tier}
   # Repository relationship, RUNS_ON, and evidence-artifact edges (#4367): the
   # repo-dependency retract ran its three statements grouped through one
   # managed transaction, which under-applies on NornicDB v1.1.11, and the
   # RUNS_ON templates used a direction-reversing path chain that matches zero
   # rows; both fixed and live-proven by a full-family write+retract against a
   # real NornicDB.
-  - {surface: retractable_edge:DEPENDS_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:DEPLOYS_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:DISCOVERS_CONFIG_IN, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:PROVISIONS_DEPENDENCY_FOR, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:USES_MODULE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:READS_CONFIG_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:RUNS_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:HAS_DEPLOYMENT_EVIDENCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:EVIDENCES_REPOSITORY_RELATIONSHIP, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:TARGETS_ENVIRONMENT, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:DEPENDS_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:DEPLOYS_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:DISCOVERS_CONFIG_IN, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:PROVISIONS_DEPENDENCY_FOR, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:USES_MODULE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:READS_CONFIG_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:RUNS_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:HAS_DEPLOYMENT_EVIDENCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:EVIDENCES_REPOSITORY_RELATIONSHIP, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:TARGETS_ENVIRONMENT, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go, proof_gate: replay-tier}
   # Symbol->runtime edges (#4367): single-label single-statement retracts,
   # live-proven by a write+retract per domain against a real NornicDB.
-  - {surface: retractable_edge:HANDLES_ROUTE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:RUNS_IN, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:INVOKES_CLOUD_ACTION, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:HANDLES_ROUTE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:RUNS_IN, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:INVOKES_CLOUD_ACTION, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go, proof_gate: replay-tier}
   # Content/runtime edges (#4367): the shell-exec, documentation-delta, and
   # TAINT_FLOWS_TO retracts dispatched DELETEs through managed transactions,
   # which under-apply on NornicDB v1.1.11, and the orphan ShellCommand cleanup
   # used a negated pattern predicate that matches nothing there; all fixed and
   # live-proven by write+retract regressions against a real NornicDB.
-  - {surface: retractable_edge:EXECUTES_SHELL, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:DOCUMENTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:CORRELATES_DEPLOYABLE_UNIT, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:TAINT_FLOWS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:EXECUTES_SHELL, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:DOCUMENTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:CORRELATES_DEPLOYABLE_UNIT, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:TAINT_FLOWS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
   # Documentation repository link edge (#12263): the delta retract's DOCUMENTS|DOCUMENTS_REPO
   # pattern removes the in-scope DOCUMENTS_REPO edge and leaves the out-of-scope one.
-  - {surface: retractable_edge:DOCUMENTS_REPO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:DOCUMENTS_REPO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go, proof_gate: replay-tier}
   # Cloud-correlation edges (C-14 #4367 retract-depth backfill): each writer
   # dispatched its single (or double, for SG reachability) retract statement
   # through ExecuteGroup whenever the executor implements GroupExecutor -- the
@@ -672,24 +672,24 @@ coverage:
   # through sequential Execute (a per-writer dispatchRetract helper, reusing
   # SecurityGroupReachabilityWriter's existing ledger-anchored one), live-proven
   # by a full write+retract per writer against a real NornicDB.
-  - {surface: retractable_edge:RUNS_IMAGE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:LOGS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:GRANTS_ACCESS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:HAS_ROLE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:RUNS_IMAGE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:LOGS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:GRANTS_ACCESS_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:HAS_ROLE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go, proof_gate: replay-tier}
   # AWS_lambda_function_uses_image (issue #5450): CloudResourceContainerImageEdgeWriter
   # dispatches its retract through dispatchRetract (sequential Execute) from
   # inception, following the same fix the five writers above needed. The first
   # CloudResource -> ContainerImage (cross-label) two-MATCH-MERGE edge writer
   # this offlinetier package proves; live-proven by a full write+retract
   # against a real NornicDB, including both endpoint labels' node survival.
-  - {surface: retractable_edge:AWS_lambda_function_uses_image, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:AWS_lambda_function_uses_image, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go, proof_gate: replay-tier}
   # REPORTED_WITH (eshu-hq/eshu#9558): pairing edges die via endpoint DETACH
   # DELETE — RetractPlatformNodes removes the platform node and its incident
   # edge while the paired application node survives, live-proven below.
-  - {surface: retractable_edge:REPORTED_WITH, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:ALLOWS_INGRESS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:ALLOWS_EGRESS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:REPORTED_WITH, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:ALLOWS_INGRESS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:ALLOWS_EGRESS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go, proof_gate: replay-tier}
   - {surface: retractable_edge:CAN_REACH_LATERALLY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/aws/security/lateral/writer_live_test.go, proof_gate: live-backend-tests}
   # IAM privilege edges (C-14 #4367 retract-depth backfill, issue #5152 class):
   # IAMCanAssumeEdgeWriter, IAMEscalationEdgeWriter, and IAMCanPerformEdgeWriter
@@ -700,9 +700,9 @@ coverage:
   # writers above: a dispatchRetract helper (sequential Execute, never
   # ExecuteGroup) per writer, live-proven by a full write+retract per edge type
   # against a real NornicDB.
-  - {surface: retractable_edge:CAN_ASSUME, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:CAN_ESCALATE_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:CAN_PERFORM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:CAN_ASSUME, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:CAN_ESCALATE_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:CAN_PERFORM, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   # Indirect public exposure (EXPOSED_VIA) and broad/wildcard IAM
   # (CAN_PERFORM_BROAD) retract proofs (#12305): sequential dispatchRetract
   # over scoped EXPOSED_VIA edges and DETACH DELETE over scoped
@@ -717,27 +717,27 @@ coverage:
   # default (ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED, ADR #1314); the
   # proof drives cypher.NewSecretsIAMGraphWriter directly and never touches
   # cmd/reducer's domain registry or that flag (go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go).
-  - {surface: retractable_edge:SECRETS_IAM_USES_SERVICE_ACCOUNT, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:SECRETS_IAM_USES_SERVICE_ACCOUNT, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go, proof_gate: replay-tier}
   # Reducer-materialized SQL relationships (#5116): every source-label query
   # shapes are proven through the live production EdgeWriter for both repository
   # and delta-file retract scopes. READS_FROM is exercised from SqlView and
   # SqlFunction sources by the same test (#5345). REFERENCES_TABLE and
   # WRITES_TO join the live round-trip table in #5410. INDEXES (#5330) and
   # MIGRATES (#5346) use the same fixture and retract disjunction.
-  - {surface: retractable_edge:QUERIES_TABLE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:REFERENCES_TABLE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:READS_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:WRITES_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:HAS_COLUMN, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:TRIGGERS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:EXECUTES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:INDEXES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:MIGRATES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:QUERIES_TABLE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:REFERENCES_TABLE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:READS_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:WRITES_TO, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:HAS_COLUMN, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:TRIGGERS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:EXECUTES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:INDEXES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:MIGRATES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go, proof_gate: replay-tier}
   # Reducer-materialized rationale EXPLAINS edges (#5116 sibling): the delta
   # (by-file) retract anchored its target on a node-label disjunction, which
   # deletes nothing on NornicDB v1.1.11; proven by a live EdgeWriter
   # write+retract covering the delta and whole-repo paths.
-  - {surface: retractable_edge:EXPLAINS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:EXPLAINS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go, proof_gate: replay-tier}
   # Parser/canonical governance and structural edges (#4367 retract-depth
   # backfill, C-14). IMPORTS runs in the CanonicalNodeWriter all-retract
   # "retract" phase, which the NornicDB phase-group executor already
@@ -750,11 +750,11 @@ coverage:
   # silently no-ops on NornicDB v1.1.11 (the same class already fixed for the
   # Helm and GitLab structural edges); fixed by Drain-marking all three
   # Atlantis retract statements.
-  - {surface: retractable_edge:IMPORTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:HELM_VALUE_REFERENCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:MANAGES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:ATLANTIS_DEPENDS_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:USES_WORKFLOW, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:IMPORTS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:HELM_VALUE_REFERENCE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:MANAGES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:ATLANTIS_DEPENDS_ON, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:USES_WORKFLOW, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go, proof_gate: replay-tier}
   # Flux Kustomization RECONCILES_FROM edge (issue #5360 PR B): a
   # projector-canonical structural edge mirroring the Atlantis governance
   # triad above (same file/phase, same MATCH-MATCH-MERGE shape). Drain-marked
@@ -762,7 +762,7 @@ coverage:
   # proof rather than a production fix, but it gets its own delta_tombstone
   # scenario file (not folded into the governance test) so a future Flux-only
   # regression is isolated from Atlantis/Helm/GitLab structural-edge coverage.
-  - {surface: retractable_edge:RECONCILES_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:RECONCILES_FROM, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go, proof_gate: replay-tier}
   # Kustomize overlay EXTENDS_BASE edge (issue #5445 slice 3): a
   # projector-canonical structural edge, but unlike its siblings above it is
   # resolved via a live KustomizeOverlayResolver read (the full repo's
@@ -771,7 +771,7 @@ coverage:
   # entity absent from gen2 entirely) is exactly the hole a same-cycle-only
   # Go join cannot close. This edge resolves across delta cycles, so its
   # delta_tombstone scenario exercises the cross-generation behavior.
-  - {surface: retractable_edge:EXTENDS_BASE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:EXTENDS_BASE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go, proof_gate: replay-tier}
   # Terraform MATCHES_STATE edge: the retract runs on delta cycles (the only
   # skip is FirstGeneration), so it earns a real scenario row. The cited live
   # regression drives a DeltaProjection=true cycle through the production
@@ -788,8 +788,8 @@ coverage:
   # v1.1.11 even ungrouped from siblings. Fixed by adding a dispatchRetract
   # method to each writer (sequential Execute, never ExecuteGroup), mirroring
   # CodeInterprocEvidenceWriter.dispatchRetract.
-  - {surface: retractable_edge:USES, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go, proof_gate: replay-tier}
-  - {surface: retractable_edge:USES_PROFILE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:USES, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:USES_PROFILE, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go, proof_gate: replay-tier}
   # Crossplane Claim -> XRD classification edge (issue #5347). SATISFIED_BY
   # was added to edgetype.RetractableEdgeTypes when
   # cypher.CrossplaneSatisfiedByEdgeWriter landed but had no delta_tombstone
@@ -798,11 +798,11 @@ coverage:
   # a Claim stops resolving to an XRD (claim removed from its repo; XRD
   # claimNames changed so the join key no longer matches), both asserted by
   # rel.scope_id + evidence_source, never by endpoint-node properties.
-  - {surface: retractable_edge:SATISFIED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go, proof_gate: replay-tier}
+  - {surface: retractable_edge:SATISFIED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go, proof_gate: replay-tier}
   # Terraform state -> CloudResource APPLIED_AS edge (#12219): retract-first
   # deletes only in-scope edges via sequential Execute while preserving
   # TerraformStateResource and CloudResource endpoints.
-  - {surface: retractable_edge:APPLIED_AS, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go, proof_gate: live-backend-tests}
+  - {surface: retractable_edge:APPLIED_AS, scenario: go_test, scenario_type: delta_tombstone, ref: go/tools/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go, proof_gate: live-backend-tests}
   # Terraform state Phase 2 cross-stack & normalized tag-correlation edges (#12307):
   # scoped per-scope retract via sequential Execute DELETE rel for each family.
   - {surface: retractable_edge:APPLIED_FROM_MODULE, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go, proof_gate: live-backend-tests}
@@ -865,16 +865,16 @@ coverage:
   - {surface: retractable_edge:BACKED_BY, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:BINDS_LIVE_WORKLOAD, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
   - {surface: retractable_edge:READS_REMOTE_SECRET, scenario: go_test, scenario_type: delta_tombstone, ref: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go, proof_gate: live-backend-tests}
-  - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/internal/replay/crashreplay/scenario_test.go, proof_gate: go-test-race}
+  - {surface: reducer_drain:reducer-projection-drain, scenario: go_test, scenario_type: crash, ref: go/tools/internal/replay/crash/scenario_test.go, proof_gate: go-test-race}
   # C-14 (#4367) projection-COST pilot slice: R-16 deterministic cost-counting
-  # scenarios (go/internal/replay/costcounting) for three of the C-13-derived
+  # scenarios (go/tools/internal/replay/costcounting) for three of the C-13-derived
   # projection|cost gaps, one per distinct reducer_domain
   # (specs/fact-kind-registry.v1.yaml). Each scenario drives its domain's
   # PRODUCTION graph writer over a real sdkmetric.ManualReader-backed
   # telemetry.Instruments registry and asserts a genuine eshu_dp_* instrument
   # against a committed exact budget, with an N+1 negative control proven to
   # exceed that budget and a false-green guard on a 0 instrument value — see
-  # go/internal/replay/costcounting/README.md for the invariants.
+  # go/tools/internal/replay/costcounting/README.md for the invariants.
   #
   # code_graph_projection reuses the existing TestCostBudget_NestedDirectoryTree
   # (cost_counting_test.go), not a new scenario: the "code" family's kinds
@@ -884,23 +884,23 @@ coverage:
   # nested directories — the repository/directory canonical writes ARE the
   # code-graph canonical projection path (canonical_code_graph projection_hook),
   # so no separate scenario is needed to honestly claim this domain.
-  - {surface: projection:code_graph_projection, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/cost_counting_test.go, proof_gate: go-test-race}
-  - {surface: projection:semantic_entity_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/semantic_entity_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:documentation_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/documentation_edges_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:code_graph_projection, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/cost_counting_test.go, proof_gate: go-test-race}
+  - {surface: projection:semantic_entity_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/semantic_entity_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:documentation_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/documentation_edges_cost_test.go, proof_gate: go-test-race}
   # codeowners_ownership (#5419 Phase 6): closes the replay-coverage gap this
   # domain left open through Phase 5 — CodeownersOwnershipEdgeMaterializationHandler
   # writes DECLARES_CODEOWNER edges through the same shared cypher.EdgeWriter
   # path documentation_materialization uses, so the scenario mirrors it.
-  - {surface: projection:codeowners_ownership, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/codeowners_ownership_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:codeowners_ownership, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/codeowners_ownership_cost_test.go, proof_gate: go-test-race}
   # submodule_pin (#5420 Phase 5): closes the replay-coverage gap left open
   # through Phase 3 -- SubmodulePinEdgeMaterializationHandler writes
   # PINS_SUBMODULE edges through the same shared cypher.EdgeWriter path
   # codeowners_ownership uses, so the scenario mirrors it.
-  - {surface: projection:submodule_pin, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/submodule_pin_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:submodule_pin, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/submodule_pin_cost_test.go, proof_gate: go-test-race}
   # runtime_declaration_projection (#8816): the handler writes RuntimeDeclaration
   # nodes through the dedicated RuntimeDeclarationWriter, so the scenario drives
   # the handler over that writer and an InstrumentedExecutor.
-  - {surface: projection:runtime_declaration_projection, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/runtime_declaration_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:runtime_declaration_projection, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/runtime_declaration_cost_test.go, proof_gate: go-test-race}
 
   # C-14 (#4367) cloud-posture projection-COST slice: six more reducer_domain
   # cost scenarios, each driving that domain's real production writer per the
@@ -925,33 +925,33 @@ coverage:
   # pins is structurally identical across all nine — a full per-intent
   # multi-family budget would require driving the governance-gated handler
   # itself, which the writer-level precedent deliberately never does.
-  - {surface: projection:aws_cloud_runtime_drift, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/aws_cloud_runtime_drift_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:ec2_instance_node_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/ec2_instance_node_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:rds_posture_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/rds_posture_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:cloud_security_finding_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:s3_external_principal_grant_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/s3_external_principal_grant_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:s3_internet_exposure_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/s3_internet_exposure_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:ssm_host_inventory_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/ssm_host_inventory_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:dns_record_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/dns_record_materialization_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:cloudflare_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:secrets_iam_trust_chain, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/secrets_iam_graph_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:azure_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/azure_resource_materialization_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:gcp_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:gcp_iam_binding_read_model, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:work_item_read_model, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/work_item_read_model_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:kubernetes_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/kubernetes_workload_node_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:observability_coverage_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/observability_coverage_edge_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:incident_routing_materialization, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/incident_routing_evidence_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:container_image_identity, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/container_image_identity_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:ci_cd_run_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:sbom_attestation_attachment, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/sbom_attestation_attachment_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:cloud_asset_resolution, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/cloud_asset_resolution_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:service_catalog_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/service_catalog_correlation_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:security_alert_reconciliation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/security_alert_reconciliation_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:supply_chain_impact, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/supply_chain_impact_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:incident_repository_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/incident_repository_correlation_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:package_source_correlation, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/package_source_correlation_cost_test.go, proof_gate: go-test-race}
-  - {surface: projection:reducer_derived_findings, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:aws_cloud_runtime_drift, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/aws_cloud_runtime_drift_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:ec2_instance_node_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/ec2_instance_node_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:rds_posture_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/rds_posture_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:cloud_security_finding_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:s3_external_principal_grant_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/s3_external_principal_grant_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:s3_internet_exposure_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/s3_internet_exposure_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:ssm_host_inventory_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/ssm_host_inventory_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:dns_record_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/dns_record_materialization_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:cloudflare_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:secrets_iam_trust_chain, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/secrets_iam_graph_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:azure_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/azure_resource_materialization_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:gcp_resource_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/gcp_resource_materialization_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:gcp_iam_binding_read_model, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:work_item_read_model, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/work_item_read_model_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:kubernetes_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/kubernetes_workload_node_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:observability_coverage_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/observability_coverage_edge_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:incident_routing_materialization, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/incident_routing_evidence_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:container_image_identity, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/container_image_identity_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:ci_cd_run_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:sbom_attestation_attachment, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/sbom_attestation_attachment_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:cloud_asset_resolution, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/cloud_asset_resolution_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:service_catalog_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/service_catalog_correlation_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:security_alert_reconciliation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/security_alert_reconciliation_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:supply_chain_impact, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/supply_chain_impact_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:incident_repository_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/incident_repository_correlation_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:package_source_correlation, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/package_source_correlation_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:reducer_derived_findings, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go, proof_gate: go-test-race}
   # config_state_drift (#6416): closes the coverage gap the removed cost
   # exemption hid — TerraformConfigStateDriftHandler has a Writer field, the
   # default production wiring sets it
@@ -962,7 +962,7 @@ coverage:
   # axis bounds that write path (budget 2: one insert chunk + one retire).
   # CanonicalWrite stays false because that field means a canonical GRAPH
   # write; it is not the durability flag.
-  - {surface: projection:config_state_drift, scenario: go_test, scenario_type: cost, ref: go/internal/replay/costcounting/terraform_config_state_drift_cost_test.go, proof_gate: go-test-race}
+  - {surface: projection:config_state_drift, scenario: go_test, scenario_type: cost, ref: go/tools/internal/replay/costcounting/terraform_config_state_drift_cost_test.go, proof_gate: go-test-race}
 
 scenario_requirements:
   - {surface: capability:platform_impact.relationships_catalog, scenario_types: [baseline, ordering, crash]}
@@ -1105,7 +1105,7 @@ exemptions:
 # C-11 (#4364): language-parser coverage scoreboard. The denominator is every
 # language in specs/language-feature-parity-ledger.v1.yaml (32 languages). This
 # is a SEPARATE, visibility-only scoreboard from the blocking surface reconcile
-# above — it does not gate the build (see go/internal/replaycoverage and the C-7
+# above — it does not gate the build (see go/tools/internal/replaycoverage and the C-7
 # dashboard's "Language parser coverage" section). A language listed here is
 # exercised end-to-end by the golden-corpus 20-repo corpus (sync -> discover ->
 # parse -> emit), the same structural reason as the collector:git exemption, so a

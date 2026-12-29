@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
 // fakeDeadLetterQuerier is a hermetic deadLetterQuerier stand-in so

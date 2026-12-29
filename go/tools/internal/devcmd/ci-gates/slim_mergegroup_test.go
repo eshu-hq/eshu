@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // Slim lane contract (#7859 P3): merge_group selection serves the registry's

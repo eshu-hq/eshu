@@ -12,7 +12,7 @@
 # defect this checks for. AND (unconditionally as of #6055 — see below)
 # checks pre-commit-hook and workflow registry completeness against
 # .pre-commit-config.yaml and .github/workflows/, including
-# checkPathFilterCoverage (go/internal/cigates/pathfilter.go): every literal
+# checkPathFilterCoverage (go/tools/internal/cigates/pathfilter.go): every literal
 # registry trigger of a gate whose CI workflow uses a dorny/paths-filter must
 # actually be selected by that filter. Credential-free, Docker-free,
 # network-free.

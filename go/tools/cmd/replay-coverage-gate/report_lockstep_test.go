@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
 
 // updateReport regenerates the committed JSON coverage report from the live

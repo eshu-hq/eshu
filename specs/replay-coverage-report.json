@@ -1639,9 +1639,9 @@
       "scenario_type": "ordering",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/schedulereplay/scenario_test.go",
+      "ref": "go/tools/internal/replay/schedule/scenario_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/schedulereplay/scenario_test.go"
+      "detail": "artifact present: go/tools/internal/replay/schedule/scenario_test.go"
     },
     {
       "registry": "capability_matrix",
@@ -1649,9 +1649,9 @@
       "scenario_type": "crash",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/crashreplay/scenario_test.go",
+      "ref": "go/tools/internal/replay/crash/scenario_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/crashreplay/scenario_test.go"
+      "detail": "artifact present: go/tools/internal/replay/crash/scenario_test.go"
     },
     {
       "registry": "capability_matrix",
@@ -2803,9 +2803,9 @@
       "scenario_type": "baseline",
       "status": "covered",
       "scenario": "parser_fixture",
-      "ref": "go/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json",
+      "ref": "go/tools/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json",
       "proof_gate": "parserfixture-tests",
-      "detail": "artifact present: go/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json"
+      "detail": "artifact present: go/tools/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json"
     },
     {
       "registry": "parser_backing_ledger",
@@ -2813,9 +2813,9 @@
       "scenario_type": "baseline",
       "status": "covered",
       "scenario": "parser_fixture",
-      "ref": "go/internal/replay/parserfixture/testdata/fixtures/dockerfile.fixture.json",
+      "ref": "go/tools/internal/replay/parserfixture/testdata/fixtures/dockerfile.fixture.json",
       "proof_gate": "parserfixture-tests",
-      "detail": "artifact present: go/internal/replay/parserfixture/testdata/fixtures/dockerfile.fixture.json"
+      "detail": "artifact present: go/tools/internal/replay/parserfixture/testdata/fixtures/dockerfile.fixture.json"
     },
     {
       "registry": "parser_backing_ledger",
@@ -2823,9 +2823,9 @@
       "scenario_type": "baseline",
       "status": "covered",
       "scenario": "parser_fixture",
-      "ref": "go/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json",
+      "ref": "go/tools/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json",
       "proof_gate": "parserfixture-tests",
-      "detail": "artifact present: go/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json"
+      "detail": "artifact present: go/tools/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json"
     },
     {
       "registry": "parser_backing_ledger",
@@ -2833,9 +2833,9 @@
       "scenario_type": "baseline",
       "status": "covered",
       "scenario": "parser_fixture",
-      "ref": "go/internal/replay/parserfixture/testdata/fixtures/yaml.fixture.json",
+      "ref": "go/tools/internal/replay/parserfixture/testdata/fixtures/yaml.fixture.json",
       "proof_gate": "parserfixture-tests",
-      "detail": "artifact present: go/internal/replay/parserfixture/testdata/fixtures/yaml.fixture.json"
+      "detail": "artifact present: go/tools/internal/replay/parserfixture/testdata/fixtures/yaml.fixture.json"
     },
     {
       "registry": "product_claim_ledger",
@@ -2963,9 +2963,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/aws_cloud_runtime_drift_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/aws_cloud_runtime_drift_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/aws_cloud_runtime_drift_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/aws_cloud_runtime_drift_cost_test.go"
     },
     {
       "registry": "projection",
@@ -2973,9 +2973,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/azure_resource_materialization_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/azure_resource_materialization_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/azure_resource_materialization_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/azure_resource_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -2983,9 +2983,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/ci_cd_run_correlation_cost_test.go"
     },
     {
       "registry": "projection",
@@ -2993,9 +2993,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/cloud_asset_resolution_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/cloud_asset_resolution_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/cloud_asset_resolution_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/cloud_asset_resolution_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3003,9 +3003,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/cloud_security_finding_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3013,9 +3013,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/cloudflare_resource_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3023,9 +3023,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/cost_counting_test.go",
+      "ref": "go/tools/internal/replay/costcounting/cost_counting_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/cost_counting_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/cost_counting_test.go"
     },
     {
       "registry": "projection",
@@ -3033,9 +3033,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/codeowners_ownership_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/codeowners_ownership_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/codeowners_ownership_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/codeowners_ownership_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3043,9 +3043,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/terraform_config_state_drift_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/terraform_config_state_drift_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/terraform_config_state_drift_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/terraform_config_state_drift_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3053,9 +3053,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/container_image_identity_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/container_image_identity_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/container_image_identity_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/container_image_identity_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3063,9 +3063,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/dns_record_materialization_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/dns_record_materialization_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/dns_record_materialization_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/dns_record_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3073,9 +3073,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/documentation_edges_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/documentation_edges_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/documentation_edges_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/documentation_edges_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3083,9 +3083,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/ec2_instance_node_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/ec2_instance_node_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/ec2_instance_node_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/ec2_instance_node_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3093,9 +3093,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/gcp_iam_binding_read_model_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3103,9 +3103,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/gcp_resource_materialization_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/gcp_resource_materialization_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/gcp_resource_materialization_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3113,9 +3113,9 @@
       "scenario_type": "ordering",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/schedulereplay/projection_ordering_scenario_test.go",
+      "ref": "go/tools/internal/replay/schedule/projection_ordering_scenario_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/schedulereplay/projection_ordering_scenario_test.go"
+      "detail": "artifact present: go/tools/internal/replay/schedule/projection_ordering_scenario_test.go"
     },
     {
       "registry": "projection",
@@ -3123,9 +3123,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/incident_repository_correlation_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/incident_repository_correlation_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/incident_repository_correlation_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/incident_repository_correlation_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3133,9 +3133,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/incident_routing_evidence_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/incident_routing_evidence_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/incident_routing_evidence_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/incident_routing_evidence_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3143,9 +3143,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/kubernetes_workload_node_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/kubernetes_workload_node_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/kubernetes_workload_node_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/kubernetes_workload_node_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3153,9 +3153,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/observability_coverage_edge_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/observability_coverage_edge_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/observability_coverage_edge_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/observability_coverage_edge_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3163,9 +3163,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/package_source_correlation_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/package_source_correlation_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/package_source_correlation_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/package_source_correlation_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3173,9 +3173,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/rds_posture_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/rds_posture_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/rds_posture_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/rds_posture_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3183,9 +3183,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/multi_cloud_runtime_drift_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3200,9 +3200,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/runtime_declaration_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/runtime_declaration_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/runtime_declaration_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/runtime_declaration_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3210,9 +3210,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/s3_external_principal_grant_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/s3_external_principal_grant_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/s3_external_principal_grant_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/s3_external_principal_grant_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3220,9 +3220,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/s3_internet_exposure_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/s3_internet_exposure_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/s3_internet_exposure_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/s3_internet_exposure_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3230,9 +3230,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/sbom_attestation_attachment_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/sbom_attestation_attachment_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/sbom_attestation_attachment_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/sbom_attestation_attachment_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3240,9 +3240,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/secrets_iam_graph_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/secrets_iam_graph_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/secrets_iam_graph_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/secrets_iam_graph_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3250,9 +3250,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/security_alert_reconciliation_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/security_alert_reconciliation_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/security_alert_reconciliation_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/security_alert_reconciliation_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3260,9 +3260,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/semantic_entity_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/semantic_entity_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/semantic_entity_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/semantic_entity_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3270,9 +3270,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/service_catalog_correlation_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/service_catalog_correlation_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/service_catalog_correlation_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/service_catalog_correlation_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3280,9 +3280,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/ssm_host_inventory_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/ssm_host_inventory_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/ssm_host_inventory_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/ssm_host_inventory_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3290,9 +3290,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/submodule_pin_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/submodule_pin_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/submodule_pin_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/submodule_pin_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3300,9 +3300,9 @@
       "scenario_type": "ordering",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/schedulereplay/projection_ordering_scenario_test.go",
+      "ref": "go/tools/internal/replay/schedule/projection_ordering_scenario_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/schedulereplay/projection_ordering_scenario_test.go"
+      "detail": "artifact present: go/tools/internal/replay/schedule/projection_ordering_scenario_test.go"
     },
     {
       "registry": "projection",
@@ -3310,9 +3310,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/supply_chain_impact_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/supply_chain_impact_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/supply_chain_impact_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/supply_chain_impact_cost_test.go"
     },
     {
       "registry": "projection",
@@ -3320,9 +3320,9 @@
       "scenario_type": "cost",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/costcounting/work_item_read_model_cost_test.go",
+      "ref": "go/tools/internal/replay/costcounting/work_item_read_model_cost_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/costcounting/work_item_read_model_cost_test.go"
+      "detail": "artifact present: go/tools/internal/replay/costcounting/work_item_read_model_cost_test.go"
     },
     {
       "registry": "reducer_drain",
@@ -3330,9 +3330,9 @@
       "scenario_type": "crash",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/crashreplay/scenario_test.go",
+      "ref": "go/tools/internal/replay/crash/scenario_test.go",
       "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/replay/crashreplay/scenario_test.go"
+      "detail": "artifact present: go/tools/internal/replay/crash/scenario_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3350,9 +3350,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3360,9 +3360,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3370,9 +3370,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3380,9 +3380,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go",
       "proof_gate": "live-backend-tests",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3400,9 +3400,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3410,9 +3410,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_image_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3450,9 +3450,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3460,9 +3460,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3470,9 +3470,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3480,9 +3480,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_iam_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3520,9 +3520,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3540,9 +3540,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3550,9 +3550,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3577,9 +3577,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3587,9 +3587,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3597,9 +3597,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3607,9 +3607,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3617,9 +3617,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3627,9 +3627,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3637,9 +3637,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_rationale_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3657,9 +3657,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_kustomize_extends_base_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3677,9 +3677,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3687,9 +3687,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3697,9 +3697,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3707,9 +3707,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3717,9 +3717,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3727,9 +3727,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3737,9 +3737,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3747,9 +3747,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3757,9 +3757,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3767,9 +3767,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3777,9 +3777,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3787,9 +3787,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3817,9 +3817,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3827,9 +3827,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3857,9 +3857,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3887,9 +3887,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_inheritance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3907,9 +3907,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3927,9 +3927,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3947,9 +3947,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3957,9 +3957,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3987,9 +3987,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_flux_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -3997,9 +3997,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4007,9 +4007,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4017,9 +4017,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4047,9 +4047,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_cloud_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4057,9 +4057,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_runtime_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4067,9 +4067,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4077,9 +4077,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_crossplane_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4097,9 +4097,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4137,9 +4137,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_content_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4147,9 +4147,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4157,9 +4157,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_security_group_reachability_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4177,9 +4177,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4187,9 +4187,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4197,9 +4197,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_metaclass_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4207,9 +4207,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_repo_dependency_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4217,9 +4217,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_workload_uses_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4237,9 +4237,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_canonical_governance_edge_retract_live_test.go"
     },
     {
       "registry": "retractable_edge_type",
@@ -4247,9 +4247,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_sql_relationship_retract_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5047,9 +5047,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5057,9 +5057,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_ssm_host_retract_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5404,9 +5404,9 @@
       "scenario_type": "delta_tombstone",
       "status": "covered",
       "scenario": "go_test",
-      "ref": "go/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go",
+      "ref": "go/tools/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go",
       "proof_gate": "replay-tier",
-      "detail": "artifact present: go/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go"
+      "detail": "artifact present: go/tools/internal/replay/offlinetier/delta_tier_reducer_semantic_variable_retract_live_test.go"
     },
     {
       "registry": "retractable_type",
@@ -5574,37 +5574,37 @@
       {
         "language": "c",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/c.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/c.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "cloudformation",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/cloudformation.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "cpp",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/cpp.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/cpp.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "crossplane",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/crossplane.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/crossplane.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "csharp",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/csharp.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/csharp.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "dart",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/dart.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/dart.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "elixir",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/elixir.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/elixir.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "flux",
@@ -5629,7 +5629,7 @@
       {
         "language": "haskell",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/haskell.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/haskell.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "helm",
@@ -5639,22 +5639,22 @@
       {
         "language": "java",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/java.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/java.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "javascript",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/javascript.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/javascript.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "json",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/json.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/json.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "kotlin",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/kotlin.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/kotlin.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "kubernetes",
@@ -5669,12 +5669,12 @@
       {
         "language": "perl",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/perl.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/perl.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "php",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/php.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/php.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "python",
@@ -5684,27 +5684,27 @@
       {
         "language": "ruby",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/ruby.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/ruby.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "rust",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/rust.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/rust.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "scala",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/scala.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/scala.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "sql",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/sql.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/sql.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "swift",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/swift.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/swift.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "terraform",
@@ -5719,12 +5719,12 @@
       {
         "language": "typescript",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/typescript.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/typescript.fixture.json proven by parserfixture-tests"
       },
       {
         "language": "typescriptjsx",
         "status": "fixture",
-        "reason": "parser fixture replay scenario go/internal/replay/parserfixture/testdata/fixtures/typescriptjsx.fixture.json proven by parserfixture-tests"
+        "reason": "parser fixture replay scenario go/tools/internal/replay/parserfixture/testdata/fixtures/typescriptjsx.fixture.json proven by parserfixture-tests"
       }
     ]
   }

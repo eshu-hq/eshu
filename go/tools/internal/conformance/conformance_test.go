@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/replay/schema"
+	"github.com/eshu-hq/eshu/go/tools/internal/replay/schema"
 )
 
 // starterCassette and starterSpec are the committed starter artifacts a

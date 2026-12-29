@@ -325,7 +325,7 @@ $(comm -13 <(printf '%s\n' "${dispatched_cells}") <(printf '%s\n' "${listed_cell
 	# CHECK_NAMES CARDINALITY PIN. The matrix pin above binds the workflow to
 	# IFA_FAULT_SHARD_DEFAULT_N; it says nothing about specs/ci-gates.v1.yaml's
 	# ci.check_names, and until this assert existed nothing did.
-	# internal/cigates/drift.go validates check_names as a SUBSET of the
+	# go/tools/internal/cigates/drift.go validates check_names as a SUBSET of the
 	# concrete matrix names, so removing a shard is caught (a listed name the
 	# matrix no longer produces) while ADDING one is not: the four listed names
 	# stay a valid subset and the fifth shard's check belongs to no gate. A

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/demospec"
+	"github.com/eshu-hq/eshu/go/tools/internal/demospec"
 )
 
 // fakeDemoDoer answers both the MCP JSON-RPC endpoint (POST /mcp/message,

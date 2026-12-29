@@ -45,7 +45,7 @@ IFA_FAMILY_WAIT_KEY[submodule_pin_edges]="submodule_pin"
 # later PR, #6160), this family's cassette
 # (testdata/cassettes/submodulepin/ifa-submodule-pin-family.json) and
 # expected-edge set
-# (go/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json)
+# (go/tools/internal/ifa/testdata/submodulepin/ifa-submodule-pin-family-expected-edges.json)
 # land in the same change as this row, so there is no "NOT YET WIRED"
 # interim state to record here.
 #

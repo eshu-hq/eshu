@@ -12,7 +12,7 @@
 // a new raw payload read appears on the loader/relationships/replay ratchet.
 //
 // This command is a thin CLI wrapper; all derivation and comparison logic
-// lives in the importable go/internal/payloadusage package so
+// lives in the importable go/tools/internal/payloadusage package so
 // go/internal/reducer's own drift-lock test (TestPayloadUsageManifest) can
 // invoke the same logic without importing a "package main".
 //

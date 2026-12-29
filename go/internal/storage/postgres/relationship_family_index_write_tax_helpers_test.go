@@ -18,7 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/ifa"
+	"github.com/eshu-hq/eshu/go/internal/testutil/repodepfixture"
 )
 
 type relationshipFamilyWriteTaxProof struct {
@@ -168,9 +168,9 @@ func assertRelationshipFamilyWriteTaxPersistence(t *testing.T, ctx context.Conte
 
 func relationshipFamilyWriteTaxFixture(t *testing.T) []facts.Envelope {
 	t.Helper()
-	odu := ifa.RepoDependencyBackfillProofOdu()
+	proofFacts := repodepfixture.BackfillProofFacts()
 	var familyTemplates, genericTemplates []facts.Envelope
-	for _, fact := range odu.Facts {
+	for _, fact := range proofFacts {
 		switch {
 		case strings.HasPrefix(fact.StableFactKey, "backfill-generic-distractor:"):
 			genericTemplates = append(genericTemplates, fact)

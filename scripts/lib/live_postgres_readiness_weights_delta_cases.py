@@ -397,7 +397,7 @@ WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/live-postgre
 
 # Full history (0) on a manual dispatch, depth 2 otherwise. Keep it equal to
 # readinessHermeticFetchDepth in
-# go/internal/cigates/readiness_hermetic_checkout_test.go.
+# go/tools/internal/cigates/readiness_hermetic_checkout_test.go.
 HERMETIC_FETCH_DEPTH = "${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}"
 HERMETIC_DEPTH_LINE = f"          fetch-depth: {HERMETIC_FETCH_DEPTH}\n"
 

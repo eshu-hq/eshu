@@ -36,7 +36,7 @@
 #
 # Cells 2, 3, 6, 7, 8, and 9 do NOT go through faultreplay's kill-worker-after-claim /
 # expire-lease-mid-handler fault kinds: those two kinds only have a hermetic,
-# in-process WorkSource decorator (go/internal/replay/faultreplay's
+# in-process WorkSource decorator (go/tools/internal/replay/fault's
 # FaultingWorkSource, consumed by faultreplay.RunFault) -- there is no
 # ifafaultinjection-tagged wiring of FaultingWorkSource into go/cmd/reducer
 # against real Postgres. Acting directly on the live process/row is this

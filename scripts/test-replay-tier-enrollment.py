@@ -427,7 +427,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
                     path.write_text(original)
 
     def test_old_guard_output_cannot_replace_json_test_events(self) -> None:
-        package = "github.com/eshu-hq/eshu/go/internal/replay/offlinetier"
+        package = "github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
         name = "TestOfflineReplayTierGraphTruth"
         events = [
             {"Action": "start", "Package": package},
@@ -442,7 +442,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
                 verify_events(stream, {package: {name}}, 0)
 
     def test_exact_ordered_events_and_direct_exit(self) -> None:
-        package = "github.com/eshu-hq/eshu/go/internal/replay/offlinetier"
+        package = "github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
         expected = {package: {"TestOne"}}
         events = [
             {"Action": "start", "Package": package},

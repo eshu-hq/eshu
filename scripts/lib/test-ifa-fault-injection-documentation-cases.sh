@@ -50,7 +50,7 @@ run_ifa_documentation_live_static_cases() {
 	# Every cell drives the family via drive_all_cassettes, baseline exact-asserts
 	# it, and two dedicated cells prove queue reclaim and graph-write retry.
 	require_fixture "documentation cassette path" "testdata/cassettes/documentation/ifa-documentation-family.json"
-	require_fixture "documentation expected-edge set path" "go/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json"
+	require_fixture "documentation expected-edge set path" "go/tools/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json"
 	require_fixture "documentation cassette existence guard" "documentation cassette not found"
 	require_fixture "documentation expected-edge set existence guard" "documentation expected-edge set not found"
 	require_anchors_lib "documentation DOCUMENTS MERGE operation_match anchor" 'documentation_edge_operation_match="MERGE (section)-[rel:DOCUMENTS]->(target)"'
@@ -389,7 +389,7 @@ run_ifa_fault_injection_documentation_registry_cases() {
 	# (batchCanonicalDocumentationEntityEdgeCypher's MATCH label alternation,
 	# TestBuildDocumentationRowMapTableTargetMatchesSqlTableLabel).
 	require_fixture "documentation cassette path" "testdata/cassettes/documentation/ifa-documentation-family.json"
-	require_fixture "documentation expected-edge set path" "go/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json"
+	require_fixture "documentation expected-edge set path" "go/tools/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json"
 	require_fixture "documentation cassette existence guard" "documentation cassette not found"
 	require_fixture "documentation expected-edge set existence guard" "documentation expected-edge set not found"
 	require_anchors_lib "documentation DOCUMENTS MERGE operation_match anchor" 'documentation_edge_operation_match="MERGE (section)-[rel:DOCUMENTS]->(target)"'

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 const rationaleRecordRepoID = "repository:r_fixture"
@@ -84,7 +84,7 @@ func TestRunAssertEdgesCommandDispatchesRationaleFullRecordComparison(t *testing
 
 func TestAssertRationaleMaterializedEdgeRecordsExactFullRecords(t *testing.T) {
 	t.Parallel()
-	fixturePath := filepath.Join(repoRootDir(t), "go/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json")
+	fixturePath := filepath.Join(repoRootDir(t), "go/tools/internal/ifa/testdata/rationale/ifa-rationale-family-expected-edges.json")
 	repoID, expected, err := materializededges.LoadRationaleExpectedEdgeRecords(fixturePath)
 	if err != nil {
 		t.Fatalf("LoadRationaleExpectedEdgeRecords: %v", err)

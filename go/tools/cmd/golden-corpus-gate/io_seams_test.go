@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // fakeCounter satisfies graphCounter from maps keyed by identifier.

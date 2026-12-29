@@ -388,7 +388,7 @@ all_pkgs="${tmp}/all-pkgs.txt"
 {
 	awk -F '\t' '!/^[[:space:]]*#/ && NF==2 { print $1 }' "${real_weights}"
 	for i in $(seq -w 1 200); do
-		printf 'github.com/eshu-hq/eshu/go/internal/synth/pkg%s\n' "${i}"
+		printf 'github.com/eshu-hq/eshu/go/tools/internal/synth/pkg%s\n' "${i}"
 	done
 } | LC_ALL=C sort -u >"${all_pkgs}"
 union_pkgs="${tmp}/union-pkgs.txt"

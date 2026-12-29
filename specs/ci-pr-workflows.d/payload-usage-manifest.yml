@@ -14,7 +14,7 @@ workflows:
   - go/go.sum
   - go/tools/go.mod
   - go/tools/go.sum
-  - go/internal/payloadusage/**
+  - go/tools/internal/payloadusage/**
   - go/tools/cmd/payload-usage-manifest/**
   - go/tools/internal/**
   - scripts/*verify-payload-usage-manifest*.sh
@@ -25,10 +25,10 @@ workflows:
   - specs/ci-pr-workflows.d/payload-usage-manifest.yml
   # Exclude unrelated Go module tests; re-include only the packages and drift test this workflow runs.
   - '!go/**/*_test.go'
-  - go/internal/payloadusage/**
+  - go/tools/internal/payloadusage/**
   - go/tools/cmd/payload-usage-manifest/**
   - go/tools/internal/**
-  - go/internal/reducer/payload_usage_manifest_test.go
+  - go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go
   jobs:
   - gate
   - test-mirror

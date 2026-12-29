@@ -748,13 +748,7 @@ internal/ifa/odu.go:29:6: unreachable func: CanonicalizeOdu
 internal/ifa/odu.go:46:6: unreachable func: factsFromOdu
 internal/ifa/odu.go:68:6: unreachable func: renderScopes
 internal/ifa/odu.go:90:6: unreachable func: renderScope
-internal/ifa/repo_dependency_backfill_odu.go:108:6: unreachable func: markRepoDependencyDualArmFact
-internal/ifa/repo_dependency_backfill_odu.go:118:6: unreachable func: repoDependencyBackfillCandidateFact
-internal/ifa/repo_dependency_backfill_odu.go:138:6: unreachable func: repoDependencyBackfillGenericFact
-internal/ifa/repo_dependency_backfill_odu.go:161:6: unreachable func: repoDependencyBackfillNoise
-internal/ifa/repo_dependency_backfill_odu.go:62:6: unreachable func: RepoDependencyBackfillProofOdu
-internal/ifa/repo_dependency_backfill_odu.go:86:6: unreachable func: repoDependencyTargetsBySource
-internal/ifa/repo_dependency_backfill_odu.go:94:6: unreachable func: repoDependencySourceRowCount
+internal/ifa/repo_dependency_backfill_odu.go:17:6: unreachable func: RepoDependencyBackfillProofOdu
 internal/ifa/repo_dependency_family_catalog.go:210:6: unreachable func: RepoDependencyFamilyOdu
 internal/ifa/roundtrip.go:91:6: unreachable func: RoundTripTypedPayloads
 internal/ifa/slots.go:53:6: unreachable func: ScaleSlots
@@ -1081,8 +1075,8 @@ internal/replay/canonical.go:131:27: unreachable func: CanonicalOptions.WithReda
 internal/replay/canonical.go:150:27: unreachable func: CanonicalOptions.Clone
 internal/replay/canonical.go:167:6: unreachable func: cloneStringMap
 internal/replay/canonical.go:176:6: unreachable func: Canonicalize
-internal/replay/concurrentreplay/source.go:87:18: unreachable func: Source.Drained
-internal/replay/concurrentreplay/source.go:95:18: unreachable func: Source.Served
+internal/replay/concurrent/source.go:87:18: unreachable func: Source.Drained
+internal/replay/concurrent/source.go:95:18: unreachable func: Source.Served
 internal/replaycoverage/surfaces.go:61:6: unreachable func: AllRegistries
 internal/repomembership/classify.go:163:6: unreachable func: validUpstreamClassification
 internal/review/attestation/classify.go:80:6: unreachable func: AgentEnvMarkers

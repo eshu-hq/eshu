@@ -43,7 +43,7 @@ check_docs_cli_env_refs_trigger_parity() {
   # ("continue-on-\u0065rror", "\u0069f") and the explicit ? key form --
   # while a real parser accepted the neutering (#12118). The decoded
   # assertion lives in the Go validator instead:
-  # checkDocsCLIEnvRefsStep (go/internal/cigates/docsclienvrefs.go, drift
+  # checkDocsCLIEnvRefsStep (go/tools/internal/cigates/docsclienvrefs.go, drift
   # check 18) parses the workflow and requires exactly one jobs.gate step
   # running the gate script with no continue-on-error/if/shell/
   # working-directory/env key on the step (it needs none — any
@@ -131,7 +131,7 @@ check_docs_cli_env_refs_trigger_parity() {
     # this assertion is the thing that has to be updated deliberately.
     require_path_line "${gate}" "${input}" "docs-cli-env-refs registry triggers omit ${input}"
     if [[ "${input}" == */\*\* ]]; then
-      # #9200 (go/internal/cigates/docsset.go): a docs-set path (markdown at
+      # #9200 (go/tools/internal/cigates/docsset.go): a docs-set path (markdown at
       # any depth) only selects through a trigger that can match docs-set
       # paths alone, so a whole-tree catch-all over a code tree never selects
       # for that tree's own READMEs. Probe the tree's code, which is what the

@@ -1,13 +1,13 @@
 # Docs lockstep paths: markdown and JSON files whose content is an asserted
 # test input. A change to one of these files can break a Go unit test, so the
 # docs-only CI carve-out must treat them as code in every selection layer:
-# the Go docs set (go/internal/cigates/docsset.go `lockstepDocsPaths`), the
+# the Go docs set (go/tools/internal/cigates/docsset.go `lockstepDocsPaths`), the
 # dorny `lockstep` filters (test.yml, security-scan.yml, mcp-schema-drift.yml),
 # and the PR plan fragments that would otherwise exclude them.
 #
 # Rule: if a Go test reads the file and asserts on its content, it belongs
 # here. Pure path probes (test vectors that name a file without reading it)
-# stay out. go/internal/cigates/docsset_test.go enforces both directions:
+# stay out. go/tools/internal/cigates/docsset_test.go enforces both directions:
 # every test-read docs file must be listed, and every listed file must still
 # be read by a test (a stale entry fails the build the same way a missing
 # one does).
@@ -40,9 +40,6 @@ go/internal/cicd/README.md
 go/internal/collector/README.md
 go/internal/content/artifacts/README.md
 go/internal/facts/FACT_KIND_REGISTRIES.md
-go/internal/ifa/README.md
-go/internal/ifa/materializededges/README.md
-go/internal/ifa/testdata/5998-rationale-relative-path.md
 go/internal/projector/access/posture/README.md
 go/internal/reducer/README.md
 go/internal/reducer/awscloud/README.md
@@ -55,6 +52,9 @@ go/internal/telemetry/README.md
 go/tools/cmd/ifa/README.md
 go/tools/internal/deploy/testdata/8871-eshu-deploy-census.md
 go/tools/internal/deploy/testdata/8871-eshu-deploy-contract.md
+go/tools/internal/ifa/README.md
+go/tools/internal/ifa/materializededges/README.md
+go/tools/internal/ifa/testdata/5998-rationale-relative-path.md
 specs/remote-validation-inventory.generated.json
 specs/replay-coverage-report.json
 testdata/golden/documentation-positive.md

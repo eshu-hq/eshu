@@ -67,13 +67,11 @@ export NEO4J_PASSWORD="${ESHU_NEO4J_PASSWORD}"
 
 python3 scripts/lib/ifa_scheduled_manifest.py --primary "${primary}" --mismatch "${secondary}" --postgres "${POSTGRES_SERVICE_ID:?}" --output "${events_dir}/manifest.json"
 
-cd go
+(cd go/tools && go test -json -race -p=1 -count=1 -timeout=6m -tags ifarepodependencyproof ./internal/replay/offlinetier -run '^(TestRepoDependencyIfaCleanupPreservesUnrelatedArtifact|TestRepoDependencyIfaConcurrencyLive|TestRepoDependencyIfaProcessDeathLive|TestRepoDependencyIfaProofCleansAmbiguousCommittedLock|TestRepoDependencyIfaProofRejectsMismatchedHTTPBackend|TestRepoDependencyIfaProofRejectsNonDisposableDatabase|TestRepoDependencyIfaQuarantineLive|TestRepoDependencyProofSchemasShareTrigramLive)$') | tee "${events_dir}/repo.jsonl"
+python3 scripts/lib/ifa_scheduled_events.py --events "${events_dir}/repo.jsonl" --package github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier
 verify_reviewed_source
-go test -json -race -p=1 -count=1 -timeout=6m -tags ifarepodependencyproof ./internal/replay/offlinetier -run '^(TestRepoDependencyIfaCleanupPreservesUnrelatedArtifact|TestRepoDependencyIfaConcurrencyLive|TestRepoDependencyIfaProcessDeathLive|TestRepoDependencyIfaProofCleansAmbiguousCommittedLock|TestRepoDependencyIfaProofRejectsMismatchedHTTPBackend|TestRepoDependencyIfaProofRejectsNonDisposableDatabase|TestRepoDependencyIfaQuarantineLive|TestRepoDependencyProofSchemasShareTrigramLive)$' | tee "${events_dir}/repo.jsonl"
-python3 ../scripts/lib/ifa_scheduled_events.py --events "${events_dir}/repo.jsonl" --package github.com/eshu-hq/eshu/go/internal/replay/offlinetier
+(cd go && go test -json -race -p=1 -count=1 -timeout=6m -tags ifafaultinjection ./internal/app/reducer/ifa -run '^TestReducerGroupedRetrySeamLive$') | tee "${events_dir}/reducer.jsonl"
+python3 scripts/lib/ifa_scheduled_events.py --events "${events_dir}/reducer.jsonl" --package github.com/eshu-hq/eshu/go/internal/app/reducer/ifa
 verify_reviewed_source
-go test -json -race -p=1 -count=1 -timeout=6m -tags ifafaultinjection ./internal/app/reducer/ifa -run '^TestReducerGroupedRetrySeamLive$' | tee "${events_dir}/reducer.jsonl"
-python3 ../scripts/lib/ifa_scheduled_events.py --events "${events_dir}/reducer.jsonl" --package github.com/eshu-hq/eshu/go/internal/app/reducer/ifa
-verify_reviewed_source
-python3 ../scripts/lib/ifa_scheduled_bundle.py --directory "${events_dir}"
+python3 scripts/lib/ifa_scheduled_bundle.py --directory "${events_dir}"
 verify_reviewed_source

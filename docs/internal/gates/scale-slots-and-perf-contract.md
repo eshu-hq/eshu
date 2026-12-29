@@ -12,7 +12,7 @@ landing: false
 Ifá's load and saturation layer does not invent a scale taxonomy. It adopts
 `specs/scale-lab-corpus.v1.yaml` (issue #3170) and binds each corpus slot to
 an amplification fan-out and a `perfcontract` enforcement class in
-`go/internal/ifa/slots.go`. A lockstep test asserts every bound slot id is
+`go/tools/internal/ifa/slots.go`. A lockstep test asserts every bound slot id is
 still present in the spec, so this page cannot silently drift from the
 source of truth.
 
@@ -30,7 +30,7 @@ fan-out is. The targets themselves live in the
 | `large/full_corpus_release` | large | 64 | 64 | `operator_gated` |
 | `pathological/fanout_correlation` | pathological | 48 | 128 | `operator_gated` |
 
-Scope and resource counts are `go/internal/ifa/slots.go`'s chosen fan-out for
+Scope and resource counts are `go/tools/internal/ifa/slots.go`'s chosen fan-out for
 each slot's proof class, not the spec's own repository-count language (the
 spec describes real-corpus repository counts; Ifá's amplifier works in
 synthetic scopes). A slot is `Amplifiable()` — a legal `AmplifyAtSlot`
@@ -40,8 +40,8 @@ schema-only by design and fails closed if you try to amplify it.
 ## Hermetic versus operator-gated, honestly
 
 Only `smoke` and `small` are `hermetic_gate`: credential-free, no Docker, run
-in every `make prove` and CI pass via `go/internal/ifa/throughput` and
-`go/internal/ifa/saturation`. Both packages model the corpus and the
+in every `make prove` and CI pass via `go/tools/internal/ifa/throughput` and
+`go/tools/internal/ifa/saturation`. Both packages model the corpus and the
 backpressure gate in memory — no Postgres, no graph backend, no network — so
 they never flake on a busy CI runner.
 
@@ -67,7 +67,7 @@ mean something.
 
 ## Threshold enforcement classes
 
-`go/internal/perfcontract` defines the two enforcement classes Ifá reuses
+`go/tools/internal/perfcontract` defines the two enforcement classes Ifá reuses
 rather than inventing a second perf contract:
 
 - `EnforcementHermeticGate` — measured by a credential-free gate that already

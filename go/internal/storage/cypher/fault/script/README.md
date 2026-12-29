@@ -16,7 +16,7 @@ fault-injection scripts.
 
 - Standard library only (zero internal or external imports).
 - Consumed directly by `go/internal/storage/cypher/fault/executor`,
-  `go/internal/app/reducer/ifa`, and `go/internal/replay/faultreplay` (which
+  `go/internal/app/reducer/ifa`, and `go/internal/replay/fault` (which
   re-exports the vocabulary via type aliases and thin forwarders).
 
 ## Telemetry and Operations

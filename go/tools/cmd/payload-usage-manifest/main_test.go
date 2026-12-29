@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 
-	"github.com/eshu-hq/eshu/go/internal/payloadusage"
+	"github.com/eshu-hq/eshu/go/tools/internal/payloadusage"
 )
 
 // repoRoot resolves the repository root via reporoot, so the
@@ -90,8 +90,8 @@ func TestRunGateAgainstRealRepoPasses(t *testing.T) {
 // a field a real handler reads. This exercises the exact scenario issue
 // #4573 requires as the failing-first fixture, but through the CLI's -mode
 // gate flag rather than the library API directly (see
-// go/internal/reducer/payload_usage_manifest_test.go and
-// go/internal/payloadusage/load_test.go for the library-level equivalents).
+// go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go and
+// go/tools/internal/payloadusage/load_test.go for the library-level equivalents).
 func TestRunGateFailsOnUndeclaredField(t *testing.T) {
 	t.Parallel()
 

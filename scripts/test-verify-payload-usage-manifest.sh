@@ -132,7 +132,7 @@ for watched_path in \
   'go/internal/replay/**' \
   'go/go.mod' \
   'go/go.sum' \
-  'go/internal/payloadusage/**' \
+  'go/tools/internal/payloadusage/**' \
   'go/tools/cmd/payload-usage-manifest/**'; do
   if ! rg -F -q -- "- ${watched_path}" "$fragment"; then
     printf 'missing workflow trigger: %s\n' "$watched_path" >&2

@@ -10,10 +10,10 @@ gates:
     # CI runs these packages inside test.yml's go-core job; this row selects
     # the contract-layer suite locally and backs specs/ifa-coverage-manifest.v1.yaml.
     triggers:
-      - "go/internal/ifa/**"
+      - "go/tools/internal/ifa/**"
       - "go/internal/reducer/**"
       - "go/tools/cmd/ifa/**"
-      - "go/internal/synth/gcp/**"
+      - "go/tools/internal/synth/gcp/**"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
       - "specs/ifa-coverage-manifest.v1.yaml"
@@ -22,8 +22,8 @@ gates:
       - "testdata/golden/e2e-20repo-snapshot.json"
       - "testdata/cassettes/vulnerabilityintelligence/**"
     local:
-      command: "(cd go/tools && go test ./cmd/ifa -count=1) && (cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1)"
-      test_command: "(cd go/tools && go test ./cmd/ifa -count=1) && (cd go && go test ./internal/ifa ./internal/ifa/materializededges -count=1 && go test ./internal/reducer/... -count=1)"
+      command: "(cd go/tools && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1) && (cd go && go test ./internal/reducer/... -count=1)"
+      test_command: "(cd go/tools && go test ./internal/ifa ./internal/ifa/materializededges ./cmd/ifa -count=1) && (cd go && go test ./internal/reducer/... -count=1)"
     ci:
       workflow: test.yml
       job: "go-core"
@@ -40,10 +40,10 @@ gates:
     blocking: true
     # CI runs these packages under -race inside test.yml's go-race lane.
     triggers:
-      - "go/internal/ifa/amplify.go"
-      - "go/internal/ifa/slots.go"
-      - "go/internal/ifa/saturation/**"
-      - "go/internal/ifa/throughput/**"
+      - "go/tools/internal/ifa/amplify.go"
+      - "go/tools/internal/ifa/slots.go"
+      - "go/tools/internal/ifa/saturation/**"
+      - "go/tools/internal/ifa/throughput/**"
       - "go/internal/storage/cypher/backpressure_executor.go"
       - "go/internal/storage/cypher/timeout_executor.go"
       - "go/internal/storage/postgres/reducer_queue_helpers.go"
@@ -51,8 +51,8 @@ gates:
       - "go/internal/reducer/contract/intent.go"
       - "go/internal/reducer/intent.go"
     local:
-      command: "cd go && go test ./internal/ifa/saturation/ ./internal/ifa/throughput/ -race -count=1"
-      test_command: "cd go && go test ./internal/ifa/saturation/ ./internal/ifa/throughput/ -race -count=1"
+      command: "cd go/tools && go test ./internal/ifa/saturation/ ./internal/ifa/throughput/ -race -count=1"
+      test_command: "cd go/tools && go test ./internal/ifa/saturation/ ./internal/ifa/throughput/ -race -count=1"
     ci:
       workflow: test.yml
       job: "go-race-complete"
@@ -130,19 +130,19 @@ gates:
       - "specs/live-tests.d/live-tests-05.yaml"
       - "specs/live-tests.d/live-tests-06.yaml"
       - "go/internal/app/reducer/ifa/group_retry_live_test.go"
-      - "go/internal/replay/offlinetier/postgres_test.go"
-      - "go/internal/replay/offlinetier/delta_tier_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go"
-      - "go/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go"
+      - "go/tools/internal/replay/offlinetier/postgres_test.go"
+      - "go/tools/internal/replay/offlinetier/delta_tier_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go"
+      - "go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go"
     ci:
       workflow: ifa-scheduled-proofs.yml
       job: "Ifá scheduled proof vs Neo4j and PostgreSQL"

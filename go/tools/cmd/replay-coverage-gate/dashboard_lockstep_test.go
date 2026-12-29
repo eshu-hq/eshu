@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 
-	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
+	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
 )
 
 // updateDashboard regenerates the committed coverage dashboard from the live

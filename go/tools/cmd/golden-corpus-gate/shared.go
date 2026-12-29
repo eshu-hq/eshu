@@ -13,7 +13,7 @@ package main
 // forked copy. These aliases let the existing gate call sites and tests
 // reference the short package-local names unchanged.
 
-import gg "github.com/eshu-hq/eshu/go/internal/goldengate"
+import gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 
 // Snapshot-contract types (typed view of the B-12 golden snapshot).
 type (

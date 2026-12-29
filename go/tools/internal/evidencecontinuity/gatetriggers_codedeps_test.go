@@ -57,13 +57,13 @@ func TestValidatorGateTriggerCoverage_CodeDependencyAnchorReported(t *testing.T)
 
 // TestValidatorGateTriggerCoverage_CodeDepGlobMustSpanWholePackage rejects a
 // filename-narrowed code-dependency trigger. A glob such as
-// "go/internal/cigates/g*.go" matches glob.go, the file MatchGlob lives in, and
+// "go/tools/internal/cigates/g*.go" matches glob.go, the file MatchGlob lives in, and
 // would read as coverage against a single probe -- while leaving every other
 // file in the package outside the gate's reach. The compiler builds all of
 // them, so partial coverage is a blind spot, which is why the probes are two
 // differently named files.
 func TestValidatorGateTriggerCoverage_CodeDepGlobMustSpanWholePackage(t *testing.T) {
-	const dep = "go/internal/cigates"
+	const dep = "go/tools/internal/cigates"
 	covered := append(coveredExcept("go/internal/query/**", dep+"/**"), dep+"/a*.go")
 	root := writeGateTriggerFixture(t, covered, covered)
 

@@ -21,7 +21,7 @@ import (
 // measurement/audit build tags that intentionally are not wired into CI
 // workflows, Makefile, scripts/, or specs/live-tests.d/.
 var allowedOrphanedBuildTags = map[string]bool{
-	"ifamemaudit":             true, // go/internal/ifa/graphdump/scale_memaudit_test.go (#5009)
+	"ifamemaudit":             true, // go/tools/internal/ifa/graphdump/scale_memaudit_test.go (#5009)
 	"perf6785_wait":           true, // go/internal/storage/postgres/readiness_wait_cost*_perf_test.go (#6785)
 	"perf9991_manifest_delta": true, // go/internal/storage/postgres/active_package_manifest_dependency_delta_bench_test.go (#9991)
 }

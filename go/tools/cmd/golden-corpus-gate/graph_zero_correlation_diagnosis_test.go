@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 // A blocking correlation that evaluates to zero currently reports one line:

@@ -125,6 +125,14 @@ if [[ -s "${list_out}" ]] && rg -q -v '^\./[A-Za-z0-9_./-]+$' "${list_out}"; the
 	note "FAIL: auto-discovery output has a line that is not a ./package path"
 	fail=1
 fi
+# Nested modules under go/tools/ have their own go.mod and must not be passed
+# to `(cd go && go test ...)` by parent-module auto-discovery (#13507).
+if [[ -s "${list_out}" ]] && rg -q '^\./tools(/|$)' "${list_out}"; then
+	note "FAIL: auto-discovery included nested go/tools module package(s)"
+	fail=1
+else
+	check "auto-discovery excludes nested go/tools module packages" 0
+fi
 if [[ -s "${list_out}" ]]; then
 	check "auto-discovery lists at least one package" 0
 else

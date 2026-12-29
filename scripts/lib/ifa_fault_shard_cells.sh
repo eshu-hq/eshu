@@ -6,7 +6,7 @@
 # have breached the blocking 500-line cap (the partitioner sat at 499).
 # Same mechanism as the ifa_live_gate_* splits: the partitioner sources
 # this file through a variable path plus an rg pin, because
-# internal/cigates/scripttrigger.go's sourced-to-triggered drift walk
+# go/tools/internal/cigates/scripttrigger.go's sourced-to-triggered drift walk
 # cannot resolve the path, so nothing else would notice the source line
 # being deleted. A deleted source leaves the partitioner iterating unset
 # arrays -- the next trio lands in no shard at all, and the shard

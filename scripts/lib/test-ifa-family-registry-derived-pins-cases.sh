@@ -360,6 +360,8 @@ run_ifa_family_registry_fixture_wiring_cases() {
 			|| fail "fixture wiring: '${family}' EXPECTED_VAR '${expected_var}' is assigned but empty in ${fixtures_lib}"
 		[[ -f "${!expected_var}" ]] \
 			|| fail "fixture wiring: '${family}' expected-edge set does not exist on disk: ${!expected_var} (EXPECTED_VAR=${expected_var})"
+		[[ "${!expected_var}" == */go/tools/internal/ifa/* ]] \
+			|| fail "fixture wiring: '${family}' expected-edge set must live under go/tools/internal/ifa/: ${!expected_var}"
 
 		# A set SHARED_EXPECTED_VAR (the shared N-cell override) must resolve
 		# exactly like EXPECTED_VAR above: assigned, non-empty, on disk.

@@ -290,7 +290,7 @@ func goldenCassetteDebianImageChainEnvelopes() []facts.Envelope {
 		},
 		{
 			// Standalone and schema-less (chain.VulnerabilityWarningFactKind is
-			// registry-only per go/internal/ifa/catalog_seed.go); no case in
+			// registry-only per go/tools/internal/ifa/catalog_seed.go); no case in
 			// addSupplyChainImpactIndexEntry consumes it.
 			FactID:   "debian-warning-scd-00010",
 			FactKind: chain.VulnerabilityWarningFactKind,

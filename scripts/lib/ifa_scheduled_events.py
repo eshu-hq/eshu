@@ -17,17 +17,17 @@ RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-scheduled-proofs.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml")
 WORKFLOW_SHA256 = "4d1639c983b2d520877c13e892fcf3581d0396dff2a66d5642c3b9f0d8b95e94"
-RUNNER_SHA256 = "fddaf0f694c8506124aae790070c52d7ad78ed06c79e25a4378162948778b310"
+RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
     "go/internal/app/reducer/ifa/group_retry_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go",
 ))
 PR_EXTRA_PATHS = frozenset((
     ".github/workflows/ifa-scheduled-proofs.yml",
@@ -50,12 +50,12 @@ PR_EXTRA_PATHS = frozenset((
     "scripts/test-verify-live-tests-ledger.sh",
     "specs/live-tests.v1.yaml",
     *(f"specs/live-tests.d/live-tests-0{number}.yaml" for number in range(1, 7)),
-    "go/internal/replay/offlinetier/postgres_test.go",
-    "go/internal/replay/offlinetier/delta_tier_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go",
-    "go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go",
+    "go/tools/internal/replay/offlinetier/postgres_test.go",
+    "go/tools/internal/replay/offlinetier/delta_tier_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go",
 ))
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
 JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
@@ -311,7 +311,7 @@ def verify_inventory(
     )
     if active_lines.count(manifest_command) != 1:
         raise ValueError("missing active hosted manifest capture")
-    bundle_command = 'python3 ../scripts/lib/ifa_scheduled_bundle.py --directory "${events_dir}"'
+    bundle_command = 'python3 scripts/lib/ifa_scheduled_bundle.py --directory "${events_dir}"'
     if active_lines.count(bundle_command) != 1:
         raise ValueError("missing final manifest and event bundle verification")
     backend_loop = 'for entry in "${primary}:17474:17687" "${secondary}:18474:18687"; do'
@@ -342,13 +342,21 @@ def verify_inventory(
             raise ValueError(f"source build tag changed: {path}")
         if sorted(TEST_PATTERN.findall(source)) != tests:
             raise ValueError(f"source Test inventory changed: {path}")
-    for package, tag, short in (
+    for package, mod_dir, pkg_rel, tag, short in (
         (
-            "github.com/eshu-hq/eshu/go/internal/replay/offlinetier",
+            "github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier",
+            "go/tools",
+            "./internal/replay/offlinetier",
             "ifarepodependencyproof",
             "repo",
         ),
-        ("github.com/eshu-hq/eshu/go/internal/app/reducer/ifa", "ifafaultinjection", "reducer"),
+        (
+            "github.com/eshu-hq/eshu/go/internal/app/reducer/ifa",
+            "go",
+            "./internal/app/reducer/ifa",
+            "ifafaultinjection",
+            "reducer",
+        ),
     ):
         names = sorted(
             name for row in inventory.values() if row["package"] == package
@@ -358,14 +366,14 @@ def verify_inventory(
             raise ValueError(f"empty Ifá package inventory: {package}")
         selector = "^(" + "|".join(names) + ")$" if len(names) > 1 else "^" + names[0] + "$"
         command = (
-            f"go test -json -race -p=1 -count=1 -timeout=6m -tags {tag} "
-            f"./{package.split('/go/', 1)[1]} -run '{selector}' "
+            f"(cd {mod_dir} && go test -json -race -p=1 -count=1 -timeout=6m -tags {tag} "
+            f"{pkg_rel} -run '{selector}') "
             f'| tee "${{events_dir}}/{short}.jsonl"'
         )
         if active_lines.count(command) != 1:
             raise ValueError(f"missing exact Go selector and fail-closed capture: {package}")
         verifier = (
-            f'python3 ../scripts/lib/ifa_scheduled_events.py --events '
+            f'python3 scripts/lib/ifa_scheduled_events.py --events '
             f'"${{events_dir}}/{short}.jsonl" --package {package}'
         )
         if active_lines.count(verifier) != 1:

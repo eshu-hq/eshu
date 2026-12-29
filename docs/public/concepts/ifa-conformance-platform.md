@@ -118,7 +118,7 @@ Ifá reuses `cassette.Source` deliberately instead of inventing a second format:
 - `ifa mutate-cassette` deterministically clones and corrupts facts (missing
   required field or unsupported schema major) for failure-path testing.
 - `odu:demo-org-roundtrip` is seeded from the synthetic GCP generator
-  (`go/internal/synth/gcp`).
+  (`go/tools/internal/synth/gcp`).
 
 **Cassette privacy**: Recorded cassettes stay maintainer-private for real
 provider parity checks because key-name redaction cannot sanitize every

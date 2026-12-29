@@ -4,19 +4,24 @@
 package activation_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/replay/parserfixture"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
@@ -50,8 +55,9 @@ func openActivationObligationProofDB(t *testing.T, prefix string) (context.Conte
 	return ctx, database
 }
 
-// commitFluxSourceGeneration parses the Flux YAML with the real parser and
-// commits it as one source generation through the real ingestion store.
+// commitFluxSourceGeneration parses the Flux YAML with the real parser
+// satellite and commits it as one source generation through the real ingestion
+// store.
 func commitFluxSourceGeneration(
 	t *testing.T, ctx context.Context, store postgres.IngestionStore, scopeID, repoID, generationID string,
 ) {
@@ -64,30 +70,113 @@ func commitFluxSourceGeneration(
 	if err := os.WriteFile(path, []byte(activationFluxSourceYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	emitter, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID: scopeID, RepoID: repoID, TreePath: root, GenerationID: generationID,
-	})
+	absRoot, err := filepath.Abs(root)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("resolve tree path: %v", err)
 	}
-	collected, ok, err := emitter.Next(ctx)
-	if err != nil || !ok {
-		t.Fatalf("parser emitter Next: ok=%v err=%v", ok, err)
+	satBin := gitsatellite.ResolveBinaryPath(os.Getenv)
+	cmd := exec.CommandContext(ctx, satBin, "record", "-tree", absRoot, "-repo-id", repoID, "-scope-id", scopeID)
+	cmd.Env = gitsatellite.AllowedChildEnv(os.Environ())
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("git satellite %q record failed: %v (stderr=%q)", satBin, err, stderr.String())
 	}
-	var envelopes []facts.Envelope
-	for envelope := range collected.Facts {
-		envelopes = append(envelopes, envelope)
+	var recorded struct {
+		Scope struct {
+			ScopeID       string `json:"scope_id"`
+			SourceSystem  string `json:"source_system"`
+			ScopeKind     string `json:"scope_kind"`
+			CollectorKind string `json:"collector_kind"`
+			Facts         []struct {
+				FactKind         string         `json:"fact_kind"`
+				StableFactKey    string         `json:"stable_fact_key"`
+				SchemaVersion    string         `json:"schema_version"`
+				CollectorKind    string         `json:"collector_kind"`
+				FencingToken     int64          `json:"fencing_token"`
+				SourceConfidence string         `json:"source_confidence"`
+				Payload          map[string]any `json:"payload"`
+				SourceSystem     string         `json:"source_system"`
+				SourceURI        string         `json:"source_uri"`
+				SourceRecordID   string         `json:"source_record_id"`
+			} `json:"facts"`
+		} `json:"scope"`
 	}
-	if collected.FactStreamErr != nil {
-		if err := collected.FactStreamErr(); err != nil {
-			t.Fatalf("parser fact stream: %v", err)
+	if err := json.Unmarshal(stdout.Bytes(), &recorded); err != nil {
+		t.Fatalf("decode git satellite output: %v", err)
+	}
+	observedAt := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	sc := recorded.Scope
+	envelopes := make([]facts.Envelope, 0, len(sc.Facts))
+	for _, fct := range sc.Facts {
+		sourceSystem := strings.TrimSpace(fct.SourceSystem)
+		if sourceSystem == "" {
+			sourceSystem = sc.SourceSystem
 		}
+		collectorKind := strings.TrimSpace(fct.CollectorKind)
+		if collectorKind == "" {
+			collectorKind = sc.CollectorKind
+		}
+		confidence := strings.TrimSpace(fct.SourceConfidence)
+		if confidence == "" {
+			confidence = "observed"
+		}
+		recordID := strings.TrimSpace(fct.SourceRecordID)
+		if recordID == "" {
+			recordID = fct.StableFactKey
+		}
+		payload := fct.Payload
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		envelopes = append(envelopes, facts.Envelope{
+			FactID: facts.StableID("GoGitCollectorFact", map[string]any{
+				"fact_key":      fct.StableFactKey,
+				"fact_kind":     fct.FactKind,
+				"generation_id": generationID,
+				"scope_id":      scopeID,
+			}),
+			ScopeID:          scopeID,
+			GenerationID:     generationID,
+			FactKind:         fct.FactKind,
+			StableFactKey:    fct.StableFactKey,
+			SchemaVersion:    fct.SchemaVersion,
+			CollectorKind:    collectorKind,
+			FencingToken:     fct.FencingToken,
+			SourceConfidence: confidence,
+			ObservedAt:       observedAt,
+			Payload:          payload,
+			SourceRef: facts.Ref{
+				SourceSystem:   sourceSystem,
+				ScopeID:        scopeID,
+				GenerationID:   generationID,
+				FactKey:        fct.StableFactKey,
+				SourceURI:      strings.TrimSpace(fct.SourceURI),
+				SourceRecordID: recordID,
+			},
+		})
 	}
 	if len(envelopes) != 1 || envelopes[0].FactKind != "file" ||
 		envelopes[0].ScopeID != scopeID || envelopes[0].GenerationID != generationID {
 		t.Fatalf("parser output = %+v, want one exact source file", envelopes)
 	}
-	if err := store.CommitScopeGeneration(ctx, collected.Scope, collected.Generation,
+	scopeVal := scope.IngestionScope{
+		ScopeID:       scopeID,
+		SourceSystem:  "git",
+		ScopeKind:     scope.ScopeKind("repository"),
+		CollectorKind: scope.CollectorKind("git"),
+		PartitionKey:  scopeID,
+	}
+	genVal := scope.ScopeGeneration{
+		GenerationID: generationID,
+		ScopeID:      scopeID,
+		ObservedAt:   observedAt,
+		IngestedAt:   observedAt,
+		Status:       scope.GenerationStatusPending,
+		TriggerKind:  scope.TriggerKind("snapshot"),
+	}
+	if err := store.CommitScopeGeneration(ctx, scopeVal, genVal,
 		testfixtures.FactChannel(envelopes)); err != nil {
 		t.Fatalf("source CommitScopeGeneration: %v", err)
 	}

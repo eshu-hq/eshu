@@ -160,7 +160,7 @@ require_driver "vacuous-drive guard" "vacuous drain proof"
 # materialized_edges:sql_relationships manifest row's proof_gate:
 # ifa-fault-injection claim.
 require_fixture "SQL cassette path" "testdata/cassettes/sqlrelationships/ifa-sql-family.json"
-require_fixture "SQL expected-edge set path" "go/internal/ifa/testdata/sqlrelationships/ifa-sql-family-expected-edges.json"
+require_fixture "SQL expected-edge set path" "go/tools/internal/ifa/testdata/sqlrelationships/ifa-sql-family-expected-edges.json"
 require_fixture "SQL cassette existence guard" 'SQL cassette not found'
 require_fixture "SQL expected-edge set existence guard" 'SQL expected-edge set not found'
 require_driver "SQL cassette driven into every cell" 'eshu-ifa" drive -cassette "${sql_cassette}" -workers "${drive_workers}"'

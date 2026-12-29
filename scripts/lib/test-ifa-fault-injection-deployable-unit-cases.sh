@@ -83,7 +83,7 @@ run_ifa_fault_injection_deployable_unit_cases() {
 	# (ifa_deployable_unit_live.sh's header explains why); fault cells compare
 	# against their OWN baseline.
 	require_fixture "deployable-unit cassette path" "testdata/cassettes/deployableunit/ifa-deployable-unit-family.json"
-	require_fixture "deployable-unit expected-edge set path" "go/internal/ifa/testdata/deployableunit/ifa-deployable-unit-family-expected-edges.json"
+	require_fixture "deployable-unit expected-edge set path" "go/tools/internal/ifa/testdata/deployableunit/ifa-deployable-unit-family-expected-edges.json"
 	require_fixture "deployable-unit cassette existence guard" "deployable-unit cassette not found"
 	require_fixture "deployable-unit expected-edge set existence guard" "deployable-unit expected-edge set not found"
 	require_anchors_lib "deployable-unit MERGE operation_match anchor" 'deployable_unit_edge_operation_match="MERGE (source_repo)-[rel:CORRELATES_DEPLOYABLE_UNIT]->(deployment_repo)"'

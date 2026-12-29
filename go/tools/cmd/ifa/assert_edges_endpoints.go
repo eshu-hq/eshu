@@ -4,7 +4,7 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/ifa/materializededges"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
 )
 
 // endpointCodeownerTeamLabel is the one node label endpointID's "ref"

@@ -32,19 +32,19 @@ workflows:
   - specs/live-tests.d/live-tests-05.yaml
   - specs/live-tests.d/live-tests-06.yaml
   - go/internal/app/reducer/ifa/group_retry_live_test.go
-  - go/internal/replay/offlinetier/postgres_test.go
-  - go/internal/replay/offlinetier/delta_tier_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go
-  - go/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go
+  - go/tools/internal/replay/offlinetier/postgres_test.go
+  - go/tools/internal/replay/offlinetier/delta_tier_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go
   - specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml
   jobs:
   - ifa-scheduled

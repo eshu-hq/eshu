@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
+	gg "github.com/eshu-hq/eshu/go/tools/internal/goldengate"
 )
 
 type stubDeltaReaderGraph struct {

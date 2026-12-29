@@ -38,7 +38,7 @@
 #
 # Prove-latency budget — the common path (step 1) carries a measured
 # wall-time budget, read from docs/public/reference/local-performance-
-# envelope.md (the same doc go/internal/perfcontract's localEnvelopeThresholds
+# envelope.md (the same doc go/tools/internal/perfcontract's localEnvelopeThresholds
 # binds in lockstep) so the shell budget and the Go contract test can never
 # silently disagree. The Docker matrix's wall time varies by machine/Docker
 # state and is reported informationally only, never budgeted. Exceeding the
@@ -94,7 +94,7 @@ run_common_step() {
 	fi
 }
 
-step_contract_layer() { (cd "${go_dir}" && go test ./internal/ifa/... -count=1) && (cd "${go_dir}/tools" && go test ./cmd/ifa -count=1); }
+step_contract_layer() { (cd "${go_dir}/tools" && go test ./internal/ifa/... ./cmd/ifa -count=1); }
 step_determinism_mirror() { bash "${repo_root}/scripts/test-verify-ifa-determinism.sh"; }
 step_deadletter_mirror() { bash "${repo_root}/scripts/test-verify-ifa-dead-letter-matrix.sh"; }
 # step_coverage runs `ifa coverage` in its default advisory mode, without the
@@ -243,7 +243,7 @@ done
 printf '==== END PROVE REPORT ====\n'
 
 # prove_budget_seconds is read from the doc, not hardcoded here, so the shell
-# budget and go/internal/perfcontract's doc-lockstep test can never silently
+# budget and go/tools/internal/perfcontract's doc-lockstep test can never silently
 # disagree — both derive from the same phrase in envelope_doc.
 prove_budget_seconds="$(rg -o --pcre2 '(?<=common path stays under `)\d+(?=s`)' "${envelope_doc}" 2>/dev/null | head -1 || true)"
 

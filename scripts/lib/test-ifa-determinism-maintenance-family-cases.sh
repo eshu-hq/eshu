@@ -23,7 +23,7 @@ run_ifa_determinism_maintenance_family_cases() {
 # repo_dependency is a maintenance-backed standalone proof. It must carry the
 # committed seven-edge oracle, rather than being folded into the N matrix.
 require_fixture "repo-dependency cassette path" "testdata/cassettes/repodependency/ifa-repo-dependency-family.json"
-require_fixture "repo-dependency expected-edge set path" "go/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
+require_fixture "repo-dependency expected-edge set path" "go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
 require_fixture "repo-dependency cassette existence guard" "repo-dependency cassette not found"
 require_fixture "repo-dependency expected-edge set existence guard" "repo-dependency expected-edge set not found"
 # Bind and validate the live variables, not only their source text. A
@@ -32,7 +32,7 @@ require_fixture "repo-dependency expected-edge set existence guard" "repo-depend
 # shellcheck source=scripts/lib/ifa_family_fixtures.sh
 source "${fixtures_lib}"
 repo_dependency_expected_cassette_path="${repo_root}/testdata/cassettes/repodependency/ifa-repo-dependency-family.json"
-repo_dependency_expected_edges_path="${repo_root}/go/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
+repo_dependency_expected_edges_path="${repo_root}/go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json"
 [[ "${repo_dependency_cassette}" == "${repo_dependency_expected_cassette_path}" && -f "${repo_dependency_cassette}" ]] \
 	|| fail "repo_dependency cassette binding is not the committed family cassette: ${repo_dependency_cassette}"
 [[ "${repo_dependency_expected_edges}" == "${repo_dependency_expected_edges_path}" && -f "${repo_dependency_expected_edges}" ]] \
@@ -97,8 +97,8 @@ compare_digests_line="$(rg -n --fixed-strings -- 'log "compare digests across N=
 # cell's worker count and exact-assert its automatic replay before graph-dump,
 # so the workload-owned edges participate in the compared canonical digest.
 require_fixture "workload-dependency cassette path" "testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
-require_fixture "workload-dependency expected-edge set path" "go/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-expected-edges.json"
-require_fixture "workload-dependency repo-prerequisite expected-edge set path" "go/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-repo-prerequisite-expected-edges.json"
+require_fixture "workload-dependency expected-edge set path" "go/tools/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-expected-edges.json"
+require_fixture "workload-dependency repo-prerequisite expected-edge set path" "go/tools/internal/ifa/testdata/workloaddependency/ifa-workload-dependency-family-repo-prerequisite-expected-edges.json"
 require_fixture "workload-dependency cassette existence guard" "workload-dependency cassette not found"
 require_fixture "workload-dependency expected-edge existence guard" "workload-dependency expected-edge set not found"
 require_fixture "workload-dependency repo-prerequisite existence guard" "workload-dependency repo-prerequisite expected-edge set not found"
@@ -180,7 +180,7 @@ mutated_workload_call="${workload_matrix_call//'"${n}"'/'"1"'}"
 # that never fired would still compare equal digests of an empty
 # family in every cell.
 require_fixture "advisory-group cassette path" "testdata/cassettes/advisorygroup/ifa-advisory-group-family.json"
-require_fixture "advisory-group expected-edge set path" "go/internal/ifa/testdata/advisorygroup/ifa-advisory-group-family-expected-edges.json"
+require_fixture "advisory-group expected-edge set path" "go/tools/internal/ifa/testdata/advisorygroup/ifa-advisory-group-family-expected-edges.json"
 require_fixture "advisory-group cassette existence guard" "advisory-group cassette not found"
 require_fixture "advisory-group expected-edge existence guard" "advisory-group expected-edge set not found"
 advisory_group_live_lib="${repo_root}/scripts/lib/ifa_advisory_group_live.sh"

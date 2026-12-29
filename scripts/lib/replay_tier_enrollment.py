@@ -15,7 +15,7 @@ from replay_tier_routes import verify_routes
 
 
 PACKAGE_PREFIX = "github.com/eshu-hq/eshu/go/internal/"
-REPLAY_PACKAGE = PACKAGE_PREFIX + "replay/offlinetier"
+REPLAY_PACKAGE = "github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
 REDUCER_PACKAGE = PACKAGE_PREFIX + "reducer"
 ADDITIONAL_TIER_TESTS = {
     REPLAY_PACKAGE: {
@@ -23,7 +23,7 @@ ADDITIONAL_TIER_TESTS = {
     },
     REDUCER_PACKAGE: {"TestReducerProvenanceReplayTombstoneGraphTruth"},
 }
-SOURCE_PATH = "go/internal/replay/offlinetier/"
+SOURCE_PATH = "go/tools/internal/replay/offlinetier/"
 RUNNER_PATH = "scripts/verify-replay-tier.sh"
 ENROLLMENT_PATH = "scripts/lib/replay_tier_enrollment.py"
 ROUTES_PATH = "scripts/lib/replay_tier_routes.py"

@@ -74,7 +74,7 @@ require_makefile "prove target invokes prove.sh" "scripts/dev/prove.sh"
 # command for the matching gate id -- ifa-contract-layer's local.command also
 # runs ./internal/reducer, which step_contract_layer does not. `make prove` is a
 # fast local sweep, not a stand-in for the blocking gate.
-require_code "ifa contract-layer test command" '(cd "${go_dir}" && go test ./internal/ifa/... -count=1) && (cd "${go_dir}/tools" && go test ./cmd/ifa -count=1)'
+require_code "ifa contract-layer test command" '(cd "${go_dir}/tools" && go test ./internal/ifa/... ./cmd/ifa -count=1)'
 require_code "hermetic determinism mirror invocation" "scripts/test-verify-ifa-determinism.sh"
 require_code "hermetic dead-letter-matrix mirror invocation" "scripts/test-verify-ifa-dead-letter-matrix.sh"
 require_code "ifa coverage reconcile invocation" "go run ./cmd/ifa coverage"
@@ -224,24 +224,24 @@ if sed -n "${report_start_line},${report_end_line}p" "${script}" | rg --fixed-st
 fi
 
 # Prove-latency budget: read from the doc via rg, not hardcoded as a second
-# source of truth, so the shell and go/internal/perfcontract's doc-lockstep
+# source of truth, so the shell and go/tools/internal/perfcontract's doc-lockstep
 # test can never silently disagree.
 require_code "budget read from the envelope doc, not hardcoded" "local-performance-envelope.md"
 require_code "budget extraction pattern" "common path stays under"
 forbid "no bare numeric literal masquerading as a hardcoded budget" "prove_budget_seconds=\"90\""
 
 # The referenced envelope doc must actually carry the phrase prove.sh looks
-# for, and the same phrase go/internal/perfcontract/envelope.go pins.
+# for, and the same phrase go/tools/internal/perfcontract/envelope.go pins.
 envelope_doc="${repo_root}/docs/public/reference/local-performance-envelope.md"
-envelope_go="${repo_root}/go/internal/perfcontract/envelope.go"
+envelope_go="${repo_root}/go/tools/internal/perfcontract/envelope.go"
 [[ -f "${envelope_doc}" ]] || fail "missing ${envelope_doc}"
 [[ -f "${envelope_go}" ]] || fail "missing ${envelope_go}"
 rg --pcre2 --quiet 'make prove.{0,80}common path stays under `\d+s`' "${envelope_doc}" \
 	|| fail "local-performance-envelope.md is missing the make-prove budget phrase prove.sh extracts"
 rg --fixed-strings --quiet -- "credential-free common path stays under" "${envelope_go}" \
-	|| fail "go/internal/perfcontract/envelope.go is missing the make-prove Threshold bound to the same phrase"
+	|| fail "go/tools/internal/perfcontract/envelope.go is missing the make-prove Threshold bound to the same phrase"
 rg --fixed-strings --quiet -- "EnforcementOperatorGated" "${envelope_go}" \
-	|| fail "go/internal/perfcontract/envelope.go must exist and use EnforcementOperatorGated"
+	|| fail "go/tools/internal/perfcontract/envelope.go must exist and use EnforcementOperatorGated"
 
 # No private data: hostnames, IPs, cloud account IDs, keys, internal paths.
 private_pattern='ghp_|github_pat_|glpat-|AKIA|ASIA|xox[baprs]-|arn:aws:|(^|[^0-9])[0-9]{12}([^0-9]|$)|/Users/|/home/[a-z]'

@@ -31,7 +31,7 @@
 //     assertions are backed by the explicitly staged sql_comprehensive fixture.
 //   - demo-answers: the five specs/demo-first-answers.v1.yaml questions are
 //     executed live with their SPECIFIC pinned arguments (via
-//     go/internal/demospec) and each must return a populated answer. The query
+//     go/tools/internal/demospec) and each must return a populated answer. The query
 //     phase asserts each tool/route with the snapshot's generic example
 //     arguments; this phase guards the demo oracle's own arguments so a
 //     first-run demo answer cannot silently regress to empty.

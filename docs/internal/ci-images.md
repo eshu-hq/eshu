@@ -64,7 +64,7 @@ its builder startup does not add an implicit Docker Hub pull.
 
 ## Queue-path gate
 
-`go/internal/cigates/queue_dockerhub_login_test.go` enforces the Docker Hub
+`go/tools/internal/cigates/queue_dockerhub_login_test.go` enforces the Docker Hub
 login and workflow image-host invariants:
 
 - `TestQueueWorkflowsCarryNoDockerHubLogin` fails if any job across the nine
@@ -80,7 +80,7 @@ login and workflow image-host invariants:
   Hub hosts (`docker.io`, `index.docker.io`, `registry-1.docker.io`,
   `registry.hub.docker.com`).
 - The readiness job shape stays pinned in
-  `go/internal/cigates/readiness_job_split_test.go`.
+  `go/tools/internal/cigates/readiness_job_split_test.go`.
 
 ### Why the wrapper is trusted
 

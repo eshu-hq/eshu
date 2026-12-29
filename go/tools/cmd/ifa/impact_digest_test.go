@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	impactdigest "github.com/eshu-hq/eshu/go/internal/ifa/impact/digest"
+	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
 
 // TestImpactDigestShellCassetteListMatchesTheGoList pins the Compose cell's cassette list to

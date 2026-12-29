@@ -98,7 +98,7 @@ are the intended model
 
 The consequence for Ifá: the graph digest compares every node property —
 `source_fact_id` is explicitly a pass-through content key
-(`go/internal/ifa/graphdump/normalize.go:32-36`) — so a determinism matrix
+(`go/tools/internal/ifa/graphdump/normalize.go:32-36`) — so a determinism matrix
 over deliberately overlapping-identity inputs (a "contention Odù") goes red
 with no actual bug. This was identified as the P5 amplifier landmine and
 deferred to this decision
@@ -346,7 +346,7 @@ order-*controlled*). (a) is strictly a subset of (c) with worse semantics;
    contention).
 3. **Contention Odù regression (the new test this ADR specifies):** a
    synthetic cassette pair with deliberately overlapping payload identity
-   across K scopes (the inverse of `go/internal/synth/gcp`'s
+   across K scopes (the inverse of `go/tools/internal/synth/gcp`'s
    `GenerateMultiScope` disjointness-by-construction), driven through
    `scripts/verify-ifa-determinism.sh`'s N ∈ {1,2,4} matrix; assert
    byte-identical `graphdump` digests across all N. Written failing-first:

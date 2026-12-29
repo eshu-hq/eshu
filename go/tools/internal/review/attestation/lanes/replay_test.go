@@ -143,7 +143,7 @@ func TestConflictFixRedCases(t *testing.T) {
 	})
 	for _, name := range []string{
 		"go/tools/internal/review/attestation/prepush.go", "go/tools/internal/devcmd/ci-gates/review_attest.go",
-		"go/internal/cigates/registry.go", "scripts/dev/bootstrap-hooks.sh",
+		"go/tools/internal/cigates/registry.go", "scripts/dev/bootstrap-hooks.sh",
 		"scripts/dev/pre-push-review-attest.sh", "scripts/lib/review-attest-fallback.sh",
 	} {
 		t.Run("hook source "+name, func(t *testing.T) {

@@ -59,7 +59,7 @@ ifa_symbol_runtime_drive() {
 # spurious live materialization. The committed expectation is the two-edge
 # exact set: HandleWidgets' GET+POST /widgets collapses to ONE edge (the
 # HANDLES_ROUTE MERGE identity has no method dimension -- see
-# go/internal/ifa/testdata/handlesroute/ifa-handles-route-family-expected-edges.json's
+# go/tools/internal/ifa/testdata/handlesroute/ifa-handles-route-family-expected-edges.json's
 # own note), plus HandleHealth's distinct GET /healthz edge. The exact-set
 # assertion is what makes that collapse provable rather than assumed: a
 # regression that stopped deduping the method pair would produce an EXTRA

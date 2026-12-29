@@ -68,7 +68,7 @@ gate_count="$(awk '/^gates:/{inside=1;next} inside && /^  - id: /{n++} inside &&
 	# The by-layer index comes from internal/cigates, where the layer
 	# questions are defined (#7337), so the generator never copies them.
 	# Rewrite the relative link for docs/internal/gates/ without editing
-	# go/internal/cigates/layer_index.go.
+	# go/tools/internal/cigates/layer_index.go.
 	(cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates layers --registry "${registry}") \
 		| sed 's|(../concepts/ifa-conformance-platform\.md)|(../../public/concepts/ifa-conformance-platform.md)|g'
 	printf '\n## All gates\n\n'

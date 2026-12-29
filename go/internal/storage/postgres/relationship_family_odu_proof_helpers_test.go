@@ -20,8 +20,8 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/ifa"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/testutil/repodepfixture"
 )
 
 const (
@@ -118,16 +118,16 @@ func seedRelationshipFamilyProofOdu(
 	t *testing.T,
 	ctx context.Context,
 	db *sql.DB,
-) (ifa.Odu, []relationships.CatalogEntry, []backfill.ScopeGenerationPartition) {
+) ([]facts.Envelope, []relationships.CatalogEntry, []backfill.ScopeGenerationPartition) {
 	t.Helper()
-	odu := ifa.RepoDependencyBackfillProofOdu()
+	proofFacts := repodepfixture.BackfillProofFacts()
 	type coordinate struct {
 		scopeID      string
 		generationID string
 		observedAt   time.Time
 	}
 	coordinates := make(map[string]coordinate)
-	for _, fact := range odu.Facts {
+	for _, fact := range proofFacts {
 		coordinates[fact.ScopeID] = coordinate{
 			scopeID:      fact.ScopeID,
 			generationID: fact.GenerationID,
@@ -153,10 +153,10 @@ func seedRelationshipFamilyProofOdu(
 		}
 	}
 	store := NewFactStore(SQLDB{DB: db})
-	if err := store.UpsertFacts(ctx, odu.Facts); err != nil {
+	if err := store.UpsertFacts(ctx, proofFacts); err != nil {
 		t.Fatalf("seed proof Odù facts: %v", err)
 	}
-	if err := refreshRelationshipReferenceCandidateKeys(ctx, SQLDB{DB: db}, odu.Facts); err != nil {
+	if err := refreshRelationshipReferenceCandidateKeys(ctx, SQLDB{DB: db}, proofFacts); err != nil {
 		t.Fatalf("seed proof relationship reference keys: %v", err)
 	}
 	// The memo gate fails conservative (no memo rows) for a partition
@@ -168,7 +168,7 @@ func seedRelationshipFamilyProofOdu(
 		t.Fatalf("create argocd manifest scope index: %v", err)
 	}
 	factsByScope := make(map[string][]facts.Envelope, len(coordinates))
-	for _, fact := range odu.Facts {
+	for _, fact := range proofFacts {
 		factsByScope[fact.ScopeID] = append(factsByScope[fact.ScopeID], fact)
 	}
 	for _, scopeID := range keys {
@@ -187,12 +187,12 @@ func seedRelationshipFamilyProofOdu(
 		t.Fatalf("analyze proof facts: %v", err)
 	}
 
-	catalog := ifa.RepositoryCatalog(odu.Facts)
-	partitions := relationshipFamilySourcePartitions(odu.Facts)
+	catalog := repodepfixture.RepositoryCatalog(proofFacts)
+	partitions := relationshipFamilySourcePartitions(proofFacts)
 	if len(partitions) != 8 {
 		t.Fatalf("proof source partitions = %d, want 8", len(partitions))
 	}
-	return odu, catalog, partitions
+	return proofFacts, catalog, partitions
 }
 
 func relationshipFamilySourcePartitions(input []facts.Envelope) []backfill.ScopeGenerationPartition {

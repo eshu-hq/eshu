@@ -177,9 +177,9 @@ jobs:
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteDeduplicatesRepeatedClaimsAndManifestEntities)$' \
             ./internal/collector/gitsatellite
-          CGO_ENABLED=0 go test -count=1 -v \
+          (cd tools && CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestCommittedParserFixturesAreCurrent|TestCommittedParserFixturesReplayGreenWithProvenance|TestRecordReplayRoundTripPreservesEnvelopesAndProvenance|TestEmitterRelativeTreePreservesNestedPaths)$' \
-            ./internal/replay/parserfixture
+            ./internal/replay/parserfixture)
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestRecordedSampleFixturesMatchLiveSatellite)$' \
             ./internal/testutil/recorded

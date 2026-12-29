@@ -12,17 +12,32 @@
 package canonical_test
 
 import (
+	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/familyodu"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 func ifaFamilyRepoPaths(t *testing.T, rel string) [][2]string {
 	t.Helper()
-	envs, err := familyodu.LoadCassetteEnvelopes(reporoot.Join(t, rel))
+	src, err := cassette.NewSource(reporoot.Join(t, rel))
 	if err != nil {
 		t.Fatalf("load %s: %v", rel, err)
+	}
+	var envs []facts.Envelope
+	for {
+		gen, ok, err := src.Next(context.Background())
+		if err != nil {
+			t.Fatalf("load %s: %v", rel, err)
+		}
+		if !ok {
+			break
+		}
+		for env := range gen.Facts {
+			envs = append(envs, env)
+		}
 	}
 	var out [][2]string
 	for _, env := range envs {

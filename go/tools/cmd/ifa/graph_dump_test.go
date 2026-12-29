@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/ifa/graphdump"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
 )
 
 // TestParseGraphDumpFlagsDefaults proves the zero-flag case: -out empty
