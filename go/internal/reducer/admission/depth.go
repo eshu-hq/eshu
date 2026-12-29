@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"go.opentelemetry.io/otel/metric"
@@ -76,7 +77,7 @@ func newAdmissionDepthHolder(
 	instruments *telemetry.Instruments,
 ) *admissionDepthHolder {
 	if now == nil {
-		now = time.Now
+		now = clock.System().Now
 	}
 	seq := &atomic.Uint64{}
 	h := &admissionDepthHolder{

@@ -1036,7 +1036,7 @@ retracted and rebuilt rather than rewritten in place.
    `workload:` substring in either.
 
    Those are not construction sites. The `ID` handed to `GraphHandle` is
-   **already a full graph identifier**: `searchdocs/project_test.go:108` sets
+   **already a full graph identifier**: `search/docs/project_test.go:108` sets
    `WorkloadID: "workload:payments-api"` and asserts the handle carries it
    through unchanged. So that join produces `workload:workload:<name>` — a
    doubled prefix, and a *handle key*, not a workload id. It was pinned as such by
@@ -1058,8 +1058,8 @@ retracted and rebuilt rather than rewritten in place.
    named two files carrying the handle form, and the categories are not even
    the same shape: there are **three** non-test sites that build a
    `{Kind, ID}` pair with kind `workload` — two graph handles and one `Scope`
-   (`searchdocs/project.go:283`,
-   `searchdocs/semantic_context.go:52`, and the retired cli/hookpreflight/preflight.go) and
+   (`search/docs/project.go:283`,
+   `search/docs/semantic_context.go:52`, and the retired cli/hookpreflight/preflight.go) and
    a separate set that merely *joins or carries* one, of which
    the retired searchbench evidence helper was one among several. Giving a single number to
    two different categories is the same class of error as the inventory it is

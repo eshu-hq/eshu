@@ -79,7 +79,7 @@ knob as "disabled" without also checking the shared knob.
 - `eshu_dp_graph_write_backpressure_wait_seconds` — how long a blocked write
   waited. Rising p95 is the precursor to write timeouts.
 
-## Evidence
+## Verification
 
 Conflict domain: the graph write boundary shared by all reducer/projector/
 bootstrap-index workers (canonical and semantic Neo4j writes). The bound is

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -245,7 +246,7 @@ func reducerIntentWriterWithGlobalGate(
 		logger:       logger,
 		sleep:        sleepContext,
 		deferral:     newAdmissionDeferralState(),
-		holder:       newAdmissionDepthHolder(depthReader, config, time.Now, instruments),
+		holder:       newAdmissionDepthHolder(depthReader, config, clock.System().Now, instruments),
 	}
 	if sourceConfig.Enabled() {
 		execQueryer, ok := database.(db.ExecQueryer)

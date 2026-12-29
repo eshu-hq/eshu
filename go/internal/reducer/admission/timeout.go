@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -172,5 +173,5 @@ func (w reducerAdmissionWriter) clock() func() time.Time {
 	if w.now != nil {
 		return w.now
 	}
-	return time.Now
+	return clock.System().Now
 }

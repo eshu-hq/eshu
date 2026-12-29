@@ -102,7 +102,7 @@ func (w reducerAdmissionWriter) sourceLegEnabled() bool {
 // and no latch is written. A cancelled context is shutdown, not a signal
 // failure: it returns the context error and counts nothing.
 func (w reducerAdmissionWriter) sourceDecision(ctx context.Context, source string) (workflow.SourceBackpressureDecision, error) {
-	decision, err := w.sourceChecker.CheckSourceBackpressureForSource(ctx, source, w.sourceConfig, time.Now())
+	decision, err := w.sourceChecker.CheckSourceBackpressureForSource(ctx, source, w.sourceConfig, w.clock()())
 	if err == nil {
 		return decision, nil
 	}
