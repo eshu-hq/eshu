@@ -11,6 +11,7 @@ import (
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
@@ -39,7 +40,7 @@ import (
 
 type defaultHandlersInput struct {
 	database                         db.ExecQueryer
-	cypherExec                       reducer.CypherExecutor
+	cypherExec                       contractwrite.Executor
 	graphReader                      readport.GraphQuery
 	edgeWriterForHandlers            *edgewriter.EdgeWriter
 	graphWriters                     appgraph.CanonicalWriters

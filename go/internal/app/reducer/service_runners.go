@@ -12,6 +12,7 @@ import (
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
@@ -197,7 +198,7 @@ type maintenanceAttachInput struct {
 	neo4jExec                        sourcecypher.Executor
 	graphReader                      readport.GraphQuery
 	graphWriters                     appgraph.CanonicalWriters
-	cypherExec                       reducer.CypherExecutor
+	cypherExec                       contractwrite.Executor
 	semanticEntityExecutor           sourcecypher.Executor
 	graphBackend                     runtimecfg.GraphBackend
 	projectorDrainGate               bool

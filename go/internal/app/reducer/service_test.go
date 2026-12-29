@@ -9,6 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -25,7 +26,7 @@ func buildReducerService(
 	ctx context.Context,
 	database db.ExecQueryer,
 	neo4jExec sourcecypher.Executor,
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	intentStore *postgres.SharedIntentStore,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,

@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/ifa"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -122,7 +123,7 @@ func buildReducerServiceWithLSNReader(
 	ctx context.Context,
 	database db.ExecQueryer,
 	neo4jExec sourcecypher.Executor,
-	cypherExec reducer.CypherExecutor,
+	cypherExec contractwrite.Executor,
 	intentStore *postgres.SharedIntentStore,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
