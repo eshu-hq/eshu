@@ -6,14 +6,29 @@ package write
 import "testing"
 
 func TestLayer0WriteContract(t *testing.T) {
-	if DefaultBatchSize <= 0 {
-		t.Fatalf("DefaultBatchSize must be positive, got %d", DefaultBatchSize)
+	if DefaultBatchSize != 500 {
+		t.Fatalf("DefaultBatchSize = %d, want 500", DefaultBatchSize)
 	}
-	if MatchedCountColumn == "" {
-		t.Fatalf("MatchedCountColumn must not be empty")
+	if MatchedCountColumn != "matched" {
+		t.Fatalf("MatchedCountColumn = %q, want %q", MatchedCountColumn, "matched")
 	}
-	if OperationUpsertNode == "" || OperationDeleteNode == "" {
-		t.Fatalf("operation constants must not be empty")
+	if OperationUpsertNode != "upsert_node" {
+		t.Fatalf("OperationUpsertNode = %q, want %q", OperationUpsertNode, "upsert_node")
+	}
+	if OperationDeleteNode != "delete_node" {
+		t.Fatalf("OperationDeleteNode = %q, want %q", OperationDeleteNode, "delete_node")
+	}
+	if OperationCanonicalUpsert != "canonical_upsert" {
+		t.Fatalf("OperationCanonicalUpsert = %q, want %q", OperationCanonicalUpsert, "canonical_upsert")
+	}
+	if OperationCanonicalRetract != "canonical_retract" {
+		t.Fatalf("OperationCanonicalRetract = %q, want %q", OperationCanonicalRetract, "canonical_retract")
+	}
+	if OperationCanonicalProbe != "canonical_probe" {
+		t.Fatalf("OperationCanonicalProbe = %q, want %q", OperationCanonicalProbe, "canonical_probe")
+	}
+	if OperationCanonicalCountProbe != "canonical_count_probe" {
+		t.Fatalf("OperationCanonicalCountProbe = %q, want %q", OperationCanonicalCountProbe, "canonical_count_probe")
 	}
 	if OperationUpsertNode == OperationDeleteNode {
 		t.Fatalf("upsert and delete operations must differ")

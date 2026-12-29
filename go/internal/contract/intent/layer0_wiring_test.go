@@ -9,11 +9,17 @@ import (
 )
 
 func TestLayer0IntentContract(t *testing.T) {
-	if RepoRefreshIntentType == "" || RepoRefreshAction == "" || RetractViaRefreshKey == "" {
-		t.Fatalf("refresh constants must not be empty")
+	if RepoRefreshIntentType != "repo_refresh" {
+		t.Fatalf("RepoRefreshIntentType = %q, want %q", RepoRefreshIntentType, "repo_refresh")
 	}
-	if UnusableDeltaScopeReason == "" {
-		t.Fatalf("UnusableDeltaScopeReason must not be empty")
+	if RepoRefreshAction != "refresh" {
+		t.Fatalf("RepoRefreshAction = %q, want %q", RepoRefreshAction, "refresh")
+	}
+	if RetractViaRefreshKey != "retract_via_refresh" {
+		t.Fatalf("RetractViaRefreshKey = %q, want %q", RetractViaRefreshKey, "retract_via_refresh")
+	}
+	if UnusableDeltaScopeReason != "unusable_delta_scope" {
+		t.Fatalf("UnusableDeltaScopeReason = %q, want %q", UnusableDeltaScopeReason, "unusable_delta_scope")
 	}
 	row := Build(Input{
 		ProjectionDomain: "d",
@@ -42,8 +48,8 @@ func TestLayer0IntentContract(t *testing.T) {
 	if len(refresh) != 1 || len(edge) != 1 {
 		t.Fatalf("SplitRepoRefreshRows = %d/%d, want 1/1", len(refresh), len(edge))
 	}
-	if got := RepoWideRetractRefreshPartitionKey("dom", "repo"); got == "" {
-		t.Fatalf("partition key must not be empty")
+	if got := RepoWideRetractRefreshPartitionKey("dom", "repo"); got != "dom:refresh:v1:whole:repo" {
+		t.Fatalf("RepoWideRetractRefreshPartitionKey = %q, want %q", got, "dom:refresh:v1:whole:repo")
 	}
 	rowErr := NewUnusableDeltaScopeRowError("repo-1")
 	if rowErr == nil {

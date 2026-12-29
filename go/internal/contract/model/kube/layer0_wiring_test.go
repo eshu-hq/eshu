@@ -8,11 +8,11 @@ import (
 )
 
 func TestLayer0KubeContract(t *testing.T) {
-	if WorkloadInstanceViaRepoID == "" {
-		t.Fatalf("WorkloadInstanceViaRepoID must not be empty")
+	if WorkloadInstanceViaRepoID != "repo_id" {
+		t.Fatalf("WorkloadInstanceViaRepoID = %q, want %q", WorkloadInstanceViaRepoID, "repo_id")
 	}
-	if WorkloadInstanceViaDeploymentSource == "" {
-		t.Fatalf("WorkloadInstanceViaDeploymentSource must not be empty")
+	if WorkloadInstanceViaDeploymentSource != "deployment_source" {
+		t.Fatalf("WorkloadInstanceViaDeploymentSource = %q, want %q", WorkloadInstanceViaDeploymentSource, "deployment_source")
 	}
 	if WorkloadInstanceViaRepoID == WorkloadInstanceViaDeploymentSource {
 		t.Fatalf("via values must differ")

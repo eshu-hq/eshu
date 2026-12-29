@@ -8,8 +8,8 @@ import (
 )
 
 func TestLayer0AdvisoryContract(t *testing.T) {
-	if EntityKeyPrefix == "" {
-		t.Fatalf("EntityKeyPrefix must not be empty")
+	if EntityKeyPrefix != "advisory_group:" {
+		t.Fatalf("EntityKeyPrefix = %q, want %q", EntityKeyPrefix, "advisory_group:")
 	}
 	if got := EntityKey("g1"); got != EntityKeyPrefix+"g1" {
 		t.Fatalf("EntityKey = %q, want prefix+g1", got)

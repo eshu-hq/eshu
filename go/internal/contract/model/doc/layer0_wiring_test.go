@@ -8,11 +8,17 @@ import (
 )
 
 func TestLayer0DocContract(t *testing.T) {
-	if FamilyDocument == "" {
-		t.Fatalf("FamilyDocument must not be empty")
+	if FamilyDocument != "documentation_document_graph" {
+		t.Fatalf("FamilyDocument = %q, want %q", FamilyDocument, "documentation_document_graph")
 	}
-	if TargetKindRepositoryRemoteURL == "" {
-		t.Fatalf("TargetKindRepositoryRemoteURL must not be empty")
+	if LabelDocument != "DocumentationDocument" {
+		t.Fatalf("LabelDocument = %q, want %q", LabelDocument, "DocumentationDocument")
+	}
+	if EvidenceSourceDocument != "reducer/documentation-document" {
+		t.Fatalf("EvidenceSourceDocument = %q, want %q", EvidenceSourceDocument, "reducer/documentation-document")
+	}
+	if TargetKindRepositoryRemoteURL != "repository_remote_url" {
+		t.Fatalf("TargetKindRepositoryRemoteURL = %q, want %q", TargetKindRepositoryRemoteURL, "repository_remote_url")
 	}
 	f := Fence{GenerationID: "g1"}
 	if f.After(f) {

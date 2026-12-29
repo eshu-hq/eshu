@@ -8,8 +8,8 @@ import (
 )
 
 func TestLayer0TfaddrContract(t *testing.T) {
-	if key, ok := ResourceAddressKey("aws_instance.web"); !ok || key == "" {
-		t.Fatalf("ResourceAddressKey valid = %q,%v, want non-empty,true", key, ok)
+	if key, ok := ResourceAddressKey("aws_instance.web"); !ok || key != "aws_instance.web" {
+		t.Fatalf("ResourceAddressKey valid = %q,%v, want %q,true", key, ok, "aws_instance.web")
 	}
 	if _, ok := ResourceAddressKey(""); ok {
 		t.Fatalf("ResourceAddressKey empty must return false")
@@ -24,8 +24,10 @@ func TestLayer0TfaddrContract(t *testing.T) {
 	if r.Address == "" || r.ResourceType == "" {
 		t.Fatalf("ResourceRow must carry fields")
 	}
-	stripped, _ := StripTrailingIndexSuffix("aws_instance.web[0]")
-	if stripped == "" {
-		t.Fatalf("StripTrailingIndexSuffix must return non-empty")
+	if stripped, _ := StripTrailingIndexSuffix("aws_instance.web[0]"); stripped != "aws_instance.web" {
+		t.Fatalf("StripTrailingIndexSuffix = %q, want %q", stripped, "aws_instance.web")
+	}
+	if key, ok := ResourceAddressKey("module.app.aws_instance.web[0]"); !ok || key != "aws_instance.web" {
+		t.Fatalf("ResourceAddressKey with module and index = %q,%v, want aws_instance.web,true", key, ok)
 	}
 }

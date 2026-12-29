@@ -9,11 +9,11 @@ import (
 )
 
 func TestLayer0CanonicalKeysContract(t *testing.T) {
-	if MaxIndexedKeyBytes <= 0 {
-		t.Fatalf("MaxIndexedKeyBytes must be positive, got %d", MaxIndexedKeyBytes)
+	if MaxIndexedKeyBytes != 8000 {
+		t.Fatalf("MaxIndexedKeyBytes = %d, want 8000", MaxIndexedKeyBytes)
 	}
-	if IndexValuePrefixBytes <= 0 || IndexValuePrefixBytes >= MaxIndexedKeyBytes {
-		t.Fatalf("IndexValuePrefixBytes must be in (0, MaxIndexedKeyBytes), got %d", IndexValuePrefixBytes)
+	if IndexValuePrefixBytes != 64 {
+		t.Fatalf("IndexValuePrefixBytes = %d, want 64", IndexValuePrefixBytes)
 	}
 	if got := ModuleImportKey("pkg", "go"); got != "pkg@go" {
 		t.Fatalf("ModuleImportKey = %q, want %q", got, "pkg@go")

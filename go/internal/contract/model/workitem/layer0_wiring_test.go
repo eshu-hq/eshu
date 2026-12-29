@@ -8,8 +8,20 @@ import (
 )
 
 func TestLayer0WorkitemContract(t *testing.T) {
-	if FamilyWorkItem == "" || EvidenceSourceWorkItem == "" {
-		t.Fatalf("family and evidence source must not be empty")
+	if FamilyWorkItem != "work_item_graph" {
+		t.Fatalf("FamilyWorkItem = %q, want %q", FamilyWorkItem, "work_item_graph")
+	}
+	if EvidenceSourceWorkItem != "reducer/work-item-graph" {
+		t.Fatalf("EvidenceSourceWorkItem = %q, want %q", EvidenceSourceWorkItem, "reducer/work-item-graph")
+	}
+	if FamilyIncidentTracking != "incident_work_item_tracking" {
+		t.Fatalf("FamilyIncidentTracking = %q, want %q", FamilyIncidentTracking, "incident_work_item_tracking")
+	}
+	if EvidenceSourceTracking != "reducer/incident-work-item-tracking" {
+		t.Fatalf("EvidenceSourceTracking = %q, want %q", EvidenceSourceTracking, "reducer/incident-work-item-tracking")
+	}
+	if LabelWorkItem != "WorkItem" {
+		t.Fatalf("LabelWorkItem = %q, want %q", LabelWorkItem, "WorkItem")
 	}
 	uid := NodeUID("scope", "provider", "wid-1")
 	if uid == "" {
