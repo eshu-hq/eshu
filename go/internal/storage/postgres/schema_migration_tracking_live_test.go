@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 func TestBootstrapSkipsAppliedMigrationsUnderReaderLockLive(t *testing.T) {
@@ -104,8 +106,14 @@ func TestBootstrapLedgerUsesCurrentSchemaLive(t *testing.T) {
 	).Scan(&receipts); err != nil {
 		t.Fatalf("count isolated schema receipts: %v", err)
 	}
-	if receipts != len(BootstrapDefinitions()) {
-		t.Fatalf("isolated schema receipts = %d, want %d", receipts, len(BootstrapDefinitions()))
+	wantReceipts := 0
+	for _, def := range BootstrapDefinitions() {
+		if !def.PublicOnly {
+			wantReceipts++
+		}
+	}
+	if receipts != wantReceipts {
+		t.Fatalf("isolated schema receipts = %d, want %d (PublicOnly 002 skipped)", receipts, wantReceipts)
 	}
 }
 
@@ -203,6 +211,12 @@ func TestBootstrapDeferredContentMigrationUpgradesToFullLive(t *testing.T) {
 		t.Fatalf("release reader: %v", err)
 	}
 
+	// Wave 2A (C6): a full bootstrap leaves a non-valid deferred receipt
+	// untouched; EnsureContentSearchIndexes builds the indexes and the
+	// following full bootstrap promotes the receipt ledger-only.
+	if err := EnsureContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("build deferred content indexes: %v", err)
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("upgrade deferred bootstrap to full: %v", err)
 	}
@@ -240,15 +254,12 @@ func TestBootstrapDeferredContentMigrationUpgradesToFullLive(t *testing.T) {
 		t.Fatalf("deferred bootstrap after full schema: %v", err)
 	}
 
-	var content Definition
+	content := Definition{Name: "baseline", SQL: baselineSQLForTest()}
 	for _, def := range BootstrapDefinitions() {
-		if def.Name == "content_store" {
+		if def.Path == "go/internal/storage/postgres/migrations/001_baseline.sql" {
 			content = def
 			break
 		}
-	}
-	if content.Name == "" {
-		t.Fatal("content_store migration missing")
 	}
 	if _, err := db.ExecContext(ctx,
 		"UPDATE eshu_schema_migrations SET checksum_sha256 = $1 WHERE path = $2 AND variant = 'full'",
@@ -356,4 +367,253 @@ func TestBootstrapPreservesReceiptsAfterLaterMigrationFailureLive(t *testing.T) 
 	if recorded != 2 {
 		t.Fatalf("final receipts = %d, want 2", recorded)
 	}
+}
+
+// seedLegacySquashLedger rewrites a freshly bootstrapped baseline ledger
+// into its pre-squash shape: baseline receipts removed, legacy 004/555b/
+// 557 receipts planted at their shipped pins. The catalog itself already
+// matches the final pre-squash state (the baseline is equivalent), which
+// is exactly the ops-qa clone situation adoption must recognize.
+func seedLegacySquashLedger(t *testing.T, ctx context.Context, db *sql.DB, deferred004 bool) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
+		t.Fatalf("clear baseline receipts: %v", err)
+	}
+	rows := []struct{ path, variant, checksum string }{
+		{legacy557Path, "full", legacy557Checksum},
+		{legacy555BPath, "full", legacy555BChecksum},
+	}
+	if deferred004 {
+		rows = append(rows, struct{ path, variant, checksum string }{
+			legacy004Path, "deferred", legacy004DeferredAliasChecksum,
+		})
+	} else {
+		rows = append(rows, struct{ path, variant, checksum string }{
+			legacy004Path, "full", "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
+		})
+	}
+	for _, row := range rows {
+		if _, err := db.ExecContext(ctx,
+			"INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, $2, $3)",
+			row.path, row.variant, row.checksum,
+		); err != nil {
+			t.Fatalf("plant legacy receipt %s: %v", row.path, err)
+		}
+	}
+}
+
+func baselineReceiptCount(t *testing.T, ctx context.Context, db *sql.DB, path string) (full, deferred int) {
+	t.Helper()
+	for _, variant := range []string{"full", "deferred"} {
+		var n int
+		if err := db.QueryRowContext(ctx,
+			"SELECT count(*) FROM eshu_schema_migrations WHERE path = $1 AND variant = $2", path, variant,
+		).Scan(&n); err != nil {
+			t.Fatalf("count %s/%s receipts: %v", path, variant, err)
+		}
+		if variant == "full" {
+			full = n
+		} else {
+			deferred = n
+		}
+	}
+	return full, deferred
+}
+
+// TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive is the Wave 2A
+// clone drill (C3-C5, C11.4): a database at the pre-squash tip adopts
+// 001+002 ledger-only (zero DDL, proven by a dropped index staying
+// dropped), applies 003, keeps every legacy receipt, and is idempotent.
+func TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to a disposable PostgreSQL database")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply fresh baseline: %v", err)
+	}
+	seedLegacySquashLedger(t, ctx, db, false)
+	// Zero-DDL proof: drop a baseline index; ledger-only adoption must
+	// NOT recreate it (an executing 001 would).
+	if _, err := db.ExecContext(ctx, "DROP INDEX content_files_content_trgm_idx"); err != nil {
+		t.Fatalf("drop sentinel index: %v", err)
+	}
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("adopt baselines: %v", err)
+	}
+	var exists bool
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('content_files_content_trgm_idx') IS NOT NULL").Scan(&exists); err != nil {
+		t.Fatalf("inspect sentinel index: %v", err)
+	}
+	if exists {
+		t.Fatal("adoption executed 001 DDL (sentinel index recreated); want ledger-only adoption")
+	}
+	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePath); full != 1 || deferred != 0 {
+		t.Fatalf("001 receipts full=%d deferred=%d, want 1/0", full, deferred)
+	}
+	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePublicOnlyPath); full != 1 || deferred != 0 {
+		t.Fatalf("002 receipts full=%d deferred=%d, want 1/0", full, deferred)
+	}
+	if full, _ := baselineReceiptCount(t, ctx, db, migrations.CurrentPath); full != 1 {
+		t.Fatalf("003 receipts full=%d, want 1 (applied idempotently)", full)
+	}
+	if full, _ := baselineReceiptCount(t, ctx, db, legacy557Path); full != 1 {
+		t.Fatalf("legacy 557 receipt lost: full=%d", full)
+	}
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("second (idempotent) ApplyBootstrap: %v", err)
+	}
+	// 597-row starting point: a database that already applied pre-squash
+	// 558 (byte-identical to 003, same checksum pin) instead of 003.
+	// Adoption state is already in place; 003 must re-apply cleanly as a
+	// no-op and the 558 receipt must survive untouched.
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations WHERE path = $1", migrations.CurrentPath); err != nil {
+		t.Fatalf("rewind 003 receipt: %v", err)
+	}
+	if _, err := db.ExecContext(ctx,
+		"INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'full', $2)",
+		"go/internal/storage/postgres/migrations/558_kubernetes_live_object_ownership_current.sql",
+		migrationChecksum(migrationSQLForCurrent003()),
+	); err != nil {
+		t.Fatalf("plant 558 receipt: %v", err)
+	}
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply over 597-row ledger: %v", err)
+	}
+	if full, _ := baselineReceiptCount(t, ctx, db, migrations.CurrentPath); full != 1 {
+		t.Fatalf("003 receipts after 597 drill full=%d, want 1", full)
+	}
+	if full, _ := baselineReceiptCount(t, ctx, db, "go/internal/storage/postgres/migrations/558_kubernetes_live_object_ownership_current.sql"); full != 1 {
+		t.Fatalf("558 receipt lost in 597 drill: full=%d", full)
+	}
+	if err := NewStatusStore(SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("readiness after adoption: %v", err)
+	}
+}
+
+// TestBootstrapAdoptsDeferredBaselineOnDeferred004Live covers C4.5/C6:
+// a pre-squash database whose only 004 receipt is the (pre-#8028 aliased)
+// deferred variant, with no valid trigram indexes, adopts 001 as
+// deferred -- never full. EnsureContentSearchIndexes then builds the
+// indexes and the next full bootstrap promotes ledger-only.
+func TestBootstrapAdoptsDeferredBaselineOnDeferred004Live(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to a disposable PostgreSQL database")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply fresh baseline: %v", err)
+	}
+	seedLegacySquashLedger(t, ctx, db, true)
+	for _, idx := range []string{
+		"content_files_content_trgm_idx", "content_entities_source_trgm_idx",
+		"content_entities_name_trgm_idx", "content_files_relative_path_trgm_idx",
+	} {
+		if _, err := db.ExecContext(ctx, "DROP INDEX IF EXISTS "+idx); err != nil {
+			t.Fatalf("drop %s: %v", idx, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx,
+		"UPDATE content_substring_index_state SET state = 'not_built', build_completed_at = NULL WHERE singleton",
+	); err != nil {
+		t.Fatalf("reset content index state: %v", err)
+	}
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("adopt deferred baseline: %v", err)
+	}
+	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePath); full != 0 || deferred != 1 {
+		t.Fatalf("001 receipts full=%d deferred=%d, want 0/1 (deferred adoption)", full, deferred)
+	}
+	if err := EnsureContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("EnsureContentSearchIndexes: %v", err)
+	}
+	// Sentinel: drop a non-trigram index; ledger-only promotion must not
+	// recreate it.
+	if _, err := db.ExecContext(ctx, "DROP INDEX content_files_content_trgm_idx"); err != nil {
+		t.Fatalf("drop sentinel index: %v", err)
+	}
+	if err := EnsureContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("rebuild sentinel index: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP INDEX ingestion_scopes_pkey"); err != nil {
+		// pkey cannot drop; use a plain index instead when present.
+		if _, err2 := db.ExecContext(ctx, "DROP INDEX IF EXISTS scope_generations_active_pending_activity_idx"); err2 != nil {
+			t.Fatalf("drop sentinel: %v / %v", err, err2)
+		}
+	}
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("promote deferred baseline: %v", err)
+	}
+	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePath); full != 1 || deferred != 1 {
+		t.Fatalf("001 receipts after promotion full=%d deferred=%d, want 1/1", full, deferred)
+	}
+	var exists bool
+	if err := db.QueryRowContext(ctx,
+		"SELECT to_regclass('scope_generations_active_pending_activity_idx') IS NOT NULL",
+	).Scan(&exists); err != nil {
+		t.Fatalf("inspect promotion sentinel: %v", err)
+	}
+	if exists {
+		t.Fatal("promotion executed 001 DDL (sentinel index recreated); want ledger-only promotion")
+	}
+	if err := NewStatusStore(SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
+		t.Fatalf("readiness after promotion: %v", err)
+	}
+}
+
+// TestBootstrapAdoptionFailsClosedOnInvalidIndexLive covers the C4
+// invalid-index predicate: adoption refuses and names the index.
+func TestBootstrapAdoptionFailsClosedOnInvalidIndexLive(t *testing.T) {
+	dsn := os.Getenv("ESHU_POSTGRES_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set ESHU_POSTGRES_TEST_DSN to a disposable PostgreSQL database")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("apply fresh baseline: %v", err)
+	}
+	seedLegacySquashLedger(t, ctx, db, false)
+	if _, err := db.ExecContext(ctx,
+		"UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'content_files_content_trgm_idx'::regclass",
+	); err != nil {
+		t.Fatalf("plant invalid index: %v", err)
+	}
+	err = ApplyBootstrap(ctx, SQLDB{DB: db})
+	if err == nil || !strings.Contains(err.Error(), "content_files_content_trgm_idx") {
+		t.Fatalf("ApplyBootstrap() error = %v, want fail-closed naming the invalid index", err)
+	}
+	if _, err := db.ExecContext(ctx,
+		"UPDATE pg_index SET indisvalid = true WHERE indexrelid = 'content_files_content_trgm_idx'::regclass",
+	); err != nil {
+		t.Fatalf("restore index validity: %v", err)
+	}
+}
+
+func migrationSQLForCurrent003() string {
+	for _, def := range BootstrapDefinitions() {
+		if def.Path == migrations.CurrentPath {
+			return def.SQL
+		}
+	}
+	return ""
 }

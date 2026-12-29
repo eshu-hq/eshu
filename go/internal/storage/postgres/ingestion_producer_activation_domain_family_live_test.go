@@ -109,7 +109,7 @@ func setupProducerActivationPartitionedSchema(ctx context.Context, db *sql.DB) e
 	for _, family := range allEightFactRecordPartitions {
 		ddl = append(ddl, fmt.Sprintf(`CREATE TABLE fact_records_%s PARTITION OF fact_records FOR VALUES IN ('%s')`, family, family))
 	}
-	arnIdxSQL := strings.ReplaceAll(MigrationSQL("fact_records_terraform_state_resource_arn_idx"), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")
+	arnIdxSQL := strings.ReplaceAll(baselineSQLForTest(), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")
 	arnIdxSQL = strings.ReplaceAll(arnIdxSQL, "ON fact_records ", "ON fact_records_cloud_infra ")
 	ddl = append(ddl,
 		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
@@ -138,7 +138,7 @@ func setupProducerActivationUnpartitionedNullableSchema(ctx context.Context, db 
 			is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
 		)`,
 		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
-		strings.ReplaceAll(MigrationSQL("fact_records_terraform_state_resource_arn_idx"), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX "),
+		strings.ReplaceAll(baselineSQLForTest(), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX "),
 	)
 	for _, stmt := range ddl {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {

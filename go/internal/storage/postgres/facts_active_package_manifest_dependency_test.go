@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -147,34 +146,5 @@ func TestManifestDependencyQueryFoldsEntityNameASCIIOnly(t *testing.T) {
 	}
 	if manifestDependencyLocaleFoldPattern.MatchString(listActivePackageManifestDependencyFactsQuery) {
 		t.Fatal("locale-fold guard fires on the shipped fold")
-	}
-}
-
-// TestManifestDependencyFoldedIndexStaysInBootstrapAndMigration pins migration
-// 247 next to its bootstrap mirror: one concurrent build, the same partial
-// predicate as the read, and no blocking index statement.
-func TestManifestDependencyFoldedIndexStaysInBootstrapAndMigration(t *testing.T) {
-	t.Parallel()
-
-	contents, err := os.ReadFile("migrations/247_fact_records_manifest_dependency_folded_entity_index.sql")
-	if err != nil {
-		t.Fatalf("read folded entity index migration: %v", err)
-	}
-	migration := string(contents)
-	for _, want := range []string{
-		"fact_records_active_package_dependency_folded_entity_idx",
-		`(LOWER(TRIM(fact_records.payload->>'entity_name') COLLATE "C")) COLLATE "default"`,
-		"payload->'entity_metadata'->>'package_manager'",
-		"payload->'entity_metadata'->>'config_kind' = 'dependency'",
-	} {
-		if !strings.Contains(migration, want) {
-			t.Errorf("migration 247 missing %q", want)
-		}
-		if !strings.Contains(factRecordSchemaSQL, want) {
-			t.Errorf("bootstrap schema missing %q for the folded entity index", want)
-		}
-	}
-	if got := strings.Count(migration, "CREATE INDEX CONCURRENTLY IF NOT EXISTS"); got != 1 {
-		t.Errorf("migration 247 must contain exactly one concurrent index build, got %d", got)
 	}
 }

@@ -4,7 +4,6 @@
 package control
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -25,7 +24,7 @@ func TestWorkflowControlSchemaIncludesExpectedTables(t *testing.T) {
 		"current_fencing_token BIGINT NOT NULL DEFAULT 0",
 		"UNIQUE (work_item_id, fencing_token)",
 	} {
-		if !strings.Contains(workflowControlSchemaSQL, want) {
+		if !containsSQLForTest(workflowControlSchemaSQL, want) {
 			t.Fatalf("workflowControlSchemaSQL missing %q", want)
 		}
 	}

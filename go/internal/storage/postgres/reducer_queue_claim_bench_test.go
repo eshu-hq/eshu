@@ -294,37 +294,10 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 }
 
 func applyReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor) error {
-	for _, stmt := range []string{
-		MigrationSQL("ingestion_scopes"),
-		MigrationSQL("scope_generations"),
-		MigrationSQL("fact_work_items"),
-		MigrationSQL("fact_work_items_reducer_claimable_source_idx"),
-		MigrationSQL("fact_work_item_leases"),
+	for _, stmt := range append(baselineStatementsForTest(),
 		reducerClaimCapabilityColumnsSchemaSQL,
-		// migration 088 (#5848/#5837): fact_work_items.reopened_at, read by the
-		// claim query as COALESCE(reopened_at, created_at). A fixture that
-		// applies the base table without this ALTER makes every Claim() fail
-		// with `column work.reopened_at does not exist`.
-		MigrationSQL("reducer_work_item_reopened_at"),
-		// migration 364 (#11615): fact_work_items.last_requeue_reason, read
-		// by the claim query. A fixture that applies the base table without
-		// this ALTER makes every Claim() fail with `column
-		// work.last_requeue_reason does not exist`.
-		MigrationSQL("fact_work_items_last_requeue_reason"),
-		// post-#10876 (#11013): Ack() wakes producer-terminal waits, which
-		// reads reducer_waiting_items. A fixture without this table makes
-		// every Ack fail with `relation "reducer_waiting_items" does not
-		// exist` (SQLSTATE 42P01).
-		MigrationSQL("reducer_waiting_items"),
-		MigrationSQL("vulnerability_nvd_baseline_checkpoints"),
-		// post-#10972 (#11017): gate_waited_generations reads
-		// c.last_generation_id, added by migration 301. The 297 table
-		// alone makes every ClaimBatch fail with `column
-		// c.last_generation_id does not exist` (SQLSTATE 42703).
-		MigrationSQL("vulnerability_nvd_baseline_resume_position"),
 		graphProjectionPhaseStateSchemaSQL,
-		MigrationSQL("domain_readiness_gates"), // #11941: claim readiness gate reads domain_readiness_gates.
-	} {
+	) {
 		if _, err := database.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("apply benchmark schema: %w", err)
 		}

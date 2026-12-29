@@ -26,7 +26,7 @@ func TestSupplyChainSuppressionExpiryMigrationUpgradeLive(t *testing.T) {
 	}
 	seedSuppressionExpiryMigrationRows(t, ctx, db)
 
-	migrationSQL := []byte(MigrationSQL("supply_chain_suppression_expiry"))
+	migrationSQL := []byte(baselineSQLForTest())
 
 	blocker, err := db.BeginTx(ctx, nil)
 	if err != nil {

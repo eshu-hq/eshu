@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -254,4 +255,42 @@ func tfstateMigrationSQL(tb testing.TB, name string) string {
 	}
 	tb.Fatalf("migration not found: %q", name)
 	return ""
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
+}
+
+type baselineTestExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func execBaselineForTest(ctx context.Context, exec baselineTestExecutor) error {
+	for _, stmt := range baselineStatementsForTest() {
+		if _, err := exec.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

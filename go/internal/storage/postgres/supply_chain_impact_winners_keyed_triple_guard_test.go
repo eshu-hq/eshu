@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -115,39 +114,6 @@ func TestWinnersKeyedGuardedProbeDropsTripleGuardsAndNoFactFilters(t *testing.T)
 	}
 }
 
-// TestKeyPresenceMigrationAndIndexAreInvalidCleanupCovered pins the migration
-// shapes the schema apply path relies on: 362 is one idempotent additive
-// column (re-runnable), and the extractor that drops INVALID concurrent
-// indexes before re-running a migration finds the 363 index name in its file,
-// so a failed 363 build is cleaned up on retry.
-func TestKeyPresenceMigrationAndIndexAreInvalidCleanupCovered(t *testing.T) {
-	t.Parallel()
-
-	raw362, err := os.ReadFile("migrations/362_supply_chain_impact_supports_key_presence.sql")
-	if err != nil {
-		t.Fatalf("read migration 362: %v", err)
-	}
-	body362 := migrationStatement(string(raw362))
-	for _, want := range []string{
-		"ALTER TABLE IF EXISTS supply_chain_impact_finding_supports ADD COLUMN IF NOT EXISTS key_presence SMALLINT NOT NULL DEFAULT 0",
-	} {
-		if !strings.Contains(body362, want) {
-			t.Errorf("migration 362 body lacks %q:\n%s", want, body362)
-		}
-	}
-	if strings.Count(body362, ";") != 1 {
-		t.Errorf("migration 362 must hold exactly one statement:\n%s", body362)
-	}
-	raw363, err := os.ReadFile("migrations/363_supply_chain_impact_supports_keyed_triple_guard_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration 363: %v", err)
-	}
-	got := concurrentIndexNamesForInvalidCleanup(string(raw363))
-	if len(got) != 1 || got[0] != "supply_chain_impact_finding_supports_keyed_triple_guard_idx" {
-		t.Errorf("invalid-cleanup names for migration 363 = %v, want exactly the triple-guard index", got)
-	}
-}
-
 // TestKeyPresenceFillMarkerNeverExceedsTheSupportsContractVersionOrTouchesItsRow
 // is the reader-503 hazard pin (supports backfill, "contract_version > $2"),
 // mirrored from the stable-key fill: the fill's marker row carries a
@@ -169,7 +135,7 @@ func TestKeyPresenceFillMarkerNeverExceedsTheSupportsContractVersionOrTouchesIts
 	// The marker name rides the bind parameter (the chunk passes
 	// SupplyChainImpactKnownExploitedFillMarker as $1), so the read pins the
 	// marker row filter, not the name literal.
-	if !strings.Contains(selectWinnersKeyPresenceFillReadySQL, "marker_name = $1") {
+	if !containsSQLForTest(selectWinnersKeyPresenceFillReadySQL, "marker_name = $1") {
 		t.Fatal("the flip's readiness read does not filter on the marker row")
 	}
 }

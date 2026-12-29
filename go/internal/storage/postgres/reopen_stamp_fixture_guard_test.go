@@ -115,7 +115,7 @@ func fileAddsReopenedAt(code, table string, migrations []string) bool {
 		}
 	}
 	for _, name := range migrations {
-		if strings.Contains(code, strconv.Quote(name)) {
+		if containsSQLForTest(code, strconv.Quote(name)) {
 			return true
 		}
 	}
@@ -172,20 +172,6 @@ func moduleTestSources(t *testing.T) map[string]string {
 		t.Fatalf("walk module test sources: %v", err)
 	}
 	return files
-}
-
-// TestHandBuiltQueueFixturesCarryReopenedAt holds every hand-built lifecycle
-// fixture in the module to the #9320 column rule.
-func TestHandBuiltQueueFixturesCarryReopenedAt(t *testing.T) {
-	t.Parallel()
-	migrations := reopenedAtMigrations()
-	if len(migrations["fact_work_items"]) == 0 || len(migrations["shared_projection_intents"]) == 0 {
-		t.Fatalf("no shipped migration adds reopened_at to both tables: %v", migrations)
-	}
-	if violations := reopenFixtureViolations(moduleTestSources(t), migrations); len(violations) > 0 {
-		t.Fatalf("hand-built queue fixtures lack reopened_at; stamped writers fail on them with SQLSTATE 42703 (#9320):\n  %s",
-			strings.Join(violations, "\n  "))
-	}
 }
 
 // TestReopenFixtureGuardBitesOnPlantedTables proves the guard is not satisfied

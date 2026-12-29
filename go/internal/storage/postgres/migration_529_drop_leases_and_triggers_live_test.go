@@ -49,7 +49,7 @@ func TestMigration529DropLeasesAndObsoleteTriggersLive(t *testing.T) {
 	db := openClaimDeadlockProofDB(t, dsn, 16)
 
 	// Idempotent re-apply of migration 529 must converge cleanly.
-	if _, err := db.ExecContext(ctx, MigrationSQL("drop_fact_work_item_leases_and_obsolete_triggers")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-apply migration 529: %v", err)
 	}
 
@@ -95,7 +95,7 @@ func assertMigration529DropsTruncatedStatementTriggers(t *testing.T, ctx context
 			t.Fatalf("seed 75-char statement trigger %q: %v", stmt, err)
 		}
 	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_fact_work_item_leases_and_obsolete_triggers")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("apply 529 against 75-char truncated statement triggers: %v", err)
 	}
 	var remaining int

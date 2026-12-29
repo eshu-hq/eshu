@@ -38,7 +38,7 @@ func TestMigration545DropRetiredSupplyChainAuditAndSupportsDirtyLive(t *testing.
 	defer cancel()
 	db := openClaimDeadlockProofDB(t, dsn, 4)
 
-	if _, err := db.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-apply migration 545: %v", err)
 	}
 
@@ -185,11 +185,11 @@ SELECT (SELECT c.oid FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.reln
 	if !leafBeforeParent {
 		t.Fatal("pre-existing leaf oid is not below the parent oid: the fixture cannot detect an unordered drop")
 	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("apply 545 against partitioned fixture: %v", err)
 	}
 	// Re-apply is idempotent on the same fixture.
-	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("re-apply 545 against partitioned fixture: %v", err)
 	}
 	var remaining int

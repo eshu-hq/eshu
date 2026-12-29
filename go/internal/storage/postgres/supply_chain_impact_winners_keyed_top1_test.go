@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -94,14 +93,14 @@ func TestWinnersTop1ProbeCarriesRankingColumns(t *testing.T) {
 func TestWinnersTop1SelectRanksPerKey(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(winnersKeyedTop1SelectSQL, "WHERE a.canonical_key = k.canonical_key") {
+	if !containsSQLForTest(winnersKeyedTop1SelectSQL, "WHERE a.canonical_key = k.canonical_key") {
 		t.Error("TOP-1 winner select is not a per-key point lookup over the temp winner index")
 	}
 	for _, frag := range []string{
 		"ORDER BY a.priority_score DESC, a.has_payload_finding_id DESC, a.fact_id ASC",
 		"LIMIT 1",
 	} {
-		if !strings.Contains(winnersKeyedTop1SelectSQL, frag) {
+		if !containsSQLForTest(winnersKeyedTop1SelectSQL, frag) {
 			t.Errorf("TOP-1 winner select lacks the ranking fragment %q", frag)
 		}
 	}
@@ -114,7 +113,7 @@ func TestWinnersTop1SelectRanksPerKey(t *testing.T) {
 func TestWinnersTop1SharesStreamedFinalSelect(t *testing.T) {
 	t.Parallel()
 
-	if !strings.Contains(winnersKeyedTop1SelectSQL, winnersKeyedStreamedFinalSelectSQL) {
+	if !containsSQLForTest(winnersKeyedTop1SelectSQL, winnersKeyedStreamedFinalSelectSQL) {
 		t.Error("TOP-1 winner select does not embed the streamed final select verbatim")
 	}
 }
@@ -128,7 +127,7 @@ func TestWinnersTop1SharesStreamedFinalSelect(t *testing.T) {
 func TestWinnersTop1OverridesArePerKeyLateral(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(winnersKeyedTop1SelectSQL, "DISTINCT ON") {
+	if containsSQLForTest(winnersKeyedTop1SelectSQL, "DISTINCT ON") {
 		t.Error("TOP-1 winner select still ranks overrides with DISTINCT ON: the override step must be a per-key lateral")
 	}
 	for _, frag := range []string{
@@ -139,7 +138,7 @@ func TestWinnersTop1OverridesArePerKeyLateral(t *testing.T) {
 		"ORDER BY a.priority_score DESC, a.has_payload_finding_id DESC, a.fact_id ASC",
 		"LIMIT 1",
 	} {
-		if !strings.Contains(winnersKeyedTop1SelectSQL, frag) {
+		if !containsSQLForTest(winnersKeyedTop1SelectSQL, frag) {
 			t.Errorf("TOP-1 winner select lacks the override lateral fragment %q", frag)
 		}
 	}
@@ -155,7 +154,7 @@ func TestWinnersTop1OpIndexServesWinnerOrder(t *testing.T) {
 	for _, frag := range []string{
 		"(canonical_key, priority_score DESC, has_payload_finding_id DESC, fact_id ASC)",
 	} {
-		if !strings.Contains(indexWinnersKeyedTop1OpSQL, frag) {
+		if !containsSQLForTest(indexWinnersKeyedTop1OpSQL, frag) {
 			t.Errorf("TOP-1 op index lacks the winner-order fragment %q", frag)
 		}
 	}
@@ -168,10 +167,10 @@ func TestWinnersTop1OpIndexServesWinnerOrder(t *testing.T) {
 func TestWinnersTop1EcosystemReadsWinnerPayload(t *testing.T) {
 	t.Parallel()
 
-	if strings.Contains(winnersKeyedTop1SelectSQL, "ws.ecosystem") {
+	if containsSQLForTest(winnersKeyedTop1SelectSQL, "ws.ecosystem") {
 		t.Error("TOP-1 winner select still reads the lowercased plain ecosystem column")
 	}
-	if !strings.Contains(winnersKeyedTop1SelectSQL, "COALESCE(ws.payload->>'ecosystem', '') AS ecosystem") {
+	if !containsSQLForTest(winnersKeyedTop1SelectSQL, "COALESCE(ws.payload->>'ecosystem', '') AS ecosystem") {
 		t.Error("TOP-1 winner select does not derive the ecosystem from the winner payload")
 	}
 }
@@ -186,7 +185,7 @@ func TestWinnersTop1DerivedExcludedInActiveBuild(t *testing.T) {
 	if strings.Contains(winnersTop1NarrowProbeSelect(winnersKeyedIdentsTable), "image://derived/") {
 		t.Error("TOP-1 probe excludes derived copies: the meter must count the legacy pre-filter set")
 	}
-	if !strings.Contains(buildWinnersKeyedTop1ActiveSQL, "n.scope_id NOT LIKE 'image://derived/%'") {
+	if !containsSQLForTest(buildWinnersKeyedTop1ActiveSQL, "n.scope_id NOT LIKE 'image://derived/%'") {
 		t.Error("TOP-1 active build does not exclude the derived-image scope before ranking")
 	}
 }
@@ -206,76 +205,5 @@ func TestWinnersKeyedTop1TickReadsNoFactRecords(t *testing.T) {
 		if strings.Contains(stmt, "reducer_supply_chain_impact_finding") {
 			t.Errorf("TOP-1 statement names the finding fact kind:\n%s", stmt)
 		}
-	}
-}
-
-// TestWinnersTop1CoveringIndexIsInvalidCleanupCovered pins the migration
-// shape the schema apply path relies on: 366 holds exactly one CONCURRENTLY
-// index statement naming the covering winner index, and the extractor that
-// drops INVALID concurrent indexes before re-running finds it.
-func TestWinnersTop1CoveringIndexIsInvalidCleanupCovered(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("migrations/366_supply_chain_impact_supports_covering_winner_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration 366: %v", err)
-	}
-	body := migrationStatement(string(raw))
-	if got := strings.Count(body, ";"); got != 1 {
-		t.Fatalf("migration 366 holds %d statements, want exactly 1:\n%s", got, body)
-	}
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS supply_chain_impact_finding_supports_covering_winner_idx",
-		"canonical_key",
-		"priority_score DESC",
-		"has_payload_finding_id DESC",
-		"fact_id",
-		"INCLUDE (scope_id, generation_id, key_presence, cve_id)",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("migration 366 body lacks %q:\n%s", want, body)
-		}
-	}
-	got := concurrentIndexNamesForInvalidCleanup(string(raw))
-	if len(got) != 1 || got[0] != "supply_chain_impact_finding_supports_covering_winner_idx" {
-		t.Errorf("invalid-cleanup names for migration 366 = %v, want exactly the covering winner index", got)
-	}
-
-	// #12366: migration 538 builds the KEV-first v2 replacement with the
-	// relative key order priority_score DESC < known_exploited DESC <
-	// has_payload_finding_id DESC, and the same invalid-cleanup coverage.
-	rawV2, err := os.ReadFile("migrations/538_supply_chain_impact_supports_covering_winner_v2_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration 538: %v", err)
-	}
-	bodyV2 := migrationStatement(string(rawV2))
-	if got := strings.Count(bodyV2, ";"); got != 1 {
-		t.Fatalf("migration 538 holds %d statements, want exactly 1:\n%s", got, bodyV2)
-	}
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS supply_chain_impact_finding_supports_covering_winner_v2_idx",
-		"canonical_key",
-		"priority_score DESC",
-		"known_exploited DESC",
-		"has_payload_finding_id DESC",
-		"fact_id",
-		"INCLUDE (scope_id, generation_id, key_presence, cve_id)",
-	} {
-		if !strings.Contains(bodyV2, want) {
-			t.Errorf("migration 538 body lacks %q:\n%s", want, bodyV2)
-		}
-	}
-	scoreAt := strings.Index(bodyV2, "priority_score DESC")
-	kevAt := strings.Index(bodyV2, "known_exploited DESC")
-	hasAt := strings.Index(bodyV2, "has_payload_finding_id DESC")
-	switch {
-	case scoreAt < 0 || kevAt < 0 || hasAt < 0:
-		t.Errorf("migration 538 ranking keys missing: priority=%d kev=%d has=%d", scoreAt, kevAt, hasAt)
-	case scoreAt >= kevAt || kevAt >= hasAt:
-		t.Errorf("migration 538 ranking key order = priority@%d kev@%d has@%d, want priority < kev < has", scoreAt, kevAt, hasAt)
-	}
-	gotV2 := concurrentIndexNamesForInvalidCleanup(string(rawV2))
-	if len(gotV2) != 1 || gotV2[0] != "supply_chain_impact_finding_supports_covering_winner_v2_idx" {
-		t.Errorf("invalid-cleanup names for migration 538 = %v, want exactly the v2 covering winner index", gotV2)
 	}
 }

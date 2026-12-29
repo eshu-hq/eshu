@@ -102,7 +102,7 @@ DELETE FROM cross_scope_completion_upgrade_markers WHERE marker_name = $1
 		t.Fatalf("reset isolated provenance upgrade marker: %v", err)
 	}
 
-	if _, err := db.ExecContext(ctx, MigrationSQL("provenance_edge_identity_upgrade_seed")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("apply provenance identity upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "pending", false)
@@ -248,7 +248,7 @@ WHERE work_item_id = $1
 	assertCrossScopeConsumerState(t, ctx, db, packageID, "succeeded", false)
 	assertProvenanceIdentityUpgradeRequired(t, ctx, db, packageID, false)
 
-	if _, err := db.ExecContext(ctx, MigrationSQL("provenance_edge_identity_upgrade_seed")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("reapply provenance identity upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "dead_letter", false)

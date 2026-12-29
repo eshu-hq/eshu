@@ -4,7 +4,6 @@
 package migrations
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -112,82 +111,4 @@ func projectionCompareAndSets(blocks []string) []string {
 		}
 	}
 	return statements
-}
-
-// TestPublicAdvisoryProjectionMigrationOnlyAddsMarkedEdits is the drift guard
-// for migration 368 (#11715): it copies a 220-line SECURITY DEFINER body, so
-// stripping the marked projection edits and restoring the fingerprint
-// expression must give back the 254 function byte for byte.
-func TestPublicAdvisoryProjectionMigrationOnlyAddsMarkedEdits(t *testing.T) {
-	t.Parallel()
-
-	original := reconcileFunctionText(t, publicAdvisoryPolicyMigration, migrationSQL(t, publicAdvisoryPolicyMigration))
-	replaced := reconcileFunctionText(t, publicAdvisoryProjectionMigration, migrationSQL(t, publicAdvisoryProjectionMigration))
-	outside, blocks := projectionBlocks(t, replaced)
-	if len(blocks) != 4 {
-		t.Fatalf("marked projection blocks = %d, want 4 (declare, shape guard, fast path, slow path)", len(blocks))
-	}
-	if strings.Count(outside, publicAdvisoryFingerprintEdited) != 1 {
-		t.Fatalf("fingerprint edit appears %d times outside the marked blocks, want once", strings.Count(outside, publicAdvisoryFingerprintEdited))
-	}
-	restored := strings.Replace(outside, publicAdvisoryFingerprintEdited, publicAdvisoryFingerprintOriginal, 1)
-	if restored != original {
-		t.Fatalf("368 minus its marked edits differs from the 254 function:\n--- 368 restored\n%s\n--- 254\n%s", restored, original)
-	}
-}
-
-// TestPublicAdvisoryProjectionCompareAndSetIsOneStatement pins that the fast
-// path and the slow path run the same compare-and-set, apart from
-// indentation, and that it keeps both guards: not current, and the stored
-// configuration hashes to the digest Go sent.
-func TestPublicAdvisoryProjectionCompareAndSetIsOneStatement(t *testing.T) {
-	t.Parallel()
-
-	_, blocks := projectionBlocks(t, reconcileFunctionText(t, publicAdvisoryProjectionMigration, migrationSQL(t, publicAdvisoryProjectionMigration)))
-	statements := projectionCompareAndSets(blocks)
-	if len(statements) != 2 {
-		t.Fatalf("projection compare-and-sets = %d, want 2 (fast path and slow path)", len(statements))
-	}
-	if statements[0] != statements[1] {
-		t.Fatalf("fast-path and slow-path compare-and-sets differ:\n%s\n---\n%s", statements[0], statements[1])
-	}
-	for _, want := range []string{
-		"WHERE instance.instance_id=v_instance_id",
-		"AND NOT instance.projection_current",
-		"AND public.collector_instance_configuration_sha256(instance.configuration)\n=decode(v_projection->>'source_sha256','hex');",
-	} {
-		if !strings.Contains(statements[0], want) {
-			t.Fatalf("compare-and-set lacks %q:\n%s", want, statements[0])
-		}
-	}
-}
-
-// TestPublicAdvisoryProjectionMigrationHoldsNoDerivation pins the 368 scope:
-// SQL stores what Go sent, so it reads no scan_interval key and names no
-// projection version literal, and the file grants nothing and touches no
-// table or inventory row.
-func TestPublicAdvisoryProjectionMigrationHoldsNoDerivation(t *testing.T) {
-	t.Parallel()
-
-	sql := migrationSQL(t, publicAdvisoryProjectionMigration)
-	function := reconcileFunctionText(t, publicAdvisoryProjectionMigration, sql)
-	for _, forbidden := range []*regexp.Regexp{
-		regexp.MustCompile(`'scan_interval'`),
-		regexp.MustCompile(`(?i)projection_version\s*(=|IS\s+NOT\s+DISTINCT\s+FROM)\s*[0-9]`),
-		regexp.MustCompile(`(?i)'version'\)::INTEGER\s*(=|<>)`),
-		regexp.MustCompile(`(?i)schema_version`),
-	} {
-		if forbidden.MatchString(function) {
-			t.Fatalf("368 function matches %s; the derivation and its version belong to Go", forbidden)
-		}
-	}
-	statements := strings.TrimSpace(strings.Replace(strings.Replace(sql, function, "", 1), publicAdvisoryReconcileRevoke, "", 1))
-	for _, line := range strings.Split(statements, "\n") {
-		if trimmed := strings.TrimSpace(line); trimmed != "" && !strings.HasPrefix(trimmed, "--") {
-			t.Fatalf("368 holds a statement beyond the function and its REVOKE: %q", trimmed)
-		}
-	}
-	if !strings.HasSuffix(sql, publicAdvisoryReconcileRevoke) {
-		t.Fatal("368 does not end with the 254 REVOKE ALL ... FROM PUBLIC")
-	}
 }

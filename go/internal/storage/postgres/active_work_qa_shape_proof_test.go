@@ -92,13 +92,10 @@ func TestStatusActiveWorkSummaryQAShapePlan(t *testing.T) {
 	}
 	logQAShapeSizes(ctx, t, conn)
 
-	for _, stmt := range []string{
-		MigrationSQL("shared_projection_intents"),
-		MigrationSQL("shared_projection_intent_reopened_at"),
-		MigrationSQL("shared_projection_intents_domain_pending_age_idx"),
+	for _, stmt := range append(baselineStatementsForTest(),
 		`ALTER TABLE fact_work_items ADD COLUMN IF NOT EXISTS provenance_edge_identity_upgrade_required BOOLEAN NOT NULL DEFAULT FALSE`,
 		`CREATE TABLE IF NOT EXISTS cross_scope_completion_upgrade_markers (marker_name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL)`,
-	} {
+	) {
 		if _, err := conn.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("extend proof schema for activeWorkSummaryQuery: %v", err)
 		}

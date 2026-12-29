@@ -264,7 +264,7 @@ func TestBootstrapConcurrentIndexBuildWaitsOutLockHolderLive(t *testing.T) {
 	)
 	time.Sleep(500 * time.Millisecond)
 	logger, logs := capturedLogger()
-	definitions := []Definition{{Name: "index", Path: path, SQL: "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + index + " ON " + table + " (id)"}}
+	definitions := []Definition{{Name: "index", Path: path, SQL: "CREATE INDEX IF NOT EXISTS " + index + " ON " + table + " (id)"}}
 	started := time.Now()
 	err := applyBootstrapDefinitionsWith(ctx, SQLDB{DB: database}, definitions, logger, schemaBootstrapCoordination{})
 	waited := time.Since(started)

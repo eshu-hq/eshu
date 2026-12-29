@@ -508,7 +508,7 @@ func provisionLivenessSchema(t *testing.T, db *sql.DB, seedSQL string) {
 		"shared_projection_intent_reopened_at",
 		"reducer_waiting_items",
 	} {
-		if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration %s: %v", name, err)
 		}
 	}

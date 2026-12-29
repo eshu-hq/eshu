@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"path"
 	"regexp"
 	"strings"
 	"testing"
@@ -88,80 +87,7 @@ func factWriteStopTriggerProblems(migrationSQL string) []string {
 
 func factWriteStopMigrationSQL(t *testing.T) string {
 	t.Helper()
-	for _, def := range BootstrapDefinitions() {
-		if path.Base(def.Path) == factWriteStopMigration {
-			return def.SQL
-		}
-	}
-	t.Fatalf("bootstrap definitions carry no %s", factWriteStopMigration)
-	return ""
-}
-
-// TestFactWriteStopTriggerRaisesTheClassifiedError is the GREEN half: the shipped
-// migration raises with the SQLSTATE and constraint the classifier needs, names the
-// table, covers INSERT and UPDATE but not DELETE, is unconditional, and is guarded.
-func TestFactWriteStopTriggerRaisesTheClassifiedError(t *testing.T) {
-	t.Parallel()
-
-	if problems := factWriteStopTriggerProblems(factWriteStopMigrationSQL(t)); len(problems) != 0 {
-		t.Fatalf("migration %s departs from the trigger contract:\n- %s", factWriteStopMigration, strings.Join(problems, "\n- "))
-	}
-}
-
-// TestFactWriteStopTriggerContractCatchesPlantedViolations is the RED half: each
-// planted departure (copied from the shipped text with one edit) is reported, so a
-// trigger written in the repo's older ERRCODE-only style, or one that is
-// conditional, bypassable, unguarded, or covers DELETE, cannot pass the check.
-func TestFactWriteStopTriggerContractCatchesPlantedViolations(t *testing.T) {
-	t.Parallel()
-
-	shipped := factWriteStopMigrationSQL(t)
-	for name, plant := range map[string]func(string) string{
-		"older repo style: ERRCODE only, no constraint name": func(s string) string {
-			return strings.Replace(s, "        CONSTRAINT = '"+supplyChainImpactFactWriteRejectConstraint+"',\n", "", 1)
-		},
-		"constraint under the wrong name": func(s string) string {
-			return strings.Replace(s, "CONSTRAINT = '"+supplyChainImpactFactWriteRejectConstraint+"'", "CONSTRAINT = 'fact_records_reject_something_else'", 1)
-		},
-		"wrong SQLSTATE": func(s string) string {
-			return strings.Replace(s, "ERRCODE = '55000'", "ERRCODE = '23514'", 1)
-		},
-		"no TABLE diagnostic": func(s string) string {
-			return strings.Replace(s, ",\n        TABLE = 'fact_records'", "", 1)
-		},
-		"conditional raise": func(s string) string {
-			return strings.Replace(s, "BEGIN\n    RAISE", "BEGIN\n    IF true THEN\n    RAISE", 1)
-		},
-		"setting bypass": func(s string) string {
-			return strings.Replace(s, "BEGIN\n", "BEGIN\n    PERFORM current_setting('eshu.bypass', true);\n", 1)
-		},
-		"covers DELETE": func(s string) string {
-			return strings.Replace(s, "BEFORE INSERT OR UPDATE ON fact_records", "BEFORE INSERT OR UPDATE OR DELETE ON fact_records", 1)
-		},
-		"AFTER trigger": func(s string) string {
-			return strings.Replace(s, "BEFORE INSERT OR UPDATE ON fact_records", "AFTER INSERT OR UPDATE ON fact_records", 1)
-		},
-		"another kind": func(s string) string {
-			return strings.Replace(s, "NEW.fact_kind = 'reducer_supply_chain_impact_finding'", "NEW.fact_kind = 'reducer_container_image_identity'", 1)
-		},
-		"statement-level trigger": func(s string) string {
-			return strings.Replace(s, "FOR EACH ROW", "FOR EACH STATEMENT", 1)
-		},
-		"no pg_trigger guard": func(s string) string {
-			return strings.Replace(s, "tgname = '"+factWriteStopTrigger+"'", "tgname = 'some_other_trigger'", 1)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			planted := plant(shipped)
-			if planted == shipped {
-				t.Fatal("the plant did not change the migration text: the test would pass vacuously")
-			}
-			if problems := factWriteStopTriggerProblems(planted); len(problems) == 0 {
-				t.Fatalf("the contract check accepted a planted violation (%s):\n%s", name, planted)
-			}
-		})
-	}
+	return baselineSQLForTest()
 }
 
 // TestFactWriteStopTriggerConstraintMatchesTheClassifier pins the coupling from

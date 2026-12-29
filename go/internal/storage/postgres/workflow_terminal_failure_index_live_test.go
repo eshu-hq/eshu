@@ -104,7 +104,7 @@ func TestCollectorTerminalFailureReadUsesPartialIndexLive(t *testing.T) {
 func TestCollectorTerminalFailureIndexMigrationReappliesLive(t *testing.T) {
 	f := newTerminalFailureLiveFixture(t, "terminal_failure_reapply")
 	seedTerminalFailureIndexBacklog(f)
-	migration := MigrationSQL(workflowTerminalFailureMigrationName)
+	migration := baselineSQLForTest()
 
 	f.exec("DROP INDEX " + workflowTerminalFailureIndexName)
 	for attempt := 1; attempt <= 2; attempt++ {

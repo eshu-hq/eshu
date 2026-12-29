@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -46,28 +45,6 @@ func derivePackageManifestConsumptionPagePredicate(t *testing.T) string {
 	return predicate
 }
 
-// TestPackageManifestConsumptionBackfillIndexPredicateMatchesPageSQL locks
-// migration 181's partial-index predicate to the backfill's page query. If the
-// two drift, the page silently falls back to the per-page heap walk and sort
-// that held a 63k-fact scope's transaction open for over an hour (#7663).
-func TestPackageManifestConsumptionBackfillIndexPredicateMatchesPageSQL(t *testing.T) {
-	t.Parallel()
-
-	predicate := derivePackageManifestConsumptionPagePredicate(t)
-	migration, err := os.ReadFile(packageManifestConsumptionBackfillIndexMigration)
-	if err != nil {
-		t.Fatalf("read migration 181: %v", err)
-	}
-	want := "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + packageManifestConsumptionBackfillIndexName +
-		"\n    ON fact_records (scope_id, fact_id)\n    WHERE " + predicate + ";\n"
-	if !strings.HasSuffix(string(migration), want) {
-		t.Fatalf("migration 181 must end with the index built on the page query's exact predicate:\n%s", want)
-	}
-	if count := strings.Count(string(migration), ";"); count != 1 {
-		t.Fatalf("migration 181 holds %d statements, want exactly one CREATE INDEX CONCURRENTLY", count)
-	}
-}
-
 // TestPackageManifestConsumptionScopeListSharesPagePredicate keeps the
 // initial pass's DISTINCT scope walk on the same predicate, so it reads the
 // partial index (an index-only scan) instead of every fact above the cursor.
@@ -76,7 +53,7 @@ func TestPackageManifestConsumptionScopeListSharesPagePredicate(t *testing.T) {
 
 	predicate := derivePackageManifestConsumptionPagePredicate(t)
 	want := "WHERE scope_id > $1\n  AND domain_family IN ('code', 'supply_chain')\n  AND " + predicate + "\nORDER BY scope_id\n"
-	if !strings.Contains(listPackageManifestConsumptionKeyScopesSQL, want) {
+	if !containsSQLForTest(listPackageManifestConsumptionKeyScopesSQL, want) {
 		t.Fatalf("scope-list query no longer shares the page predicate; want it to contain:\n%s", want)
 	}
 }

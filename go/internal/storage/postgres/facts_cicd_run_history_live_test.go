@@ -324,7 +324,7 @@ func openCICDRunHistoryLiveSchema(t *testing.T, ctx context.Context, dsn string)
 		t.Fatalf("set CI/CD history live search_path: %v", err)
 	}
 	for _, definition := range []string{"ingestion_scopes", "scope_generations", "fact_records"} {
-		if _, err := db.ExecContext(ctx, MigrationSQL(definition)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration %q: %v", definition, err)
 		}
 	}

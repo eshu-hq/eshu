@@ -57,7 +57,7 @@ func TestDDLMigrationParityWalkerReadsEveryKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("goStringLiteralSources: %v", err)
 	}
-	gaps := ddlParityGaps(extractDDLInventory(sources), extractDDLInventory(nil), nil, nil)
+	gaps := ddlParityGaps(extractDDLInventory(sources), extractDDLInventory(nil), nil, nil, nil)
 	want := []string{
 		"cmd/domainonly/store.go:3: domain walker_domain",
 		"cmd/matviewonly/store.go:3: materialized view walker_matview",

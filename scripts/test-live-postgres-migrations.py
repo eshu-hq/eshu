@@ -114,7 +114,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
     def test_omitted_inventory_row_fails(self) -> None:
         fragment = ROOT / "specs/live-tests.d/live-tests-06.yaml"
         body = fragment.read_text(encoding="utf-8")
-        anchor = "  - file: go/internal/storage/postgres/migration_169_interruption_live_test.go\n"
+        anchor = "  - file: go/internal/storage/postgres/migration_148_delta_baseline_live_test.go\n"
         before, remainder = body.split(anchor, 1)
         _, after = remainder.split("  - file: ", 1)
         with tempfile.TemporaryDirectory() as temporary:

@@ -29,7 +29,7 @@ func open12137IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 			"ingestion_scopes", "scope_generations", "fact_records",
 			"fact_records_domain_family_additive", "fact_domain_family_cloudtrail_activity_summary",
 		} {
-			if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
+			if err := execBaselineForTest(ctx, db); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
 			}
 		}

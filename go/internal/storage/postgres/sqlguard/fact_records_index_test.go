@@ -144,7 +144,7 @@ func TestFactRecordsIndexDetector(t *testing.T) {
 		},
 		{
 			name: "payload_arrow_jsonb_multiline_concurrently",
-			sql: "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_bad_2\n" +
+			sql: "CREATE INDEX IF NOT EXISTS idx_bad_2\n" +
 				"    ON ONLY public.fact_records USING GIN (\n" +
 				"        (payload->'candidate_ids')\n" +
 				"    );",
@@ -159,7 +159,7 @@ func TestFactRecordsIndexDetector(t *testing.T) {
 		},
 		{
 			name: "payload_gin_path_ops",
-			sql:  `CREATE INDEX idx_bad_5 ON fact_records USING GIN (payload jsonb_path_ops);`,
+			sql:  `CREATE INDEX idx_bad_5 ON fact_records USING gin (payload jsonb_path_ops);`,
 		},
 		{
 			name: "gin_trgm_ops_on_non_payload_column",
@@ -171,7 +171,7 @@ func TestFactRecordsIndexDetector(t *testing.T) {
 		},
 		{
 			name: "partition_leaf_payload",
-			sql:  `CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_bad_8 ON fact_records_code ((payload->>'repo_id'));`,
+			sql:  `CREATE INDEX IF NOT EXISTS idx_bad_8 ON fact_records_code ((payload->>'repo_id'));`,
 		},
 		{
 			name: "partition_default_and_future_leaf",
@@ -226,7 +226,7 @@ func TestFactRecordsIndexDetector(t *testing.T) {
 		},
 		{
 			name: "clean_btree_on_fact_records",
-			sql: "CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_clean_idx\n" +
+			sql: "CREATE INDEX IF NOT EXISTS fact_records_clean_idx\n" +
 				"    ON fact_records (domain_family, scope_id, generation_id)\n" +
 				"    WHERE is_tombstone = FALSE;\n",
 		},

@@ -35,27 +35,27 @@ func openContentGenerationTagSchema(t *testing.T) (context.Context, *sql.DB) {
 	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_store")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply content_store schema: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_files_generation_id")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply content_files_generation_id migration: %v", err)
 	}
 	// The manifest reads compare write-start markers (#8243), so the schema
 	// carries migration 149's projection_write_started_at.
-	if _, err := database.ExecContext(ctx, MigrationSQL("scope_generations_projection_write_started_at")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply projection_write_started_at migration: %v", err)
 	}
 	// The writer reaps fingerprint side rows on every Write, so the writer
 	// stamp test needs the table to exist even with no function entities.
-	if _, err := database.ExecContext(ctx, MigrationSQL("code_function_fingerprint")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply code_function_fingerprint schema: %v", err)
 	}
 	// The writer refreshes the per-repository coverage summary at the end of
 	// a Write whenever records or entities are present or the write is a
 	// full snapshot (#12420), which covers the writer stamp tests, so they
 	// need migration 473's table in this schema too.
-	if _, err := database.ExecContext(ctx, MigrationSQL("repository_content_coverage_summaries")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply repository_content_coverage_summaries schema: %v", err)
 	}
 	return ctx, database
@@ -75,7 +75,7 @@ func openContentPrefillSchema(t *testing.T) (context.Context, *sql.DB) {
 	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_store")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply content_store schema: %v", err)
 	}
 	return ctx, database
@@ -399,7 +399,7 @@ func TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes(t *t
 	seedGenerationTagScope(t, ctx, database, "scope-bf-dup2", "repo-bf-dup", "generation-bf-dup2", now)
 	seedGenerationTagLegacyManifest(t, ctx, database, "repo-bf-dup", "package.json", "@acme/bfdup", before)
 
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_files_generation_id")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply content_files_generation_id migration: %v", err)
 	}
 
@@ -446,7 +446,7 @@ func TestReducerContentionGateContentFilesBackfillAttributesOnlyCleanScopes(t *t
 
 	// The backfill is idempotent: a second run changes nothing, and the
 	// WHERE generation_id IS NULL guard never clobbers an existing tag.
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_files_generation_id")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("re-apply content_files_generation_id migration: %v", err)
 	}
 	var tagged, untagged int

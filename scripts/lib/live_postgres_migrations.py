@@ -11,12 +11,6 @@ from live_tests_registry import load_ledger_text
 PACKAGE = "./internal/storage/postgres"
 MODULE_PACKAGE = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 EXPECTED = {
-    "go/internal/storage/postgres/migration_169_interruption_live_test.go": (
-        "TestMigration169InterruptedBackfillLive",
-    ),
-    "go/internal/storage/postgres/migration_169_phased_live_test.go": (
-        "TestMigration169PhasedTrackedLive",
-    ),
     "go/internal/storage/postgres/schema_7033_interrupt_rollback_live_test.go": (
         "TestBootstrapInterruptedDefinitionRollsBackLive",
         "TestRollbackFixtureDSNGuard",
@@ -31,7 +25,7 @@ MIGRATION_PATHS = frozenset(EXPECTED)
 
 
 def verify_ledger(manifest: pathlib.Path, repo_root: pathlib.Path) -> int:
-    """Require the four exact integration-tagged, dedicated-runner rows."""
+    """Require the exact integration-tagged, dedicated-runner rows."""
     try:
         ledger = load_ledger_text(manifest)
     except ValueError as error:

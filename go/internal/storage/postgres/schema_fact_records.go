@@ -266,7 +266,7 @@ CREATE INDEX IF NOT EXISTS fact_records_security_alert_reconciliation_lookup_idx
     WHERE fact_kind = 'reducer_security_alert_reconciliation'
       AND is_tombstone = FALSE;
 
-CREATE INDEX IF NOT EXISTS fact_records_security_alert_reconciliation_provider_repository_idx
+CREATE INDEX IF NOT EXISTS fact_records_security_alert_reconciliation_provider_repository_
     ON fact_records (
         (payload->>'provider_repository_id'),
         (payload->>'package_id'),

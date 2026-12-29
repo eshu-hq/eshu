@@ -14,7 +14,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -58,39 +57,6 @@ func openMigration532ProofDB(t *testing.T) (context.Context, *sql.DB) {
 			return ApplyBootstrap(ctx, SQLDB{DB: database})
 		},
 	)
-}
-
-// TestMigration532DropObsoleteFactIndexesShape pins the static #12920 contract:
-// all 11 532a-532k migrations exist as sole-statement DROP INDEX CONCURRENTLY
-// IF EXISTS definitions, and Go bootstrap DDL no longer recreates the retired
-// supply-chain impact or container-image identity indexes.
-func TestMigration532DropObsoleteFactIndexesShape(t *testing.T) {
-	t.Parallel()
-
-	defsByName := make(map[string]Definition)
-	for _, def := range BootstrapDefinitions() {
-		defsByName[def.Name] = def
-	}
-
-	for _, retired := range retired532FactRecordIndexes {
-		def, ok := defsByName[retired.migrationName]
-		if !ok {
-			t.Fatalf("missing bootstrap definition %s", retired.migrationName)
-		}
-		want := "DROP INDEX CONCURRENTLY IF EXISTS " + retired.indexName + ";"
-		if !strings.Contains(def.SQL, want) {
-			t.Errorf("migration %s missing %q:\n%s", retired.migrationName, want, def.SQL)
-		}
-		if !coordination.IsSoleConcurrentIndexStatement(def.SQL) {
-			t.Errorf("migration %s is not a sole concurrent-index statement:\n%s", retired.migrationName, def.SQL)
-		}
-		// containerImageIdentityCutoverSchemaSQL is pinned byte-for-byte to
-		// immutable migration 088 by TestContainerImageIdentityCutoverMigrationMatchesBootstrapMirror;
-		// all other retired indexes must be absent from factRecordSchemaSQL.
-		if retired.indexName != "fact_records_container_image_identity_legacy_cleanup_idx" && strings.Contains(factRecordSchemaSQL, retired.indexName) {
-			t.Errorf("factRecordSchemaSQL must not recreate retired index %s", retired.indexName)
-		}
-	}
 }
 
 // TestMigration532DropObsoleteFactIndexesAndV3KeyedLookupLive proves on live
@@ -216,7 +182,7 @@ WHERE c.relname = $1`, idxName).Scan(&oid, &valid, &ready); err != nil {
 	// Re-apply every 532a-532k migration directly (autocommit) and replay full
 	// ApplyBootstrap to verify 100% idempotency and zero surviving OID churn.
 	for _, retired := range retired532FactRecordIndexes {
-		if _, err := database.ExecContext(ctx, MigrationSQL(retired.migrationName)); err != nil {
+		if err := execBaselineForTest(ctx, database); err != nil {
 			t.Fatalf("direct idempotent re-apply of %s: %v", retired.migrationName, err)
 		}
 	}

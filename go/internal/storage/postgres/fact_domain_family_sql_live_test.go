@@ -203,7 +203,7 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	// remains a heap for the pre-524 CHECK/pkey assertions; apply pure
 	// CREATE OR REPLACE FUNCTION migration 542 on top so live SQL parity
 	// exercises the latest fact_domain_family(TEXT) definition.
-	migration542SQL := postgres.MigrationSQL("fact_domain_family_security_alert_scanning_coverage")
+	migration542SQL := baselineSQLForTest()
 	if _, err := db.ExecContext(ctx, migration542SQL); err != nil {
 		t.Fatalf("apply migration 542 fact_domain_family_security_alert_scanning_coverage: %v", err)
 	}
@@ -235,8 +235,8 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		}
 	}
 
-	migration506SQL := postgres.MigrationSQL("fact_records_domain_family_additive")
-	migration509SQL := postgres.MigrationSQL("fact_domain_family_cloudtrail_activity_summary")
+	migration506SQL := baselineSQLForTest()
+	migration509SQL := baselineSQLForTest()
 	sqlKinds := extractSQLMappedKinds(t, migration542SQL)
 	if !slices.Equal(allKinds, sqlKinds) {
 		t.Fatalf("SQL mapped kind set (%d) differs from Go expected kind set (%d)", len(sqlKinds), len(allKinds))

@@ -1589,8 +1589,8 @@ internal/storage/postgres/scalars/scalars.go:19:6: unreachable func: NullTime
 internal/storage/postgres/scalars/scalars.go:25:6: unreachable func: NullTimePtr
 internal/storage/postgres/scalars/scalars.go:34:6: unreachable func: TimePtrFromNull
 internal/storage/postgres/scalars/scalars.go:87:6: unreachable func: CleanStringSet
-internal/storage/postgres/schema.go:236:6: unreachable func: ApplyBootstrapWithoutContentSearchIndexes
-internal/storage/postgres/schema.go:90:6: unreachable func: BootstrapStatements
+internal/storage/postgres/schema.go:211:6: unreachable func: ApplyBootstrapWithoutContentSearchIndexes
+internal/storage/postgres/schema.go:86:6: unreachable func: BootstrapStatements
 internal/storage/postgres/search/document.go:73:6: unreachable func: NewEshuSearchDocumentReader
 internal/storage/postgres/search/document_projection_state.go:81:6: unreachable func: EshuSearchDocumentProjectionStateSchemaSQL
 internal/storage/postgres/search/index/retention/partition_size.go:133:6: unreachable func: TakePartitionParitySnapshot

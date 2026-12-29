@@ -67,7 +67,7 @@ func TestDDLMigrationParitySyntheticCases(t *testing.T) {
 		},
 		{
 			name:    "pass: unique concurrent index present in migrations",
-			goSQL:   "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS widgets_owner_idx ON ONLY widgets USING btree (owner)",
+			goSQL:   "CREATE UNIQUE INDEX IF NOT EXISTS widgets_owner_idx ON ONLY widgets USING btree (owner)",
 			wantGap: nil,
 		},
 		{
@@ -285,7 +285,7 @@ func TestDDLMigrationParitySyntheticCases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			goInv := extractDDLInventory([]ddlSource{{file: "store/schema.go", line: 10, sql: tc.goSQL}})
-			gaps := ddlParityGaps(goInv, migInv, nil, nil)
+			gaps := ddlParityGaps(goInv, migInv, nil, nil, nil)
 			if len(gaps) != len(tc.wantGap) {
 				t.Fatalf("gaps = %d %q, want %d matching %q", len(gaps), gaps, len(tc.wantGap), tc.wantGap)
 			}
@@ -369,6 +369,7 @@ func TestDDLMigrationParityAllowlists(t *testing.T) {
 			"store/ledger.go|ledgerSQL|CREATE TABLE IF NOT EXISTS %s": "reason",
 			"store/gone.go|goneSQL|CREATE TABLE IF NOT EXISTS %s":     "reason",
 		},
+		nil,
 	)
 	want := []string{
 		`ddlParityDynamicDDL entry "store/gone.go|goneSQL|CREATE TABLE IF NOT EXISTS %s" matched no unresolved Go DDL`,
@@ -397,7 +398,7 @@ func TestDDLMigrationParityTempTableScope(t *testing.T) {
 		{file: "store/a.go", line: 3, sql: "CREATE TEMP TABLE phantom (id TEXT); ALTER TABLE phantom ADD COLUMN scratch TEXT"},
 		{file: "store/b.go", line: 7, sql: "ALTER TABLE phantom ADD COLUMN extra TEXT"},
 	})
-	gaps := ddlParityGaps(goInv, migInv, nil, nil)
+	gaps := ddlParityGaps(goInv, migInv, nil, nil, nil)
 	if len(gaps) != 1 || !strings.Contains(gaps[0], "store/b.go:7: column phantom.extra") {
 		t.Fatalf("gaps = %q, want only store/b.go's phantom.extra", gaps)
 	}

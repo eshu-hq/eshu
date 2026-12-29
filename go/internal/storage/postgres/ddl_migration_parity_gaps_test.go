@@ -6,6 +6,7 @@ package postgres
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // ddlParityGaps compares a Go DDL inventory with the numbered-migration
@@ -22,11 +23,12 @@ import (
 //     ddlUnresolved.key;
 //   - an allowlist entry in either map that matched nothing, so exemptions
 //     cannot outlive the code they exempt.
-func ddlParityGaps(goInv, migInv ddlInventory, goOnlyTables, dynamicDDL map[string]string) []string {
+func ddlParityGaps(goInv, migInv ddlInventory, goOnlyTables, dynamicDDL, goOnlyObjects map[string]string) []string {
 	var gaps []string
 	add := func(format string, args ...any) { gaps = append(gaps, fmt.Sprintf(format, args...)) }
 	usedTables := map[string]bool{}
 	usedDynamic := map[string]bool{}
+	usedObjects := map[string]bool{}
 
 	// goOwned reports whether Go DDL itself creates table, so a column or
 	// object on it is judged by the table rule instead.
@@ -62,16 +64,24 @@ func ddlParityGaps(goInv, migInv ddlInventory, goOnlyTables, dynamicDDL map[stri
 		}
 	}
 	for name, idx := range goInv.indexes {
+		if _, ok := goOnlyObjects["index:"+name]; ok {
+			usedObjects["index:"+name] = true
+			continue
+		}
 		mig, inMigrations := migInv.indexes[name]
 		switch _, skip := tableKnown(idx.table, idx.site); {
 		case skip:
 		case !inMigrations:
 			add("%s: index %s on %s exists in Go DDL but in no numbered migration", idx.site, name, idx.table)
-		case mig.table != idx.table:
+		case mig.table != idx.table && !samePartitionFamily(idx.table, mig.table):
 			add("%s: index %s is on %s in Go DDL but on %s in the numbered migrations", idx.site, name, idx.table, mig.table)
 		}
 	}
 	for obj, site := range goInv.objects {
+		if _, ok := goOnlyObjects[obj.kind+":"+obj.name]; ok {
+			usedObjects[obj.kind+":"+obj.name] = true
+			continue
+		}
 		if obj.table != "" {
 			inMigrations, skip := tableKnown(obj.table, site)
 			if skip {
@@ -103,6 +113,11 @@ func ddlParityGaps(goInv, migInv ddlInventory, goOnlyTables, dynamicDDL map[stri
 			add("ddlParityDynamicDDL entry %q matched no unresolved Go DDL; remove it", key)
 		}
 	}
+	for key := range goOnlyObjects {
+		if !usedObjects[key] {
+			add("ddlParityGoOnlyObjects entry %q matched no Go-only object; remove it", key)
+		}
+	}
 	sort.Strings(gaps)
 	return gaps
 }
@@ -113,4 +128,20 @@ func onTable(table string) string {
 		return ""
 	}
 	return " on " + table
+}
+
+// samePartitionFamily reports whether two table names are the partitioned
+// fact_records parent and one of its LIST leaves (or the same leaf). Go
+// EnsureSchema DDL declares indexes on the parent; the baseline dump
+// records the post-cutover per-leaf declarations. Same index name on
+// either side is the same logical index.
+func samePartitionFamily(a, b string) bool {
+	if a == b {
+		return true
+	}
+	parent, leaf := a, b
+	if a != "fact_records" {
+		parent, leaf = b, a
+	}
+	return parent == "fact_records" && strings.HasPrefix(leaf, "fact_records_")
 }

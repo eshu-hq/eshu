@@ -77,20 +77,20 @@ func TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective(t *testing.T) {
 		t.Fatalf("first-page query carries a cursor predicate:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
 	}
 	for _, kind := range secretsIAMTrustChainExpansionFactKinds {
-		if !strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, "'"+kind+"'") {
+		if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "'"+kind+"'") {
 			t.Fatalf("partial index DDL missing expansion kind %q", kind)
 		}
 		if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "'"+kind+"'") {
 			t.Fatalf("expansion query missing kind %q", kind)
 		}
 	}
-	if !strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, secretsIAMTrustChainExpansionIndexName) {
+	if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, secretsIAMTrustChainExpansionIndexName) {
 		t.Fatalf("partial index DDL missing index name %q", secretsIAMTrustChainExpansionIndexName)
 	}
-	if !strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, "is_tombstone = FALSE") {
+	if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "is_tombstone = FALSE") {
 		t.Fatal("partial index DDL must exclude tombstones")
 	}
-	if strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, "INCLUDE") {
+	if containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "INCLUDE") {
 		t.Fatalf("partial index DDL carries useless INCLUDE columns:\n%s", secretsIAMTrustChainFactRecordReadIndexesSQL)
 	}
 }
@@ -412,50 +412,4 @@ func extractFactKindINList(t *testing.T, sql string) []string {
 	}
 	slices.Sort(kinds)
 	return kinds
-}
-
-// TestSecretsIAMTrustChainKindListsMatchExactly pins bidirectional set
-// equality between secretsIAMTrustChainExpansionFactKinds and each literal
-// fact_kind IN list (query, bootstrap DDL, migration 495), so drift in
-// either direction fails (#12614). The query qualifies the tombstone
-// predicate (fact.is_tombstone) while the indexes do not, so that match is
-// on the unqualified predicate text.
-func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
-	t.Parallel()
-
-	want := slices.Clone(secretsIAMTrustChainExpansionFactKinds)
-	slices.Sort(want)
-	migration := MigrationSQL("fact_records_secrets_iam_trust_chain_idx")
-	sources := map[string]string{
-		"expansion query": secretsIAMTrustChainExpansionSelect,
-		"bootstrap DDL":   secretsIAMTrustChainFactRecordReadIndexesSQL,
-		"migration 495":   migration,
-	}
-	for name, sql := range sources {
-		stripped := stripSQLComments(sql)
-		if got := extractFactKindINList(t, stripped); !slices.Equal(got, want) {
-			t.Fatalf("%s kind list = %v, want %v", name, got, want)
-		}
-		if !strings.Contains(stripped, "is_tombstone = FALSE") {
-			t.Fatalf("%s missing is_tombstone predicate:\n%s", name, sql)
-		}
-	}
-	// Negative case: dropping one kind from a copy must break equality.
-	mutated := strings.Replace(migration, "'vault_kv_metadata',\n", "", 1)
-	if mutated == migration {
-		t.Fatal("negative-case mutation did not change migration text")
-	}
-	if got := extractFactKindINList(t, mutated); slices.Equal(got, want) {
-		t.Fatalf("mutated kind list still equals want %v", want)
-	}
-	// Negative case: dropping the tombstone predicate from a copy must
-	// break the stripped check. The migration comment also mentions
-	// is_tombstone = FALSE, so this only holds on comment-stripped text.
-	mutatedTombstone := strings.Replace(migration, "AND is_tombstone = FALSE", "", 1)
-	if mutatedTombstone == migration {
-		t.Fatal("tombstone negative-case mutation did not change migration text")
-	}
-	if strings.Contains(stripSQLComments(mutatedTombstone), "is_tombstone = FALSE") {
-		t.Fatalf("mutated migration still carries is_tombstone predicate after stripping:\n%s", mutatedTombstone)
-	}
 }

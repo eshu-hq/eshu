@@ -5,12 +5,13 @@ package ownerstore_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/graph/owner"
@@ -32,11 +33,11 @@ func (d *backfillDB) Begin(ctx context.Context) (db.Transaction, error) {
 func TestGraphNodeOwnerBackfillStateMigrationDeclaresDurableMarker(t *testing.T) {
 	t.Parallel()
 
-	ddl := postgres.MigrationSQL("graph_node_owner_backfill_state")
+	ddl := baselineSQLForTest()
 	for _, want := range []string{
 		"CREATE TABLE IF NOT EXISTS graph_node_owner_backfill_state",
-		"backfill_key TEXT PRIMARY KEY",
-		"completed_at TIMESTAMPTZ NOT NULL",
+		"backfill_key text NOT NULL",
+		"completed_at timestamp with time zone NOT NULL",
 	} {
 		if !strings.Contains(ddl, want) {
 			t.Fatalf("backfill state migration missing %q:\n%s", want, ddl)
@@ -102,4 +103,42 @@ func TestGraphNodeOwnerBackfillStoreStateQueriesUseStableKey(t *testing.T) {
 	if got, want := mark.Args[0], ownerstore.CloudResourceOwnerBackfillKey; got != want {
 		t.Fatalf("mark key = %v, want %q", got, want)
 	}
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
+}
+
+type baselineTestExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func execBaselineForTest(ctx context.Context, exec baselineTestExecutor) error {
+	for _, stmt := range baselineStatementsForTest() {
+		if _, err := exec.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

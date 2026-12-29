@@ -82,7 +82,7 @@ func restoreProvenanceUpgradeTriggers(t *testing.T, ctx context.Context, db *sql
 	t.Helper()
 	if _, err := db.ExecContext(
 		ctx,
-		MigrationSQL("provenance_edge_identity_upgrade_seed"),
+		baselineSQLForTest(),
 	); err != nil {
 		t.Fatalf("restore provenance upgrade triggers: %v", err)
 	}

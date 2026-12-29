@@ -164,7 +164,7 @@ func seedRelationshipFamilyProofOdu(
 	// Odù partition through the production observer and upsert. The
 	// CREATE is a no-op in the binary proof, which installs the same
 	// migration first; the index Odù proof relies on it here.
-	if _, err := db.ExecContext(ctx, MigrationSQL("argocd_manifest_scope_index")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("create argocd manifest scope index: %v", err)
 	}
 	factsByScope := make(map[string][]facts.Envelope, len(coordinates))
@@ -308,7 +308,7 @@ ORDER BY fact.fact_id
 func createRelationshipFamilyProofIndex(t *testing.T, ctx context.Context, db *sql.DB) time.Duration {
 	t.Helper()
 	started := time.Now()
-	if _, err := db.ExecContext(ctx, MigrationSQL("relationship_family_candidate_index")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("create relationship-family proof index: %v", err)
 	}
 	duration := time.Since(started)

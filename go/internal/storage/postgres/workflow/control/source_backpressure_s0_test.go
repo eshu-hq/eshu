@@ -45,7 +45,7 @@ func TestSourceBackpressureS0SignalCost(t *testing.T) {
 		t.Fatalf("create replay schema: %v", err)
 	}
 	for _, def := range []string{"workflow_control_plane", "workflow_claim_pacing"} {
-		if _, err := conn.ExecContext(ctx, migrationSQLForTest(def)); err != nil {
+		if err := execBaselineForTest(ctx, conn); err != nil {
 			t.Fatalf("create %s: %v", def, err)
 		}
 	}

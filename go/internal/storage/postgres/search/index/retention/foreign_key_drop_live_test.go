@@ -10,12 +10,13 @@ package indexretention_test
 import (
 	"database/sql"
 	"errors"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
@@ -221,7 +222,7 @@ VALUES ($1, 'gen-missing-7427', 'doc-0', 'tk-0', 'term-0', 1)`, f.scope)
 // with the key gone takes no table lock.
 func TestTermsForeignKeyDropLiveHandlesBothConstraintNames(t *testing.T) {
 	f := openLiveFixture(t)
-	migration := postgres.MigrationSQL(termsForeignKeyDrop)
+	migration := baselineSQLForTest()
 	conn, _ := f.migrationConn(t)
 	for _, name := range termsForeignKeyNames {
 		f.restoreTermsForeignKey(t, name)
@@ -262,7 +263,7 @@ func TestTermsForeignKeyDropLiveIsDeadlockFree(t *testing.T) {
 	f := openLiveFixture(t)
 	f.seedIndex(t, f.active, 20, 3)
 	f.seedIndex(t, f.old, 20, 3)
-	migration := postgres.MigrationSQL(termsForeignKeyDrop)
+	migration := baselineSQLForTest()
 	conn, pid := f.migrationConn(t)
 
 	// Prune order: scope_generations first, then terms.
@@ -360,4 +361,29 @@ VALUES ($1, $2, $3, 'tk-w', 'term-w', 1)`
 	if got := f.termsGenerationForeignKeys(t); len(got) != 0 {
 		t.Fatalf("terms foreign keys after the retried drop = %v, want none", got)
 	}
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
 }

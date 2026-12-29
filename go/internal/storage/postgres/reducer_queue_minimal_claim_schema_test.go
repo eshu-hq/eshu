@@ -58,51 +58,6 @@ ALTER TABLE fact_work_items
         BIGINT NOT NULL DEFAULT 0
 `
 
-func TestReducerClaimCapabilityColumnsSchemaTracksClaimSQL(t *testing.T) {
-	t.Parallel()
-
-	productionSQL := []string{
-		claimReducerWorkBatchQuery,
-		ackReducerWorkQuery,
-		ackReducerWorkBatchQuery(),
-	}
-	referenced := reducerClaimSQLIdentifiers(productionSQL)
-	universe, base := factWorkItemsMigrationColumnSets(t)
-	defined := reducerClaimCapabilityDefinedColumns()
-
-	expected := make(map[string]bool)
-	for column := range referenced {
-		if !universe[column] {
-			continue
-		}
-		if base[column] {
-			continue
-		}
-		expected[column] = true
-	}
-	if len(expected) == 0 {
-		t.Fatal("derived no expected capability columns: the production-SQL or migration parse is broken")
-	}
-	// Anchor the two extraction paths the assertion depends on. The first is
-	// a bare expression reference (ack reads cross_scope_replay_required
-	// unqualified in its payload CASE, #11943); the second is a SET-assignment
-	// target. If either anchor ever drops out of the derived set, the
-	// extractor regressed — it does not mean the column left production SQL.
-	for _, anchor := range []string{
-		"cross_scope_replay_required",
-		"container_image_identity_v2_required",
-	} {
-		if !expected[anchor] {
-			t.Errorf("derived expected set lost anchor column %q: the production-SQL extractor regressed", anchor)
-		}
-	}
-	for _, column := range sortedBoolKeys(expected) {
-		if !defined[column] {
-			t.Errorf("minimal Claim/ClaimBatch schema missing production column %q: add it to reducerClaimCapabilityColumnsSchemaSQL", column)
-		}
-	}
-}
-
 // reducerClaimSQLIdentifierRE matches one SQL identifier token. Placeholders
 // ($1), numerals, and operators never match; string literals and comments are
 // removed by stripReducerClaimSQLNoise before this runs.
@@ -257,7 +212,7 @@ func factWorkItemsMigrationColumnSets(t *testing.T) (universe, base map[string]b
 	if len(universe) == 0 {
 		t.Fatal("derived no fact_work_items columns from embedded migrations")
 	}
-	base = parseFactWorkItemsDefinedColumns(MigrationSQL("fact_work_items"))
+	base = parseFactWorkItemsDefinedColumns(baselineSQLForTest())
 	if len(base) == 0 {
 		t.Fatal("derived no base fact_work_items columns from MigrationSQL(\"fact_work_items\")")
 	}

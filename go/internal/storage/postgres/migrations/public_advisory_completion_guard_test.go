@@ -6,7 +6,6 @@ package migrations
 import (
 	"fmt"
 	"strings"
-	"testing"
 )
 
 const (
@@ -72,7 +71,7 @@ func completionGuardWhenProblems(guardSQL, whenSQL string) []string {
 	if count := strings.Count(code, ";"); count != 1 {
 		problems = append(problems, fmt.Sprintf("372 holds %d statements, want exactly one", count))
 	}
-	if !strings.Contains(code, completionGuardWhenHead) {
+	if !containsSQLForTest(code, completionGuardWhenHead) {
 		problems = append(problems, "372 does not open with the BEFORE UPDATE OF status FOR EACH ROW trigger on public.workflow_work_items")
 	}
 	if !strings.HasSuffix(stripSpace(code), completionGuardExecuteTarget) ||
@@ -86,72 +85,4 @@ func completionGuardWhenProblems(guardSQL, whenSQL string) []string {
 		}
 	}
 	return problems
-}
-
-// TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests pins
-// migration 372 to the shipped 260 guard: its WHEN clause is derived from the
-// function's own column tests, so the trigger skips exactly the updates the
-// function returns NEW for without reading anything, and every update the
-// function acts on still reaches it (#11800). Each mutant must be caught.
-func TestPublicAdvisoryCompletionGuardWhenComplementsTheGuardColumnTests(t *testing.T) {
-	t.Parallel()
-	guard := migrationSQL(t, publicAdvisoryCompletionGuardMigration)
-	when := migrationSQL(t, publicAdvisoryCompletionGuardWhenMigration)
-	if problems := completionGuardWhenProblems(guard, when); len(problems) != 0 {
-		t.Fatalf("shipped 372 against 260: %q", problems)
-	}
-
-	mustReplace := func(t *testing.T, text, old, replacement string) string {
-		t.Helper()
-		if strings.Count(text, old) != 1 {
-			t.Fatalf("mutant anchor %q occurs %d times, want once", old, strings.Count(text, old))
-		}
-		return strings.Replace(text, old, replacement, 1)
-	}
-	mutants := map[string]func(t *testing.T) (string, string){
-		"one arm dropped": func(t *testing.T) (string, string) {
-			return guard, mustReplace(t, when, "OR OLD.status = 'completed'", "")
-		},
-		"IS FALSE instead of IS NOT TRUE": func(t *testing.T) (string, string) {
-			return guard, mustReplace(t, when, ") IS NOT TRUE)", ") IS FALSE)")
-		},
-		"positive rewrite": func(t *testing.T) (string, string) {
-			w, _ := between(stripLineComments(when), completionGuardWhenStart, completionGuardWhenEnd)
-			return guard, mustReplace(t, when, w, "NEW.status = 'completed' AND OLD.status <> 'completed'\n"+
-				"       AND OLD.collector_kind = 'vulnerability_intelligence'")
-		},
-		"AFTER instead of BEFORE": func(t *testing.T) (string, string) {
-			return guard, mustReplace(t, when, "\nBEFORE UPDATE OF status", "\nAFTER UPDATE OF status")
-		},
-		"added function replace": func(t *testing.T) (string, string) {
-			return guard, "CREATE OR REPLACE FUNCTION eshu_security.guard_public_advisory_completion_v1()\n" +
-				"RETURNS TRIGGER LANGUAGE sql AS 'SELECT NULL';\n" + when
-		},
-		"guard gains a column test": func(t *testing.T) (string, string) {
-			return mustReplace(t, guard, "OLD.status='completed'\n", "OLD.status='completed' OR NEW.scope_id<>OLD.scope_id\n"), when
-		},
-	}
-	for name, mutate := range mutants {
-		t.Run(name, func(t *testing.T) {
-			if problems := completionGuardWhenProblems(mutate(t)); len(problems) == 0 {
-				t.Fatalf("mutant %q passed the complement check", name)
-			}
-		})
-	}
-}
-
-// TestPublicAdvisoryCompletionGuardWhenMigrationIsPublicOnly pins 372 as
-// PublicOnly: it binds an eshu_security function that an isolated-schema
-// bootstrap never installs.
-func TestPublicAdvisoryCompletionGuardWhenMigrationIsPublicOnly(t *testing.T) {
-	t.Parallel()
-	for _, def := range BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "/"+publicAdvisoryCompletionGuardWhenMigration) {
-			if !def.PublicOnly {
-				t.Fatalf("%s PublicOnly = false, want true", def.Path)
-			}
-			return
-		}
-	}
-	t.Fatalf("migration %s is not embedded", publicAdvisoryCompletionGuardWhenMigration)
 }

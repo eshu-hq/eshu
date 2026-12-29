@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -67,71 +66,7 @@ func TestFactStoreListsActiveContainerImageIdentityWarningsSeparately(t *testing
 			t.Fatalf("warning query missing %q:\n%s", want, query)
 		}
 	}
-	if strings.Contains(identityFactFilterSQL, "'oci_registry.warning'") {
+	if containsSQLForTest(identityFactFilterSQL, "'oci_registry.warning'") {
 		t.Fatalf("cached identityFactFilterSQL must not absorb warning facts:\n%s", identityFactFilterSQL)
-	}
-}
-
-func TestActiveContainerImageIdentityWarningIndexMatchesLiveQuery(t *testing.T) {
-	t.Parallel()
-
-	migrationSQL, err := os.ReadFile("migrations/087_fact_records_active_oci_warning_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration 087: %v", err)
-	}
-	for name, sqlText := range map[string]string{
-		"migration": string(migrationSQL),
-		"bootstrap": factRecordSchemaSQL,
-		"query":     listActiveContainerImageIdentityWarningsQuery,
-	} {
-		for _, want := range []string{
-			"fact_kind = 'oci_registry.warning'",
-			"source_system = 'oci_registry'",
-			"is_tombstone = FALSE",
-			"observed_at ASC",
-			"fact_id ASC",
-			"scope_id",
-			"generation_id",
-		} {
-			if !strings.Contains(sqlText, want) {
-				t.Fatalf("%s warning-index contract missing %q", name, want)
-			}
-		}
-	}
-	if !strings.Contains(
-		factRecordSchemaSQL,
-		"fact_records_active_oci_warning_idx",
-	) {
-		t.Fatal("bootstrap schema missing fact_records_active_oci_warning_idx")
-	}
-}
-
-func TestActiveContainerImageIdentityWarningIndexMigrationKeepsConcurrentDDLIsolated(
-	t *testing.T,
-) {
-	t.Parallel()
-
-	migration := MigrationSQL("fact_records_active_oci_warning_idx")
-	statementLines := make([]string, 0)
-	for _, line := range strings.Split(migration, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "--") {
-			continue
-		}
-		statementLines = append(statementLines, line)
-	}
-	statementSQL := strings.Join(statementLines, "\n")
-	if count := strings.Count(statementSQL, "CREATE INDEX CONCURRENTLY"); count != 1 {
-		t.Fatalf(
-			"migration 087 CREATE INDEX CONCURRENTLY statements = %d, want 1:\n%s",
-			count,
-			migration,
-		)
-	}
-	if terminators := strings.Count(statementSQL, ";"); terminators != 1 {
-		t.Fatalf(
-			"migration 087 SQL terminators = %d, want 1 so concurrent DDL stays outside an implicit transaction:\n%s",
-			terminators,
-			migration,
-		)
 	}
 }

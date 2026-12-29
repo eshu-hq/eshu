@@ -35,6 +35,25 @@ var ddlParityScanRoots = []string{"internal/storage/postgres", "cmd"}
 // creates today is also created by a migration.
 var ddlParityGoOnlyTables = map[string]string{}
 
+// ddlParityGoOnlyObjects names non-table objects (indexes, functions,
+// triggers) that Go EnsureSchema DDL creates at runtime but the v1
+// baselines deliberately do not install. Keyed "<kind>:<name>". Each
+// entry needs a reason; a stale entry fails the guard. Wave 2A: these
+// container-image legacy cutover guards were dropped from the final
+// catalog by the scaffolding retirement (pre-squash migration 531), so
+// the baseline dump legitimately lacks them while owner binaries still
+// recreate them from EnsureSchema. The deferred-partition testfixture
+// builds the retired pre-cutover heap shape on purpose.
+var ddlParityGoOnlyObjects = map[string]string{
+	"function:advance_container_image_identity_claim_epoch":                               "runtime-only claim-epoch advancer (schema_container_image_identity_claim_epoch.go); dropped from the final catalog, recreated by owner EnsureSchema",
+	"function:guard_legacy_container_image_identity_statement":                            "runtime-only legacy cutover statement guard (schema_container_image_identity_cutover.go); dropped from the final catalog, recreated by owner EnsureSchema",
+	"trigger:fact_work_items_container_image_identity_claim_epoch_advance":                "runtime-only claim-epoch advance trigger paired with advance_container_image_identity_claim_epoch",
+	"trigger:fact_records_legacy_container_image_identity_cutover_guard_update_statement": "runtime-only legacy cutover guard trigger (update arm)",
+	"trigger:fact_records_legacy_container_image_identity_cutover_guard_insert_statement": "runtime-only legacy cutover guard trigger (insert arm)",
+	"index:fact_records_container_image_identity_legacy_cleanup_idx":                      "runtime-only legacy cleanup index paired with the cutover guard triggers",
+	"index:fact_records_domain_family_fact_id_uniq":                                       "testfixtures/deferred_partition.go builds the retired pre-cutover heap shape; the baseline replaces it with PRIMARY KEY (domain_family, fact_id)",
+}
+
 // ddlParityDynamicDDL names Go DDL whose target the scan cannot read because
 // the name or a clause is formatted or joined at runtime, keyed by
 // "<file relative to go/>|<top-level declaration>|<statement head>". Each
@@ -48,11 +67,11 @@ var ddlParityDynamicDDL = map[string]string{
 	// table so the branch statements and the index predicates cannot disagree;
 	// the numbered migrations 217-229 and 405 hold the same text, which
 	// factimpact.TestNewIndexStatementsMatchMigrations pins byte for byte.
-	"internal/storage/postgres/facts/impact/indexes.go|NewIndexes|CREATE INDEX CONCURRENTLY IF NOT EXISTS": "generated #8880/#12011 " +
+	"internal/storage/postgres/facts/impact/indexes.go|NewIndexes|CREATE INDEX IF NOT EXISTS": "generated #8880/#12011 " +
 		"index statements; migrations 217-229 and 405 carry them and TestNewIndexStatementsMatchMigrations pins the text",
-	"internal/storage/postgres/facts/impact/indexes.go|keyIndex|CREATE INDEX CONCURRENTLY IF NOT EXISTS": "generated #8880 " +
+	"internal/storage/postgres/facts/impact/indexes.go|keyIndex|CREATE INDEX IF NOT EXISTS": "generated #8880 " +
 		"key-index statement builder; migrations 217-225 carry its output and TestNewIndexStatementsMatchMigrations pins it",
-	"internal/storage/postgres/facts/impact/indexes.go|scanIndex|CREATE INDEX CONCURRENTLY IF NOT EXISTS": "generated #8880 " +
+	"internal/storage/postgres/facts/impact/indexes.go|scanIndex|CREATE INDEX IF NOT EXISTS": "generated #8880 " +
 		"kind-partial anchor builder; migrations 226-227 carry its output and TestNewIndexStatementsMatchMigrations pins it",
 	// #9805 v3-full: the chunked full rebuild derives per-chunk INSERT builds
 	// from the existing CREATE builds by swapping only the head, so the
@@ -97,7 +116,7 @@ func TestDDLMigrationParity(t *testing.T) {
 
 	migInv, goInv := ddlParityRealTree(t)
 	assertDDLParityFloor(t, migInv, goInv)
-	for _, gap := range ddlParityGaps(goInv, migInv, ddlParityGoOnlyTables, ddlParityDynamicDDL) {
+	for _, gap := range ddlParityGaps(goInv, migInv, ddlParityGoOnlyTables, ddlParityDynamicDDL, ddlParityGoOnlyObjects) {
 		t.Errorf("%s\n  The schema Job applies only go/internal/storage/postgres/migrations/*.sql; add a numbered migration that declares the same schema.", gap)
 	}
 }

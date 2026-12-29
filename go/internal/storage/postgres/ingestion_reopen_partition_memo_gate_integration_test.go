@@ -29,7 +29,7 @@ import (
 // the wake then no-ops). Sourced from the shipped migration, never
 // hand-copied: a copy rots when the production DDL moves (it once mirrored
 // migration 313; the table lives in 316 now).
-var reopenWaitingWakeProofTablesSQL = MigrationSQL("reducer_waiting_items")
+var reopenWaitingWakeProofTablesSQL = baselineSQLForTest()
 
 var reopenPartitionMemoProofSchemaSQL = deferredPartitionMemoProofSchemaSQL +
 	reopenWaitingWakeProofTablesSQL + `

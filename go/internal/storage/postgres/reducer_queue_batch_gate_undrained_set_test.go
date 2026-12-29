@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 )
 
@@ -47,7 +46,7 @@ func checkNVDBaselinePartialIndexPredicate(rowSourceSQL, migrationSQL string) er
 		{"work.generation_id <> ''", "generation_id <> ''"},
 		{"strpos(work.scope_id, 'vuln-intel://nvd/_baseline/') = 1", "strpos(scope_id, 'vuln-intel://nvd/_baseline/') = 1"},
 	}
-	if !strings.Contains(normalizedDDL, `CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_work_items_nvd_baseline_live_idx ON fact_work_items (scope_id COLLATE "C", generation_id)`) {
+	if !strings.Contains(normalizedDDL, `CREATE INDEX IF NOT EXISTS fact_work_items_nvd_baseline_live_idx ON fact_work_items (scope_id COLLATE "C", generation_id)`) {
 		return fmt.Errorf("migration DDL missing fact_work_items_nvd_baseline_live_idx definition: %s", normalizedDDL)
 	}
 	for _, pair := range requiredPairs {
@@ -59,38 +58,4 @@ func checkNVDBaselinePartialIndexPredicate(rowSourceSQL, migrationSQL string) er
 		}
 	}
 	return nil
-}
-
-// TestNVDBaselineUndrainedGenerationMatchesPartialIndexPredicate pins the
-// #11941 Wave 16A contract: NVDBaselineUndrainedGenerationRowsSQL carries the
-// exact static prefix and liveliness predicates matching migration 510's
-// fact_work_items_nvd_baseline_live_idx so PostgreSQL can prove the partial
-// index for both gate_waited_generations and NVDBaselineUndrainedGenerationsQuery.
-// Removing the static prefix predicate must fail RED.
-func TestNVDBaselineUndrainedGenerationMatchesPartialIndexPredicate(t *testing.T) {
-	t.Parallel()
-
-	var migrationSQL string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if def.Name == "fact_work_items_nvd_baseline_live_idx" {
-			migrationSQL = def.SQL
-			break
-		}
-	}
-	if migrationSQL == "" {
-		t.Fatal("BootstrapDefinitions() missing fact_work_items_nvd_baseline_live_idx migration")
-	}
-	core := vulnerabilitystore.NVDBaselineUndrainedGenerationRowsSQL
-	if err := checkNVDBaselinePartialIndexPredicate(core, migrationSQL); err != nil {
-		t.Fatal(err)
-	}
-	// Seeded RED mutant: dropping the static baseline prefix breaks the guard.
-	const staticPrefix = "AND strpos(work.scope_id, 'vuln-intel://nvd/_baseline/') = 1"
-	mutated := strings.Replace(core, staticPrefix, "", 1)
-	if mutated == core {
-		t.Fatalf("seeded mutant anchor %q not found in NVDBaselineUndrainedGenerationRowsSQL", staticPrefix)
-	}
-	if err := checkNVDBaselinePartialIndexPredicate(mutated, migrationSQL); err == nil {
-		t.Fatal("seeded mutant without static baseline prefix passed predicate guard")
-	}
 }

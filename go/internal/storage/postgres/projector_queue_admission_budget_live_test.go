@@ -467,7 +467,7 @@ func TestProjectorQueueAdmissionMigration325AppliesLive(t *testing.T) {
 		t.Fatalf("create minimal work table: %v", err)
 	}
 	for i := 0; i < 2; i++ {
-		if _, err := db.ExecContext(ctx, MigrationSQL("projector_admission_wait_attempts")); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration 325 (pass %d): %v", i, err)
 		}
 	}

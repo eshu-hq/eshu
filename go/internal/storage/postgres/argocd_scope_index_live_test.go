@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"io"
 	"log/slog"
 	"net/url"
@@ -797,4 +798,52 @@ func testArgoCDManifestScopeIndexPoolOfOneLockSeparationLive(t *testing.T) {
 	if err != nil || rep2.Backfilled != 0 || rep2.Audited != 1 || len(rep2.Drift.IndexOnly) != 0 || len(rep2.Drift.LegacyOnly) != 0 {
 		t.Fatalf("pool-of-one parity RunOnce = (%+v, %v), want Backfilled=0 Audited=1 Drift=0/0", rep2, err)
 	}
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
+}
+
+type baselineTestExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func execBaselineForTest(ctx context.Context, exec baselineTestExecutor) error {
+	for _, stmt := range baselineStatementsForTest() {
+		if _, err := exec.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// containsSQLForTest is strings.Contains over case/whitespace-normalized
+// SQL (baseline dump form differs from migration-era form in casing and
+// line wrapping, which presence assertions should not pin).
+func containsSQLForTest(s, substr string) bool {
+	normalize := func(x string) string {
+		return strings.Join(strings.Fields(strings.ToLower(x)), " ")
+	}
+	return strings.Contains(normalize(s), normalize(substr))
 }

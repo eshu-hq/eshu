@@ -232,8 +232,8 @@ func openSupplyChainImpactEvidenceProofDB(t *testing.T) (context.Context, *sql.D
 CREATE TABLE supply_chain_impact_identity_stub (LIKE fact_records);
 CREATE OR REPLACE FUNCTION container_image_identity_current_support_facts_for(
     digests TEXT[], image_refs TEXT[], repository_ids TEXT[],
-    source_repository_ids TEXT[], scope_ids TEXT[], after_fact_id TEXT,
-    result_limit INTEGER
+    source_repository_ids TEXT[], scope_ids TEXT[], after_fact_id text,
+    result_limit integer
 )
 RETURNS TABLE (
     fact_id TEXT, scope_id TEXT, generation_id TEXT, fact_kind TEXT,

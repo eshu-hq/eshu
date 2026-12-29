@@ -97,40 +97,6 @@ func TestReducerQueueAckAndFailUpdateClaimedWork(t *testing.T) {
 	}
 }
 
-func TestBootstrapWorkItemSchemaIncludesPayloadAndLeaseOwner(t *testing.T) {
-	t.Parallel()
-
-	var workItemSQL string
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "fact_work_items" {
-			workItemSQL = def.SQL
-			break
-		}
-	}
-	if workItemSQL == "" {
-		t.Fatal("fact_work_items definition missing")
-	}
-	for _, want := range []string{
-		"lease_owner TEXT NULL",
-		"conflict_domain TEXT NOT NULL DEFAULT 'scope'",
-		"conflict_key TEXT NULL",
-		"payload JSONB NOT NULL DEFAULT '{}'::jsonb",
-		"ADD COLUMN IF NOT EXISTS conflict_domain TEXT NOT NULL DEFAULT 'scope'",
-		"ADD COLUMN IF NOT EXISTS conflict_key TEXT NULL",
-		"fact_work_items_reducer_conflict_claim_idx",
-		"fact_work_items_reducer_source_claim_idx",
-		// At most one live reducer lease per conflict key (#4137, completing #3558).
-		"fact_work_items_reducer_live_lease_uniq",
-		"WHERE stage = 'reducer' AND status IN ('claimed', 'running')",
-		"payload->>'source_system'",
-		"COALESCE(conflict_key, scope_id)",
-	} {
-		if !strings.Contains(workItemSQL, want) {
-			t.Fatalf("work item SQL missing %q", want)
-		}
-	}
-}
-
 type fakeExecQueryer struct {
 	// mu guards every slice in this struct so the fake is safe to use from
 	// concurrent ExecContext callers. The ContentWriter's parallel-batch

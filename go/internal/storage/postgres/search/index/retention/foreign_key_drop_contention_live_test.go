@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
@@ -138,7 +137,7 @@ func TestTermsForeignKeyDropLiveBoundsConcurrentWriters(t *testing.T) {
 	f := openLiveFixture(t)
 	f.seedIndex(t, f.active, 50, 4)
 	f.seedIndex(t, f.old, 50, 4)
-	migration := postgres.MigrationSQL(termsForeignKeyDrop)
+	migration := baselineSQLForTest()
 	conn, _ := f.migrationConn(t)
 
 	f.restoreTermsForeignKey(t, termsForeignKeyNames[0])

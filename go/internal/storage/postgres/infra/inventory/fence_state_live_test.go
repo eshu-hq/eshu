@@ -4,6 +4,8 @@
 package inventory_test
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +69,7 @@ VALUES ('repo-old', now() - interval '2 minutes'), ('repo-new', now())`); err !=
 	t.Run("migration_540_fences_unbackfilled_infra_repos", func(t *testing.T) {
 		sqlDB, ctx := isolatedDB(t)
 		database := postgres.SQLDB{DB: sqlDB}
-		migSQL := postgres.MigrationSQL("infra_resource_entities_fence_unbackfilled_repos")
+		migSQL := baselineSQLForTest()
 
 		// Simulate pre-109 data: content_entities rows written without creating
 		// infra_resource_entities rows or dirty marks (derive-aware session skips
@@ -138,4 +140,29 @@ VALUES ('infra_resource_entities_v2', now())`); err != nil {
 			t.Fatal("migration 540 fenced a repo despite infra_resource_entities_v2 marker being present")
 		}
 	})
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
 }

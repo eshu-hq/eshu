@@ -344,23 +344,10 @@ func openReducerSupersedeReadinessDBWithSchema(t *testing.T, ctx context.Context
 		t.Fatalf("set search_path: %v", err)
 	}
 
-	for _, stmt := range []string{
-		MigrationSQL("ingestion_scopes"),
-		MigrationSQL("scope_generations"),
-		MigrationSQL("fact_work_items"),
-		MigrationSQL("fact_work_item_leases"),
+	for _, stmt := range append(baselineStatementsForTest(),
 		reducerClaimCapabilityColumnsSchemaSQL,
-		// migration 088 (#5848/#5837): fact_work_items.reopened_at, read by the
-		// claim query as COALESCE(reopened_at, created_at). A fixture that
-		// applies the base table without this ALTER makes every Claim() fail
-		// with `column work.reopened_at does not exist`.
-		MigrationSQL("reducer_work_item_reopened_at"),
-		MigrationSQL("fact_work_items_last_requeue_reason"), // #11615: claim reads last_requeue_reason.
 		graphProjectionPhaseStateSchemaSQL,
-		MigrationSQL("domain_readiness_gates"),                 // #11941: claim readiness gate reads domain_readiness_gates.
-		MigrationSQL("vulnerability_nvd_baseline_checkpoints"), // #10972/#12918: Claim delegates to batch claim gate_waited_generations.
-		MigrationSQL("vulnerability_nvd_baseline_resume_position"),
-	} {
+	) {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply supersede-readiness schema: %v", err)
 		}

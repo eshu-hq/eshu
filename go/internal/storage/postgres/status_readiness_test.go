@@ -79,12 +79,18 @@ func TestStatusReadinessChecksCoreSchemaWithoutAggregates(t *testing.T) {
 			t.Fatalf("readiness did not check %s: %v", relation, queryer.queries)
 		}
 	}
-	definitions := BootstrapDefinitions()
-	latest := definitions[len(definitions)-1]
-	if len(queryer.args) != 1 || len(queryer.args[0]) != 2 ||
-		queryer.args[0][0] != latest.Path ||
-		queryer.args[0][1] != migrationChecksum(latest.SQL) {
-		t.Fatalf("readiness migration receipt args = %v, want latest path and checksum", queryer.args)
+	if len(queryer.args) != 1 || len(queryer.args[0]) != 7 {
+		t.Fatalf("readiness migration receipt args = %v, want 001/002/003 path+checksum pins", queryer.args)
+	}
+	args := queryer.args[0]
+	if args[0] != "go/internal/storage/postgres/migrations/001_baseline.sql" ||
+		args[1] != readinessBaseline001FullChecksum ||
+		args[2] != readinessBaseline001DeferredChecksum ||
+		args[3] != "go/internal/storage/postgres/migrations/002_baseline_public_only.sql" ||
+		args[4] != readinessBaseline002Checksum ||
+		args[5] != latestStatusReadinessMigration.path ||
+		args[6] != latestStatusReadinessMigration.checksum {
+		t.Fatalf("readiness migration receipt args = %v, want baseline pins in order", args)
 	}
 }
 

@@ -23,30 +23,9 @@ func TestValueFlowFixpointComponentSchemaSQL(t *testing.T) {
 		"updated_at TIMESTAMPTZ NOT NULL",
 		"value_flow_fixpoint_components_updated_idx",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("schema missing %q:\n%s", want, sql)
 		}
-	}
-}
-
-func TestBootstrapDefinitionsIncludeValueFlowFixpointComponents(t *testing.T) {
-	t.Parallel()
-
-	var found Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "value_flow_fixpoint_components" {
-			found = def
-			break
-		}
-	}
-	if found.Name == "" {
-		t.Fatal("BootstrapDefinitions missing value_flow_fixpoint_components")
-	}
-	if found.Path != "go/internal/storage/postgres/migrations/032_value_flow_fixpoint_components.sql" {
-		t.Fatalf("Path = %q", found.Path)
-	}
-	if !strings.Contains(found.SQL, "CREATE TABLE IF NOT EXISTS value_flow_fixpoint_components") {
-		t.Fatalf("definition SQL missing value_flow_fixpoint_components table:\n%s", found.SQL)
 	}
 }
 

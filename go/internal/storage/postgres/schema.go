@@ -64,22 +64,18 @@ func BootstrapDefinitions() []Definition {
 // BootstrapDefinitionsWithoutContentSearchIndexes returns the bootstrap layout
 // without the expensive content trigram indexes. It is intended for
 // bulk-load flows that call EnsureContentSearchIndexes after the initial
-// write-heavy drain completes.
+// write-heavy drain completes. Post-squash the deferred variant is the
+// committed 001_baseline.deferred.sql body (full 001 minus the four
+// trigram GIN indexes, singleton seeded 'not_built'); the deferred
+// definition carries the full checksum so the tracker records the
+// variant distinctly and later recognizes the full receipt.
 func BootstrapDefinitionsWithoutContentSearchIndexes() []Definition {
 	defs := BootstrapDefinitions()
 	for i := range defs {
-		// These lifecycle files make conditional decisions while indexes are deferred;
-		// the full pass must revisit them after content_store builds the indexes.
-		switch defs[i].Name {
-		case "content_store", "content_substring_index_state", "content_entity_name_trgm_index", "content_files_relative_path_trgm_index":
+		if defs[i].Path == migrations.BaselinePath {
 			defs[i].FullChecksum = migrationChecksum(defs[i].SQL)
 			defs[i].Variant = "deferred"
-			if defs[i].Name == "content_store" {
-				defs[i].SQL = contentStoreSchemaWithoutSearchIndexesSQL
-			}
-			if defs[i].Name == "content_files_relative_path_trgm_index" {
-				defs[i].SQL = "SELECT 1;"
-			}
+			defs[i].SQL = migrations.DeferredBaselineSQL()
 		}
 	}
 	return defs
@@ -138,42 +134,21 @@ func ApplyDefinitionsWithLockTimeout(
 	if exec == nil {
 		return fmt.Errorf("executor is required")
 	}
-	phases := make([][]migrationPhase, len(defs))
-	for i, def := range defs {
-		var err error
-		phases[i], err = migrationPhases(def)
-		if err != nil {
-			return err
-		}
-	}
-
 	if lockTimeout > 0 {
 		if lockExec, ok := exec.(schemaLockTimeoutExecutor); ok {
-			for i, def := range defs {
-				for _, phase := range phases[i] {
-					if _, err := lockExec.execContextWithLockTimeout(ctx, phase.sql, lockTimeout); err != nil {
-						if len(phases[i]) > 1 {
-							return fmt.Errorf("apply %s phase %s: %w", def.Name, phase.name, err)
-						}
-						return fmt.Errorf("apply %s: %w", def.Name, err)
-					}
+			for _, def := range defs {
+				if _, err := lockExec.execContextWithLockTimeout(ctx, def.SQL, lockTimeout); err != nil {
+					return fmt.Errorf("apply %s: %w", def.Name, err)
 				}
 			}
 			return nil
 		}
 	}
-
-	for i, def := range defs {
-		for _, phase := range phases[i] {
-			if _, err := exec.ExecContext(ctx, phase.sql); err != nil {
-				if len(phases[i]) > 1 {
-					return fmt.Errorf("apply %s phase %s: %w", def.Name, phase.name, err)
-				}
-				return fmt.Errorf("apply %s: %w", def.Name, err)
-			}
+	for _, def := range defs {
+		if _, err := exec.ExecContext(ctx, def.SQL); err != nil {
+			return fmt.Errorf("apply %s: %w", def.Name, err)
 		}
 	}
-
 	return nil
 }
 
@@ -291,56 +266,10 @@ func applyBootstrapDefinitionsWith(
 	return ApplyDefinitions(ctx, exec, definitions)
 }
 
-// MigrationSQL returns the SQL payload for the named migration definition.
-// It panics if the name is not found in the embedded migrations.
-func MigrationSQL(defName string) string {
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == defName {
-			return def.SQL
-		}
-	}
-	panic("postgres: migration not found: " + defName)
-}
-
-const (
-	contentGenerationMigrationPath = "go/internal/storage/postgres/migrations/169_content_files_generation_id.sql"
-	contentGenerationMigrationSHA  = "28871f0d7b0bc493b3d22949ac475b98129bc3668fe93e1d1409543714a3878b"
-	contentGenerationUpdateStart   = "\n\nUPDATE content_files AS f\n"
-	contentGenerationAnalyzeStart  = "\n\nANALYZE content_files;"
-)
-
-type migrationPhase struct {
-	name string
-	sql  string
-}
-
-// migrationPhases preserves ordinary migration execution and splits only the
-// shipped full variant of 169 at its immutable byte boundaries. A changed 169
-// fails closed rather than reverting to the read-blocking one-message path.
-func migrationPhases(def Definition) ([]migrationPhase, error) {
-	if def.Path != contentGenerationMigrationPath {
-		return []migrationPhase{{name: "whole", sql: def.SQL}}, nil
-	}
-	if variant := migrationVariant(def); variant != "full" || migrationChecksum(def.SQL) != contentGenerationMigrationSHA {
-		return nil, fmt.Errorf("migration %q requires the shipped full variant and checksum %s", def.Path, contentGenerationMigrationSHA)
-	}
-	update := strings.Index(def.SQL, contentGenerationUpdateStart)
-	analyze := strings.Index(def.SQL, contentGenerationAnalyzeStart)
-	// The pinned SQL has both markers in order; guard later marker-constant edits.
-	if update <= 0 || analyze <= update {
-		return nil, fmt.Errorf("migration %q immutable phase boundaries not found", def.Path)
-	}
-	return []migrationPhase{
-		{name: "add_column", sql: def.SQL[:update]},
-		{name: "backfill", sql: def.SQL[update:analyze]},
-		{name: "analyze", sql: def.SQL[analyze:]},
-	}, nil
-}
-
-// applyTrackedMigration owns the per-migration receipt. Each phase is a
-// separate autocommit statement on the advisory-lock-owning connection, so
-// the catalog-only ALTER releases ACCESS EXCLUSIVE before the long UPDATE.
-// A crash after any phase leaves no receipt and safely replays from the ALTER.
+// applyTrackedMigration owns the per-migration receipt: the definition's
+// SQL runs as one autocommit statement group on the advisory-lock-owning
+// connection (the squashed baselines are idempotent, so a crash before
+// the receipt safely replays the whole definition).
 func (executor schemaConnectionExecutor) applyTrackedMigration(
 	ctx context.Context,
 	plan schemaMigrationPlan,
@@ -378,39 +307,16 @@ func (executor schemaConnectionExecutor) applyTrackedMigration(
 				plan.definition.Name, deleted)
 		}
 	}
-	phases, err := migrationPhases(plan.definition)
-	if err != nil {
-		return err
+	retryPolicy := coordination.LockRetryPolicy{
+		Allowance:      retryAllowance,
+		InitialBackoff: max(bounds.lockTimeout, time.Second),
+		MaxBackoff:     schemaLockRetryMaxBackoff,
 	}
-	for _, phase := range phases {
-		phaseStarted := time.Now()
-		if len(phases) > 1 {
-			logger.InfoContext(ctx, "postgres schema migration phase applying",
-				telemetry.EventAttr("bootstrap.postgres.migration.phase_applying"),
-				"path", plan.definition.Path, "phase", phase.name,
-			)
-		}
-		retryPolicy := coordination.LockRetryPolicy{
-			Allowance:      retryAllowance,
-			InitialBackoff: max(bounds.lockTimeout, time.Second),
-			MaxBackoff:     schemaLockRetryMaxBackoff,
-		}
-		if err := coordination.RetryOnLockTimeout(ctx, logger, plan.definition.Path, retryPolicy, coordination.SleepContext, time.Now, func() error {
-			_, err := executor.execContextWithLockTimeout(ctx, phase.sql, bounds.lockTimeout)
-			return err
-		}); err != nil {
-			if len(phases) > 1 {
-				return fmt.Errorf("apply %s phase %s: %w", plan.definition.Name, phase.name, err)
-			}
-			return fmt.Errorf("apply %s: %w", plan.definition.Name, err)
-		}
-		if len(phases) > 1 {
-			logger.InfoContext(ctx, "postgres schema migration phase applied",
-				telemetry.EventAttr("bootstrap.postgres.migration.phase_applied"),
-				"path", plan.definition.Path, "phase", phase.name,
-				"duration_ms", time.Since(phaseStarted).Milliseconds(),
-			)
-		}
+	if err := coordination.RetryOnLockTimeout(ctx, logger, plan.definition.Path, retryPolicy, coordination.SleepContext, time.Now, func() error {
+		_, err := executor.execContextWithLockTimeout(ctx, plan.definition.SQL, bounds.lockTimeout)
+		return err
+	}); err != nil {
+		return fmt.Errorf("apply %s: %w", plan.definition.Name, err)
 	}
 	if _, err := executor.ExecContext(ctx,
 		"INSERT INTO "+ledger.table+" (path, variant, checksum_sha256) VALUES ($1, $2, $3)",
@@ -430,68 +336,9 @@ func (executor schemaConnectionExecutor) applyTrackedMigration(
 	return nil
 }
 
-const (
-	// FactRecordsDomainFamilyBackfillMarker names the completion marker
-	// probed by factRecordsHasNullDomainFamilyForDeferral for pre-515
-	// upgrade deferral (#11944 Stage 2B, #12911).
-	FactRecordsDomainFamilyBackfillMarker = "fact_records_domain_family_v1"
-
-	domainFamilyNotNullNotValidMigrationPath      = "go/internal/storage/postgres/migrations/515_fact_records_domain_family_not_null_not_valid.sql"
-	domainFamilyNotNullValidateMigrationPath      = "go/internal/storage/postgres/migrations/516_fact_records_domain_family_not_null_validate.sql"
-	factRecordsPartitionShadowMigrationPath       = "go/internal/storage/postgres/migrations/517_fact_records_partition_shadow.sql"
-	factRecordsPartitionDeltaTriggerMigrationPath = "go/internal/storage/postgres/migrations/517b_fact_records_partition_delta_trigger.sql"
-	factRecordsPartitionCutoverMigrationPath      = "go/internal/storage/postgres/migrations/524_fact_records_partition_cutover.sql"
-)
-
-func isDomainFamilyNotNullDependentMigration(migrationPath string) bool {
-	return migrationPath == domainFamilyNotNullNotValidMigrationPath ||
-		migrationPath == domainFamilyNotNullValidateMigrationPath ||
-		migrationPath == factRecordsPartitionShadowMigrationPath ||
-		migrationPath == factRecordsPartitionDeltaTriggerMigrationPath
-}
-
-// factRecordsHasNullDomainFamilyForDeferral checks whether 515/516/517/517b
-// must defer while domain_family backfills (#12911): checks the O(1) marker,
-// then probes ctid >= cursor (and < cursor if empty), logging WARN on error.
-// Deferring 515 avoids PG18 23502 on live ON CONFLICT DO UPDATE writes to NULL
-// rows; 524 is never deferred because post-524 writers use composite
-// ON CONFLICT (domain_family, fact_id) and must fail loudly until 524 commits.
-func (executor schemaConnectionExecutor) factRecordsHasNullDomainFamilyForDeferral(ctx context.Context) (bool, error) {
-	var ready bool
-	if err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regclass(format('%I.fact_records_domain_family_backfill_markers', current_schema())) IS NULL THEN FALSE ELSE EXISTS (SELECT 1 FROM fact_records_domain_family_backfill_markers WHERE marker_name = $1) END`, FactRecordsDomainFamilyBackfillMarker).Scan(&ready); err != nil {
-		return false, fmt.Errorf("probe fact_records_domain_family_backfill_markers for bootstrap deferral: %w", err)
-	}
-	if ready {
-		return false, nil
-	}
-	var cursor string
-	if err := executor.conn.QueryRowContext(ctx, `SELECT CASE WHEN to_regclass(format('%I.fact_records_domain_family_backfill_progress', current_schema())) IS NULL THEN '' ELSE COALESCE((SELECT cursor_fact_id FROM fact_records_domain_family_backfill_progress WHERE marker_name = $1), '') END`, FactRecordsDomainFamilyBackfillMarker).Scan(&cursor); err != nil {
-		return false, fmt.Errorf("read fact_records_domain_family_backfill_progress cursor for bootstrap deferral: %w", err)
-	}
-	if tid, ok := strings.CutPrefix(cursor, "ctid:"); ok && strings.HasPrefix(tid, "(") && strings.HasSuffix(tid, ")") {
-		var frontierNull bool
-		if err := executor.conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fact_records WHERE ctid >= $1::tid AND domain_family IS NULL LIMIT 1)`, tid).Scan(&frontierNull); err != nil {
-			logger := executor.logger
-			if logger == nil {
-				logger = slog.Default()
-			}
-			logger.WarnContext(ctx, "postgres domain_family deferral frontier probe failed; falling back to full scan",
-				telemetry.EventAttr("bootstrap.postgres.migration.deferral_frontier_probe_failed"),
-				"cursor", cursor, "error", err,
-			)
-		} else if frontierNull || tid == "(0,0)" {
-			return frontierNull, nil
-		} else {
-			var prefixNull bool
-			if err := executor.conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fact_records WHERE ctid < $1::tid AND domain_family IS NULL LIMIT 1)`, tid).Scan(&prefixNull); err != nil {
-				return false, fmt.Errorf("probe fact_records.domain_family prefix NULL rows for bootstrap deferral: %w", err)
-			}
-			return prefixNull, nil
-		}
-	}
-	var hasNull bool
-	if err := executor.conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fact_records WHERE domain_family IS NULL LIMIT 1)`).Scan(&hasNull); err != nil {
-		return false, fmt.Errorf("probe fact_records.domain_family NULL rows for bootstrap deferral: %w", err)
-	}
-	return hasNull, nil
-}
+// FactRecordsDomainFamilyBackfillMarker names the fact_records
+// domain_family backfill completion marker row. Post-squash the baseline
+// ships fact_records partitioned with domain_family NOT NULL, so the
+// pre-515 bootstrap deferral probe that consumed it is retired; the
+// marker name stays as the durable row key backfill tooling wrote.
+const FactRecordsDomainFamilyBackfillMarker = "fact_records_domain_family_v1"

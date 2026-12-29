@@ -52,61 +52,36 @@ type Definition struct {
 }
 
 // publicOnlyMigrationPaths is the exact set of PublicOnly definitions, keyed
-// by embedded path. It exists because the SQL files themselves are immutable
-// (#7002): the marker cannot live in the migration body. A key naming a file
-// that no longer exists never matches, so a renumber that moves a file
-// without updating this map silently unmarks the migration;
+// by embedded path. Post-squash it holds only the 002 authority baseline,
+// which touches database-global authority objects (eshu_security) at apply
+// time, so an isolated-schema bootstrap must skip it as a whole.
 // public_only_paths_exist_test.go pins every key to an embedded file.
-// Authority-coupled scanner migrations (#9299) apply only where the
-// database-global authority layout exists. Each file below touches an
-// authority object at apply time, directly (%ROWTYPE on eshu_security
-// or a 241a-owned table, ALTER/REFERENCES/CREATE TRIGGER on one,
-// top-level DML into one, CREATE/REVOKE of an eshu_security function)
-// or transitively (DDL against a table owned by an earlier file in this
-// list, e.g. 258 ALTERs a 245a table), so an isolated-schema
-// bootstrap that skips 241a must skip these too. 240a (own
-// targets/sources/attempts tables plus a base-table trigger), 251 (own
-// discovery-cursors table), and 262 (pure base-table function) stay
-// applicable everywhere.
 var publicOnlyMigrationPaths = map[string]bool{
-	"go/internal/storage/postgres/migrations/241a_scanner_typed_source_and_results.sql":                    true,
-	"go/internal/storage/postgres/migrations/241b_scanner_authority_epoch_backfill.sql":                    true,
-	"go/internal/storage/postgres/migrations/242a_scanner_role_attestation.sql":                            true,
-	"go/internal/storage/postgres/migrations/243a_scanner_role_policy_install.sql":                         true,
-	"go/internal/storage/postgres/migrations/244a_scanner_protected_capability.sql":                        true,
-	"go/internal/storage/postgres/migrations/245a_scanner_scan_result_receipts.sql":                        true,
-	"go/internal/storage/postgres/migrations/246a_scanner_source_collection_start.sql":                     true,
-	"go/internal/storage/postgres/migrations/247a_scanner_source_stage_page.sql":                           true,
-	"go/internal/storage/postgres/migrations/248_scanner_source_publish.sql":                               true,
-	"go/internal/storage/postgres/migrations/249_scanner_existing_static_findings.sql":                     true,
-	"go/internal/storage/postgres/migrations/250_scanner_attempt_authority.sql":                            true,
-	"go/internal/storage/postgres/migrations/252_scanner_discovery_cursor_api.sql":                         true,
-	"go/internal/storage/postgres/migrations/253_scanner_canonical_admission_authority.sql":                true,
-	"go/internal/storage/postgres/migrations/254_scanner_public_advisory_policy.sql":                       true,
-	"go/internal/storage/postgres/migrations/255_scanner_public_advisory_stage.sql":                        true,
-	"go/internal/storage/postgres/migrations/256_scanner_public_advisory_complete.sql":                     true,
-	"go/internal/storage/postgres/migrations/257_scanner_public_advisory_publish.sql":                      true,
-	"go/internal/storage/postgres/migrations/258_scanner_scan_fact_integrity.sql":                          true,
-	"go/internal/storage/postgres/migrations/259_scanner_advisory_epoch_guards.sql":                        true,
-	"go/internal/storage/postgres/migrations/260_scanner_public_advisory_completion_guard.sql":             true,
-	"go/internal/storage/postgres/migrations/261_scanner_advisory_producer_ingestion_acl.sql":              true,
-	"go/internal/storage/postgres/migrations/263_scanner_static_impact_public_authority.sql":               true,
-	"go/internal/storage/postgres/migrations/264_scanner_static_impact_authorize.sql":                      true,
-	"go/internal/storage/postgres/migrations/265_scanner_admission_authority_deny_no_row.sql":              true,
-	"go/internal/storage/postgres/migrations/268_scanner_impact_publication.sql":                           true,
-	"go/internal/storage/postgres/migrations/269_scanner_impact_publish.sql":                               true,
-	"go/internal/storage/postgres/migrations/272a_scanner_winners_dirty_capture.sql":                       true,
-	"go/internal/storage/postgres/migrations/308_supply_chain_impact_winners_scanner_capture_upsert.sql":   true,
-	"go/internal/storage/postgres/migrations/311_supply_chain_impact_winners_scanner_staging_capture.sql":  true,
-	"go/internal/storage/postgres/migrations/353_supply_chain_impact_winners_supports_scanner_capture.sql": true,
-	"go/internal/storage/postgres/migrations/368_scanner_public_advisory_projection.sql":                   true,
-	"go/internal/storage/postgres/migrations/372_scanner_public_advisory_completion_guard_when.sql":        true,
-	"go/internal/storage/postgres/migrations/384_supply_chain_impact_winners_scanner_sharding_capture.sql": true,
-	"go/internal/storage/postgres/migrations/554a_scanner_attempt_run_id.sql":                              true,
-	"go/internal/storage/postgres/migrations/554b_scanner_workflow_v1_authority.sql":                       true,
-	"go/internal/storage/postgres/migrations/555a_scanner_attempt_scan_generation_id.sql":                  true,
-	"go/internal/storage/postgres/migrations/555b_scanner_worker_producer_v2.sql":                          true,
+	"go/internal/storage/postgres/migrations/002_baseline_public_only.sql": true,
 }
+
+const (
+	// BaselinePath is the Definition.Path of the full v1.0 baseline.
+	BaselinePath = "go/internal/storage/postgres/migrations/001_baseline.sql"
+	// BaselinePublicOnlyPath is the Definition.Path of the PublicOnly
+	// authority baseline.
+	BaselinePublicOnlyPath = "go/internal/storage/postgres/migrations/002_baseline_public_only.sql"
+	// CurrentPath is the Definition.Path of the latest post-baseline
+	// migration (003, renamed from 558; its DDL is idempotent and applies
+	// cleanly on both pre-squash 596-row and 597-row ledgers).
+	CurrentPath = "go/internal/storage/postgres/migrations/003_kubernetes_live_object_ownership_current.sql"
+	// DeferredBaselineName is the embedded deferred-variant file: part of
+	// the 001 baseline body, but NOT a Definition of its own.
+	DeferredBaselineName = "001_baseline.deferred.sql"
+)
+
+//go:embed 001_baseline.deferred.sql
+var deferredBaseline []byte
+
+// DeferredBaselineSQL returns the deferred variant of the 001 baseline:
+// the full body minus the four content trigram GIN indexes, with the
+// content-substring singleton seeded 'not_built'.
+func DeferredBaselineSQL() string { return string(deferredBaseline) }
 
 // BootstrapDefinitions returns the ordered Wave 2 bootstrap layout, sourced
 // from embed.FS so this package's directory is the single source of truth.
@@ -121,7 +96,7 @@ func BootstrapDefinitions() []Definition {
 			continue
 		}
 		name := entry.Name()
-		if !strings.HasSuffix(name, ".sql") {
+		if !strings.HasSuffix(name, ".sql") || name == DeferredBaselineName {
 			continue
 		}
 		data, err := embedded.ReadFile(name)

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
@@ -305,17 +304,5 @@ func TestCodeInterprocProjectedEdgeStoreLedgerHasRowsForSourceFalse(t *testing.T
 	}
 	if hasRows {
 		t.Fatalf("LedgerHasRowsForSource returned true, want false")
-	}
-}
-
-// TestCodeInterprocProjectedEdgeMigrationSchemaSQLParity proves the Go DDL
-// constant is byte-identical to the migration file embedded SQL.
-func TestCodeInterprocProjectedEdgeMigrationSchemaSQLParity(t *testing.T) {
-	t.Parallel()
-
-	goDDL := taintstore.CodeInterprocProjectedEdgeSchemaSQL()
-	migrationSQL := postgres.MigrationSQL("code_interproc_projected_edge")
-	if goDDL != migrationSQL {
-		t.Fatalf("Go DDL != migration SQL.\nGo DDL:\n%s\nMigration:\n%s", goDDL, migrationSQL)
 	}
 }

@@ -43,13 +43,7 @@ func openProofDatabase(t *testing.T) (context.Context, *sql.DB) {
 // status_summary_snapshots, so a test applies the shipped file and not a copy.
 func summaryMigrationSQL(t *testing.T) string {
 	t.Helper()
-	for _, definition := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(definition.Path, "/161_status_summary_snapshots.sql") {
-			return definition.SQL
-		}
-	}
-	t.Fatal("migration 161_status_summary_snapshots.sql is not embedded")
-	return ""
+	return baselineSQLForTest()
 }
 
 // applySummaryMigration applies the shipped migration to database.
@@ -115,4 +109,42 @@ func (c connStore) ExecContext(ctx context.Context, query string, args ...any) (
 
 func (c connStore) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return c.conn.QueryContext(ctx, query, args...)
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
+}
+
+type baselineTestExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func execBaselineForTest(ctx context.Context, exec baselineTestExecutor) error {
+	for _, stmt := range baselineStatementsForTest() {
+		if _, err := exec.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

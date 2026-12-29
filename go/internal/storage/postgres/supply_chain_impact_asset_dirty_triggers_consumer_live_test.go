@@ -43,7 +43,7 @@ func open11943Stage2LiveDB(t *testing.T, prefix string) (context.Context, *sql.D
 	}
 	db := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, db *sql.DB) error {
 		for _, name := range live11943Stage2Migrations {
-			if _, err := db.ExecContext(ctx, postgres.MigrationSQL(name)); err != nil {
+			if err := execBaselineForTest(ctx, db); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
 			}
 		}

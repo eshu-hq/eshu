@@ -331,7 +331,7 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	// Migration 514 stays idempotent: re-execute its SQL directly, then
 	// re-run the full bootstrap, both with zero error and the same
 	// post-drop catalog state.
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-execute migration 514 SQL (idempotency): %v", err)
 	}
 	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
@@ -402,7 +402,7 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	// Hazard proof: re-apply 511's immutable bytes, then race both arbiter
 	// shapes at 16x32 pressure until each reproduces its 23505. Round
 	// bounds carry 10x margin over the measured first-hit round (<=2).
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_fact_id_uniq")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-apply migration 511 SQL (hazard setup): %v", err)
 	}
 	assertUniqIdxPresent(t, ctx, db)
@@ -437,7 +437,7 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 	t.Logf("composite-arbiter 23505 at round %d (%d deadlocks tolerated)", hitY, dlY)
 
 	// Restore the post-514 state and pin it once more.
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("drop 511 index after hazard proof: %v", err)
 	}
 	assertSoleFactRecordsUniqueIndex(t, ctx, db)
@@ -477,13 +477,13 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records DROP CONSTRAINT fact_records_domain_family_matches_kind_chk`); err != nil {
 		t.Fatalf("drop constraint before NOT VALID re-add: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_additive")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-add constraint NOT VALID via migration 506: %v", err)
 	}
 	if readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = true, want false after NOT VALID re-add")
 	}
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("VALIDATE CONSTRAINT with residual NULL row present: %v", err)
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {
@@ -492,7 +492,7 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 
 	// Migration 512 stays idempotent: re-execute its SQL a second time
 	// with zero error and the constraint still validated.
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-execute migration 512 SQL (idempotency): %v", err)
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {

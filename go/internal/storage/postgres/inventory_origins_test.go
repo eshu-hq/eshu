@@ -6,9 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -113,7 +110,7 @@ func TestPostgresCloudInventoryEvidenceLoaderPromotesAppliedAndDeclaredOrigins(t
 		"COALESCE(NULLIF(btrim(state.payload->>'mode'), ''), 'managed') = 'managed'",
 		"JOIN ingestion_scopes AS scope",
 	} {
-		if !strings.Contains(stateSQL, want) {
+		if !containsSQLForTest(stateSQL, want) {
 			t.Fatalf("cloud inventory state ARN query missing migration-180/fenced fragment %q:\n%s", want, db.queries[1].query)
 		}
 	}
@@ -363,45 +360,6 @@ func TestPostgresCloudInventoryStateLookupSetsBoundedQuerySummaries(t *testing.T
 	}
 	if len(recorder.summaries) != 2 || recorder.summaries[0] != cloudInventoryActiveStateByARNRead || recorder.summaries[1] != cloudInventoryActiveStateMultiCloudRead {
 		t.Fatalf("query summaries = %#v, want [%q, %q]", recorder.summaries, cloudInventoryActiveStateByARNRead, cloudInventoryActiveStateMultiCloudRead)
-	}
-}
-
-func TestFactRecordsTerraformStateResourceMultiCloudIdentityIndexMatchesProbe(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile(filepath.Join("migrations", "441_fact_records_terraform_state_resource_multicloud_identity_idx.sql"))
-	if err != nil {
-		t.Fatalf("read migration 441: %v", err)
-	}
-	statement := regexp.MustCompile(`(?m)^--.*$`).ReplaceAllString(string(raw), "")
-	compactMigration := strings.Join(strings.Fields(statement), " ")
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_terraform_state_resource_multicloud_identity_idx ON fact_records",
-		"WHERE fact_kind = 'terraform_state_resource' AND is_tombstone = FALSE AND COALESCE(NULLIF(btrim(payload->>'mode'), ''), 'managed') = 'managed'",
-		"NULLIF(btrim(payload->'attributes'->>'self_link'), ''), NULLIF(btrim(payload->'attributes'->>'id'), '')",
-		"regexp_replace(",
-		"LIKE '/subscriptions/%' OR regexp_replace(",
-		"LIKE '//%'",
-	} {
-		if !strings.Contains(compactMigration, want) {
-			t.Fatalf("migration 441 missing %q:\n%s", want, compactMigration)
-		}
-	}
-
-	compactQuery := strings.Join(strings.Fields(listActiveStateResourcesForMultiCloudIdentitiesQuery), " ")
-	for _, want := range []string{
-		"requested_identities AS MATERIALIZED (",
-		"state_identity_matches AS MATERIALIZED (",
-		"WHERE fact.fact_kind = 'terraform_state_resource' AND fact.is_tombstone = FALSE AND COALESCE(NULLIF(btrim(fact.payload->>'mode'), ''), 'managed') = 'managed'",
-		"NULLIF(btrim(fact.payload->'attributes'->>'self_link'), ''), NULLIF(btrim(fact.payload->'attributes'->>'id'), '')",
-		"regexp_replace(",
-		"fact.payload->'attributes'->>'arn' = req.identity",
-		"OFFSET 0 ) AS state",
-		"JOIN ingestion_scopes AS scope",
-	} {
-		if !strings.Contains(compactQuery, want) {
-			t.Fatalf("multi-cloud state query missing %q:\n%s", want, listActiveStateResourcesForMultiCloudIdentitiesQuery)
-		}
 	}
 }
 

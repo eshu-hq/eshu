@@ -188,7 +188,7 @@ func TestProjectorQueueSourcePacedMigration333AppliesLive(t *testing.T) {
 		t.Fatalf("insert pre-existing row: %v", err)
 	}
 	for i := 0; i < 2; i++ {
-		if _, err := db.ExecContext(ctx, MigrationSQL("projector_source_paced_waits")); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration 333 (pass %d): %v", i, err)
 		}
 	}

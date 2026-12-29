@@ -23,10 +23,7 @@ import (
 // checksum). Never edit an existing line: widen deferred behavior through a
 // new migration instead. #7002 states the same rule for shipped files.
 var deferredDefinitionShippedChecksums = map[string]string{
-	"content_store":                          "3d8ef124d1e6b5641f5d84fe581ede18046fcde70f6aad5adb3934611562f5f3",
-	"content_substring_index_state":          "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
-	"content_entity_name_trgm_index":         "f5e959e09bb63fdf650a5bfc7c4749d4d2345ea5f41d4a9db750a0d9c6b021f7",
-	"content_files_relative_path_trgm_index": "17db4fd369edb9244b9f91d9aeed145c3d04ad8ba6e95d06247f07a63527d11a",
+	"baseline": "4e6689a418a56041ddf6c8c78e515ce4e09e1ebf2b74932a85b68356ba2e72c4",
 }
 
 // validateDeferredDefinitionChecksums fails when the rewritten set or any

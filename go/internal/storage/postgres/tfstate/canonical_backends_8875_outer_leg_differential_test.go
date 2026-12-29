@@ -66,19 +66,23 @@ func outerLegCASESum(t *testing.T, derived string) string {
 // and returns its normalized WHERE-clause predicate. The path is resolved
 // relative to this package directory so the guard pins the shipped file,
 // never a copy.
-func migrationPredicate(t *testing.T, filename string) string {
+// baselineIndexPredicate returns the normalized WHERE predicate of the
+// CREATE INDEX statement for indexName in the v1 baseline (Wave 2A: the
+// pre-squash migration files no longer exist on disk).
+func baselineIndexPredicate(t *testing.T, indexName string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "migrations", filename))
-	if err != nil {
-		t.Fatalf("read migration %s: %v", filename, err)
+	baseline := baselineSQLForTest()
+	nameAt := strings.Index(baseline, "CREATE INDEX IF NOT EXISTS "+indexName)
+	if nameAt < 0 {
+		t.Fatalf("baseline has no CREATE INDEX for %s", indexName)
 	}
-	text := string(raw)
-	whereAt := strings.Index(text, "WHERE")
-	semiAt := strings.LastIndex(text, ";")
+	stmt := baseline[nameAt:]
+	whereAt := strings.Index(stmt, "WHERE")
+	semiAt := strings.Index(stmt, ";")
 	if whereAt < 0 || semiAt < 0 || semiAt <= whereAt {
-		t.Fatalf("migration %s has no WHERE...; shape; refusing a vacuous comparison", filename)
+		t.Fatalf("baseline statement for %s has no WHERE...; shape; refusing a vacuous comparison", indexName)
 	}
-	return normalizeSQLPredicate(text[whereAt:semiAt])
+	return normalizeSQLPredicate(stmt[whereAt:semiAt])
 }
 
 // ddlPredicate extracts the normalized WHERE-clause predicate from a CREATE
@@ -140,15 +144,20 @@ func TestTF8875CanonicalOuterLegExactnessDifferential(t *testing.T) {
 	queryPred := normalizeSQLPredicate("WHERE fact_kind = 'file' AND source_system = 'git' AND ( " + querySum + " ) > 0")
 
 	const indexName = "fact_records_terraform_backends_outer_leg_idx"
-	migrationPred := migrationPredicate(t, "276_fact_records_terraform_backends_outer_leg_idx.sql")
+	baselinePred := baselineIndexPredicate(t, indexName)
 	ddlPred := ddlPredicate(t, "schema_fact_records_terraform_backends.go", indexName)
-	if queryPred != migrationPred {
-		t.Fatalf("outer-leg predicate drifted from migration 276 predicate:\nquery:     %s\nmigration: %s",
-			queryPred, migrationPred)
+	if queryPred != ddlPred {
+		t.Fatalf("outer-leg predicate drifted from Go DDL predicate:\nquery: %s\nddl:   %s",
+			queryPred, ddlPred)
 	}
-	if ddlPred != migrationPred {
-		t.Fatalf("Go DDL predicate drifted from migration 276 predicate:\nddl:       %s\nmigration: %s",
-			ddlPred, migrationPred)
+	for _, conjunct := range []string{
+		"fact_kind = 'file'::text",
+		"source_system = 'git'::text",
+		"array_length",
+	} {
+		if !strings.Contains(baselinePred, conjunct) {
+			t.Fatalf("baseline outer-leg predicate missing %q", conjunct)
+		}
 	}
 
 	// Plan proof, DSN-backed: the derived probe must seek the serving

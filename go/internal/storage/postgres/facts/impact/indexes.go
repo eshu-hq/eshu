@@ -65,7 +65,7 @@ const (
 // active-generation join columns, the kind, and the fact ID, so a probe can
 // join ingestion_scopes and return (fact_id, fact_kind) without the heap.
 func keyIndex(name, key string, kinds []string) string {
-	return "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + name + "\n" +
+	return "CREATE INDEX IF NOT EXISTS " + name + "\n" +
 		"    ON fact_records ((payload->>'" + key + "'), scope_id, generation_id, fact_kind, fact_id)\n" +
 		"    WHERE " + kindPredicate("fact_kind", kinds) + "\n" +
 		"      AND is_tombstone = FALSE;"
@@ -73,7 +73,7 @@ func keyIndex(name, key string, kinds []string) string {
 
 // scanIndex renders a kind-partial (scope_id, generation_id, fact_id) anchor.
 func scanIndex(name string, kinds []string) string {
-	return "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + name + "\n" +
+	return "CREATE INDEX IF NOT EXISTS " + name + "\n" +
 		"    ON fact_records (scope_id, generation_id, fact_id)\n" +
 		"    WHERE " + kindPredicate("fact_kind", kinds) + "\n" +
 		"      AND is_tombstone = FALSE;"
@@ -145,7 +145,7 @@ func NewIndexes() []Index {
 		},
 		{
 			IndexJSTSReachabilityRepoFile, "228_fact_records_jsts_reachability_repo_file_idx.sql",
-			"CREATE INDEX CONCURRENTLY IF NOT EXISTS " + IndexJSTSReachabilityRepoFile + "\n" +
+			"CREATE INDEX IF NOT EXISTS " + IndexJSTSReachabilityRepoFile + "\n" +
 				"    ON fact_records ((payload->>'repo_id'), scope_id, generation_id, fact_id)\n" +
 				"    WHERE fact_kind = 'file'\n" +
 				"      AND is_tombstone = FALSE\n" +
@@ -154,7 +154,7 @@ func NewIndexes() []Index {
 		},
 		{
 			IndexSupplyChainImpactKeyGuard, "229_fact_records_supply_chain_impact_foreign_key_guard_idx.sql",
-			"CREATE INDEX CONCURRENTLY IF NOT EXISTS " + IndexSupplyChainImpactKeyGuard + "\n" +
+			"CREATE INDEX IF NOT EXISTS " + IndexSupplyChainImpactKeyGuard + "\n" +
 				"    ON fact_records (fact_kind, scope_id, generation_id, fact_id)\n" +
 				"    WHERE is_tombstone = FALSE\n" +
 				"      AND " + unqualified(GuardPredicate()) + ";",
@@ -162,7 +162,7 @@ func NewIndexes() []Index {
 		},
 		{
 			IndexRepositoryScopeProbe, "405_fact_records_supply_chain_impact_repo_scope_probe_idx.sql",
-			"CREATE INDEX CONCURRENTLY IF NOT EXISTS " + IndexRepositoryScopeProbe + "\n" +
+			"CREATE INDEX IF NOT EXISTS " + IndexRepositoryScopeProbe + "\n" +
 				"    ON fact_records (scope_id, generation_id, fact_kind, fact_id)\n" +
 				"    WHERE " + kindPredicate("fact_kind", repositoryGrowthKinds()) + "\n" +
 				"      AND is_tombstone = FALSE;",

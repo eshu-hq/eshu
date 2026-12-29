@@ -45,7 +45,7 @@ func TestRelationshipFamilyCandidateIndexMigratesExistingDeployment(t *testing.T
 	// the legacy-name partial index with a Flux-less WHERE. CONCURRENTLY DDL
 	// runs in autocommit (never a transaction block).
 	if _, err := db.ExecContext(ctx, `
-CREATE INDEX CONCURRENTLY IF NOT EXISTS `+legacyIndexName+`
+CREATE INDEX IF NOT EXISTS `+legacyIndexName+`
     ON fact_records (scope_id, generation_id, observed_at, fact_id)
     WHERE fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
       AND lower(COALESCE(payload->>'artifact_type', '')) = 'argocd'`); err != nil {
@@ -81,7 +81,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS `+legacyIndexName+`
 // transaction block).
 func applyMigrationByName(t *testing.T, ctx context.Context, db *sql.DB, name string) {
 	t.Helper()
-	if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("apply migration %q: %v", name, err)
 	}
 }

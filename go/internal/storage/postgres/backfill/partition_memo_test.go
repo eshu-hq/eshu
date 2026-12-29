@@ -6,34 +6,11 @@ package backfill
 import (
 	"context"
 	"database/sql"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
-
-// TestDeferredBackfillPartitionMemoSchemaSQLMirrorsMigrationFile keeps the Go
-// DDL constant (used directly by tests and EnsureSchema-style callers) in
-// lockstep with the embedded migration 042_deferred_backfill_partition_memo.sql
-// that ApplyBootstrap actually runs — the same convention
-// TestBootstrapSQLFilesMirrorDefinitions enforces for every other migration.
-func TestDeferredBackfillPartitionMemoSchemaSQLMirrorsMigrationFile(t *testing.T) {
-	t.Parallel()
-
-	repoRoot := filepath.Clean(filepath.Join("..", "..", "..", "..", ".."))
-	path := filepath.Join(repoRoot, "go", "internal", "storage", "postgres",
-		"migrations", "042_deferred_backfill_partition_memo.sql")
-	got, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v", path, err)
-	}
-	if strings.TrimSpace(string(got)) != strings.TrimSpace(DeferredBackfillPartitionMemoSchemaSQL()) {
-		t.Fatalf("migration file %q does not match DeferredBackfillPartitionMemoSchemaSQL()", path)
-	}
-}
 
 // noopExecQueryer satisfies ExecQueryer without a real database, for the
 // zero-row short-circuit paths below that must never issue a query. Any call

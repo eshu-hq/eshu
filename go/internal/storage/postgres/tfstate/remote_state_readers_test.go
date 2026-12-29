@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 const remoteStateTestKey = "stack-a/terraform.tfstate"
@@ -126,34 +125,51 @@ func TestLoadTerraformRemoteStateIndexRequiresDB(t *testing.T) {
 }
 
 // TestRemoteStateReadersQueryMatchesIndexPredicate pins every partial
-// predicate term of migration 496 into the reader query (with the fact.
-// alias), so the planner can prove the index applies.
+// predicate term of the terraform remote-state readers index into the
+// reader query (with the fact. alias), so the planner can prove the
+// index applies. Wave 2A: terms are derived from the v1 baseline dump
+// form (casts stripped, case-insensitive match).
 func TestRemoteStateReadersQueryMatchesIndexPredicate(t *testing.T) {
 	t.Parallel()
 
-	var migration string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "496_fact_records_terraform_remote_state_readers_idx.sql") {
-			migration = def.SQL
-		}
+	baseline := baselineSQLForTest()
+	nameAt := strings.Index(baseline, "CREATE INDEX IF NOT EXISTS fact_records_terraform_remote_state_readers_idx")
+	if nameAt < 0 {
+		t.Fatal("baseline has no remote-state readers index")
 	}
-	where := strings.Index(migration, "WHERE ")
-	if where < 0 {
-		t.Fatal("migration 496 has no WHERE clause")
+	stmt := baseline[nameAt:]
+	whereAt := strings.Index(stmt, "WHERE ")
+	semiAt := strings.Index(stmt, ";")
+	if whereAt < 0 || semiAt < 0 {
+		t.Fatal("baseline readers index has no WHERE clause")
 	}
-	clause := strings.TrimSuffix(strings.TrimSpace(migration[where+len("WHERE "):]), ";")
-	terms := strings.Split(clause, "\n")
-	for _, term := range terms {
-		term = strings.TrimPrefix(strings.TrimSpace(term), "AND ")
-		aliased := strings.Replace(term, "(payload", "(fact.payload", 1)
-		if !strings.HasPrefix(aliased, "(") {
+	clause := strings.ReplaceAll(strings.TrimSpace(stmt[whereAt+len("WHERE "):semiAt]), "::text", "")
+	parts := strings.Split(clause, ") AND (")
+	if len(parts) != 4 {
+		t.Fatalf("index predicate terms = %d (%v), want 4", len(parts), parts)
+	}
+	normalize := func(s string) string {
+		s = strings.ToLower(s)
+		s = strings.ReplaceAll(s, "::text", "")
+		s = strings.ReplaceAll(s, "::jsonb", "")
+		s = strings.Map(func(r rune) rune {
+			if r == '(' || r == ')' || r == ' ' || r == '\t' || r == '\n' {
+				return -1
+			}
+			return r
+		}, s)
+		return s
+	}
+	readerNorm := normalize(listActiveTerraformRemoteStateReadersQuery)
+	for _, term := range parts {
+		term = strings.TrimSpace(strings.Trim(term, "()"))
+		aliased := strings.Replace(term, "payload ->", "fact.payload ->", 1)
+		aliased = strings.Replace(aliased, "payload->", "fact.payload->", 1)
+		if !strings.HasPrefix(aliased, "(") && !strings.HasPrefix(aliased, "fact.") {
 			aliased = "fact." + aliased
 		}
-		if !strings.Contains(listActiveTerraformRemoteStateReadersQuery, aliased) {
+		if !strings.Contains(readerNorm, normalize(aliased)) {
 			t.Fatalf("reader query missing index predicate term %q", aliased)
 		}
-	}
-	if len(terms) != 4 {
-		t.Fatalf("index predicate terms = %d, want 4", len(terms))
 	}
 }

@@ -156,7 +156,7 @@ func TestFactKeyForeignKeyDropMigrationsAreDeadlockFreeLive(t *testing.T) {
 	generation := scope + "-active"
 	for index, drop := range factKeyForeignKeyDrops {
 		t.Run(drop.table, func(t *testing.T) {
-			migration := MigrationSQL(drop.migration)
+			migration := baselineSQLForTest()
 			factID := "fk-drop-fact-" + drop.table
 			restoreFactKeyForeignKey(t, ctx, database, drop.table)
 

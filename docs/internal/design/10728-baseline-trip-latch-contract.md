@@ -216,7 +216,7 @@ the fold in `go/internal/workflow/planner/vulnerabilityintel/nvd_baseline_trip_l
   is 325 with both 298 and 299), appended to
   `migration_checksum_manifest_test.go`, and extended
   `orderedBootstrapDefinitionNamesLatest` in
-  `go/internal/storage/postgres/schema_order_latest_test.go` keeping 298 before
+  `go/internal/storage/postgres/schema_order_test.go` keeping 298 before
   299.
 
 No-Regression Evidence: #10814 adds one INTEGER to the latch row and one

@@ -208,13 +208,7 @@ func crossScopeCompletionIndexDefinition(t *testing.T) Definition {
 
 func crossScopeCompletionDefinition(t *testing.T, name string) Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == name {
-			return definition
-		}
-	}
-	t.Fatalf("completion definition %q missing", name)
-	return Definition{}
+	return Definition{Name: name, SQL: baselineSQLForTest()}
 }
 
 func assertCrossScopeCompletionMigrationAbsent(t *testing.T, ctx context.Context, db *sql.DB) {

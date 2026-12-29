@@ -45,13 +45,13 @@ WHERE marker_name = 'cross_scope_completion_upgrade_095'
 `); err != nil {
 		t.Fatalf("reset isolated upgrade marker: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, MigrationSQL("cross_scope_completion_upgrade_seed")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("apply quiet-upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "pending", false)
 	assertCrossScopeConsumerState(t, ctx, db, cicdID, "running", true)
 
-	if _, err := db.ExecContext(ctx, MigrationSQL("cross_scope_completion_upgrade_seed")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("reapply quiet-upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "pending", false)

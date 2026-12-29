@@ -6,27 +6,23 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
-// #9279 fixture values: the deferred 004 checksums pinned in
-// migrations/checksum_alias_test.go (that package cannot be reused directly
-// since these live tests need the root Definition list to compute the real
-// deferred checksum for restore).
-const (
-	migration004DeferredPath            = "go/internal/storage/postgres/migrations/004_content_store.sql"
-	migration004DeferredShippedChecksum = "3d8ef124d1e6b5641f5d84fe581ede18046fcde70f6aad5adb3934611562f5f3"
-	migration004DeferredPre8028Checksum = "027b3563ab35a7824f5add728209998f530497a1ed3a7293844bd5e4ad53fdf4"
-	migration004DeferredUnknownChecksum = "2222222222222222222222222222222222222222222222222222222222222222"
-	migration004LanguageRepoIndex       = "content_files_language_repo_idx"
-)
+// Wave 2A: the deferred-004 checksum-alias dances (#9279, pre-#8028 alias)
+// are retired with checksum_alias.go. What remains pinned here is the
+// deferred 001 baseline receipt contract: the current deferred pin is
+// accepted by equality, and an unrecognized recorded deferred checksum
+// still fails loud.
+
+const migration001DeferredUnknownChecksum = "2222222222222222222222222222222222222222222222222222222222222222"
 
 // deferredDefinitionByName returns the current
 // BootstrapDefinitionsWithoutContentSearchIndexes() entry for name, or fails
@@ -45,12 +41,10 @@ func deferredDefinitionByName(t *testing.T, name string) Definition {
 
 // plantDeferredChecksumAndRestore overwrites the deferred variant's recorded
 // checksum for path and registers a t.Cleanup that restores it to the real,
-// current deferred checksum -- the same share-one-database convention
-// schema_migration_7002_live_test.go uses, so these #9279 tests can run
-// against one disposable database alongside the #7002 tests.
+// current deferred checksum.
 func plantDeferredChecksumAndRestore(t *testing.T, ctx context.Context, db *sql.DB, path, checksum string) {
 	t.Helper()
-	real := migrationChecksum(deferredDefinitionByName(t, "content_store").SQL)
+	real := migrationChecksum(deferredDefinitionByName(t, "baseline").SQL)
 	res, err := db.ExecContext(ctx,
 		"UPDATE eshu_schema_migrations SET checksum_sha256 = $1 WHERE path = $2 AND variant = 'deferred'",
 		checksum, path,
@@ -93,27 +87,10 @@ func open9279LiveDB(t *testing.T) *sql.DB {
 	return db
 }
 
-// languageRepoIndexDefLive reads the live definition of the language index an
-// operator would inspect after an upgrade.
-func languageRepoIndexDefLive(t *testing.T, ctx context.Context, db *sql.DB) string {
-	t.Helper()
-	var def string
-	if err := db.QueryRowContext(ctx,
-		"SELECT pg_get_indexdef($1::regclass)", migration004LanguageRepoIndex,
-	).Scan(&def); err != nil {
-		t.Fatalf("read %s definition: %v", migration004LanguageRepoIndex, err)
-	}
-	return def
-}
-
-// TestBootstrapAcceptsPre8028DeferredChecksum004Live reproduces #9279's exact
-// upgrade failure end to end: a database whose 004 deferred ledger row
-// predates #8028 (recorded 027b3563...) and whose on-disk index is still the
-// legacy two-column definition must bootstrap successfully once the deferred
-// alias lands, and migrations 171 to 173 must converge the index to the
-// covering definition. Before the #9279 fix this fails with "checksum
-// changed".
-func TestBootstrapAcceptsPre8028DeferredChecksum004Live(t *testing.T) {
+// TestBootstrapAcceptsCurrentDeferredChecksum001Live is the control:
+// installs whose deferred 001 receipt carries the current deferred pin
+// keep passing through the plain equality branch.
+func TestBootstrapAcceptsCurrentDeferredChecksum001Live(t *testing.T) {
 	db := open9279LiveDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -121,76 +98,18 @@ func TestBootstrapAcceptsPre8028DeferredChecksum004Live(t *testing.T) {
 	if err := ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("initial deferred apply bootstrap: %v", err)
 	}
+	current := migrationChecksum(migrations.DeferredBaselineSQL())
+	plantDeferredChecksumAndRestore(t, ctx, db, migrations.BaselinePath, current)
 
-	// Stand where a pre-#8028 install stands. 171 to 173 shipped in the
-	// same commit as the deferred constant edit (2e15c61d4c), so an install
-	// from just before it holds neither those ledger rows nor the covering
-	// index: unrecord 171-173 and downgrade the index to the legacy
-	// two-column definition 171's guard keys off.
-	for _, path := range []string{
-		"go/internal/storage/postgres/migrations/171_drop_content_files_language_repo_idx.sql",
-		"go/internal/storage/postgres/migrations/172_content_files_language_covering_idx.sql",
-		"go/internal/storage/postgres/migrations/173_content_files_language_covering_idx_vacuum.sql",
-	} {
-		if _, err := db.ExecContext(ctx,
-			"DELETE FROM eshu_schema_migrations WHERE path = $1", path,
-		); err != nil {
-			t.Fatalf("unrecord %s to simulate the pre-#8028 install: %v", path, err)
-		}
-	}
-	if _, err := db.ExecContext(ctx, "DROP INDEX IF EXISTS "+migration004LanguageRepoIndex); err != nil {
-		t.Fatalf("drop covering index to simulate the pre-#8028 install: %v", err)
-	}
-	if _, err := db.ExecContext(ctx,
-		"CREATE INDEX "+migration004LanguageRepoIndex+" ON content_files (language, repo_id)"); err != nil {
-		t.Fatalf("recreate legacy index to simulate the pre-#8028 install: %v", err)
-	}
-	if got := languageRepoIndexDefLive(t, ctx, db); strings.Contains(got, "indexed_at") {
-		t.Fatalf("legacy fixture already carries indexed_at: %q", got)
-	}
-
-	plantDeferredChecksumAndRestore(t, ctx, db, migration004DeferredPath, migration004DeferredPre8028Checksum)
-
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	if err := ApplyBootstrapWithOptions(ctx, SQLDB{DB: db}, BootstrapOptions{
-		DeferContentSearchIndexes: true,
-		Logger:                    logger,
-	}); err != nil {
-		t.Fatalf("ApplyBootstrapWithoutContentSearchIndexes() with ledger recording pre-#8028 deferred 004 = %v, want success", err)
-	}
-	if !strings.Contains(logs.String(), "bootstrap.postgres.migration.checksum_alias_accepted") {
-		t.Fatalf("deferred bootstrap with superseded 004 checksum did not log checksum_alias_accepted, got:\n%s", logs.String())
-	}
-
-	if got := languageRepoIndexDefLive(t, ctx, db); !strings.Contains(got, "(language, repo_id)") || !strings.Contains(got, "INCLUDE (indexed_at)") {
-		t.Fatalf("%s definition after upgrade = %q, want (language, repo_id) INCLUDE (indexed_at)", migration004LanguageRepoIndex, got)
+	if err := ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
+		t.Fatalf("ApplyBootstrapWithoutContentSearchIndexes() with ledger recording current deferred 001 = %v, want success", err)
 	}
 }
 
-// TestBootstrapAcceptsCurrentDeferredChecksum004Live is the control the issue
-// requires: installs created or hand-fixed since #8028 (recorded 3d8ef124...,
-// equal to the current deferred checksum) keep passing through the plain
-// equality branch with no alias involved.
-func TestBootstrapAcceptsCurrentDeferredChecksum004Live(t *testing.T) {
-	db := open9279LiveDB(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
-	if err := ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
-		t.Fatalf("initial deferred apply bootstrap: %v", err)
-	}
-	plantDeferredChecksumAndRestore(t, ctx, db, migration004DeferredPath, migration004DeferredShippedChecksum)
-
-	if err := ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
-		t.Fatalf("ApplyBootstrapWithoutContentSearchIndexes() with ledger recording current deferred 004 = %v, want success", err)
-	}
-}
-
-// TestBootstrapRejectsUnknownDeferredChecksum004Live proves the 004 alias is
-// not a blanket bypass: an unrecognized recorded deferred checksum for 004
+// TestBootstrapRejectsUnknownDeferredChecksum001Live proves there is no
+// blanket bypass: an unrecognized recorded deferred checksum for 001
 // still fails loud.
-func TestBootstrapRejectsUnknownDeferredChecksum004Live(t *testing.T) {
+func TestBootstrapRejectsUnknownDeferredChecksum001Live(t *testing.T) {
 	db := open9279LiveDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -198,10 +117,10 @@ func TestBootstrapRejectsUnknownDeferredChecksum004Live(t *testing.T) {
 	if err := ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("initial deferred apply bootstrap: %v", err)
 	}
-	plantDeferredChecksumAndRestore(t, ctx, db, migration004DeferredPath, migration004DeferredUnknownChecksum)
+	plantDeferredChecksumAndRestore(t, ctx, db, migrations.BaselinePath, migration001DeferredUnknownChecksum)
 
 	err := ApplyBootstrapWithoutContentSearchIndexes(ctx, SQLDB{DB: db})
 	if err == nil || !strings.Contains(err.Error(), "checksum changed") || !strings.Contains(err.Error(), "(deferred)") {
-		t.Fatalf("ApplyBootstrapWithoutContentSearchIndexes() error = %v, want deferred checksum changed for an unrecognized 004 checksum", err)
+		t.Fatalf("ApplyBootstrapWithoutContentSearchIndexes() error = %v, want deferred checksum changed for an unrecognized 001 checksum", err)
 	}
 }

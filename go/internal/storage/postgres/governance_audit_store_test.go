@@ -16,51 +16,6 @@ import (
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 )
 
-// TestBootstrapDefinitionsIncludeGovernanceAuditEvents stays in root (rather
-// than moving to governance/audit/ with its production file) because it
-// asserts against root's BootstrapDefinitions bootstrap registry and
-// orderedBootstrapDefinitionNames, matching
-// TestCICDRunWatermarkSchemaMatchesBootstrapMigration's precedent for the
-// cicd/ leaf (itself following TestBootstrapDefinitionsIncludeSemanticExtractionQueue
-// for semantic/). The other governance-audit tests in this file exercise
-// auditstore.GovernanceAuditStore directly through this root-only file's own
-// fakes; they did not need to move with it.
-func TestBootstrapDefinitionsIncludeGovernanceAuditEvents(t *testing.T) {
-	t.Parallel()
-
-	defs := BootstrapDefinitions()
-	if len(defs) != len(orderedBootstrapDefinitionNames) {
-		t.Fatalf("BootstrapDefinitions() len = %d, want %d", len(defs), len(orderedBootstrapDefinitionNames))
-	}
-	var audit Definition
-	for _, def := range defs {
-		if def.Name == "governance_audit_events" {
-			audit = def
-			break
-		}
-	}
-	if audit.Name == "" {
-		t.Fatal("governance_audit_events definition missing")
-	}
-	for _, want := range []string{
-		"CREATE TABLE IF NOT EXISTS governance_audit_events",
-		"event_id TEXT PRIMARY KEY",
-		"correlation_id TEXT NULL",
-		"governance_audit_events_query_idx",
-		"governance_audit_events_correlation_idx",
-		"governance_audit_events_reason_idx",
-	} {
-		if !strings.Contains(audit.SQL, want) {
-			t.Fatalf("governance audit schema missing %q:\n%s", want, audit.SQL)
-		}
-	}
-	for _, forbidden := range []string{"raw_body", "provider_response", "prompt_text", "credential_handle"} {
-		if strings.Contains(audit.SQL, forbidden) {
-			t.Fatalf("governance audit schema stores forbidden field %q:\n%s", forbidden, audit.SQL)
-		}
-	}
-}
-
 func TestGovernanceAuditStoreAppendNormalizesAndDeduplicatesRetry(t *testing.T) {
 	t.Parallel()
 

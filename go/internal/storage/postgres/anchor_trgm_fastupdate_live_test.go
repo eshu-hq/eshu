@@ -20,7 +20,6 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -75,7 +74,7 @@ func applyAnchorTrgmLiveSchema(ctx context.Context, db *sql.DB) error {
 		"ingestion_scopes", "scope_generations", "fact_records", "fact_records_keyset_index",
 		"fact_records_anchor_payload_trgm_idx", "fact_records_anchor_payload_trgm_fastupdate_off",
 	} {
-		if _, err := db.ExecContext(ctx, postgres.MigrationSQL(name)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}
@@ -419,7 +418,7 @@ func TestAnchorTrgmFastupdatePendingListStormLiveProof(t *testing.T) {
 	// 3. GREEN (fastupdate = off, migration 406): set fastupdate=off, drain the
 	// pending list, insert matching 3x500 TOASTed batches, assert n_pending_pages=0,
 	// re-run all 4 probes, and prove 0/0 EXCEPT ALL equivalence.
-	if _, err := database.ExecContext(ctx, postgres.MigrationSQL("fact_records_anchor_payload_trgm_fastupdate_off")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply migration 406: %v", err)
 	}
 	cleanStart := time.Now()

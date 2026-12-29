@@ -82,7 +82,7 @@ func TestContentEntityNameIndexBootstrapModesLive(t *testing.T) {
 	}
 	assertContentSearchIndexState(t, db, "ready")
 	assertContentEntityNameIndex(t, db, true)
-	if _, err := db.ExecContext(ctx, MigrationSQL("content_entity_name_trgm_index")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("retry migration 062: %v", err)
 	}
 	assertContentEntityNameGuardedRead(t, ctx, db)
@@ -103,7 +103,7 @@ func TestContentEntityNameIndexBootstrapModesLive(t *testing.T) {
 	}
 	assertContentSearchIndexState(t, db, "ready")
 	assertContentEntityNameIndex(t, db, false)
-	if _, err := db.ExecContext(ctx, MigrationSQL("content_entity_name_trgm_index")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("apply upgrade migration 062: %v", err)
 	}
 	assertContentSearchIndexState(t, db, "ready")

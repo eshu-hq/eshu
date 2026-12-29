@@ -151,7 +151,7 @@ func TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy(t *te
 	if _, err := conn.ExecContext(ctx, "DROP INDEX fact_work_items_reducer_claimable_source_idx"); err != nil {
 		t.Fatalf("drop index for un-analyzed check: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, migrationSQLForTest("fact_work_items_reducer_claimable_source_idx")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("recreate index concurrently: %v", err)
 	}
 	assertConsultIndexPlan(t, "grouped (un-analyzed)", explainOne(t, ctx, sqlConn, sourceClaimableSignalQuery, now, engageCutoff, releaseCutoff))

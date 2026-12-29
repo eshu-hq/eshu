@@ -120,7 +120,7 @@ INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_c
 		"repo-b|src/crlf.py|2|python|api_token|false",
 	}
 	for pass := 1; pass <= 2; pass++ {
-		if _, err := db.ExecContext(ctx, MigrationSQL(secretLinesMigrationName)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration 138 (pass %d): %v", pass, err)
 		}
 		if got := secretLinesSideRows(t, ctx, db); !slices.Equal(got, want) {

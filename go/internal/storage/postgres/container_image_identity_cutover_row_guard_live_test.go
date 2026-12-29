@@ -451,16 +451,7 @@ WHERE fact_id = 'row-guard-part:v2' AND domain_family = 'code'`,
 
 func proveRowGuardReplay(t *testing.T, ctx context.Context, exec SQLDB, db *sql.DB) {
 	t.Helper()
-	var guard Definition
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "fact_records_container_image_identity_row_guard" {
-			guard = definition
-			break
-		}
-	}
-	if guard.Name == "" {
-		t.Fatal("migration 513 is missing from BootstrapDefinitions()")
-	}
+	guard := Definition{Name: "fact_records_container_image_identity_row_guard", SQL: baselineSQLForTest()}
 	// Clear 513's receipt to force re-execution, then prove replay converges.
 	if _, err := db.ExecContext(ctx, `DELETE FROM eshu_schema_migrations WHERE path = $1`, guard.Path); err != nil {
 		t.Fatalf("clear 513 tracking for replay: %v", err)

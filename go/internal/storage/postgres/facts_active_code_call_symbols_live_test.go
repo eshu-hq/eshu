@@ -333,24 +333,24 @@ func openActiveCodeCallSymbolContentSchema(t *testing.T) (context.Context, *sql.
 	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_store")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply content_store schema: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, MigrationSQL("content_files_generation_id")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply content_files_generation_id migration: %v", err)
 	}
 	// The manifest reads compare write-start markers (#8243), so the schema
 	// carries migration 149's projection_write_started_at.
-	if _, err := database.ExecContext(ctx, MigrationSQL("scope_generations_projection_write_started_at")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply projection_write_started_at migration: %v", err)
 	}
 	// The row-1 reader routes through the delta overlay (#10003), whose
 	// targets lookup reads the delta baseline/union-base commits, so the
 	// schema carries migrations 148 and 210 for those columns.
-	if _, err := database.ExecContext(ctx, MigrationSQL("scope_generations_delta_baseline_commit_sha")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply delta_baseline_commit_sha migration: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, MigrationSQL("scope_generations_delta_union_base_commit_sha")); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply delta_union_base_commit_sha migration: %v", err)
 	}
 	return ctx, database

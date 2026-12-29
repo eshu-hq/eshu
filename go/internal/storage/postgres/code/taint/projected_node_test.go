@@ -5,11 +5,11 @@ package taintstore_test
 
 import (
 	"context"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
@@ -306,14 +306,27 @@ func TestCodeTaintEvidenceProjectedNodeStoreLedgerHasRowsForSourceFalse(t *testi
 	}
 }
 
-// TestCodeTaintEvidenceProjectedNodeMigrationSchemaSQLParity proves the Go DDL
-// constant is byte-identical to the migration file embedded SQL.
-func TestCodeTaintEvidenceProjectedNodeMigrationSchemaSQLParity(t *testing.T) {
-	t.Parallel()
-
-	goDDL := taintstore.CodeTaintEvidenceProjectedNodeSchemaSQL()
-	migrationSQL := postgres.MigrationSQL("code_taint_evidence_projected_node")
-	if goDDL != migrationSQL {
-		t.Fatalf("Go DDL != migration SQL.\nGo DDL:\n%s\nMigration:\n%s", goDDL, migrationSQL)
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
 	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
 }

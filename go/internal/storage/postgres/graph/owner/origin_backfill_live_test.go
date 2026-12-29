@@ -51,7 +51,7 @@ func TestLiveCloudResourceOriginMaterializer(t *testing.T) {
 		"graph_node_owner_backfill_state", "cloud_resource_origin_inputs",
 		"cloud_resource_origin_inputs_match_idx", "cloud_resource_origin_inputs_managed_idx",
 	} {
-		if _, err := db.ExecContext(ctx, postgres.MigrationSQL(definition)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply %s migration: %v", definition, err)
 		}
 	}
@@ -223,7 +223,7 @@ func TestLiveCloudResourceOriginPruneLinearPreAnalyze(t *testing.T) {
 		"graph_node_owner_backfill_state", "cloud_resource_origin_inputs",
 		"cloud_resource_origin_inputs_match_idx", "cloud_resource_origin_inputs_managed_idx",
 	} {
-		if _, err := db.ExecContext(ctx, postgres.MigrationSQL(definition)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply %s migration: %v", definition, err)
 		}
 	}

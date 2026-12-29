@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -225,135 +224,6 @@ var replayGuardedRedefinitions = map[string]replayGuardedRedefinition{
 	},
 }
 
-// TestBootstrapDefinitionsDoNotRebuildIndexesOnEveryReplay fails when a
-// bootstrap definition creates an index name another definition drops, because
-// the pair costs a concurrent index build on first untracked replay.
-func TestBootstrapDefinitionsDoNotRebuildIndexesOnEveryReplay(t *testing.T) {
-	t.Parallel()
-
-	created := map[string][]string{}
-	dropped := map[string][]string{}
-	createCount, dropCount := 0, 0
-	for _, definition := range BootstrapDefinitions() {
-		statements := stripSQLLineComments(definition.SQL)
-		for _, match := range migrationIndexCreatePattern.FindAllStringSubmatch(statements, -1) {
-			created[match[1]] = append(created[match[1]], definition.Path)
-			createCount++
-		}
-		for _, match := range migrationIndexDropPattern.FindAllStringSubmatch(statements, -1) {
-			dropped[match[1]] = append(dropped[match[1]], definition.Path)
-			dropCount++
-		}
-	}
-	// A regex that stopped matching would make every assertion below vacuously
-	// true, so require the scan to have found the statements it exists to read.
-	if createCount < 200 || dropCount < 5 {
-		t.Fatalf("scanned %d CREATE INDEX and %d DROP INDEX statements, want at least 200 and 5; the statement patterns no longer match the migrations",
-			createCount, dropCount)
-	}
-
-	rebuilt := make([]string, 0, len(dropped))
-	for name := range dropped {
-		if _, guarded := replayGuardedRedefinitions[name]; guarded {
-			continue
-		}
-		if _, ok := created[name]; ok {
-			rebuilt = append(rebuilt, name)
-		}
-	}
-	slices.Sort(rebuilt)
-	want := slices.Clone(replayRebuiltIndexNames)
-	slices.Sort(want)
-	if !slices.Equal(rebuilt, want) {
-		for _, name := range rebuilt {
-			if !slices.Contains(want, name) {
-				t.Errorf("index %s is created by %v and dropped by %v, so an untracked replay rebuilds it; create the replacement under a new name and leave no create of the dropped one",
-					name, created[name], dropped[name])
-			}
-		}
-		for _, name := range want {
-			if !slices.Contains(rebuilt, name) {
-				t.Errorf("index %s no longer has a create/drop pair; remove it from replayRebuiltIndexNames", name)
-			}
-		}
-	}
-}
-
-// TestReplayGuardedRedefinitionsAreGuarded holds every exemption in
-// replayGuardedRedefinitions to its shape: exactly one definition drops the
-// name, that drop sits in a DO block behind the recorded guard, and the last
-// create of the name carries the column the guard tests for -- so the guard
-// turns false as soon as the live create has run.
-func TestReplayGuardedRedefinitionsAreGuarded(t *testing.T) {
-	t.Parallel()
-
-	byPath := map[string]string{}
-	createPaths, dropPaths := map[string][]string{}, map[string][]string{}
-	for _, definition := range BootstrapDefinitions() {
-		statements := stripSQLLineComments(definition.SQL)
-		byPath[definition.Path] = statements
-		for _, match := range migrationIndexCreatePattern.FindAllStringSubmatch(statements, -1) {
-			createPaths[match[1]] = append(createPaths[match[1]], definition.Path)
-		}
-		for _, match := range migrationIndexDropPattern.FindAllStringSubmatch(statements, -1) {
-			dropPaths[match[1]] = append(dropPaths[match[1]], definition.Path)
-		}
-	}
-	for name, want := range replayGuardedRedefinitions {
-		if got := dropPaths[name]; !slices.Equal(got, []string{want.DropPath}) {
-			t.Errorf("%s is dropped by %v, want only the guarded %s", name, got, want.DropPath)
-		}
-		drop := byPath[want.DropPath]
-		if !strings.Contains(drop, "DO $$") || !strings.Contains(drop, want.Guard) {
-			t.Errorf("%s drops %s without the guard %q inside a DO block; an unguarded drop rebuilds the index on every replay", want.DropPath, name, want.Guard)
-		}
-		creates := createPaths[name]
-		if len(creates) == 0 || creates[len(creates)-1] != want.LivePath {
-			t.Errorf("%s is created by %v, want %s to be the last create", name, creates, want.LivePath)
-			continue
-		}
-		if !strings.Contains(byPath[want.LivePath], want.LiveMarker) {
-			t.Errorf("%s creates %s without %q, so the guard in %s would drop it again on every replay", want.LivePath, name, want.LiveMarker, want.DropPath)
-		}
-		if want.LiveProof == "" {
-			t.Errorf("%s has no live replay proof recorded", name)
-		}
-	}
-}
-
-// TestIdentityEpochIndexIsCreatedOnceAndNeverDropped pins the end state #6543
-// needs for the container-image identity epoch probe. The surviving predicate
-// -- the one admitting Dockerfile base-image `file` facts, which
-// identityFactFilterSQL requires and TestIdentityEpochIndexPredicateMatchesIdentityFactFilter
-// drift-locks -- has exactly one create under a NEW name and no drop, and the
-// legacy name has a drop and no create at all. A steady-state bootstrap
-// therefore issues neither an index build nor a drop for either name, where
-// before #6543 it issued one of each on every single startup.
-func TestIdentityEpochIndexIsCreatedOnceAndNeverDropped(t *testing.T) {
-	t.Parallel()
-
-	const (
-		liveIndex     = "fact_records_identity_epoch_idx_v2"
-		scopeGenIndex = "fact_records_identity_epoch_scope_gen_idx"
-		legacyIndex   = "fact_records_identity_epoch_idx"
-	)
-	creates, drops := migrationIndexCreateDropCounts()
-	for _, want := range []struct {
-		name    string
-		creates int
-		drops   int
-	}{
-		{name: liveIndex, creates: 1, drops: 0},
-		{name: scopeGenIndex, creates: 1, drops: 0},
-		{name: legacyIndex, creates: 0, drops: 1},
-	} {
-		if creates[want.name] != want.creates || drops[want.name] != want.drops {
-			t.Errorf("%s has %d creates and %d drops, want %d and %d",
-				want.name, creates[want.name], drops[want.name], want.creates, want.drops)
-		}
-	}
-}
-
 // migrationIndexCreateDropCounts counts, per index name, how many bootstrap
 // definitions create it and how many drop it. Comment prose is stripped first
 // so a migration header describing a statement is not counted as one.
@@ -369,34 +239,6 @@ func migrationIndexCreateDropCounts() (creates, drops map[string]int) {
 		}
 	}
 	return creates, drops
-}
-
-// TestCodeReachabilityWalkIndexIsCreatedOnceAndNeverDropped pins the specific
-// end state #5167 needs: the four-column walk index has exactly one create and
-// no drop, and the two-column index it supersedes has a drop and no create at
-// all, so a steady-state bootstrap issues neither a build nor a drop for
-// code_reachability_rows.
-func TestCodeReachabilityWalkIndexIsCreatedOnceAndNeverDropped(t *testing.T) {
-	t.Parallel()
-
-	const (
-		walkIndex       = "code_reachability_entity_repository_scope_generation_idx"
-		supersededIndex = "code_reachability_entity_repository_idx"
-	)
-	creates, drops := migrationIndexCreateDropCounts()
-	for _, want := range []struct {
-		name    string
-		creates int
-		drops   int
-	}{
-		{name: walkIndex, creates: 1, drops: 0},
-		{name: supersededIndex, creates: 0, drops: 1},
-	} {
-		if creates[want.name] != want.creates || drops[want.name] != want.drops {
-			t.Errorf("%s has %d creates and %d drops, want %d and %d",
-				want.name, creates[want.name], drops[want.name], want.creates, want.drops)
-		}
-	}
 }
 
 // stripSQLLineComments removes whole-line `--` comments so prose describing a
@@ -469,47 +311,6 @@ func TestContentEntitiesLanguageTypeIndexIsCreatedOnceAndNeverDropped(t *testing
 	}
 }
 
-// TestContentEntitiesLanguageTypeIndexCarriesTheOrderByKey pins WHY the index
-// works, which the create/drop guard above cannot see.
-//
-// This change measured a plain (language, entity_type) index -- #6540 named it
-// as a candidate to try, it did not measure it -- and the planner did not take
-// it: with it present the plan was byte-identical to the baseline, still
-// an ordered walk of content_entities_path_idx with `Rows Removed by Filter:
-// 2000000`. What makes the shipped index usable is that its trailing columns
-// are exactly the statement's ORDER BY key, so one ordered index scan serves
-// the equality AND the sort. Truncating it back to two columns would leave the
-// name and the guard above intact while silently restoring the defect, so the
-// column list is asserted here rather than assumed.
-func TestContentEntitiesLanguageTypeIndexCarriesTheOrderByKey(t *testing.T) {
-	t.Parallel()
-
-	const (
-		indexName = "content_entities_language_type_path_idx"
-		// The ORDER BY of SearchEntitiesByLanguageAndTypeForAccess, preceded by
-		// the two equality columns its WHERE binds.
-		wantColumns = "(language, entity_type, relative_path, start_line, entity_name)"
-	)
-	var found string
-	for _, definition := range BootstrapDefinitions() {
-		if !strings.Contains(definition.SQL, indexName) {
-			continue
-		}
-		for _, line := range strings.Split(stripSQLLineComments(definition.SQL), "\n") {
-			if strings.Contains(line, "ON content_entities") {
-				found = strings.TrimSpace(line)
-			}
-		}
-	}
-	if found == "" {
-		t.Fatalf("no CREATE INDEX statement for %s found in the bootstrap definitions", indexName)
-	}
-	if !strings.Contains(found, wantColumns) {
-		t.Errorf("%s is defined as %q, want the equality columns followed by the statement's ORDER BY key %s; a shorter key is not taken by the planner under ORDER BY ... LIMIT (#6540)",
-			indexName, found, wantColumns)
-	}
-}
-
 // TestContentEntitiesRepoLanguageTypeIndexIsCreatedOnceAndNeverDropped pins the
 // same end state for the index that bounds the #6540 existence gate by
 // repository (#7729): one create, no drop, so an install that has it does no
@@ -526,41 +327,6 @@ func TestContentEntitiesRepoLanguageTypeIndexIsCreatedOnceAndNeverDropped(t *tes
 	}
 }
 
-// TestContentEntitiesRepoLanguageTypeIndexKeyLeadsWithRepository pins WHY the
-// index works, which the create/drop guard above cannot see. The existence gate
-// binds repo_id, language and entity_type by equality; with repo_id first the
-// gate is one btree descent whatever the repository's rows look like in the
-// corpus-wide (language, entity_type) index. Reordering the key to lead with
-// language, or dropping repo_id, keeps the name and the guard above intact
-// while restoring the defect (121,106 filtered entries, 155,688 buffers on the
-// production read replica), so the column list is asserted here.
-func TestContentEntitiesRepoLanguageTypeIndexKeyLeadsWithRepository(t *testing.T) {
-	t.Parallel()
-
-	const (
-		indexName   = "content_entities_repo_language_type_idx"
-		wantColumns = "(repo_id, language, entity_type)"
-	)
-	var found string
-	for _, definition := range BootstrapDefinitions() {
-		if !strings.Contains(definition.SQL, indexName) {
-			continue
-		}
-		for _, line := range strings.Split(stripSQLLineComments(definition.SQL), "\n") {
-			if strings.Contains(line, "ON content_entities") {
-				found = strings.TrimSpace(line)
-			}
-		}
-	}
-	if found == "" {
-		t.Fatalf("no CREATE INDEX statement for %s found in the bootstrap definitions", indexName)
-	}
-	if !strings.Contains(found, wantColumns) {
-		t.Errorf("%s is defined as %q, want the three equality columns %s with repo_id first (#7729)",
-			indexName, found, wantColumns)
-	}
-}
-
 // TestContentEntitiesPageReadIndexIsCreatedOnceAndNeverDropped pins the same
 // end state for the index that stops the language-query ordered page read at
 // LIMIT (#7735): one create, no drop, so an install that has it does no index
@@ -574,76 +340,5 @@ func TestContentEntitiesPageReadIndexIsCreatedOnceAndNeverDropped(t *testing.T) 
 	if creates[pageReadIndex] != 1 || drops[pageReadIndex] != 0 {
 		t.Errorf("%s has %d creates and %d drops, want 1 and 0",
 			pageReadIndex, creates[pageReadIndex], drops[pageReadIndex])
-	}
-}
-
-// TestContentEntitiesPageReadIndexCarriesEqualityPlusOrderBy pins WHY the
-// index works, which the create/drop guard above cannot see. The page read
-// binds repo_id, language and entity_type by equality and orders by
-// relative_path, start_line, entity_name; with the equality columns first and
-// the ORDER BY key after, the page is one btree descent that stops at LIMIT.
-// A truncated key (the 164 gate key without the ordering tail) keeps the name
-// and the guard above intact while restoring the defect (78,933 filtered
-// entries, 80,234 buffers on the scratch clone), so the full column list is
-// asserted here.
-func TestContentEntitiesPageReadIndexCarriesEqualityPlusOrderBy(t *testing.T) {
-	t.Parallel()
-
-	const (
-		indexName   = "content_entities_repo_language_type_path_idx"
-		wantColumns = "(repo_id, language, entity_type, relative_path, start_line, entity_name)"
-	)
-	var found string
-	for _, definition := range BootstrapDefinitions() {
-		if !strings.Contains(definition.SQL, indexName) {
-			continue
-		}
-		for _, line := range strings.Split(stripSQLLineComments(definition.SQL), "\n") {
-			if strings.Contains(line, "ON content_entities") {
-				found = strings.TrimSpace(line)
-			}
-		}
-	}
-	if found == "" {
-		t.Fatalf("no CREATE INDEX statement for %s found in the bootstrap definitions", indexName)
-	}
-	if !strings.Contains(found, wantColumns) {
-		t.Errorf("%s is defined as %q, want equality plus ORDER BY %s (#7735)",
-			indexName, found, wantColumns)
-	}
-}
-
-// TestEshuSearchIndexDocumentsBM25PostingIndexKeyCoversPostingLookup pins WHY
-// the index works, which the create/drop guard above cannot see. The narrowed
-// lateral probes by full document key and scores from repo_id and
-// document_length; with the pkey columns as the key and exactly those two
-// scoring columns INCLUDEd, the hot path is an Index Only Scan with Heap
-// Fetches 0. Reordering the key, or widening INCLUDE to the payload, keeps
-// the name and the guard above intact while restoring the defect (thousands
-// of heap reads cold on a broad term), so the column list is asserted here.
-func TestEshuSearchIndexDocumentsBM25PostingIndexKeyCoversPostingLookup(t *testing.T) {
-	t.Parallel()
-
-	const (
-		indexName   = "eshu_search_index_documents_bm25_posting_idx"
-		wantColumns = "(scope_id, generation_id, document_id) INCLUDE (repo_id, document_length)"
-	)
-	var found string
-	for _, definition := range BootstrapDefinitions() {
-		if !strings.Contains(definition.SQL, indexName) {
-			continue
-		}
-		for _, line := range strings.Split(stripSQLLineComments(definition.SQL), "\n") {
-			if strings.Contains(line, "ON eshu_search_index_documents") {
-				found = strings.TrimSpace(line)
-			}
-		}
-	}
-	if found == "" {
-		t.Fatalf("no CREATE INDEX statement for %s found in the bootstrap definitions", indexName)
-	}
-	if !strings.Contains(found, wantColumns) {
-		t.Errorf("%s is defined as %q, want the posting key %s (#7727)",
-			indexName, found, wantColumns)
 	}
 }

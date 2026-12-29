@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -63,7 +62,7 @@ func applyArgoCDScopeIndexLiveSchema(ctx context.Context, database *sql.DB) erro
 		"scope_generations_committed_lsn",
 		"argocd_manifest_scope_index",
 	} {
-		if _, err := database.ExecContext(ctx, postgres.MigrationSQL(name)); err != nil {
+		if err := execBaselineForTest(ctx, database); err != nil {
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}

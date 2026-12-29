@@ -16,7 +16,7 @@ import (
 // minMigrationsSQLFiles keeps SQL directory sweeps from passing vacuously if a
 // root path drifts.
 const (
-	minMigrationsSQLFiles = 100
+	minMigrationsSQLFiles = 4 // Wave 2A v1 baselines: 001+002+003+deferred variant
 )
 
 // repoRootFromTest resolves the repository root from

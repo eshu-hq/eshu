@@ -286,7 +286,7 @@ func TestBackfillBoundsLiveProof(t *testing.T) {
 	}()
 	buildStart := time.Now()
 	_, buildErr := database.ExecContext(ctx,
-		`CREATE INDEX CONCURRENTLY IF NOT EXISTS bounds_proof_cic_idx ON fact_records ((payload->>'repo_id'))`)
+		`CREATE INDEX IF NOT EXISTS bounds_proof_cic_idx ON fact_records ((payload->>'repo_id'))`)
 	buildElapsed := time.Since(buildStart)
 	close(loaderStop)
 	if err := <-loaderDone; err != nil {

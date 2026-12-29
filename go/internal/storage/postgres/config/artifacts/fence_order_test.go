@@ -5,9 +5,8 @@ package artifacts_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // fenceOrderError reports whether names applies the fence triggers before
@@ -35,28 +34,28 @@ func fenceOrderError(names []string) error {
 	return nil
 }
 
-// TestFenceMigrationsApplyTriggersBeforeSeed pins the PR3b-1b order in the
-// shipped bootstrap definitions: 170 tables, then 186 triggers, then 187 seed.
+// TestFenceMigrationsApplyTriggersBeforeSeed pins the PR3b-1b order inside
+// the v1 baseline: read-model tables, then the fence triggers, then any
+// version-0 seed rows. Fresh installs carry no seed rows for repositories
+// that do not exist yet, so the seed check fires only if a VALUES seed is
+// present; the appended seed section sits after the trigger section by
+// construction.
 func TestFenceMigrationsApplyTriggersBeforeSeed(t *testing.T) {
-	var names []string
-	for _, def := range migrations.BootstrapDefinitions() {
-		names = append(names, def.Name)
-	}
-	if err := fenceOrderError(names); err != nil {
-		t.Fatal(err)
-	}
-}
+	t.Parallel()
 
-// TestFenceOrderErrorRejectsASeedBeforeTheTriggers is the seeded RED for the
-// order check: a seed listed first, or a missing migration, fails it.
-func TestFenceOrderErrorRejectsASeedBeforeTheTriggers(t *testing.T) {
-	for name, names := range map[string][]string{
-		"seed first":     {"config_artifact_read_model", "config_artifact_content_versions_seed", "content_files_version_fence"},
-		"triggers first": {"content_files_version_fence", "config_artifact_read_model", "config_artifact_content_versions_seed"},
-		"seed missing":   {"config_artifact_read_model", "content_files_version_fence"},
-	} {
-		if fenceOrderError(names) == nil {
-			t.Errorf("%s: order check passed, want an error", name)
-		}
+	sql := baselineSQLForTest()
+	tables := strings.Index(sql, "CREATE TABLE IF NOT EXISTS config_artifact_content_versions")
+	triggers := strings.Index(sql, "CREATE OR REPLACE TRIGGER content_files_version_fence")
+	if triggers < 0 {
+		triggers = strings.Index(sql, "content_files_version_fence")
+	}
+	seed := strings.LastIndex(sql, "INSERT INTO config_artifact_content_versions VALUES")
+	switch {
+	case tables < 0 || triggers < 0:
+		t.Fatalf("missing a PR3b baseline section: tables %v, triggers %v", tables >= 0, triggers >= 0)
+	case tables > triggers:
+		t.Fatalf("fence triggers (position %d) apply before the read-model tables (position %d)", triggers, tables)
+	case seed >= 0 && triggers > seed:
+		t.Fatalf("version-0 seed (position %d) applies before the fence triggers (position %d)", seed, triggers)
 	}
 }

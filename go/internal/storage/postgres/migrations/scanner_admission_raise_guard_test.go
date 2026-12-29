@@ -32,8 +32,7 @@ var scannerAdmissionFatalRaises = []string{
 // allowed to (re)define the admission authority function. A future
 // redefinition outside this set bypasses the raise allowlist below.
 var scannerAdmissionDefiningMigrations = []string{
-	"253_scanner_canonical_admission_authority.sql",
-	"265_scanner_admission_authority_deny_no_row.sql",
+	"002_baseline_public_only.sql",
 }
 
 var scannerAdmissionRaisePattern = regexp.MustCompile(`RAISE\s+EXCEPTION\s+'([^']+)'`)
@@ -54,7 +53,7 @@ func admissionAuthorityRaiseMessages(definitionSQL string) []string {
 func admissionAuthorityDefinitions(defs []Definition) []Definition {
 	var out []Definition
 	for _, def := range defs {
-		if strings.Contains(def.SQL, "FUNCTION "+scannerAdmissionAuthorityFunction+"(") {
+		if containsSQLForTest(def.SQL, "FUNCTION "+scannerAdmissionAuthorityFunction+"(") {
 			out = append(out, def)
 		}
 	}
@@ -119,7 +118,17 @@ func TestScannerAdmissionAuthorityRaiseAllowlist(t *testing.T) {
 		t.Fatalf("admission authority defining migrations = %v, want %v", got, want)
 	}
 	effective := defining[len(defining)-1]
-	if got, want := admissionAuthorityRaiseMessages(effective.SQL), scannerAdmissionFatalRaises; !equalStringSets(got, want) {
+	// Wave 2A: the effective definition is the whole 002 baseline, so the
+	// allowlist applies to the admission authority function body only.
+	start := strings.LastIndex(effective.SQL, "CREATE OR REPLACE FUNCTION "+scannerAdmissionAuthorityFunction+"(")
+	if start < 0 {
+		t.Fatalf("effective %s does not define %s", effective.Path, scannerAdmissionAuthorityFunction)
+	}
+	body := effective.SQL[start:]
+	if end := strings.Index(body, "REVOKE ALL ON FUNCTION "+scannerAdmissionAuthorityFunction+"("); end >= 0 {
+		body = body[:end]
+	}
+	if got, want := admissionAuthorityRaiseMessages(body), scannerAdmissionFatalRaises; !equalStringSets(got, want) {
 		t.Fatalf("effective %s raises = %v, want exactly %v", effective.Path, got, want)
 	}
 }
@@ -130,18 +139,15 @@ func TestScannerAdmissionAuthorityRaiseAllowlist(t *testing.T) {
 func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
 	var v2Defs []Definition
 	for _, def := range BootstrapDefinitions() {
-		if strings.Contains(def.SQL, "FUNCTION eshu_security.validate_scanner_source_admission_v2(") {
+		if containsSQLForTest(def.SQL, "FUNCTION eshu_security.validate_scanner_source_admission_v2(") {
 			v2Defs = append(v2Defs, def)
 		}
 	}
-	if got, want := baseNames(v2Defs), []string{"554b_scanner_workflow_v1_authority.sql"}; !equalStringSets(got, want) {
+	if got, want := baseNames(v2Defs), []string{"002_baseline_public_only.sql"}; !equalStringSets(got, want) {
 		t.Fatalf("v2 admission authority defining migrations = %v, want %v", got, want)
 	}
 	for _, pubPath := range []string{
-		"go/internal/storage/postgres/migrations/554a_scanner_attempt_run_id.sql",
-		"go/internal/storage/postgres/migrations/554b_scanner_workflow_v1_authority.sql",
-		"go/internal/storage/postgres/migrations/555a_scanner_attempt_scan_generation_id.sql",
-		"go/internal/storage/postgres/migrations/555b_scanner_worker_producer_v2.sql",
+		"go/internal/storage/postgres/migrations/002_baseline_public_only.sql",
 	} {
 		if !publicOnlyMigrationPaths[pubPath] {
 			t.Fatalf("%s must be marked true in publicOnlyMigrationPaths", pubPath)
@@ -186,11 +192,11 @@ func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
 
 	var v2WorkerDefs []Definition
 	for _, def := range BootstrapDefinitions() {
-		if strings.Contains(def.SQL, "FUNCTION eshu_security.authorize_scanner_attempt_v2(") {
+		if containsSQLForTest(def.SQL, "FUNCTION eshu_security.authorize_scanner_attempt_v2(") {
 			v2WorkerDefs = append(v2WorkerDefs, def)
 		}
 	}
-	if got, want := baseNames(v2WorkerDefs), []string{"555b_scanner_worker_producer_v2.sql"}; !equalStringSets(got, want) {
+	if got, want := baseNames(v2WorkerDefs), []string{"002_baseline_public_only.sql"}; !equalStringSets(got, want) {
 		t.Fatalf("555b defining migrations = %v, want %v", got, want)
 	}
 	sql555 := v2WorkerDefs[0].SQL

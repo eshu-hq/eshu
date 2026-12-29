@@ -137,8 +137,8 @@ func TestFactRecordsDomainFamilyNotNullLive(t *testing.T) {
 	const genID = "generation:domain-family-515-live"
 	seedNotNullLiveScopeGen(t, ctx, db, scopeID, genID)
 
-	migration515SQL := postgres.MigrationSQL("fact_records_domain_family_not_null_not_valid")
-	migration516SQL := postgres.MigrationSQL("fact_records_domain_family_not_null_validate")
+	migration515SQL := baselineSQLForTest()
+	migration516SQL := baselineSQLForTest()
 
 	// (a) Pre-515 schema with 1 NULL row + 1 non-NULL row: applying 515
 	// succeeds immediately with zero scan, and the catalog shows

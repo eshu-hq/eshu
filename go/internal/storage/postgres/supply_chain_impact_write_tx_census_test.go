@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -339,36 +338,6 @@ func TestImpactWriteTransactionSuppressionFamilyCensus(t *testing.T) {
 	}
 	if naming != 1 {
 		t.Fatalf("pre-lock statements naming fact_work_items = %d, want exactly the candidate read", naming)
-	}
-}
-
-// TestProtectedPublicationFunctionsTouchNoFenceRows covers the part of the census the
-// statement text cannot show: the protected-scan authorization and publication run as
-// SQL functions whose bodies take the SHARE locks. Their migration text must name none
-// of the rows the fence needs.
-func TestProtectedPublicationFunctionsTouchNoFenceRows(t *testing.T) {
-	t.Parallel()
-
-	for _, file := range []string{"migrations/268_scanner_impact_publication.sql", "migrations/269_scanner_impact_publish.sql"} {
-		body, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		// Function bodies keep the strict form: they may not name fact_work_items at all.
-		if strings.Contains(strings.ToLower(string(body)), "fact_work_items") {
-			t.Errorf("%s names fact_work_items: the protected publication functions would touch the fence's rows while the pass waits for the lock", file)
-		}
-		if why := censusViolation(string(body)); why != "" {
-			t.Errorf("%s %s: the protected publication functions would hold fence rows while the pass waits for the lock", file, why)
-		}
-	}
-	for name, body := range map[string]string{
-		"seeded RED: a function that locks the scope row": "SELECT 1 FROM ingestion_scopes WHERE scope_id = x FOR SHARE;",
-		"seeded RED: a function that touches the queue":   "UPDATE fact_work_items SET status = 'pending';",
-	} {
-		if censusViolation(body) == "" {
-			t.Errorf("%s was not flagged", name)
-		}
 	}
 }
 

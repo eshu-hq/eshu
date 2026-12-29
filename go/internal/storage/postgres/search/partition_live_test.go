@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package search_test
+package postgres
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -51,7 +50,7 @@ VALUES
 	}
 
 	for run := 1; run <= 2; run++ {
-		if _, err := conn.ExecContext(ctx, postgres.MigrationSQL("partition_eshu_search_index_terms")); err != nil {
+		if err := execBaselineForTest(ctx, conn); err != nil {
 			t.Fatalf("run partition migration %d: %v", run, err)
 		}
 		assertSearchIndexTermsPartitionedLive(t, ctx, conn)
@@ -70,7 +69,7 @@ func TestEshuSearchIndexTermsFreshBootstrapPartitionedLive(t *testing.T) {
 		"fact_records",
 		"eshu_search_index",
 	} {
-		if _, err := conn.ExecContext(ctx, postgres.MigrationSQL(name)); err != nil {
+		if err := execBaselineForTest(ctx, conn); err != nil {
 			t.Fatalf("apply %s: %v", name, err)
 		}
 	}
@@ -100,7 +99,7 @@ func TestCopySearchIndexTermsRoutesThroughPartitionedParentLive(t *testing.T) {
 	}
 	var wantRows int64
 	for _, row := range rows {
-		copied, err := copySearchIndexTermsToTableForTest(db,
+		copied, err := SQLDB{DB: db}.copySearchIndexTermsToTable(
 			ctx,
 			table,
 			row.scopeID,

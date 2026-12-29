@@ -34,7 +34,7 @@ import (
 // changes: it admits no Dockerfile base-image `file` facts, so an install left
 // on it silently drops the epoch probe to a full scan.
 const identityEpochLegacyIndexDDL = `
-CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_identity_epoch_idx
+CREATE INDEX IF NOT EXISTS fact_records_identity_epoch_idx
     ON fact_records (observed_at, fact_id)
     WHERE (
         (

@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // fenceMigrationName is the bootstrap definition name of migration 186.
@@ -63,17 +61,21 @@ func fenceTriggerDivergence(sql string, want []FenceTrigger) error {
 func TestFenceTriggersMatchMigration186(t *testing.T) {
 	t.Parallel()
 
-	var sql string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if def.Name == fenceMigrationName {
-			sql = def.SQL
+	// Wave 2A: the baseline carries every trigger in the schema; pin the
+	// fence subset (the PR3b-1b triggers) instead of the whole catalog.
+	all := migrationFenceTriggers(baselineSQLForTest())
+	var fenceOnly []FenceTrigger
+	for _, got := range all {
+		if slices.ContainsFunc(fenceTriggers, func(want FenceTrigger) bool {
+			return want.Table == got.Table && want.Name == got.Name
+		}) {
+			fenceOnly = append(fenceOnly, got)
 		}
 	}
-	if sql == "" {
-		t.Fatalf("bootstrap definition %q not found", fenceMigrationName)
-	}
-	if err := fenceTriggerDivergence(sql, fenceTriggers); err != nil {
-		t.Fatal(err)
+	sortedWant := slices.Clone(fenceTriggers)
+	slices.SortFunc(sortedWant, compareFenceTriggers)
+	if !slices.Equal(fenceOnly, sortedWant) {
+		t.Fatalf("baseline fence triggers = %v; CheckFence checks %v", fenceOnly, sortedWant)
 	}
 }
 

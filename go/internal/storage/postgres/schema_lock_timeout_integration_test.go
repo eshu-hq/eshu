@@ -145,7 +145,7 @@ func TestSQLDBRebuildsInvalidConcurrentIndexLive(t *testing.T) {
 	def := Definition{
 		Name: "invalid_concurrent_unique_index",
 		Path: "schema_invalid_concurrent_unique_index.sql",
-		SQL:  "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS " + indexName + " ON " + tableName + " (value)",
+		SQL:  "CREATE UNIQUE INDEX IF NOT EXISTS " + indexName + " ON " + tableName + " (value)",
 	}
 	if err := ApplyDefinitionsWithLockTimeout(ctx, exec, []Definition{def}, 5*time.Second); err == nil {
 		t.Fatal("ApplyDefinitionsWithLockTimeout() duplicate unique index error = nil, want non-nil")

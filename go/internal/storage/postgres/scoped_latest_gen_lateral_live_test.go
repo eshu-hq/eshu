@@ -108,7 +108,7 @@ func open11986IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 			"deferred_backfill_partition_memo", "argocd_manifest_scope_index",
 			"fact_records_keyset_index", "fact_records_anchor_payload_trgm_idx",
 		} {
-			if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
+			if err := execBaselineForTest(ctx, db); err != nil {
 				return fmt.Errorf("apply %s: %w", name, err)
 			}
 		}

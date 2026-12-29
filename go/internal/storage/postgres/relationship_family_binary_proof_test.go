@@ -101,12 +101,12 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 		{"relationship evidence", relationshipSchemaSQL},
 		{"phase state", graphProjectionPhaseStateSchemaSQL},
 		{"partition memo", backfill.DeferredBackfillPartitionMemoSchemaSQL()},
-		{"argocd manifest scope index", MigrationSQL("argocd_manifest_scope_index")},
-		{"reference candidate key markers", MigrationSQL("relationship_reference_candidate_keys_backfill_markers")},
-		{"empty work queue", MigrationSQL("fact_work_items")},
-		{"work queue reopened_at", MigrationSQL("reducer_work_item_reopened_at")},
-		{"work queue requeue reason", MigrationSQL("fact_work_items_last_requeue_reason")},
-		{"waiting set-aside", MigrationSQL("reducer_waiting_items")},
+		{"argocd manifest scope index", baselineSQLForTest()},
+		{"reference candidate key markers", baselineSQLForTest()},
+		{"empty work queue", baselineSQLForTest()},
+		{"work queue reopened_at", baselineSQLForTest()},
+		{"work queue requeue reason", baselineSQLForTest()},
+		{"waiting set-aside", baselineSQLForTest()},
 	} {
 		if _, err := proof.scoped.ExecContext(ctx, step.ddl); err != nil {
 			t.Fatalf("create local %s schema: %v", step.name, err)

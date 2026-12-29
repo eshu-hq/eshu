@@ -4,10 +4,9 @@
 package lines
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // TestMigrationTriggersSkipExactlyTheDeferredSession binds the two Go constants
@@ -17,10 +16,10 @@ import (
 func TestMigrationTriggersSkipExactlyTheDeferredSession(t *testing.T) {
 	t.Parallel()
 
-	migration := postgres.MigrationSQL("content_file_secret_lines")
-	when := "WHEN (current_setting('" + SessionSetting + "', true) IS DISTINCT FROM '" + deferredValue + "')"
+	migration := baselineSQLForTest()
+	when := "WHEN ((current_setting('" + SessionSetting + "'::text, true) IS DISTINCT FROM '" + deferredValue + "'::text))"
 	for _, trigger := range []string{"content_files_secret_lines_insert", "content_files_secret_lines_update"} {
-		start := strings.Index(migration, "CREATE TRIGGER "+trigger)
+		start := strings.Index(migration, "TRIGGER "+trigger)
 		if start < 0 {
 			t.Fatalf("migration 138 does not create %s", trigger)
 		}
@@ -32,4 +31,29 @@ func TestMigrationTriggersSkipExactlyTheDeferredSession(t *testing.T) {
 	if want := "SET eshu.secret_lines_derive = 'deferred'"; DeferredSessionSQL != want {
 		t.Fatalf("DeferredSessionSQL = %q, want %q", DeferredSessionSQL, want)
 	}
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+func baselineStatementsForTest() []string {
+	var out []string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if !def.PublicOnly {
+			out = append(out, def.SQL)
+		}
+	}
+	return out
 }

@@ -24,7 +24,7 @@ func TestCodeValueFlowBackfillStateStoreSchemaSQL(t *testing.T) {
 		"backfill_key TEXT PRIMARY KEY",
 		"completed_at TIMESTAMPTZ NOT NULL",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("CodeValueFlowBackfillStateSchemaSQL() missing %q:\n%s", want, sql)
 		}
 	}
@@ -123,18 +123,6 @@ func TestCodeValueFlowBackfillStateStoreIsCompleteFalse(t *testing.T) {
 	}
 	if complete {
 		t.Fatalf("IsComplete returned true, want false")
-	}
-}
-
-// TestCodeValueFlowBackfillStateMigrationSchemaSQLParity proves the Go DDL
-// constant is byte-identical to the migration file embedded SQL.
-func TestCodeValueFlowBackfillStateMigrationSchemaSQLParity(t *testing.T) {
-	t.Parallel()
-
-	goDDL := CodeValueFlowBackfillStateSchemaSQL()
-	migrationSQL := MigrationSQL("code_value_flow_backfill_state")
-	if goDDL != migrationSQL {
-		t.Fatalf("Go DDL != migration SQL.\nGo DDL:\n%s\nMigration:\n%s", goDDL, migrationSQL)
 	}
 }
 

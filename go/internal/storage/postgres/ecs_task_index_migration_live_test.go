@@ -216,8 +216,8 @@ func proveECSOrdinaryIndexBlocksWriter(t *testing.T, ctx context.Context, databa
 	control := Definition{
 		Name: "ecs_runtime_ordinary_control",
 		Path: "test/9307_ecs_runtime_ordinary_control.sql",
-		SQL: strings.Replace(MigrationSQL("ecs_runtime_service_arn_index"),
-			"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_ecs_service_arn_idx",
+		SQL: strings.Replace(baselineSQLForTest(),
+			"CREATE INDEX IF NOT EXISTS fact_records_ecs_service_arn_idx",
 			"CREATE INDEX IF NOT EXISTS fact_records_ecs_service_arn_red_idx", 1),
 	}
 	if !strings.Contains(control.SQL, "CREATE INDEX IF NOT EXISTS fact_records_ecs_service_arn_red_idx") {

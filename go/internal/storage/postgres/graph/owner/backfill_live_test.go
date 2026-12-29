@@ -47,7 +47,7 @@ func TestLiveGraphNodeOwnerBackfillPreservesRealOwnersAndScales(t *testing.T) {
 		t.Fatalf("set isolated search path: %v", err)
 	}
 	for _, definition := range []string{"graph_node_owner", "graph_node_owner_backfill_state"} {
-		if _, err := db.ExecContext(ctx, postgres.MigrationSQL(definition)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply %s migration: %v", definition, err)
 		}
 	}
@@ -151,15 +151,11 @@ func TestCloudResourceAttributesBackfillAndIndexesLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schema+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, stmt := range []string{
+	for _, stmt := range append(baselineStatementsForTest(),
 		`CREATE TABLE ingestion_scopes (scope_id TEXT PRIMARY KEY, scope_kind TEXT NOT NULL, source_key TEXT NOT NULL, active_generation_id TEXT)`,
 		`CREATE TABLE scope_generations (generation_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, status TEXT NOT NULL)`,
 		`CREATE TABLE fact_records (fact_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, fact_kind TEXT NOT NULL, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL, domain_family TEXT NOT NULL DEFAULT 'cloud_infra')`,
-		postgres.MigrationSQL("graph_node_owner"),
-		postgres.MigrationSQL("graph_node_owner_backfill_state"),
-		postgres.MigrationSQL("graph_node_owner_cloud_resource_attrs_gin_idx"),
-		postgres.MigrationSQL("graph_node_owner_cloud_resource_attrs_trgm_idx"),
-	} {
+	) {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply DDL: %v\nSQL: %s", err, stmt)
 		}

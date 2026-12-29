@@ -24,7 +24,7 @@ import (
 // repeated here to reconstruct the state those installs are actually in, which
 // is the state migration 102's drop has to converge.
 const codeReachabilityTwoColumnIndexDDL = `
-CREATE INDEX CONCURRENTLY IF NOT EXISTS code_reachability_entity_repository_idx
+CREATE INDEX IF NOT EXISTS code_reachability_entity_repository_idx
     ON code_reachability_rows (entity_id, repository_id)`
 
 // TestCodeReachabilityIndexMigrationsReapplyWithoutRebuildLive proves the
