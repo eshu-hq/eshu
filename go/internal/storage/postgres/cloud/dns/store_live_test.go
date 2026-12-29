@@ -583,6 +583,7 @@ VALUES ($1, $2, $3, 'aws_resource', fact_domain_family('aws_resource'), $4, 'aws
 		"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx",
 		"fact_records_scope_id_generation_id_fact_k_idx",
 		"fact_records_collector_status_active_idx",
+		"fact_records_cloud_infra_scope_id_generation_id_source_syst_idx",
 	)
 
 	// Warm latency check across 25 reads.

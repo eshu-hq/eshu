@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package search_test
 
 import (
 	"context"
@@ -22,36 +22,25 @@ func TestEshuSearchIndexTermsPartitionCutoverMigrationLive(t *testing.T) {
 	conn, schemaName := searchIndexPartitionProofConn(t, ctx, db)
 	defer func() { _ = conn.Close() }()
 
-	if _, err := conn.ExecContext(ctx, `
-CREATE TABLE ingestion_scopes (
-    scope_id TEXT PRIMARY KEY
-);
-CREATE TABLE scope_generations (
-    generation_id TEXT PRIMARY KEY
-);
-CREATE TABLE eshu_search_index_terms (
-    scope_id TEXT NOT NULL REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE,
-    generation_id TEXT NOT NULL REFERENCES scope_generations(generation_id) ON DELETE CASCADE,
-    document_id TEXT NOT NULL,
-    term_key TEXT NOT NULL,
-    term TEXT NOT NULL,
-    term_frequency INTEGER NOT NULL,
-    PRIMARY KEY (scope_id, generation_id, term_key, document_id)
-);
-INSERT INTO ingestion_scopes(scope_id) VALUES ('scope-a'), ('scope-b');
-INSERT INTO scope_generations(generation_id) VALUES ('gen-a'), ('gen-b');
+	// No stub tables: the baseline CREATE TABLE IF NOT EXISTS would keep
+	// them (unpartitioned, missing columns) instead of creating the
+	// partitioned schema. Bootstrap first, seed, then re-apply.
+	for run := 1; run <= 2; run++ {
+		if err := execBaselineForTest(ctx, conn); err != nil {
+			t.Fatalf("run partition migration %d: %v", run, err)
+		}
+		if run == 1 {
+			if _, err := conn.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status) VALUES ('scope-a', 'repository', 'github', 'proof/cutover-a', 'git', 'proof/cutover-a', now(), now(), 'active'), ('scope-b', 'repository', 'github', 'proof/cutover-b', 'git', 'proof/cutover-b', now(), now(), 'active');
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status) VALUES ('gen-a', 'scope-a', 'push', now(), now(), 'pending'), ('gen-b', 'scope-b', 'push', now(), now(), 'pending');
 INSERT INTO eshu_search_index_terms(scope_id, generation_id, document_id, term_key, term, term_frequency)
 VALUES
     ('scope-a', 'gen-a', 'doc-1', 'alpha', 'alpha', 2),
     ('scope-a', 'gen-a', 'doc-2', 'beta', 'beta', 1),
     ('scope-b', 'gen-b', 'doc-3', 'alpha', 'alpha', 4);
 `); err != nil {
-		t.Fatalf("seed unpartitioned proof schema %s: %v", schemaName, err)
-	}
-
-	for run := 1; run <= 2; run++ {
-		if err := execBaselineForTest(ctx, conn); err != nil {
-			t.Fatalf("run partition migration %d: %v", run, err)
+				t.Fatalf("seed proof rows %s: %v", schemaName, err)
+			}
 		}
 		assertSearchIndexTermsPartitionedLive(t, ctx, conn)
 		assertSearchIndexTermsCutoverRowsLive(t, ctx, conn)
@@ -99,7 +88,7 @@ func TestCopySearchIndexTermsRoutesThroughPartitionedParentLive(t *testing.T) {
 	}
 	var wantRows int64
 	for _, row := range rows {
-		copied, err := SQLDB{DB: db}.copySearchIndexTermsToTable(
+		copied, err := copySearchIndexTermsToTableForTest(db,
 			ctx,
 			table,
 			row.scopeID,
