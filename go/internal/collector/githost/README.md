@@ -39,6 +39,13 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   `NativeRepositorySelector` while honoring explicit fleet and per-repository
   reindex watermarks), and host-side `githost/preparse` skip/reproject
   execution.
+- **Git lock recovery**: Stale `.lock` files under a managed checkout's git
+  directory (`.git/shallow.lock`, `.git/index.lock`, `.git/HEAD.lock`,
+  `.git/packed-refs.lock`, `.git/refs/**/*.lock`, and linked-worktree locks)
+  aged past 5 minutes are validated against path escapes and symlinks, removed
+  with a `WARN` `"git stale lock removed"` log, and retried across fetch,
+  checkout, symbolic-ref, and worktree operations; killed fetch attempts clear
+  newly created `.lock` files before retrying while preserving older locks.
 - **Streaming orchestration**: `GitSource` runs largest-first two-lane worker
   scheduling (`SnapshotWorkers`, `LargeRepoThreshold`,
   `LargeRepoMaxConcurrent`, `StreamBuffer`) using `len(repo.FileTargets)`
@@ -56,8 +63,9 @@ log field unchanged: `collector.stream`, `scope.assign`,
 `eshu_dp_scope_assign_duration_seconds`, `eshu_dp_repo_snapshot_duration_seconds`,
 `eshu_dp_repos_snapshotted_total`, `eshu_dp_fact_emit_duration_seconds`,
 `eshu_dp_facts_emitted_total`, `eshu_dp_large_repo_classifications_total`,
-`eshu_dp_large_repo_semaphore_wait_seconds`, and all git sync/reconcile/delta
-metrics.
+`eshu_dp_large_repo_semaphore_wait_seconds`, all git sync/reconcile/delta
+metrics, and adds the structured `WARN` `"git stale lock removed"` log
+(`lock_path`, `lock_age_seconds`, and repository context).
 
 ## Verification
 

@@ -31,6 +31,12 @@
 // countRepositoryFiles walks on delta repositories, classifying and ordering
 // deltas by len(repo.FileTargets).
 //
+// Stale git lock recovery parses lock contention errors from fetch, checkout,
+// symbolic-ref, worktree add, and linked-worktree reset operations, removes
+// validated regular .lock files strictly inside the checkout's git dir aged at
+// least 5 minutes with a WARN log, and clears .lock files created during a
+// killed fetch attempt before retrying.
+//
 // This package is strictly pure-Go and never imports internal/parser,
 // internal/collector/repo, internal/collector/git, tree-sitter, or runtime/cgo.
 package githost

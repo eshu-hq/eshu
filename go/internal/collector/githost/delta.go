@@ -115,7 +115,10 @@ func adoptDefaultBranch(
 		return "", "", "", err
 	}
 	nextRef := "refs/remotes/origin/" + next
-	if _, err := gitRun(ctx, repoPath, config, token, "symbolic-ref", "refs/remotes/origin/HEAD", nextRef); err != nil {
+	if err := runWithStaleGitLockRecovery(ctx, repoPath, logger, event, func() error {
+		_, err := gitRun(ctx, repoPath, config, token, "symbolic-ref", "refs/remotes/origin/HEAD", nextRef)
+		return err
+	}); err != nil {
 		return "", "", "", err
 	}
 	sha, err := gitRevParse(ctx, repoPath, nextRef, config, token)

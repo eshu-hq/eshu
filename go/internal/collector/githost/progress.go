@@ -405,8 +405,8 @@ func gitRunWithStderrWriter(
 			Stderr:    func() string { return sanitizeGitStderrLines(stderr.String()) },
 		}
 		if operation == deadline.Fetch {
-			// A killed fetch can leave .git/shallow.lock; clear it before the retry.
-			command.BeforeRetry = func() error { return removeKilledAttemptShallowLock(repoPath, attemptStarted) }
+			// A killed fetch can leave git lock files behind; clear any created during the attempt before retrying.
+			command.BeforeRetry = func() error { return removeKilledAttemptGitLocks(repoPath, attemptStarted) }
 		}
 		runErr = deadline.RunRetrying(ctx, config.GitDeadlines, command)
 	}
