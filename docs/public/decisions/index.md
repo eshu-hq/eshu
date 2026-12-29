@@ -44,7 +44,7 @@ repository under
 - **Alternatives:** Maintaining full parity across two graph engines imposed
   high CI and query-rewrite costs without closing upstream semantic gaps.
 - **Status:** Accepted. See [Architecture](../architecture.md),
-  [Graph Backend Installation](../reference/graph-backend-operations.md#backend-selection-and-installation-matrix), and
+  [Graph Backend Installation](../reference/graph-backend-operations.md#backend-selection-matrix), and
   [7331-neo4j-primary-graph-backend-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/7331-neo4j-primary-graph-backend-decision.md).
 
 ### ADR-002: Facts-First Postgres Durable Queue Before Graph Projection

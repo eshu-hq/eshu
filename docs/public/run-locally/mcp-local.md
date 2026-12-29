@@ -10,7 +10,7 @@ your scope:
   Docker, Postgres, or Neo4j required.
 - **Docker Compose MCP service (Neo4j + Postgres):** Best for org-wide,
   multi-repository, cloud/IaC, security, and full SDLC context (228 tools).
-- The older workspace-local embedded workspace owner (`eshu graph start` /
+- The older workspace-local embedded owner (`eshu graph start` /
   workspace-local `eshu mcp start`) remains **not currently validated**.
 
 ## Zero-Docker local SQLite code-graph (`eshu local`)

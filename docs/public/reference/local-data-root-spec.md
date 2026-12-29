@@ -63,11 +63,10 @@ Commands like stdio `eshu mcp start` attach to a healthy workspace owner rather 
 
 ## Verification
 
-```bash
-cd go
-go test ./internal/eshulocal -run 'TestResolveWorkspaceRoot|TestBuildLayoutUsesStableWorkspaceIDForSymlinks|TestOwnerRecordRoundTrip|TestPrepareWorkspace|TestValidateOrReclaimOwner|TestEnsureLayoutVersion' -count=1
-go test ./... -run 'TestResetLocalAuthoritativeState|TestRunGraphStart|TestGraphStop' -count=1  # in the eshu-local satellite, which owns the workspace owner
-```
+The embedded workspace-owner runtime described on this page was retired from
+core in #13520, so core no longer ships its verification tests. Zero-Docker
+local indexing now runs in `eshu-local`, which owns the SQLite code-graph
+companion (not the retired embedded workspace owner).
 
 ## Related Docs
 

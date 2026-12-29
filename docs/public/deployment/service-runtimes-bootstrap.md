@@ -5,7 +5,6 @@ bootstrap indexing (see [Service Runtimes](service-runtimes.md) for the full
 map). Neo4j is the only validated graph backend (`ESHU_GRAPH_BACKEND=neo4j` by
 default in both Helm and local Docker Compose).
 
-
 ## Schema Bootstrap
 
 `eshu-bootstrap-data-plane` applies Postgres migrations and graph-backend schema DDL, then exits. Historical migrations may backfill or update application tables; ordinary collection and indexing run in other services. It owns this sequence:

@@ -292,8 +292,9 @@ The partitioned runner handles `platform_infra`, `workload_dependency`,
   always execute their three role statements
   (`repository_relationship_edges`, `runs_on_relationships`,
   `evidence_artifacts`) sequentially, each in its own transaction with a
-  per-statement timing log, because grouped DELETEs can under-apply on the
-  graph backend.
+  per-statement timing log, because grouped DELETEs under-applied on the
+  retired embedded graph backend (kept sequential for safety and
+  per-statement timing visibility).
 - The generation-retention runner runs beside those loops and relies on
   Postgres row locks plus bounded batch and row limits. Do not reduce reducer
   worker counts to make retention safe.

@@ -131,8 +131,7 @@ Supported today:
   `go/internal/reducer/handles_route_projection_process_test.go` (intent to
   `HANDLES_ROUTE` edge write with endpoint-presence gating),
   `go/internal/storage/cypher/edge/writer/handles_route_test.go` (edge Cypher
-  dispatch), and eshu-api (live route-to-caller tests) (live
-  Neo4j read of a materialized `HANDLES_ROUTE` edge).
+  dispatch), and eshu-api route-to-caller live tests (live graph read of a materialized `HANDLES_ROUTE` edge).
 - Gradle plugin/task/DSL roots, JUnit tests and lifecycle methods,
   Jenkins/Stapler extension points, serialization hooks, ServiceLoader
   providers, and Spring Boot autoconfiguration metadata are modeled roots.
