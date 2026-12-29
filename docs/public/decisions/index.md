@@ -24,6 +24,7 @@ repository under
 | [ADR-003: Query contract](#adr-003-read-only-mcp-and-http-api-surfaces-with-explicit-truth-and-freshness-labels) | HTTP API and MCP expose bounded, read-only answers carrying explicit truth, provenance, and freshness labels. | Accepted |
 | [ADR-004: Repository boundaries](#adr-004-satellite-repository-boundaries-for-collectors-deploy-api-and-mcp) | Core owns facts, reduction, and shared contracts; collectors, deployment assets, API, and MCP sit in focused satellite repos. | Accepted |
 | [ADR-005: Privacy posture](#adr-005-self-hosted-zero-vendor-telemetry-posture) | Eshu runs self-hosted with zero vendor phone-home telemetry; operators own all metrics, traces, and logs. | Accepted |
+| [ADR-006: Derived-target planning](#adr-006-core-read-side-derived-target-planning-over-workflowv1) | `eshu-derived-planner` stays a thin core read-side planner over `workflow.v1`; `eshu-workflow` owns claim/lease state and static target planning. | Accepted |
 
 ### ADR-001: Neo4j as Canonical Deployment Graph Backend
 
@@ -138,6 +139,38 @@ repository under
 - **Status:** Accepted. See [Why Eshu](../why-eshu.md),
   [Telemetry Reference](../reference/telemetry/index.md), and
   [Hosted Governance Posture](../operate/hosted-governance.md).
+
+### ADR-006: Core Read-Side Derived-Target Planning Over workflow.v1
+
+- **Context:** Some collector targets are static: configuration already names
+  them. Others are derived from facts core already holds, such as
+  vulnerability windows, Go reachability scopes, and scanner images. Derived
+  planning needs core PostgreSQL facts, cursors, and checkpoints, while claim
+  and lease state lives in `eshu-workflow` after the claim-plane split.
+  Without a stated boundary, derived planning could grow shadow copies of
+  workflow state inside core, or static planning could drift toward core
+  reads it cannot make from its side of the boundary.
+- **Decision:** `eshu-derived-planner` stays a thin core read-side planner.
+  It reads core PostgreSQL facts, cursors, and checkpoints, decides which
+  derived targets are due, and submits runs and work items exclusively over
+  the versioned `workflow.v1` protocol. `eshu-workflow` owns claim, lease,
+  fencing, and reaping state, plus static collector target planning. The
+  split follows the claim-plane boundary (ADR-0001 in `eshu-workflow`): the
+  two sides share zero workflow tables, and core keeps zero shadow cursor
+  state for workflow-owned planning.
+- **Consequences:** Derived-target logic reads the facts it plans from
+  directly, with no second copy of claim state to keep consistent. Every
+  submission crosses one versioned protocol, so the claim plane stays the
+  single authority for leases and fencing. The cost is a network hop per
+  submission and a rule contributors must respect: new derived families
+  register in the planner, and new static planning belongs in
+  `eshu-workflow`.
+- **Alternatives:** Planning derived targets inside `eshu-workflow` would
+  force core fact reads, or a fact replica, across the repository boundary.
+  Planning everything in core would rebuild the claim and lease state the
+  split deliberately removed.
+- **Status:** Accepted. See [Architecture](../architecture.md) and the
+  [eshu-derived-planner boundary](https://github.com/eshu-hq/eshu/blob/main/go/cmd/derived-planner/README.md).
 
 ## Format for a New Decision Record
 

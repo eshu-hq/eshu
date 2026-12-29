@@ -55,7 +55,7 @@ flowchart LR
 ## Runtime services and workers
 
 - [eshu-parser](https://github.com/eshu-hq/eshu-parser) — out-of-tree source and IaC parser engine covering 20 programming languages and 9+ infrastructure formats.
-- [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) — the standalone workflow planning and scheduling service for collectors and derived work (the in-tree workflow coordinator has been removed from core).
+- [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) — the standalone workflow claim plane: it owns claim, lease, fencing, and reaping state plus *static* collector target planning (the in-tree workflow coordinator has been removed from core). Targets derived from core facts are planned by core's `eshu-derived-planner` instead, which reads core PostgreSQL and submits to this service over `workflow.v1` (ADR-006 in the core decisions index).
 - [eshu-webhook](https://github.com/eshu-hq/eshu-webhook) — takes in verified webhooks when something changes.
 - [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host) — runs approved extension collectors safely.
 - [eshu-scanner-worker](https://github.com/eshu-hq/eshu-scanner-worker) — does the heavy security scanning and emits what it finds as facts.

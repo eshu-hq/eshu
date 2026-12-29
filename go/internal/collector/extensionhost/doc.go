@@ -127,6 +127,14 @@
 // while fact-set changes or component handoffs produce a distinct hint and
 // commit.
 //
+// CommitRouter fronts several CommitHandler instances on one
+// CommitClaimFacts listener. It shares the handler's envelope gates,
+// dispatches on the result echo's claim.instance_id, and fails closed
+// (400 missing, 403 unconfigured, always workflowv1.CodeInvalid) with
+// no default route and no fallthrough between instances, so one
+// producer's carrier can never be admitted under another instance's
+// manifest, grants, or source-system binding.
+//
 // Host-side security-alert scope retirement (#9071): when NextClaimed claims a
 // security_alert work item whose AcceptanceUnitID is a retirement unit
 // (shard.IsRetirementAcceptanceUnitID), the host fulfills it directly without

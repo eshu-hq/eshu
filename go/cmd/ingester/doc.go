@@ -52,10 +52,16 @@
 // IngestionStore over the primary Postgres pool, gated by the
 // ESHU_COMMIT_MANIFEST_PATH / ESHU_COMMIT_GRANTS_PATH /
 // ESHU_COMMIT_CLAIM_PLANE_URL / ESHU_COMMIT_SOURCE_SYSTEM /
-// ESHU_COMMIT_SCOPE_KIND / ESHU_COMMIT_INSTANCE_ID contract. Unset keeps
-// the lane dark; a set-but-incomplete contract fails startup before any
-// collector or projector work is claimed. The listener drains on
-// SIGTERM under ESHU_API_SHUTDOWN_TIMEOUT (30s default).
+// ESHU_COMMIT_SCOPE_KIND / ESHU_COMMIT_INSTANCE_ID contract. With
+// ESHU_COMMIT_ROUTES_PATH set instead, one strict JSON routes file
+// carries those fields per collector instance: extensionhost's
+// CommitRouter dispatches on the result echo's claim.instance_id and
+// fails closed on any instance the file does not name. That mode
+// requires ESHU_COMMIT_CLAIM_PLANE_URL and refuses any legacy
+// single-instance variable beside it. Unset keeps the lane dark; a
+// set-but-incomplete contract fails startup before any collector or
+// projector work is claimed. The listener drains on SIGTERM under
+// ESHU_API_SHUTDOWN_TIMEOUT (30s default).
 //
 // When ESHU_PPROF_ADDR is set, the binary also exposes an opt-in
 // net/http/pprof endpoint via runtime.NewPprofServer, bound to 127.0.0.1

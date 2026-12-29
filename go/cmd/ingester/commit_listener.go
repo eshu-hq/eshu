@@ -39,6 +39,7 @@ const (
 	commitEnvSourceSystem = "ESHU_COMMIT_SOURCE_SYSTEM"
 	commitEnvScopeKind    = "ESHU_COMMIT_SCOPE_KIND"
 	commitEnvInstanceID   = "ESHU_COMMIT_INSTANCE_ID"
+	commitEnvRoutesPath   = "ESHU_COMMIT_ROUTES_PATH"
 )
 
 // commitListenerClaimPlaneTimeout bounds one claim-plane call the listener
@@ -72,6 +73,10 @@ type commitListenerConfig struct {
 	sourceSystem  string
 	scopeKind     scope.ScopeKind
 	instanceID    string
+	// routesPath selects multi-instance mode (commit_listener_routes.go):
+	// when set, the single-instance fields above stay empty and every
+	// route comes from the JSON file it names.
+	routesPath string
 }
 
 // commitListenerConfigFromEnv reads the commit-listener contract: unset
@@ -94,6 +99,9 @@ func commitListenerConfigFromEnv(getenv func(string) string) (*commitListenerCon
 	}
 	if err := validateCommitListenAddr(listenAddr); err != nil {
 		return nil, err
+	}
+	if routesPath := strings.TrimSpace(getenv(commitEnvRoutesPath)); routesPath != "" {
+		return commitRoutesListenerConfig(getenv, listenAddr, routesPath)
 	}
 	cfg := &commitListenerConfig{listenAddr: listenAddr}
 	// Fixed declaration order: the missing-variable error must read the
@@ -270,6 +278,9 @@ func buildCommitListenerMux(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (*http.ServeMux, error) {
+	if cfg.routesPath != "" {
+		return buildCommitListenerRoutesMux(cfg, database, instruments, logger)
+	}
 	grants, err := loadCommitGrants(cfg.grantsPath)
 	if err != nil {
 		return nil, err
