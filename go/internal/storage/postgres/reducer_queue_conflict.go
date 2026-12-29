@@ -11,7 +11,7 @@ import (
 
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 const (

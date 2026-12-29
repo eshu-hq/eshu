@@ -3,11 +3,7 @@
 
 package contract
 
-import (
-	"context"
-	"errors"
-	"strings"
-)
+import contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 
 // ErrCloudAdmissionUndrained is the sentinel the #6887 cloud-resource
 // live-check wraps when some scope's active generation still has a
@@ -21,7 +17,7 @@ import (
 // retries the intent without eroding its attempt budget. It lives in this
 // package because storage/postgres raises it and internal/reducer inspects
 // it, and neither may import the other.
-var ErrCloudAdmissionUndrained = errors.New("cloud inventory admission not drained for an active generation")
+var ErrCloudAdmissionUndrained = contractdomain.ErrCloudAdmissionUndrained
 
 // CloudResourceNodeRetracter deletes globally-dead CloudResource node uids
 // under the owner-ledger gate (graphowner.CloudResourceRetracter in
@@ -29,9 +25,7 @@ var ErrCloudAdmissionUndrained = errors.New("cloud inventory admission not drain
 // every attempt including retries and replays — and MUST only delete uids the
 // global live-check proved dead in every scope, never a per-scope subset. A
 // nil retracter skips the retract.
-type CloudResourceNodeRetracter interface {
-	RetractDeadCloudResourceNodes(ctx context.Context, uids []string, evidenceSource string) (retracted int, err error)
-}
+type CloudResourceNodeRetracter = contractdomain.CloudResourceNodeRetracter
 
 // ScopedCloudResourceNodeRetracter is an optional extension of
 // CloudResourceNodeRetracter that receives the retracting scope ID so the
@@ -39,9 +33,7 @@ type CloudResourceNodeRetracter interface {
 // provider and account boundary instead of stalling on unrelated providers or
 // accounts. Callers fall back to CloudResourceNodeRetracter when a retracter
 // does not implement this interface.
-type ScopedCloudResourceNodeRetracter interface {
-	RetractDeadCloudResourceNodesForScope(ctx context.Context, scopeID string, uids []string, evidenceSource string) (retracted int, err error)
-}
+type ScopedCloudResourceNodeRetracter = contractdomain.ScopedCloudResourceNodeRetracter
 
 // CloudAdmissionFenceScope derives the provider token and optional canonical
 // account/project scope prefix for the #6887 cloud-resource admission-drain
@@ -53,76 +45,17 @@ type ScopedCloudResourceNodeRetracter interface {
 // resource or a different AWS account's canonical resource. When neither
 // evidenceSource nor scopeID maps to a known provider, both return values are
 // empty so the fence fails closed to the global check.
-func CloudAdmissionFenceScope(evidenceSource, scopeID string) (provider, scopePrefix string) {
-	switch strings.TrimSpace(evidenceSource) {
-	case "reducer/aws-resources":
-		provider = "aws"
-	case "reducer/gcp-resources":
-		provider = "gcp"
-	case "reducer/azure-resources":
-		provider = "azure"
-	case "reducer/cloudflare-resource":
-		provider = "cloudflare"
-	}
-
-	trimmedScope := strings.TrimSpace(scopeID)
-	parts := strings.Split(trimmedScope, ":")
-	if provider == "" && len(parts) >= 2 {
-		switch parts[0] {
-		case "aws", "gcp", "azure", "cloudflare":
-			provider = parts[0]
-		}
-	}
-
-	switch provider {
-	case "aws", "cloudflare":
-		if len(parts) >= 2 && parts[0] == provider && strings.TrimSpace(parts[1]) != "" {
-			scopePrefix = parts[0] + ":" + strings.TrimSpace(parts[1])
-		}
-	case "gcp":
-		if len(parts) >= 3 && parts[0] == "gcp" && parts[1] == "project" && strings.TrimSpace(parts[2]) != "" {
-			scopePrefix = "gcp:project:" + strings.TrimSpace(parts[2])
-		}
-	case "azure":
-		if len(parts) >= 4 && parts[0] == "azure" && strings.TrimSpace(parts[1]) != "" &&
-			parts[2] == "subscription" && strings.TrimSpace(parts[3]) != "" {
-			scopePrefix = "azure:" + strings.TrimSpace(parts[1]) + ":subscription:" + strings.TrimSpace(parts[3])
-		}
-	}
-	return provider, scopePrefix
-}
+var CloudAdmissionFenceScope = contractdomain.CloudAdmissionFenceScope
 
 // CloudAdmissionNotReadyFailureClass identifies an in-handler readiness-gate
 // miss on the #6887 cloud-resource retract: the live-check found an
 // active-generation cloud_inventory_admission work item still nonterminal
 // (see ErrCloudAdmissionUndrained) and refused to prove death, so the whole
 // materialization intent defers.
-const CloudAdmissionNotReadyFailureClass = "cloud_admission_not_ready"
-
-type cloudAdmissionNotReadyError struct {
-	cause error
-}
-
-func (e cloudAdmissionNotReadyError) Error() string { return e.cause.Error() }
-
-func (e cloudAdmissionNotReadyError) Unwrap() error { return e.cause }
-
-func (cloudAdmissionNotReadyError) Retryable() bool { return true }
-
-func (cloudAdmissionNotReadyError) FailureClass() string {
-	return CloudAdmissionNotReadyFailureClass
-}
+const CloudAdmissionNotReadyFailureClass = contractdomain.CloudAdmissionNotReadyFailureClass
 
 // ClassifyCloudRetractError maps a retract failure to the queue's readiness
 // vocabulary: an error wrapping ErrCloudAdmissionUndrained becomes a Retryable,
 // non-counting readiness error that still unwraps to the sentinel; any other
 // error is returned unchanged.
-func ClassifyCloudRetractError(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, ErrCloudAdmissionUndrained) {
-		return cloudAdmissionNotReadyError{cause: err}
-	}
-	return err
-}
+var ClassifyCloudRetractError = contractdomain.ClassifyCloudRetractError

@@ -16,9 +16,6 @@ import "testing"
 func TestFanOutChunkAndHolderCapsArePinned(t *testing.T) {
 	t.Parallel()
 
-	if fanOutCVEChunk != 200 {
-		t.Fatalf("fanOutCVEChunk = %d, want 200: the origin stamp carries at most one 200-id CVE chunk", fanOutCVEChunk)
-	}
 	if FanOutHolderReadChunk != 5 {
 		t.Fatalf("fanOutHolderReadChunk = %d, want 5: a holder lookup chunk carries at most 5 ids per statement", FanOutHolderReadChunk)
 	}
@@ -33,9 +30,6 @@ func TestFanOutChunkAndHolderCapsArePinned(t *testing.T) {
 	}
 	if FanOutOriginCVEIDCap != 200 {
 		t.Fatalf("FanOutOriginCVEIDCap = %d, want 200: the stamp carries at most one 200-id CVE chunk", FanOutOriginCVEIDCap)
-	}
-	if FanOutOriginCVEIDCap != fanOutCVEChunk {
-		t.Fatalf("FanOutOriginCVEIDCap = %d, fanOutCVEChunk = %d: the stamp cap must stay one CVE chunk", FanOutOriginCVEIDCap, fanOutCVEChunk)
 	}
 	if HolderMassProbeCap != FanOutHolderHotMassRows+1 {
 		t.Fatalf("HolderMassProbeCap = %d, want fanOutHolderHotMassRows+1: the probe reports at most one row over the hot threshold, so a hot id stays hot with a bounded count", HolderMassProbeCap)

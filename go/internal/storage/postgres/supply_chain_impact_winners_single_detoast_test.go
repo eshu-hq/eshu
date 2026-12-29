@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/supply/cvss"
 )
 
 // Single-detoast extraction (#11120 criterion 2). The keyed tick re-reads the

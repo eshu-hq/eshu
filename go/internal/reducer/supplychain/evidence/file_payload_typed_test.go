@@ -58,11 +58,11 @@ func decodeTypedAdversarialEnvelopes(t *testing.T, raw [][]byte, meta []typedFil
 	t.Helper()
 	out := make([]facts.Envelope, 0, len(raw))
 	for i, data := range raw {
-		typed, err := reach.DecodeTypedFilePayload(data)
+		typed, err := payloadstore.DecodeTypedFilePayload(data)
 		if err != nil {
 			t.Fatalf("decodeTypedFilePayload(adversarial %d) error = %v, want nil (shape mismatch must not fail)", i, err)
 		}
-		out = append(out, reach.ProjectTypedFileEnvelope(typed, meta[i].factID, meta[i].scopeID, meta[i].tombstone))
+		out = append(out, payloadstore.ProjectTypedFileEnvelope(typed, meta[i].factID, meta[i].scopeID, meta[i].tombstone))
 	}
 	return out
 }
@@ -139,7 +139,7 @@ func TestTypedFilePayloadDecodeErrorContract(t *testing.T) {
 		`not json at all`,
 		`{"parsed_file_data":{"imports":[}}`,
 	} {
-		if _, err := reach.DecodeTypedFilePayload([]byte(raw)); err == nil {
+		if _, err := payloadstore.DecodeTypedFilePayload([]byte(raw)); err == nil {
 			t.Fatalf("decodeTypedFilePayload(%q) error = nil, want malformed-JSON error", raw)
 		}
 		if _, err := payloadstore.UnmarshalPayload([]byte(raw)); err == nil {
@@ -157,7 +157,7 @@ func TestTypedFilePayloadDecodeErrorContract(t *testing.T) {
 		`{"parsed_file_data":[1,2,3]}`,
 		`{"parsed_file_data":"oops"}`,
 	} {
-		if _, err := reach.DecodeTypedFilePayload([]byte(raw)); err != nil {
+		if _, err := payloadstore.DecodeTypedFilePayload([]byte(raw)); err != nil {
 			t.Fatalf("decodeTypedFilePayload(%q) error = %v, want nil (shape mismatch must not fail)", raw, err)
 		}
 	}

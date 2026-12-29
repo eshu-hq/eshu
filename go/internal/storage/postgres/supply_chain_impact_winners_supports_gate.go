@@ -7,7 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -51,17 +52,17 @@ SELECT TRUE AS ready,
 // WinnersSupportsGate reports whether the supports table the maintainer's inputs
 // read is ready, and whether the first ready tick after a not-ready period still
 // owes a full. Implemented for the winners maintainer's SupportsGate.
-func (s SupplyChainImpactWinnersStore) WinnersSupportsGate(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersSupportsGate, error) {
+func (s SupplyChainImpactWinnersStore) WinnersSupportsGate(ctx context.Context) (contractsupply.SupplyChainImpactWinnersSupportsGate, error) {
 	if s.DB == nil {
-		return supplychaincore.SupplyChainImpactWinnersSupportsGate{}, fmt.Errorf("supply chain impact winners database is required")
+		return contractsupply.SupplyChainImpactWinnersSupportsGate{}, fmt.Errorf("supply chain impact winners database is required")
 	}
 	return readWinnersSupportsGate(ctx, s.DB)
 }
 
 // readWinnersSupportsGate runs the gate statement through q. An empty answer is an
 // error: a gate that read nothing must not be taken for a ready table.
-func readWinnersSupportsGate(ctx context.Context, q db.Queryer) (supplychaincore.SupplyChainImpactWinnersSupportsGate, error) {
-	var gate supplychaincore.SupplyChainImpactWinnersSupportsGate
+func readWinnersSupportsGate(ctx context.Context, q db.Queryer) (contractsupply.SupplyChainImpactWinnersSupportsGate, error) {
+	var gate contractsupply.SupplyChainImpactWinnersSupportsGate
 	rows, err := q.QueryContext(ctx, selectSupplyChainImpactWinnersSupportsGateSQL,
 		SupplyChainImpactSupportsBackfillMarker)
 	if err != nil {
@@ -80,4 +81,4 @@ func readWinnersSupportsGate(ctx context.Context, q db.Queryer) (supplychaincore
 	return gate, rows.Err()
 }
 
-var _ supplychaincore.SupplyChainImpactWinnersSupportsGateReader = SupplyChainImpactWinnersStore{}
+var _ contractsupply.SupplyChainImpactWinnersSupportsGateReader = SupplyChainImpactWinnersStore{}

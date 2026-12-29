@@ -278,7 +278,10 @@ func TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive(t *testing.T) {
 	if err := idxStore.MarkComplete(ctx, supplychainindex.MarkerVulnCatalogIndexV1); err != nil {
 		t.Fatalf("MarkComplete(vuln_catalog): %v", err)
 	}
-	runner := supplychainindex.BackfillRunner{Store: idxStore, ChunkSize: 10, AssetOwnedEvaluationEnabled: true}
+	runner := supplychainindex.BackfillRunner{
+		Store: idxStore, ChunkSize: 10, AssetOwnedEvaluationEnabled: true,
+		ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys, ExtractAssetKeys: supplychaincore.ExtractAssetKeys,
+	}
 	rep, err := runner.RunStep(ctx)
 	if err != nil {
 		t.Fatalf("BackfillRunner.RunStep (3B) error = %v", err)
@@ -761,6 +764,8 @@ func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err
 		},
+		ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+		ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 	}
 	step1, err := runner.RunStep(ctx)
 	if err != nil {
@@ -983,9 +988,11 @@ func TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive(t *testing.T) {
 		// ChunkSize: 1 forces 00-broken-delta to be processed in its own step so the cursor must advance past it.
 		var logBuf bytes.Buffer
 		runner := supplychainindex.BackfillRunner{
-			Store:     idxStore,
-			ChunkSize: 1,
-			Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			Store:                  idxStore,
+			ChunkSize:              1,
+			Logger:                 slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+			ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 		}
 		for i := 0; i < 15; i++ {
 			if _, err := runner.RunStep(ctx); err != nil {
@@ -1094,9 +1101,11 @@ WHERE scope_id = $1`, raceScope); err != nil {
 
 			var logBuf bytes.Buffer
 			runner := supplychainindex.BackfillRunner{
-				Store:     idxStore,
-				ChunkSize: 10,
-				Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				Store:                  idxStore,
+				ChunkSize:              10,
+				Logger:                 slog.New(slog.NewJSONHandler(&logBuf, nil)),
+				ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+				ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 			}
 
 			rep1, err := runner.RunStep(ctx)
@@ -1253,9 +1262,11 @@ VALUES ('g-2-full', $1, 'snapshot', 'pending', NOW(), NOW() + INTERVAL '1 second
 		}
 		var logBuf bytes.Buffer
 		runner := supplychainindex.BackfillRunner{
-			Store:     idxStore,
-			ChunkSize: 10,
-			Logger:    slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			Store:                  idxStore,
+			ChunkSize:              10,
+			Logger:                 slog.New(slog.NewJSONHandler(&logBuf, nil)),
+			ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+			ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 		}
 		rep1, err := runner.RunStep(ctx)
 		if err != nil || rep1.Complete {
@@ -1408,6 +1419,8 @@ INSERT INTO fact_work_items (
 			rep, err := ownerV2.RunStep(stepCtx)
 			return rep.Complete, rep.Filled, err
 		},
+		ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
+		ExtractAssetKeys:       supplychaincore.ExtractAssetKeys,
 	}
 	var pausedOnAssetOwned bool
 	for i := 0; i < 10; i++ {

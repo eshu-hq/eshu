@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -355,15 +356,15 @@ const (
 
 // stopsOn reports the result the full returns without writing, and true, when
 // the stored contract stops it under this guard.
-func (g winnersFullGuard) stopsOn(stored supplychaincore.SupplyChainImpactWinnersContract) (supplychaincore.SupplyChainImpactWinnersResweep, bool) {
+func (g winnersFullGuard) stopsOn(stored contractsupply.SupplyChainImpactWinnersContract) (contractsupply.SupplyChainImpactWinnersResweep, bool) {
 	if !stored.HasVersion {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, false
+		return contractsupply.SupplyChainImpactWinnersResweep{}, false
 	}
 	switch {
 	case g == winnersFullUnlessCurrent && stored.StoredVersion >= stored.BinaryVersion:
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ContractCurrent: true}, true
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, ContractCurrent: true}, true
 	case g == winnersFullUnlessNewer && stored.StoredVersion > stored.BinaryVersion:
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, true
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, true
 	}
-	return supplychaincore.SupplyChainImpactWinnersResweep{}, false
+	return contractsupply.SupplyChainImpactWinnersResweep{}, false
 }

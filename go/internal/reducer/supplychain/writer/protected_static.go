@@ -7,27 +7,18 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // ProtectedStaticImpactPublicAdvisoryEvidence pins one public advisory fact to
 // its registered generation receipt and exact accepted payload hash.
-type ProtectedStaticImpactPublicAdvisoryEvidence struct {
-	EvidenceFactID      string
-	RegistrationID      string
-	GenerationReceiptID string
-	RegistrationEpoch   int64
-	ActivationEpoch     int64
-	EvidencePayloadSHA  string
-}
+type ProtectedStaticImpactPublicAdvisoryEvidence = contractsupply.ProtectedStaticImpactPublicAdvisoryEvidence
 
 // ProtectedStaticImpactFinding carries the full static fact payload and every
 // public advisory dependency used to derive it. An empty dependency list is
 // an explicit independent finding, not missing authority metadata.
-type ProtectedStaticImpactFinding struct {
-	FactID           string
-	PayloadJSON      string
-	AdvisoryEvidence []ProtectedStaticImpactPublicAdvisoryEvidence
-}
+type ProtectedStaticImpactFinding = contractsupply.ProtectedStaticImpactFinding
 
 // ProtectedStaticImpactEvidenceClasses executes supply-chain reducer logic in the writer package.
 func ProtectedStaticImpactEvidenceClasses(write SupplyChainImpactWrite) (map[string]ProtectedStaticImpactPublicAdvisoryEvidence, map[string]struct{}, error) {

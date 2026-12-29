@@ -7,7 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -45,14 +46,14 @@ func (s FactStore) ListScopedSupplyChainImpactFindingPackages(
 	scopeID string,
 	generationID string,
 	cveIDs []string,
-) ([]supplychaincore.ScopedFindingPackage, error) {
+) ([]contractsupply.ScopedFindingPackage, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
 	if len(cveIDs) == 0 {
 		return nil, nil
 	}
-	var out []supplychaincore.ScopedFindingPackage
+	var out []contractsupply.ScopedFindingPackage
 	err := withReadOnlyRepeatableRead(ctx, s.database, func(queryer db.Queryer) error {
 		rows, err := queryer.QueryContext(ctx, listScopedSupplyChainImpactFindingPackagesQuery, scopeID, generationID, cveIDs)
 		if err != nil {
@@ -60,7 +61,7 @@ func (s FactStore) ListScopedSupplyChainImpactFindingPackages(
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var row supplychaincore.ScopedFindingPackage
+			var row contractsupply.ScopedFindingPackage
 			if err := rows.Scan(&row.CVEID, &row.AdvisoryID, &row.PackageID, &row.PURL, &row.PackageName, &row.Ecosystem); err != nil {
 				return fmt.Errorf("scan scoped supply chain impact finding package: %w", err)
 			}

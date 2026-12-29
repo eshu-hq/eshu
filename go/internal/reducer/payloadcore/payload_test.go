@@ -345,3 +345,86 @@ func TestSortedKeysReturnsNilForEmpty(t *testing.T) {
 		t.Errorf("SortedKeys = %#v, want %#v", got, want)
 	}
 }
+
+// TestPayloadMapSelectsNestedMaps pins the delegation to the shared contract
+// helper: only a nested map value is returned, everything else is nil.
+func TestPayloadMapSelectsNestedMaps(t *testing.T) {
+	t.Parallel()
+
+	nested := map[string]any{"inner": "v"}
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+		want    map[string]any
+	}{
+		{"nil payload misses", nil, nil},
+		{"absent key misses", map[string]any{}, nil},
+		{"nil value misses", map[string]any{"k": nil}, nil},
+		{"wrong type misses", map[string]any{"k": "v"}, nil},
+		{"slice misses", map[string]any{"k": []string{"v"}}, nil},
+		{"nested map hits", map[string]any{"k": nested}, nested},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := payloadcore.PayloadMap(tc.payload, "k"); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("PayloadMap = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSemanticPayloadStringSliceShapes pins the delegation to the shared
+// contract helper: string slices trim and drop empties, non-strings in the
+// []any form are skipped, and nothing surviving means nil, not empty.
+func TestSemanticPayloadStringSliceShapes(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		payload map[string]any
+		want    []string
+	}{
+		{"nil payload misses", nil, nil},
+		{"absent key misses", map[string]any{}, nil},
+		{"nil value misses", map[string]any{"k": nil}, nil},
+		{"wrong type misses", map[string]any{"k": 42}, nil},
+		{"string slice trims and drops empties", map[string]any{"k": []string{"  a ", "", "b"}}, []string{"a", "b"}},
+		{"all-blank slice is nil", map[string]any{"k": []string{"", "  "}}, nil},
+		{"any slice skips non-strings", map[string]any{"k": []any{"a", 7, "  b  "}}, []string{"a", "b"}},
+		{"all-dropped any slice is nil", map[string]any{"k": []any{7, "  "}}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := payloadcore.SemanticPayloadStringSlice(tc.payload, "k"); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("SemanticPayloadStringSlice = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestMapSliceCoercesMapSlices pins the delegation to the shared contract
+// helper: map slices pass through, []any keeps only the maps, anything else
+// is nil.
+func TestMapSliceCoercesMapSlices(t *testing.T) {
+	t.Parallel()
+
+	maps := []map[string]any{{"a": "1"}, {"b": "2"}}
+	for _, tc := range []struct {
+		name  string
+		value any
+		want  []map[string]any
+	}{
+		{"nil misses", nil, nil},
+		{"wrong type misses", "x", nil},
+		{"map slice passes through", maps, maps},
+		{"any slice keeps only maps", []any{maps[0], "x", maps[1]}, maps},
+		{"any slice without maps is empty, not nil", []any{"x"}, []map[string]any{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := payloadcore.MapSlice(tc.value); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("MapSlice(%#v) = %#v, want %#v", tc.value, got, tc.want)
+			}
+		})
+	}
+}

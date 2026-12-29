@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // TestStampPrebuiltFindingPayloadsPreservesExactInt64 proves stamping a
@@ -48,7 +48,7 @@ func TestStampPrebuiltFindingPayloadsPreservesExactInt64(t *testing.T) {
 func TestDecodeTypedFilePayloadFallbackPreservesExactInt64(t *testing.T) {
 	t.Parallel()
 
-	decoded, err := reach.DecodeTypedFilePayload([]byte(`{"repo_id":9007199254740993}`))
+	decoded, err := payloadstore.DecodeTypedFilePayload([]byte(`{"repo_id":9007199254740993}`))
 	if err != nil {
 		t.Fatalf("decodeTypedFilePayload() error = %v", err)
 	}

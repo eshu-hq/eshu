@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -32,29 +34,25 @@ const maxSupplyChainImpactWinnersBackoff = 5 * time.Minute
 // SupplyChainImpactWinnersRebuilder reconciles the winners table to the current
 // active impact-fact set and reports what the resweep wrote. Implemented by
 // postgres.SupplyChainImpactWinnersStore.ResweepWinners.
-type SupplyChainImpactWinnersRebuilder interface {
-	ResweepWinners(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
-}
+type SupplyChainImpactWinnersRebuilder = contractsupply.SupplyChainImpactWinnersRebuilder
 
 // SupplyChainImpactWinnersWatermarkReader reads the committed read watermark. ok
 // is false until the first resweep commits.
-type SupplyChainImpactWinnersWatermarkReader interface {
-	Watermark(ctx context.Context) (at time.Time, ok bool, err error)
-}
+type SupplyChainImpactWinnersWatermarkReader = contractsupply.SupplyChainImpactWinnersWatermarkReader
 
 // WinnersChunkTruncatedByIdentifiers defines a supply-chain domain constant in the winners package.
 const
 
 // WinnersChunkTruncatedByIdentifiers means the post-expansion
 // identifier bound stopped admission.
-WinnersChunkTruncatedByIdentifiers = "identifiers"
+WinnersChunkTruncatedByIdentifiers = contractsupply.WinnersChunkTruncatedByIdentifiers
 
 // WinnersChunkTruncatedByScannedCopies defines a supply-chain domain constant in the winners package.
 const
 
 // WinnersChunkTruncatedByScannedCopies means the scanned-copies budget
 // stopped admission.
-WinnersChunkTruncatedByScannedCopies = "scanned_copies"
+WinnersChunkTruncatedByScannedCopies = contractsupply.WinnersChunkTruncatedByScannedCopies
 
 // WinnersChunkTruncatedByBoth defines a supply-chain domain constant in the winners package.
 const
@@ -62,7 +60,7 @@ const
 // WinnersChunkTruncatedByBoth means the identifier set passed the
 // identifier bound and the budgeted prefix then spent the
 // scanned-copies budget too.
-WinnersChunkTruncatedByBoth = "identifiers+scanned_copies"
+WinnersChunkTruncatedByBoth = contractsupply.WinnersChunkTruncatedByBoth
 
 // WinnersChunkTruncatedByScannedVolume defines a supply-chain domain constant in the winners package.
 const
@@ -73,7 +71,7 @@ const
 // path and handed the table to the bounded full sweep. It reaches a
 // result only on the prefold tick that defers the sweep start; a tick
 // that starts the sweep reports the sweep's own result instead.
-WinnersChunkTruncatedByScannedVolume = "scanned_volume"
+WinnersChunkTruncatedByScannedVolume = contractsupply.WinnersChunkTruncatedByScannedVolume
 
 // WinnersProbeVariantTop1 defines a supply-chain domain constant in the winners package.
 const
@@ -81,7 +79,7 @@ const
 // WinnersProbeVariantTop1 means the tick probed with the marker-gated
 // TOP-1 text over the covering winner index: narrow ranking rows,
 // index-only, no heap fetch per copy.
-WinnersProbeVariantTop1 = "top1"
+WinnersProbeVariantTop1 = contractsupply.WinnersProbeVariantTop1
 
 // WinnersProbeVariantFallback defines a supply-chain domain constant in the winners package.
 const
@@ -90,145 +88,18 @@ const
 // payload-expression text: the key-presence fill marker was incomplete,
 // so the tick ran the pre-marker fallback that is correct on
 // unfilled rows.
-WinnersProbeVariantFallback = "fallback"
+WinnersProbeVariantFallback = contractsupply.WinnersProbeVariantFallback
 
 // SupplyChainImpactWinnersResweep is what one resweep did. Inserted, Updated and
 // Deleted are the rows it wrote a version for; Unchanged is the count of current
 // winners it compared and skipped.
-type SupplyChainImpactWinnersResweep struct {
-	Inserted  int64
-	Updated   int64
-	Deleted   int64
-	Unchanged int64
-	// PreviousWatermark is the watermark the resweep replaced. It is the zero
-	// time when the table had never been swept.
-	PreviousWatermark time.Time
-	// Skipped is true when another resweep was in flight, so this one wrote
-	// nothing, stamped nothing and left the watermark to that resweep.
-	Skipped bool
-	// ContractCurrent is true on a Skipped guarded full that found, under the
-	// resweep lock, a stored contract version at or above this binary's
-	// (#11117): another instance already committed the full this one wanted.
-	ContractCurrent bool
-	// StoodDown is true on a Skipped keyed tick or supports-ready full that
-	// found, under the resweep lock, a stored contract version above this
-	// binary's (#11117, #10880 PR-C1): a newer binary's full committed after
-	// this tick's decision read, so it wrote nothing.
-	StoodDown bool
-	// SupportsNotReady is true when the tick ran nothing because the supports
-	// table the maintainer reads is not ready (#10880 PR-C1): no lease claim, no
-	// write, the watermark untouched.
-	SupportsNotReady bool
-	// Path is the path that ran: telemetry.SupplyChainImpactWinnersPathFull or
-	// ...PathKeyed. It is empty for a result from a rebuilder that predates the
-	// keyed resweep (#9805), which the maintainer reads as full.
-	Path string
-	// FullSweepReason is the start reason of the bounded full sweep whose
-	// final stamp this result reports (#11119: contract_version,
-	// no_watermark, supports_ready, keyed_cap or scanned_volume). A sweep can start on one
-	// route and finish on another, so the full-resweep counter is labelled
-	// by this reason when it is set. It is empty on every other result.
-	FullSweepReason string
-	// Identifiers is the number of dirty-log marks (dirty_version sums, #10827)
-	// a keyed tick consumed, or the full resweep drained (#11117: staged rows
-	// count one mark each), and Keys the number of canonical keys a keyed tick
-	// recomputed, zero on the full path.
-	Identifiers int64
-	Keys        int64
-	// TriggerCaptured is the consumed dirty-log marks (version sums, #10827)
-	// by the capture sources
-	// whose owner is a database trigger (activation, operator, scanner). A
-	// trigger cannot emit a Go metric, so the maintainer counts them when it
-	// consumes them. fact_upsert and fact_retract are counted by their writers
-	// once the writer's transaction commits, and audit by the audit, so none of them is here.
-	TriggerCaptured WinnersTriggerCaptured
-	// Bounded is true when a keyed tick stopped at the chunk bound
-	// (post-expansion identifiers per transaction, #9805, or the
-	// scanned-copies budget, Dec 6(ii)) with dirty-log rows still queued, or
-	// when a bounded full sweep finished with rows still queued (the next
-	// tick then runs at once). A
-	// bounded tick commits the chunk it recomputed and stamps the horizon
-	// over the rows it leaves queued (#10706), so the gauge still advances
-	// on it. Remaining is the dirty-log depth the tick left;
-	// ChunkIdentifiers the post-expansion identifiers this tick probed,
-	// ChunkKeptRows the kept facts the probe built for them, and
-	// ChunkScannedCopies the pre-filter index tuples the probe consumed
-	// before the eligibility build kept the live ones (#11308, redefined
-	// unit #11120: no heap fetch per copy under TOP-1, where the count
-	// reaches the tick result from the persisted narrow table exactly as
-	// before). ChunkTruncatedBy names which bound stopped admission (""
-	// on a drained tick). All six are zero on the full path, except
-	// Remaining, which a full resweep sets to the marks that committed
-	// after its drain (#11117). RemainingUpperBound is true when Remaining
-	// is an upper bound: its staging part passed the exact-count cap and
-	// is the visible seq span (#11129). Bounded and the stamp never
-	// depend on it.
-	Bounded             bool
-	Remaining           int64
-	RemainingUpperBound bool
-	ChunkIdentifiers    int64
-	ChunkKeptRows       int64
-	ChunkScannedCopies  int64
-	ChunkTruncatedBy    string
-	// ProbeVariant names which narrow probe the keyed tick ran
-	// (WinnersProbeVariantTop1 or WinnersProbeVariantFallback, #11120), so
-	// the tick's span and log line distinguish TOP-1 active from pre-marker
-	// fallback active. Empty on the full path and on results from
-	// rebuilders that predate the variant.
-	ProbeVariant string
-	// ScopeRemainderConverted is the dirty-log fact rows a keyed tick wrote
-	// when it converted the unapplied remainder of a partly applied scope
-	// row (#11145). Each keeps the scope row's capture time, so the
-	// watermark holds under that scope mark while any is queued.
-	ScopeRemainderConverted int64
-	// SettleSkippedNotInChunk counts admitted dirty-log rows the applied
-	// drain left queued because the chunk did not apply them (#9975 drain
-	// discriminator): the bounded-tick remainder the next tick re-admits.
-	// A rising share of the admitted window here with a flat watermark
-	// means the chunk bound, not the version recheck, holds the drain.
-	SettleSkippedNotInChunk int64
-	// SettleSkippedVersionMismatch counts admitted dirty-log rows the
-	// applied drain left queued inside the chunk (#9975 drain
-	// discriminator): their dirty_version moved after admission, so the
-	// version recheck kept them. The tick's own scope-remainder convert is
-	// the only in-tick log writer that can move them. A rising count here
-	// with a rising scope_remainder_converted rate names convert self-bump
-	// as the suppressor.
-	SettleSkippedVersionMismatch int64
-	// ScopePairsExpanded, ScopePairsDeferred and ScopeRowsExpanded report
-	// the keyed tick's budgeted scope expansion (#11836): the admitted
-	// (scope, generation) pairs it expanded (empty ones included), the
-	// pairs it left queued because the supports-row budget was spent, and
-	// the supports rows the expanded pairs held. A deferred pair keeps its
-	// dirty-log row, so the watermark stays under it and the tick reports
-	// Bounded. All three are zero on the full path.
-	ScopePairsExpanded int64
-	ScopePairsDeferred int64
-	ScopeRowsExpanded  int64
-	// Watermark is the watermark the tick committed: the DB-clock tick stamp
-	// on a drained tick, the horizon over the remainder on a bounded one, the
-	// DB clock capped under the residual marks on a full resweep (#11117),
-	// resolved against the previous watermark so it never regresses. It is
-	// the value the maintainer feeds the age gauge. It is zero when the tick
-	// skipped or ran on a rebuilder that predates it, and the maintainer
-	// falls back to its own clock then.
-	Watermark time.Time
-	// ShardID and ShardCount identify the hash shard when the maintainer runs
-	// in sharded mode (ShardCount == 16, #11940). Both are zero in single-shard
-	// K=1 mode.
-	ShardID    int
-	ShardCount int
-}
+type SupplyChainImpactWinnersResweep = contractsupply.SupplyChainImpactWinnersResweep
 
 // WinnersTriggerCaptured is the dirty-log marks one keyed tick consumed
 // (dirty_version sums since #10827: one consumed row counts every mark it
 // collapsed), by the capture sources a database trigger owns (#9805). It is
 // a plain struct so a resweep result stays comparable.
-type WinnersTriggerCaptured struct {
-	Activation int64
-	Operator   int64
-	Scanner    int64
-}
+type WinnersTriggerCaptured = contractsupply.WinnersTriggerCaptured
 
 // SupplyChainImpactWinnersLeaseManager is the single-owner lease seam, satisfied
 // by the existing shared-intent partition lease store.

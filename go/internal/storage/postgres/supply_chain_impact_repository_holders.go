@@ -43,7 +43,7 @@ ORDER BY support.scope_id
 // FindRepositoryFindingHolders returns the scopes other than ownScopeID that
 // hold an active finding row for any of repositoryIDs, sorted. It runs as one
 // read-only transaction under the holder-read statement timeout and fails with
-// supplychaincore.ErrFanOutReadTimeout when the timeout fires. An empty
+// contractsupply.ErrFanOutReadTimeout when the timeout fires. An empty
 // repository list returns nothing without touching the database.
 func (s SupplyChainImpactFanOutStore) FindRepositoryFindingHolders(
 	ctx context.Context,

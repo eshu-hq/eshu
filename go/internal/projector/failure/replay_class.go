@@ -3,6 +3,8 @@
 
 package failure
 
+import contractfailure "github.com/eshu-hq/eshu/go/internal/contract/failure"
+
 // ReplayGenerationSupersededClass labels projector work a replay left terminal
 // or refused because its scope generation is superseded (#7130). The recovery
 // store records it as the eshu_dp_superseded_generation_fence_total
@@ -10,4 +12,4 @@ package failure
 // replay handler uses it as the failure_class of its 422 refusal and of the
 // same counter. Both surfaces share this one constant so the metric label, the
 // refusal body, and the docs cannot drift apart.
-const ReplayGenerationSupersededClass = "projector_replay_generation_superseded"
+const ReplayGenerationSupersededClass = contractfailure.ReplayGenerationSupersededClass

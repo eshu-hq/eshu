@@ -11,8 +11,9 @@ import (
 	"slices"
 	"strconv"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -23,10 +24,10 @@ const (
 )
 
 type authorizedImpactPublicAdvisorySet struct {
-	dependencies   []supplychaincore.AdvisoryAuthorityDependency
+	dependencies   []contractsupply.AdvisoryAuthorityDependency
 	facts          []facts.Envelope
-	evidence       []supplychaincore.ProtectedScanImpactAdvisoryEvidence
-	staticEvidence []supplychaincore.ProtectedStaticImpactPublicAdvisoryEvidence
+	evidence       []contractsupply.ProtectedScanImpactAdvisoryEvidence
+	staticEvidence []contractsupply.ProtectedStaticImpactPublicAdvisoryEvidence
 }
 
 type authorizedImpactPublicAuthority struct {
@@ -90,7 +91,7 @@ func loadCurrentAuthorizedPublicAdvisories(
 		return authorizedImpactPublicAdvisorySet{}, "", nil
 	}
 	result := authorizedImpactPublicAdvisorySet{
-		dependencies: make([]supplychaincore.AdvisoryAuthorityDependency, 0, len(authorities)),
+		dependencies: make([]contractsupply.AdvisoryAuthorityDependency, 0, len(authorities)),
 	}
 	seenFacts := make(map[string]struct{})
 	for _, authority := range authorities {
@@ -99,7 +100,7 @@ func loadCurrentAuthorizedPublicAdvisories(
 			authority.profile != authorizedImpactAdvisoryProfile || !authorizedImpactAllowedKinds(authority.sourceClass, authority.allowedKinds) {
 			return authorizedImpactPublicAdvisorySet{}, "policy_unavailable", nil
 		}
-		dependency := supplychaincore.AdvisoryAuthorityDependency{
+		dependency := contractsupply.AdvisoryAuthorityDependency{
 			Kind: "public_registration", ID: authority.id,
 			RevisionID:     strconv.FormatInt(authority.epoch, 10),
 			AuthorityEpoch: authority.epoch, AdvisoryScopeEpoch: authority.scopeEpoch,
@@ -118,11 +119,11 @@ func loadCurrentAuthorizedPublicAdvisories(
 			}
 			seenFacts[envelope.FactID] = struct{}{}
 			result.facts = append(result.facts, envelope)
-			result.evidence = append(result.evidence, supplychaincore.ProtectedScanImpactAdvisoryEvidence{
+			result.evidence = append(result.evidence, contractsupply.ProtectedScanImpactAdvisoryEvidence{
 				EvidenceFactID: envelope.FactID, AuthorityKind: dependency.Kind,
 				AuthorityID: dependency.ID, AuthorityEpoch: dependency.AuthorityEpoch,
 			})
-			result.staticEvidence = append(result.staticEvidence, supplychaincore.ProtectedStaticImpactPublicAdvisoryEvidence{
+			result.staticEvidence = append(result.staticEvidence, contractsupply.ProtectedStaticImpactPublicAdvisoryEvidence{
 				EvidenceFactID: envelope.FactID, RegistrationID: authority.id,
 				GenerationReceiptID: authority.receiptID,
 				RegistrationEpoch:   authority.epoch, ActivationEpoch: authority.scopeEpoch,
@@ -240,10 +241,10 @@ func loadCurrentAuthorizedAdvisoryFacts(
 
 func loadAuthorizedImpactTargetAdvisories(
 	ctx context.Context, queryer db.Queryer, receipt authorizedImpactTargetReceipt,
-	target supplychaincore.AuthorizedScanImpactEvidence,
-	witness supplychaincore.ScanImpactPublicationWitness,
+	target facts.AuthorizedScanImpactEvidence,
+	witness contractsupply.ScanImpactPublicationWitness,
 	public authorizedImpactPublicAdvisorySet,
-) (supplychaincore.AuthorizedScanImpactEvidence, supplychaincore.ScanImpactPublicationWitness, string, error) {
+) (facts.AuthorizedScanImpactEvidence, contractsupply.ScanImpactPublicationWitness, string, error) {
 	rows, err := queryer.QueryContext(ctx, authorizedImpactPrivateAdvisoriesExistSQL, receipt.scanTargetID)
 	if err != nil {
 		return target, witness, "", fmt.Errorf("check private advisory binding: %w", err)

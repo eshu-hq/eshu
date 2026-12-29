@@ -9,10 +9,11 @@ import (
 	"fmt"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -79,8 +80,8 @@ const defaultWinnersResweepStatementTimeout = 120 * time.Second
 // When another resweep is in flight it consumes nothing and returns Skipped.
 func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 	ctx context.Context,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
-	var none supplychaincore.SupplyChainImpactWinnersResweep
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
+	var none contractsupply.SupplyChainImpactWinnersResweep
 	if s.DB == nil {
 		return none, fmt.Errorf("supply chain impact winners database is required")
 	}
@@ -117,7 +118,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 		return none, err
 	}
 	if !claimed {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true}, nil
 	}
 	// #11117: the maintainer decided this tick from a contract read taken
 	// before the lease claim. A newer binary's full can commit in between,
@@ -130,7 +131,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 		return none, err
 	}
 	if stored.HasVersion && stored.StoredVersion > stored.BinaryVersion {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true}, nil
 	}
 	// #11119 rule A: a running bounded full sweep owns the table; the tick
 	// continues it (or stands down under a newer target) and writes nothing
@@ -174,7 +175,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyed(
 	}); err != nil {
 		return none, err
 	}
-	result := supplychaincore.SupplyChainImpactWinnersResweep{
+	result := contractsupply.SupplyChainImpactWinnersResweep{
 		Path: telemetry.SupplyChainImpactWinnersPathKeyed,
 	}
 	switch admitted {
@@ -247,13 +248,13 @@ func countWinnersKeyedScannedCopies(ctx context.Context, tx db.Transaction) (int
 func winnersChunkTruncatedBy(chunk winnersChunkOutcome) string {
 	switch {
 	case chunk.scannedVolumeEscape:
-		return supplychaincore.WinnersChunkTruncatedByScannedVolume
+		return contractsupply.WinnersChunkTruncatedByScannedVolume
 	case chunk.truncated && chunk.budgetTruncated:
-		return supplychaincore.WinnersChunkTruncatedByBoth
+		return contractsupply.WinnersChunkTruncatedByBoth
 	case chunk.budgetTruncated:
-		return supplychaincore.WinnersChunkTruncatedByScannedCopies
+		return contractsupply.WinnersChunkTruncatedByScannedCopies
 	case chunk.truncated:
-		return supplychaincore.WinnersChunkTruncatedByIdentifiers
+		return contractsupply.WinnersChunkTruncatedByIdentifiers
 	default:
 		return ""
 	}
@@ -267,7 +268,7 @@ func applyWinnersKeyed(
 	ctx context.Context,
 	tx db.Transaction,
 	candidate time.Time,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) error {
 	return applyWinnersKeyedWithSQL(ctx, tx, candidate, result, applyWinnersKeyedSQL)
 }
@@ -279,7 +280,7 @@ func applyWinnersKeyedWithSQL(
 	ctx context.Context,
 	tx db.Transaction,
 	candidate time.Time,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 	applySQL string,
 ) error {
 	// The RETURNING watermark column reads the post-upsert value, so the
@@ -378,7 +379,7 @@ func (s SupplyChainImpactWinnersStore) overKeyedCap(ctx context.Context, tx db.T
 }
 
 var (
-	_ supplychaincore.SupplyChainImpactWinnersKeyedRebuilder = SupplyChainImpactWinnersStore{}
-	_ supplychaincore.SupplyChainImpactWinnersDirtyLogReader = SupplyChainImpactWinnersStore{}
-	_ supplychaincore.SupplyChainImpactWinnersCapturer       = (*supplyChainImpactTx)(nil)
+	_ contractsupply.SupplyChainImpactWinnersKeyedRebuilder = SupplyChainImpactWinnersStore{}
+	_ contractsupply.SupplyChainImpactWinnersDirtyLogReader = SupplyChainImpactWinnersStore{}
+	_ contractsupply.SupplyChainImpactWinnersCapturer       = (*supplyChainImpactTx)(nil)
 )

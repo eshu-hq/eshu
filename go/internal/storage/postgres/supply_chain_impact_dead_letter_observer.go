@@ -7,7 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -28,8 +29,8 @@ const supplyChainImpactActiveDeadLettersQuery = `
 SELECT COALESCE(work.failure_class, '') AS failure_class,
        count(*) AS total,
        count(*) FILTER (
-           WHERE work.payload ? '` + supplychaincore.PayloadKeyFanOutOwed + `'
-              OR work.payload ? '` + supplychaincore.PayloadKeyFanOutRemaining + `'
+           WHERE work.payload ? '` + contractsupply.PayloadKeyFanOutOwed + `'
+              OR work.payload ? '` + contractsupply.PayloadKeyFanOutRemaining + `'
        ) AS owing_fanout
 FROM fact_work_items AS work
 JOIN ingestion_scopes AS scope

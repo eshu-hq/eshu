@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 

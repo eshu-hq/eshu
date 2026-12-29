@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -33,8 +33,8 @@ func (s Store) WithGoEvidenceLockObserver(observe GoEvidenceLockObserver) Store 
 // leaves nothing detached, because the fence has not run a statement that changes data.
 func (s Store) lockGoEvidence(ctx context.Context, tx db.Transaction, goScopeID string) error {
 	started := time.Now()
-	_, err := tx.ExecContext(ctx, supplychaincore.SupplyChainImpactGoEvidenceExclusiveLockQuery,
-		supplychaincore.SupplyChainImpactGoEvidenceLockKey(goScopeID))
+	_, err := tx.ExecContext(ctx, contractsupply.SupplyChainImpactGoEvidenceExclusiveLockQuery,
+		contractsupply.SupplyChainImpactGoEvidenceLockKey(goScopeID))
 	if s.observeGoEvidenceLock != nil {
 		s.observeGoEvidenceLock(ctx, time.Since(started), err != nil && coordination.IsLockNotAvailable(err))
 	}

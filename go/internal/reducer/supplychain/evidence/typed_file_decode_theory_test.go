@@ -105,11 +105,11 @@ func typedFileTheoryRawCorpus(seed int64, n int) ([][]byte, []typedFileTheoryMet
 func decodeTypedFileTheoryEnvelopes(raw [][]byte, meta []typedFileTheoryMeta) []facts.Envelope {
 	out := make([]facts.Envelope, 0, len(raw))
 	for i, data := range raw {
-		typed, err := reach.DecodeTypedFilePayload(data)
+		typed, err := payloadstore.DecodeTypedFilePayload(data)
 		if err != nil {
 			panic(err)
 		}
-		out = append(out, reach.ProjectTypedFileEnvelope(typed, meta[i].factID, meta[i].scopeID, meta[i].tombstone))
+		out = append(out, payloadstore.ProjectTypedFileEnvelope(typed, meta[i].factID, meta[i].scopeID, meta[i].tombstone))
 	}
 	return out
 }
@@ -220,7 +220,7 @@ func BenchmarkTypedFileDecodeTheory(b *testing.B) {
 			b.ReportAllocs()
 			for range b.N {
 				for _, data := range batch {
-					typed, err := reach.DecodeTypedFilePayload(data)
+					typed, err := payloadstore.DecodeTypedFilePayload(data)
 					if err != nil {
 						b.Fatal(err)
 					}

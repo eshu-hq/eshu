@@ -10,13 +10,13 @@ import (
 	"log/slog"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu-sdk/factschema"
-	"github.com/eshu-hq/eshu/go/internal/contract/str"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -148,6 +148,14 @@ type BackfillRunner struct {
 	OwnerScopeV2Fn              func(ctx context.Context) (complete bool, filled int64, err error)
 	AssetOwnedEvaluationEnabled bool
 	Logger                      *slog.Logger
+	// ExtractVulnCatalogKeys derives catalog keys from loaded envelopes. It
+	// is injected (production: the evidence extractor) because the extractor
+	// is reducer logic the storage layer must not import. A nil extractor
+	// fails the step closed.
+	ExtractVulnCatalogKeys func([]facts.Envelope) ([]contractsupply.VulnCatalogPackageKey, []contractsupply.VulnCatalogCPEKey, []string)
+	// ExtractAssetKeys derives asset keys from loaded envelopes, injected
+	// for the same reason. A nil extractor fails the step closed.
+	ExtractAssetKeys func([]facts.Envelope) ([]contractsupply.AssetDependencyKey, []contractsupply.AssetCPEKey)
 }
 
 // WithAssetOwnedEvaluationEnabled enables or disables Phase 3
@@ -253,7 +261,10 @@ func (r BackfillRunner) stepVulnCatalog(ctx context.Context, afterScope string) 
 		if err != nil {
 			return rep, fmt.Errorf("load catalog facts for %s/%s: %w", p.scopeID, p.generationID, err)
 		}
-		pkgKeys, cpeKeys, _ := supplychaincore.ExtractVulnCatalogKeys(envelopes)
+		if r.ExtractVulnCatalogKeys == nil {
+			return rep, fmt.Errorf("backfill catalog facts for %s/%s: vuln catalog extractor is not wired", p.scopeID, p.generationID)
+		}
+		pkgKeys, cpeKeys, _ := r.ExtractVulnCatalogKeys(envelopes)
 		written, _, err := r.Store.SyncVulnCatalogIndex(ctx, p.scopeID, p.generationID, pkgKeys, cpeKeys)
 		if err != nil {
 			return rep, err
@@ -300,8 +311,8 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 		fenced       bool
 	)
 	for _, p := range pairs {
-		if !supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) ||
-			(protectionEngaged && supplychaincore.IsNonDerivedScannerWorkerScope(p.scopeID)) {
+		if !contractsupply.IsAssetDirtyTriggerScope(p.scopeID) ||
+			(protectionEngaged && contractsupply.IsNonDerivedScannerWorkerScope(p.scopeID)) {
 			last = p
 			hasCompleted = true
 			continue
@@ -352,7 +363,10 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 			}
 			envelopes = append(envelopes, attached...)
 		}
-		depKeys, cpeKeys := supplychaincore.ExtractAssetKeys(envelopes)
+		if r.ExtractAssetKeys == nil {
+			return rep, fmt.Errorf("backfill asset facts for %s/%s: asset extractor is not wired", p.scopeID, p.generationID)
+		}
+		depKeys, cpeKeys := r.ExtractAssetKeys(envelopes)
 		written, _, syncFenced, err := r.Store.syncAssetKeys(ctx, p.scopeID, p.generationID, depKeys, cpeKeys)
 		if err != nil {
 			return rep, err
@@ -378,37 +392,6 @@ func (r BackfillRunner) stepAssetKeys(ctx context.Context, afterScope string) (B
 		}
 	}
 	return rep, nil
-}
-
-func isOCIBackfillScope(scopeID string) bool {
-	s := strings.TrimSpace(scopeID)
-	return strings.HasPrefix(s, "oci_registry") || strings.HasPrefix(s, "oci-registry") || strings.HasPrefix(s, "oci://")
-}
-
-func loadOCIAttachedSBOMEnvelopes(ctx context.Context, q db.Queryer, ociEnvelopes []facts.Envelope) ([]facts.Envelope, error) {
-	seenDigest := make(map[string]struct{})
-	var digests []string
-	for _, env := range ociEnvelopes {
-		for _, key := range []string{"digest", "resolved_digest", "subject_digest", "referrer_digest"} {
-			if d := str.PayloadStr(env.Payload, key); d != "" {
-				if _, ok := seenDigest[d]; !ok {
-					seenDigest[d] = struct{}{}
-					digests = append(digests, d)
-				}
-			}
-		}
-	}
-	if len(digests) == 0 {
-		return nil, nil
-	}
-	docIDs, err := queryStringColumn(ctx, q, loadAttachedDocumentIDsByDigestSQL, array.Of(digests))
-	if err != nil {
-		return nil, err
-	}
-	if len(docIDs) == 0 {
-		return nil, nil
-	}
-	return queryFactEnvelopes(ctx, q, loadActiveSBOMComponentsByDocSQL, array.Of(docIDs))
 }
 
 func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope string) (BackfillStepReport, error) {
@@ -438,8 +421,8 @@ func (r BackfillRunner) stepAssetOwnedEval(ctx context.Context, afterScope strin
 	scopes := make([]string, 0, len(pairs))
 	var last scopeGenPair
 	for _, p := range pairs {
-		if supplychaincore.IsAssetDirtyTriggerScope(p.scopeID) &&
-			(!protectionEngaged || !supplychaincore.IsNonDerivedScannerWorkerScope(p.scopeID)) {
+		if contractsupply.IsAssetDirtyTriggerScope(p.scopeID) &&
+			(!protectionEngaged || !contractsupply.IsNonDerivedScannerWorkerScope(p.scopeID)) {
 			scopes = append(scopes, p.scopeID)
 		}
 		last = p

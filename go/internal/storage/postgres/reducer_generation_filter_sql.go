@@ -4,8 +4,8 @@
 package postgres
 
 import (
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // activeFactWorkItemsScopeStateCTE resolves each scope's active generation once
@@ -202,12 +202,12 @@ var supersedeInactiveReducerGenerationsPredicate = `stale.stage = 'reducer'
 // row that terminalizes and the row that fences hand-out.
 var supplyChainFanOutDebtSpareSQL = `NOT (
         stale.domain = '` + string(reducercontract.DomainSupplyChainImpact) + `'
-        AND COALESCE(stale.payload->>'` + supplychaincore.PayloadKeyTrigger + `', '') <> '` + supplychaincore.TriggerManifestDependency + `'
+        AND COALESCE(stale.payload->>'` + contractsupply.PayloadKeyTrigger + `', '') <> '` + contractsupply.TriggerManifestDependency + `'
         AND (
-          COALESCE(stale.payload->>'` + supplychaincore.PayloadKeyFanOutOwed + `', '') = 'true'
+          COALESCE(stale.payload->>'` + contractsupply.PayloadKeyFanOutOwed + `', '') = 'true'
           OR CASE
-               WHEN jsonb_typeof(stale.payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `') = 'array'
-               THEN jsonb_array_length(stale.payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `') > 0
+               WHEN jsonb_typeof(stale.payload->'` + contractsupply.PayloadKeyFanOutRemaining + `') = 'array'
+               THEN jsonb_array_length(stale.payload->'` + contractsupply.PayloadKeyFanOutRemaining + `') > 0
                ELSE FALSE
              END
         )

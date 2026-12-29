@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
@@ -18,7 +20,7 @@ import (
 const
 
 // PayloadKeyFullPassMarker is the work-item payload key of the marker.
-PayloadKeyFullPassMarker = "full_pass_marker"
+PayloadKeyFullPassMarker = contractsupply.PayloadKeyFullPassMarker
 
 // FullPassMarkerGenerationKey defines a supply-chain domain constant in the core package.
 const

@@ -10,7 +10,8 @@ import (
 	"log/slog"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -79,7 +80,7 @@ type winnersFullSweepLoop struct {
 func (s SupplyChainImpactWinnersStore) sweepWinnersFull(
 	ctx context.Context,
 	req winnersFullSweepRequest,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	loop := winnersFullSweepLoop{
 		step: func(ctx context.Context, budget int64) (winnersFullSweepOutcome, error) {
 			return s.stepWinnersFullSweep(ctx, req, budget)
@@ -101,7 +102,7 @@ func (s SupplyChainImpactWinnersStore) logger() *slog.Logger {
 }
 
 // run is the call loop; see the file comment.
-func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+func (l winnersFullSweepLoop) run(ctx context.Context) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	budget := WinnersFullSweepMinCopies
 	if l.pinned > 0 {
 		budget = l.pinned
@@ -110,7 +111,7 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 	var waited time.Duration
 	for {
 		if err := ctx.Err(); err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, fmt.Errorf("bounded full winners sweep: %w", err)
+			return contractsupply.SupplyChainImpactWinnersResweep{}, fmt.Errorf("bounded full winners sweep: %w", err)
 		}
 		started := time.Now()
 		out, err := l.runStep(ctx, budget)
@@ -118,7 +119,7 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 		if err != nil {
 			next, retry, err := l.retryBudget(ctx, err, budget)
 			if !retry {
-				return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+				return contractsupply.SupplyChainImpactWinnersResweep{}, err
 			}
 			budget = next
 			continue
@@ -169,11 +170,11 @@ func (l winnersFullSweepLoop) run(ctx context.Context) (supplychaincore.SupplyCh
 			if busy >= winnersFullSweepLockRetries {
 				l.instruments.RecordSupplyChainImpactWinnersFullSweepLockWait(ctx, waited, false)
 				l.instruments.RecordSupplyChainImpactWinnersFullSweepSkipped(ctx, out.SkipReason)
-				return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true}, nil
+				return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true}, nil
 			}
 			waitStart := time.Now()
 			if err := waitWinnersFullSweepRetry(ctx); err != nil {
-				return supplychaincore.SupplyChainImpactWinnersResweep{}, err
+				return contractsupply.SupplyChainImpactWinnersResweep{}, err
 			}
 			waited += time.Since(waitStart)
 			continue

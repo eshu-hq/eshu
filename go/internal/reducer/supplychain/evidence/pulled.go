@@ -7,11 +7,10 @@ import (
 	"sort"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
@@ -20,81 +19,7 @@ import (
 
 // SupplyChainImpactFactFilter bounds active evidence loading for one impact
 // reducer intent.
-type SupplyChainImpactFactFilter struct {
-	PackageIDs []string
-	// SeedPackageIDs carries the affected_package package_ids of seed
-	// vulnerabilities only (#11097). The storage reader binds it to consumer,
-	// anchor, and suppression probes alongside PackageIDs, while
-	// affected_package_package_id and foreign_key_guard bind PackageIDs alone,
-	// so a seeded vulnerability discovers its consumers without pulling
-	// unrelated vulnerabilities sharing the package. Nil/empty keeps the prior
-	// semantics.
-	SeedPackageIDs []string
-	PURLs          []string
-	// SeedPURLs is the PURL twin of SeedPackageIDs (#11097): bound alongside
-	// PURLs for consumer, SBOM, version, and suppression probes, excluded from
-	// affected_package_purl and foreign_key_guard.
-	SeedPURLs []string
-	CVEIDs    []string
-	// UpstreamCVEIDs is the CVE ids loaded distro records name in their upstream
-	// lists (#9914). They load only the KEV and EPSS facts and the suppressions for
-	// those CVEs, never their cve, affected_package or affected_product facts, so
-	// an OS finding takes severity only from the record that decided it until the
-	// full widening is measured. The arm a CVE takes depends on the loaded set, not
-	// on arrival order or the fact that triggered the pass: a CVE with any loaded
-	// CVE-keyed fact is in CVEIDs, and one named only by an upstream list is here.
-	UpstreamCVEIDs []string
-	// AliasIDs is the advisory ids loaded vulnerability.cve records name in
-	// their typed aliases lists (#10407). Unlike the upstream arm, alias ids
-	// load the full vulnerability.cve facts (identity, status, and edges)
-	// for those ids: the until-stable loop iterates them to a fixed point so
-	// the grouping pass computes over a closed alias graph. The aliased
-	// record's affected_package facts load through the existing package and
-	// CVE arms when its CVE key enters the filter on the next round,
-	// mirroring the upstream signal arm's discipline (#9994).
-	AliasIDs []string
-	// AdvisoryIDs binds both the top-level exact-match predicate and the
-	// normalized suppression-scope predicate. It is populated alongside
-	// CVEIDs because supplyChainCVEID prefers cve_id over advisory_id when
-	// both are present.
-	AdvisoryIDs     []string
-	SubjectDigests  []string
-	DocumentIDs     []string
-	ProductCriteria []string
-	// SeedProductCriteria carries the affected_product criteria of seed-CVE
-	// rows only (#11087). The storage reader binds it to the
-	// sbom_component_cpe probe alongside ProductCriteria, while the
-	// affected_product_criteria probe binds ProductCriteria alone, so a
-	// seeded CVE's criteria still discover in-scope components (hop B)
-	// without letting a transitive row's criteria pull another CVE's
-	// product rows (hop >= 2). Nil/empty keeps the production semantic:
-	// ProductCriteria drives both probes, exactly as derived.
-	SeedProductCriteria []string
-	RepositoryIDs       []string
-	FileRepositoryIDs   []string
-	ImageRefs           []string
-	// FileFold, when set, asks the loader to fold the parser file envelopes it
-	// resolves into the fold instead of returning them, so their decoded
-	// payloads are not retained for the pass (#9781). A loader that ignores it
-	// returns the envelopes and the pass reads them as before. The fold is
-	// pass-local state, set per load by the handler and never part of the
-	// filter's identity.
-	FileFold *reach.FileReachabilityFold
-	// PayloadBytesLimit, when positive, is how many raw payload bytes this call
-	// may keep decoded before the loader stops fetching more payload pages. The
-	// handler sets it to what is left of the pass's byte budget, so the first
-	// round, which carries the heaviest branches, is bounded page by page rather
-	// than after the load returns (#9781). The page that crosses the limit is
-	// kept and the loader returns what it has; the pass is then partial under
-	// the evidence_budget cause. Zero means unlimited.
-	PayloadBytesLimit int64
-	// AssetOwnedOnly restricts active evidence loading to own/attached asset
-	// evidence so fleet-wide foreign consumer branches do not consume budget
-	// during asset-owned evaluation (#11943 Stage 2B-1).
-	AssetOwnedOnly bool
-	// OwnerScopeID identifies the owning asset scope when AssetOwnedOnly is set.
-	OwnerScopeID string
-}
+type SupplyChainImpactFactFilter = contractsupply.SupplyChainImpactFactFilter
 
 // FanOutStampSentinelExported executes supply-chain reducer logic in the evidence package.
 // fanOutStampSentinel reports whether the stamped set is the unbounded marker.
@@ -182,17 +107,7 @@ func FanOutStampCVEIDs(intent reducercontract.Intent) []string {
 // stays nil), so stores that never installed policy keep draining exactly
 // as before protection existed. A registered-but-broken authority still
 // fail-closes through the coverage-reason path, never through this flag.
-type AuthorizedSupplyChainImpactLoad struct {
-	ProtectionEngaged                bool
-	StaticEnvelopes                  []facts.Envelope
-	Targets                          []evaluate.AuthorizedScanImpactEvidence
-	ScanPublications                 []writer.ScanImpactPublicationWitness
-	StaticAdvisoryEvidence           []writer.ProtectedStaticImpactPublicAdvisoryEvidence
-	StaticNonAdvisoryEvidenceFactIDs []string
-	SuppressionEnvelopes             []facts.Envelope
-	Complete                         bool
-	CoverageReason                   string
-}
+type AuthorizedSupplyChainImpactLoad = facts.AuthorizedSupplyChainImpactLoad
 
 // restrictManifestFilterToScope unions the finding-row seeds into a manifest
 // filter derived from scope envelopes while preserving each seed's normalized
@@ -271,8 +186,8 @@ type SupplyChainImpactBoundsOutcome struct {
 // IsSecurityAlertScopeID executes supply-chain reducer logic in the evidence package.
 func IsSecurityAlertScopeID(scopeID string) bool {
 	s := strings.TrimSpace(scopeID)
-	return strings.HasPrefix(s, securityAlertScopePrefix) ||
-		strings.HasPrefix(s, securityAlertDashPrefix)
+	return strings.HasPrefix(s, SecurityAlertScopePrefix) ||
+		strings.HasPrefix(s, SecurityAlertDashPrefix)
 }
 
 // FanOutOwed reports whether the intent's item carries the owed marker: a
@@ -285,7 +200,7 @@ func FanOutOwed(intent reducercontract.Intent) bool {
 // FanOutStampSentinel stands in for the whole changed set when it exceeds
 // FanOutOriginCVEIDCap. A sentinel stamp always reruns: no pass may prove
 // itself disjoint from an unbounded change.
-const FanOutStampSentinel = "*"
+const FanOutStampSentinel = contractsupply.FanOutStampSentinel
 
 // PayloadKeyFanOutOrigin defines a supply-chain domain constant in the evidence package.
 const
@@ -293,14 +208,14 @@ const
 // PayloadKeyFanOutOrigin is the work-item payload key a fan-out reopen
 // stamps. A pass that finds it is one hop from the pass that changed the
 // write and does not fan out again; it consumes the stamp.
-PayloadKeyFanOutOrigin = "fanout_origin"
+PayloadKeyFanOutOrigin = contractsupply.PayloadKeyFanOutOrigin
 
 // FanOutStampCVEKey is the fanout_origin stamp key carrying the sorted,
 // de-duplicated CVE ids the committing pass changed (#9740). A stamped pass
 // compares the CVEs it derived with this set after its writer commit and
 // before its acknowledgement: disjoint means the flagged change cannot affect
 // what it wrote, so it clears its replay flag instead of rerunning.
-const FanOutStampCVEKey = "cves"
+const FanOutStampCVEKey = contractsupply.FanOutStampCVEKey
 
 // The accessors the fan-out reads off the claiming item's payload: its origin
 // stamp, its owed marker, and the one-hop decision they imply. Split out of
@@ -348,4 +263,4 @@ const
 // commit happened and the fan-out it owes has not finished, so a retry knows
 // whether an earlier attempt committed. The fan-out clears it when the last
 // holder is reopened.
-PayloadKeyFanOutOwed = "fanout_owed"
+PayloadKeyFanOutOwed = contractsupply.PayloadKeyFanOutOwed

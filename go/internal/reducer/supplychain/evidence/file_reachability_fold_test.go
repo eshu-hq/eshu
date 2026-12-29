@@ -238,11 +238,15 @@ func TestFileReachabilityFoldCloneAndReplaceFromIsolatesFailedAttempt(t *testing
 	// Failed attempt mutates its clone with both failedOnly and shared rows,
 	// then aborts without calling ReplaceFrom.
 	failedAttempt := fold.Clone()
+	failedAdder, ok := failedAttempt.(interface{ Add(facts.Envelope) bool })
+	if !ok {
+		t.Fatal("failedAttempt does not implement Add")
+	}
 	for _, env := range failedOnly {
-		failedAttempt.Add(env)
+		failedAdder.Add(env)
 	}
 	for _, env := range shared {
-		failedAttempt.Add(env)
+		failedAdder.Add(env)
 	}
 
 	// Original fold must be byte-for-byte unaffected by failedAttempt mutations.
@@ -269,15 +273,19 @@ func TestFileReachabilityFoldCloneAndReplaceFromIsolatesFailedAttempt(t *testing
 	// still fold (not suppressed by failedAttempt.seen) and ReplaceFrom commits
 	// only the retry attempt's state.
 	retryAttempt := fold.Clone()
+	retryAdder, ok := retryAttempt.(interface{ Add(facts.Envelope) bool })
+	if !ok {
+		t.Fatal("retryAttempt does not implement Add")
+	}
 	for _, env := range shared {
-		got := retryAttempt.Add(env)
+		got := retryAdder.Add(env)
 		want := !env.IsTombstone
 		if got != want {
 			t.Fatalf("retryAttempt.Add(%s) = %t, want %t (failed attempt must not suppress retry)", env.FactID, got, want)
 		}
 	}
 	for _, env := range retryOnly {
-		retryAttempt.Add(env)
+		retryAdder.Add(env)
 	}
 	fold.ReplaceFrom(retryAttempt)
 

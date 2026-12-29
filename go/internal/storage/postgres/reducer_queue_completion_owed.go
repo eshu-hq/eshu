@@ -10,9 +10,9 @@ import (
 	"time"
 
 	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
 	ociidentity "github.com/eshu-hq/eshu/go/internal/contract/oci/identity"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // markCICDCompletionOwedQuery sets the completion-owed marker and earliest

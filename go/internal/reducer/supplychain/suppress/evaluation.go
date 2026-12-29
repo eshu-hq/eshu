@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
@@ -25,28 +27,28 @@ const
 // SupplyChainSuppressionStateNotAffected means a VEX or operator-policy
 // suppression asserts the finding is not exploitable in this context.
 // Hidden from the default API view but available with include_suppressed.
-SupplyChainSuppressionStateNotAffected scfinding.SupplyChainSuppressionState = "not_affected"
+SupplyChainSuppressionStateNotAffected = contractsupply.SupplyChainSuppressionStateNotAffected
 
 // SupplyChainSuppressionStateAcceptedRisk defines a supply-chain domain constant in the suppress package.
 const
 
 // SupplyChainSuppressionStateAcceptedRisk means an operator has accepted
 // the residual risk. Hidden from the default view; explanation preserved.
-SupplyChainSuppressionStateAcceptedRisk scfinding.SupplyChainSuppressionState = "accepted_risk"
+SupplyChainSuppressionStateAcceptedRisk = contractsupply.SupplyChainSuppressionStateAcceptedRisk
 
 // SupplyChainSuppressionStateFalsePositive defines a supply-chain domain constant in the suppress package.
 const
 
 // SupplyChainSuppressionStateFalsePositive means an operator asserts the
 // finding is a false positive. Hidden from the default view.
-SupplyChainSuppressionStateFalsePositive scfinding.SupplyChainSuppressionState = "false_positive"
+SupplyChainSuppressionStateFalsePositive = contractsupply.SupplyChainSuppressionStateFalsePositive
 
 // SupplyChainSuppressionStateIgnored defines a supply-chain domain constant in the suppress package.
 const
 
 // SupplyChainSuppressionStateIgnored means a temporary operator ignore is
 // in effect. Hidden from the default view until expiration.
-SupplyChainSuppressionStateIgnored scfinding.SupplyChainSuppressionState = "ignored"
+SupplyChainSuppressionStateIgnored = contractsupply.SupplyChainSuppressionStateIgnored
 
 // SupplyChainSuppressionStateExpired defines a supply-chain domain constant in the suppress package.
 const
@@ -88,7 +90,7 @@ const
 // a retraction outranks every operator suppression (#9695). The materialized
 // view follows once the operator scope has re-derived; until then its older
 // copy can still override the source copy's state in the winners query.
-SupplyChainSuppressionStateAdvisoryRetracted scfinding.SupplyChainSuppressionState = "advisory_retracted"
+SupplyChainSuppressionStateAdvisoryRetracted = contractsupply.SupplyChainSuppressionStateAdvisoryRetracted
 
 // SupplyChainSuppressionStates returns every state the reducer can emit.
 func SupplyChainSuppressionStates() []scfinding.SupplyChainSuppressionState {
@@ -109,15 +111,7 @@ func SupplyChainSuppressionStates() []scfinding.SupplyChainSuppressionState {
 // hidden from the default API/MCP view (operator-asserted local
 // suppressions). Provider dismissals, expired suppressions, and scope
 // mismatches remain visible.
-func SupplyChainSuppressionHiddenStates() []scfinding.SupplyChainSuppressionState {
-	return []scfinding.SupplyChainSuppressionState{
-		SupplyChainSuppressionStateNotAffected,
-		SupplyChainSuppressionStateAcceptedRisk,
-		SupplyChainSuppressionStateFalsePositive,
-		SupplyChainSuppressionStateIgnored,
-		SupplyChainSuppressionStateAdvisoryRetracted,
-	}
-}
+var SupplyChainSuppressionHiddenStates = contractsupply.SupplyChainSuppressionHiddenStates
 
 // SupplyChainSuppressionStateIsHidden reports whether the state hides the
 // finding from the default view. Callers can still opt in via

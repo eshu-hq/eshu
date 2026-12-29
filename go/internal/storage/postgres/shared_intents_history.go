@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	codecallcontract "github.com/eshu-hq/eshu/go/internal/contract/code/call"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 

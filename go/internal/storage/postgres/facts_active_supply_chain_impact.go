@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
@@ -63,7 +64,7 @@ func lowerCleanedStringFilterValues(values []string) []string {
 // reports whether the suppression tail was truncated.
 func (s FactStore) ListActiveSupplyChainImpactFacts(
 	ctx context.Context,
-	filter supplychaincore.SupplyChainImpactFactFilter,
+	filter contractsupply.SupplyChainImpactFactFilter,
 ) ([]facts.Envelope, bool, error) {
 	envelopes, stats, err := s.ListActiveSupplyChainImpactFactsWithStats(ctx, filter)
 	return envelopes, stats.SuppressionTruncated, err
@@ -82,9 +83,9 @@ func (s FactStore) ListActiveSupplyChainImpactFacts(
 // state.
 func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 	ctx context.Context,
-	filter supplychaincore.SupplyChainImpactFactFilter,
-) ([]facts.Envelope, supplychaincore.SupplyChainImpactActiveEvidenceLoadStats, error) {
-	var stats supplychaincore.SupplyChainImpactActiveEvidenceLoadStats
+	filter contractsupply.SupplyChainImpactFactFilter,
+) ([]facts.Envelope, contractsupply.SupplyChainImpactActiveEvidenceLoadStats, error) {
+	var stats contractsupply.SupplyChainImpactActiveEvidenceLoadStats
 	if s.database == nil {
 		return nil, stats, fmt.Errorf("fact store database is required")
 	}
@@ -105,9 +106,9 @@ func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 			return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
 		},
 		func(attemptCtx context.Context, queryer db.Queryer) error {
-			var attemptStats supplychaincore.SupplyChainImpactActiveEvidenceLoadStats
+			var attemptStats contractsupply.SupplyChainImpactActiveEvidenceLoadStats
 			attemptFilter := filter
-			var attemptFold *supplychaincore.FileReachabilityFold
+			var attemptFold contractsupply.FileFoldSnapshot
 			if filter.FileFold != nil {
 				if lsnReader != nil {
 					attemptFold = filter.FileFold.Clone()
@@ -146,7 +147,7 @@ func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 		},
 	)
 	if err != nil {
-		return nil, supplychaincore.SupplyChainImpactActiveEvidenceLoadStats{}, err
+		return nil, contractsupply.SupplyChainImpactActiveEvidenceLoadStats{}, err
 	}
 	s.recordSupplyChainImpactLoad(ctx, filter, stats)
 	return loaded, stats, nil
@@ -177,8 +178,8 @@ type supplyChainImpactResolvedIDs struct {
 func (s FactStore) resolveSupplyChainImpactFactIDs(
 	ctx context.Context,
 	queryer db.Queryer,
-	filter supplychaincore.SupplyChainImpactFactFilter,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	filter contractsupply.SupplyChainImpactFactFilter,
+	stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) (supplyChainImpactResolvedIDs, error) {
 	values := supplyChainImpactParamValues(filter)
 	for _, resolution := range []struct {
@@ -278,7 +279,7 @@ func (s FactStore) resolveSupplyChainImpactFactIDs(
 // cleanly on foreign_key_guard when active simultaneously. Every other branch
 // keeps the union, and seam-off (all seed lists empty) returns the shared map
 // unchanged. The copy keeps the shared map immutable for the other branches.
-func supplyChainImpactBranchValues(branch factimpact.Branch, values map[factimpact.Param]any, filter supplychaincore.SupplyChainImpactFactFilter) map[factimpact.Param]any {
+func supplyChainImpactBranchValues(branch factimpact.Branch, values map[factimpact.Param]any, filter contractsupply.SupplyChainImpactFactFilter) map[factimpact.Param]any {
 	rebindCriteria := len(filter.SeedProductCriteria) > 0 &&
 		(branch.Name == factimpact.BranchAffectedProductCriteria || branch.Name == factimpact.BranchForeignKeyGuard)
 	rebindPackages := (len(filter.SeedPackageIDs) > 0 || len(filter.SeedPURLs) > 0) &&
@@ -312,7 +313,7 @@ func supplyChainImpactBranchValues(branch factimpact.Branch, values map[factimpa
 // affected_package_package_id, affected_package_purl, and foreign_key_guard to
 // the owned/exempt lists alone. With both seams off all seed lists are empty
 // and every union equals its base list.
-func supplyChainImpactParamValues(filter supplychaincore.SupplyChainImpactFactFilter) map[factimpact.Param]any {
+func supplyChainImpactParamValues(filter contractsupply.SupplyChainImpactFactFilter) map[factimpact.Param]any {
 	packageIDs := unionSupplyChainImpactStrings(filter.PackageIDs, filter.SeedPackageIDs)
 	purls := unionSupplyChainImpactStrings(filter.PURLs, filter.SeedPURLs)
 	return map[factimpact.Param]any{
@@ -360,7 +361,7 @@ func supplyChainImpactBranchStatements(
 	queryer db.Queryer,
 	branch factimpact.Branch,
 	values map[factimpact.Param]any,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) ([]supplyChainImpactBranchRow, error) {
 	run := func(bound map[factimpact.Param]any) ([]supplyChainImpactBranchRow, error) {
 		started := time.Now()
@@ -368,7 +369,7 @@ func supplyChainImpactBranchStatements(
 		if err != nil {
 			return nil, err
 		}
-		stats.Branches = append(stats.Branches, supplychaincore.SupplyChainImpactActiveEvidenceBranchStat{
+		stats.Branches = append(stats.Branches, contractsupply.SupplyChainImpactActiveEvidenceBranchStat{
 			Branch: branch.Name, Rows: len(rows), Duration: time.Since(started),
 		})
 		return rows, nil
@@ -430,7 +431,7 @@ func (s FactStore) resolveSupplyChainImpactScopes(
 	ctx context.Context,
 	queryer db.Queryer,
 	repositoryIDs []string,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) ([]string, []string, error) {
 	if len(repositoryIDs) == 0 {
 		return nil, nil, nil
@@ -453,13 +454,13 @@ func (s FactStore) resolveSupplyChainImpactScopes(
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("list active supply chain impact facts: resolve scopes: %w", err)
 	}
-	stats.Branches = append(stats.Branches, supplychaincore.SupplyChainImpactActiveEvidenceBranchStat{
-		Branch: supplychaincore.SupplyChainImpactActiveEvidenceScopeResolution, Rows: len(scopes), Duration: time.Since(started),
+	stats.Branches = append(stats.Branches, contractsupply.SupplyChainImpactActiveEvidenceBranchStat{
+		Branch: contractsupply.SupplyChainImpactActiveEvidenceScopeResolution, Rows: len(scopes), Duration: time.Since(started),
 	})
 	return scopes, generations, nil
 }
 
-func normalizeSupplyChainImpactFactFilter(filter *supplychaincore.SupplyChainImpactFactFilter) {
+func normalizeSupplyChainImpactFactFilter(filter *contractsupply.SupplyChainImpactFactFilter) {
 	filter.PackageIDs = cleanStringFilterValues(filter.PackageIDs)
 	filter.SeedPackageIDs = cleanStringFilterValues(filter.SeedPackageIDs)
 	filter.PURLs = cleanStringFilterValues(filter.PURLs)
@@ -477,7 +478,7 @@ func normalizeSupplyChainImpactFactFilter(filter *supplychaincore.SupplyChainImp
 	filter.ImageRefs = cleanStringFilterValues(filter.ImageRefs)
 }
 
-func supplyChainImpactFactFilterEmpty(filter supplychaincore.SupplyChainImpactFactFilter) bool {
+func supplyChainImpactFactFilterEmpty(filter contractsupply.SupplyChainImpactFactFilter) bool {
 	return len(filter.PackageIDs) == 0 && len(filter.SeedPackageIDs) == 0 &&
 		len(filter.PURLs) == 0 && len(filter.SeedPURLs) == 0 &&
 		len(filter.CVEIDs) == 0 && len(filter.UpstreamCVEIDs) == 0 && len(filter.AliasIDs) == 0 && len(filter.AdvisoryIDs) == 0 && len(filter.SubjectDigests) == 0 &&

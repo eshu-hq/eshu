@@ -4,7 +4,7 @@
 package postgres
 
 import (
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 // Batch-claim step-1 precomputed gate CTEs (#10565).

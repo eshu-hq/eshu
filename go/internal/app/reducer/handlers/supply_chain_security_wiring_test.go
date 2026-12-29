@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package handlers
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+
+	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
+
+// wiringTestDB opens read-only repeatable-read snapshots like the reducer's
+// instrumented database, without touching a live cluster.
+type wiringTestDB struct{ db.ExecQueryer }
+
+func (wiringTestDB) Begin(context.Context) (db.Transaction, error) {
+	return nil, sql.ErrConnDone
+}
+
+func (wiringTestDB) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
+	return nil, sql.ErrConnDone
+}
+
+// wiringTestFence is an LSN-fenced standby reader for construction tests: the
+// builder stores the fence without consulting it, so the fake only proves the
+// rewire assignment runs without failing.
+type wiringTestFence struct{}
+
+func (wiringTestFence) ReadAtOrAfterLSN(context.Context, string, func(context.Context, db.Queryer) error) error {
+	return nil
+}
+
+// TestSupplyChainSecurityHandlersWireTheAuthorizedLoader pins the loader half
+// of BuildSupplyChainSecurityHandlers. A snapshot-capable database builds the
+// loader and registers it; a nil database builds none (the rewire guard skips
+// a nil loader); a fenced fact store rewires the loader instead of failing.
+func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
+	t.Parallel()
+
+	built := BuildSupplyChainSecurityHandlers(wiringTestDB{}, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	loader, ok := built.SupplyChainImpactAuthorizedEvidenceLoader.(*postgres.AuthorizedSupplyChainImpactEvidenceLoader)
+	if !ok || loader == nil {
+		t.Fatalf("loader = %T, want *postgres.AuthorizedSupplyChainImpactEvidenceLoader", built.SupplyChainImpactAuthorizedEvidenceLoader)
+	}
+	if !built.RequireSupplyChainImpactAuthorizedEvidenceLoader {
+		t.Fatal("RequireSupplyChainImpactAuthorizedEvidenceLoader = false, want the loader registered")
+	}
+
+	fencedStore := postgres.FactStore{}.WithLSNFencedReader(wiringTestFence{})
+	fenced := BuildSupplyChainSecurityHandlers(wiringTestDB{}, *fencedStore, nil, appgraph.EndpointPresenceWirings{}, nil)
+	if fenced.SupplyChainImpactAuthorizedEvidenceLoader == nil {
+		t.Fatal("fenced loader is nil, want the rewired loader")
+	}
+
+	bare := BuildSupplyChainSecurityHandlers(nil, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
+	if bare.SupplyChainImpactAuthorizedEvidenceLoader != nil {
+		t.Fatalf("loader = %T with a nil database, want nil", bare.SupplyChainImpactAuthorizedEvidenceLoader)
+	}
+}

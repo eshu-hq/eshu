@@ -10,11 +10,12 @@ import (
 	"log/slog"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -111,7 +112,7 @@ func (s SupplyChainImpactWinnersStore) runKeyedOrFull(
 	tx db.Transaction,
 	bounds winnersChunkBounds,
 	tickStamp time.Time,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) (escapeReason string, err error) {
 	// The identifier set is built, and the cap checked, in this order on purpose:
 	// the cap counts distinct identifiers, which exist only after the scope rows
@@ -221,7 +222,7 @@ func (s SupplyChainImpactWinnersStore) runKeyedActiveFactsPhase(
 	ctx context.Context,
 	tx db.Transaction,
 	bounds winnersChunkBounds,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) (winnersChunkOutcome, error) {
 	var chunk winnersChunkOutcome
 	var kept, scanned int64
@@ -267,9 +268,9 @@ func (s SupplyChainImpactWinnersStore) runKeyedActiveFactsPhase(
 	result.ChunkScannedCopies = scanned
 	result.ChunkTruncatedBy = winnersChunkTruncatedBy(chunk)
 	if chunk.keyPresenceProbe {
-		result.ProbeVariant = supplychaincore.WinnersProbeVariantTop1
+		result.ProbeVariant = contractsupply.WinnersProbeVariantTop1
 	} else {
-		result.ProbeVariant = supplychaincore.WinnersProbeVariantFallback
+		result.ProbeVariant = contractsupply.WinnersProbeVariantFallback
 	}
 	return chunk, nil
 }

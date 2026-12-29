@@ -48,8 +48,12 @@ func (l *delegatedReachabilityLoader) ListActiveSupplyChainImpactFacts(
 ) ([]facts.Envelope, bool, error) {
 	l.activeCalls++
 	if len(filter.FileRepositoryIDs) > 0 && filter.FileFold != nil {
+		fileAdder, ok := filter.FileFold.(interface{ Add(facts.Envelope) bool })
+		if !ok {
+			return nil, false, errors.New("delegated loader: file fold snapshot does not implement Add")
+		}
 		for _, env := range l.activeFiles {
-			filter.FileFold.Add(env)
+			fileAdder.Add(env)
 		}
 	}
 	return l.stubSupplyChainImpactFactLoader.ListActiveSupplyChainImpactFacts(ctx, filter)

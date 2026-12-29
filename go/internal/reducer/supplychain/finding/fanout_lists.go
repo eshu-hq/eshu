@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -19,7 +21,7 @@ import (
 // sorted subset of fanout_remaining that came from SBOM-product holder
 // discovery (#11743), so continuation claims keep prefiltering and reopening
 // those scopes with the unbounded sentinel stamp (["*"]).
-const PayloadKeyFanOutSBOMRemaining = "fanout_sbom_remaining"
+const PayloadKeyFanOutSBOMRemaining = contractsupply.PayloadKeyFanOutSBOMRemaining
 
 // fanOutStringListPayload decodes a sorted, de-duplicated string list stored
 // under key on the intent payload (round-tripped through JSON as []any).

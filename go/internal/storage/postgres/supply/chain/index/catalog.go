@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -111,8 +112,8 @@ ORDER BY fact.fact_id`
 func (s Store) SyncVulnCatalogIndex(
 	ctx context.Context,
 	scopeID, generationID string,
-	pkgKeys []supplychaincore.VulnCatalogPackageKey,
-	cpeKeys []supplychaincore.VulnCatalogCPEKey,
+	pkgKeys []contractsupply.VulnCatalogPackageKey,
+	cpeKeys []contractsupply.VulnCatalogCPEKey,
 ) (written, deleted int64, err error) {
 	if s.DB == nil {
 		return 0, 0, errors.New("catalog/asset index store database is required")
@@ -231,8 +232,8 @@ type matchedCatalogRow struct {
 // vulnerability.cve envelopes.
 func (s Store) LoadMatchingCatalogEnvelopes(
 	ctx context.Context,
-	depKeys []supplychaincore.AssetDependencyKey,
-	cpeKeys []supplychaincore.AssetCPEKey,
+	depKeys []contractsupply.AssetDependencyKey,
+	cpeKeys []contractsupply.AssetCPEKey,
 ) ([]facts.Envelope, error) {
 	if s.DB == nil {
 		return nil, errors.New("catalog/asset index store database is required")

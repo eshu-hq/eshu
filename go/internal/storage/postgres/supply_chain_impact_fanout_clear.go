@@ -9,8 +9,9 @@ import (
 	"errors"
 	"fmt"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 // clearSupplyChainImpactReplayFlagQuery clears one item's
@@ -127,10 +128,10 @@ func (s SupplyChainImpactFanOutStore) ClearReplayFlagIfStampSeen(
 // FALSE, as the plain equality did, so a corrupt stamp never errors the clear
 // or the state write.
 func fanOutStampSeenSQL(seenArg, ignoreTokenArg string) string {
-	stored := `payload->'` + supplychaincore.PayloadKeyFanOutOrigin + `'`
+	stored := `payload->'` + contractsupply.PayloadKeyFanOutOrigin + `'`
 	return `(CASE WHEN jsonb_typeof(` + stored + `) = 'object'
                   THEN (CASE WHEN ` + ignoreTokenArg + `
-                             THEN (` + stored + `) - '` + supplychaincore.FanOutStampFencingTokenKey + `'
+                             THEN (` + stored + `) - '` + contractsupply.FanOutStampFencingTokenKey + `'
                              ELSE ` + stored + ` END) = ` + seenArg + `
                   ELSE FALSE END)`
 }
@@ -145,7 +146,7 @@ func fanOutStampSeenJSON(seen map[string]any, ignoreToken bool) ([]byte, error) 
 	}
 	identity := make(map[string]any, len(seen))
 	for key, value := range seen {
-		if key != supplychaincore.FanOutStampFencingTokenKey {
+		if key != contractsupply.FanOutStampFencingTokenKey {
 			identity[key] = value
 		}
 	}

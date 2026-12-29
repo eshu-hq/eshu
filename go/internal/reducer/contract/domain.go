@@ -15,235 +15,227 @@ const (
 	// DomainAdvisoryGroupProjection projects qualifying supply-chain impact
 	// canonical winners into AdvisoryGroup anchor nodes linked from their
 	// Repository by AFFECTED_BY, one intent per advisory group (#10411).
-	DomainAdvisoryGroupProjection Domain = "advisory_group_projection"
+	DomainAdvisoryGroupProjection = contractdomain.DomainAdvisoryGroupProjection
 	// DomainAWSCloudImageMaterialization owns AWS image relationship materialization.
-	DomainAWSCloudImageMaterialization Domain = "aws_cloud_image_materialization"
+	DomainAWSCloudImageMaterialization = contractdomain.DomainAWSCloudImageMaterialization
 	// DomainAWSCloudRuntimeDrift owns AWS runtime drift correlation.
-	DomainAWSCloudRuntimeDrift Domain = "aws_cloud_runtime_drift"
+	DomainAWSCloudRuntimeDrift = contractdomain.DomainAWSCloudRuntimeDrift
 	// DomainAWSRelationshipMaterialization owns AWS relationship materialization.
-	DomainAWSRelationshipMaterialization Domain = "aws_relationship_materialization"
+	DomainAWSRelationshipMaterialization = contractdomain.DomainAWSRelationshipMaterialization
 	// DomainAWSResourceMaterialization owns AWS resource materialization.
-	DomainAWSResourceMaterialization Domain = "aws_resource_materialization"
+	DomainAWSResourceMaterialization = contractdomain.DomainAWSResourceMaterialization
 	// DomainAzureRelationshipMaterialization owns Azure relationship materialization.
-	DomainAzureRelationshipMaterialization Domain = "azure_relationship_materialization"
+	DomainAzureRelationshipMaterialization = contractdomain.DomainAzureRelationshipMaterialization
 	// DomainAzureResourceMaterialization owns Azure resource materialization.
-	DomainAzureResourceMaterialization Domain = "azure_resource_materialization"
+	DomainAzureResourceMaterialization = contractdomain.DomainAzureResourceMaterialization
 	// DomainCICDRunCorrelation owns CI/CD run correlation.
-	DomainCICDRunCorrelation Domain = "ci_cd_run_correlation"
+	DomainCICDRunCorrelation = contractdomain.DomainCICDRunCorrelation
 	// DomainCloudAssetResolution owns cloud asset resolution.
-	DomainCloudAssetResolution Domain = "cloud_asset_resolution"
+	DomainCloudAssetResolution = contractdomain.DomainCloudAssetResolution
 	// DomainCloudInventoryAdmission owns cloud inventory admission.
-	DomainCloudInventoryAdmission Domain = "cloud_inventory_admission"
+	DomainCloudInventoryAdmission = contractdomain.DomainCloudInventoryAdmission
 	// DomainCloudResourceOwnershipCorrelation correlates ECR repositories and
 	// Lambda functions to owning repositories with derived DERIVED_OWNED_BY
 	// provenance edges (#12462).
-	DomainCloudResourceOwnershipCorrelation Domain = "cloud_resource_ownership_correlation"
+	DomainCloudResourceOwnershipCorrelation = contractdomain.DomainCloudResourceOwnershipCorrelation
 	// DomainCloudSecurityFindingMaterialization owns normalized cloud security
 	// finding node materialization, cross-source deduplication, resource AFFECTS
 	// correlation, and per-source-service lifecycle retraction (#12405).
-	DomainCloudSecurityFindingMaterialization Domain = "cloud_security_finding_materialization"
+	DomainCloudSecurityFindingMaterialization = contractdomain.DomainCloudSecurityFindingMaterialization
 	// DomainCloudflareResourceMaterialization owns Cloudflare resource node
 	// materialization, cross-cloud origin correlation, and origin-bypass detection.
-	DomainCloudflareResourceMaterialization Domain = "cloudflare_resource_materialization"
+	DomainCloudflareResourceMaterialization = contractdomain.DomainCloudflareResourceMaterialization
 	// DomainCodeCallMaterialization owns code-call materialization.
-	DomainCodeCallMaterialization Domain = "code_call_materialization"
+	DomainCodeCallMaterialization = contractdomain.DomainCodeCallMaterialization
 	// DomainCodeDrifted owns drifted parallel-implementation materialization
 	// (epic #6833, child #6837).
-	DomainCodeDrifted Domain = "code_drifted"
+	DomainCodeDrifted = contractdomain.DomainCodeDrifted
 	// DomainCodeFunctionSummary owns code function summaries.
-	DomainCodeFunctionSummary Domain = "code_function_summary"
+	DomainCodeFunctionSummary = contractdomain.DomainCodeFunctionSummary
 	// DomainCodeImportRepoEdge owns code-import repository edges.
-	DomainCodeImportRepoEdge Domain = "code_import_repo_edge"
+	DomainCodeImportRepoEdge = contractdomain.DomainCodeImportRepoEdge
 	// DomainCodeInterprocEvidence owns interprocedural evidence.
-	DomainCodeInterprocEvidence Domain = "code_interproc_evidence"
+	DomainCodeInterprocEvidence = contractdomain.DomainCodeInterprocEvidence
 	// DomainCodeTaintEvidence owns code taint evidence.
-	DomainCodeTaintEvidence Domain = "code_taint_evidence"
+	DomainCodeTaintEvidence = contractdomain.DomainCodeTaintEvidence
 	// DomainCodeValueFlowRefresh re-runs the global value-flow fixpoint after
 	// late producers land (issue #6785).
-	DomainCodeValueFlowRefresh Domain = "code_value_flow_refresh"
+	DomainCodeValueFlowRefresh = contractdomain.DomainCodeValueFlowRefresh
 	// DomainCodeownersOwnership owns CODEOWNERS materialization.
-	DomainCodeownersOwnership Domain = "codeowners_ownership"
+	DomainCodeownersOwnership = contractdomain.DomainCodeownersOwnership
 	// DomainRuntimeDeclarationProjection projects runtime_declaration.version
 	// facts into Repository-[:DECLARES_RUNTIME]->RuntimeDeclaration (#8816).
-	DomainRuntimeDeclarationProjection Domain = "runtime_declaration_projection"
+	DomainRuntimeDeclarationProjection = contractdomain.DomainRuntimeDeclarationProjection
 	// DomainConfigStateDrift owns configuration-state drift correlation.
-	DomainConfigStateDrift Domain = "config_state_drift"
+	DomainConfigStateDrift = contractdomain.DomainConfigStateDrift
 	// DomainContainerImageIdentity owns container image identity.
-	DomainContainerImageIdentity Domain = "container_image_identity"
+	DomainContainerImageIdentity = contractdomain.DomainContainerImageIdentity
 	// DomainCrossplaneSatisfiedByMaterialization owns Crossplane claim edges.
-	DomainCrossplaneSatisfiedByMaterialization Domain = "crossplane_satisfied_by_materialization"
+	DomainCrossplaneSatisfiedByMaterialization = contractdomain.DomainCrossplaneSatisfiedByMaterialization
 	// DomainDataLineage reserves the data-lineage domain identifier.
-	DomainDataLineage Domain = "data_lineage"
+	DomainDataLineage = contractdomain.DomainDataLineage
 	// DomainDeployableUnitCorrelation owns deployable-unit correlation.
-	DomainDeployableUnitCorrelation Domain = "deployable_unit_correlation"
+	DomainDeployableUnitCorrelation = contractdomain.DomainDeployableUnitCorrelation
 	// DomainDeploymentMapping owns deployment mapping.
-	DomainDeploymentMapping Domain = "deployment_mapping"
+	DomainDeploymentMapping = contractdomain.DomainDeploymentMapping
 	// DomainDNSRecordMaterialization owns multi-cloud DNS record Postgres + graph materialization (#12224).
-	DomainDNSRecordMaterialization Domain = "dns_record_materialization"
+	DomainDNSRecordMaterialization = contractdomain.DomainDNSRecordMaterialization
 	// DomainDocumentationMaterialization owns documentation edge materialization.
-	DomainDocumentationMaterialization Domain = "documentation_materialization"
+	DomainDocumentationMaterialization = contractdomain.DomainDocumentationMaterialization
 	// DomainEC2BlockDeviceKMSPostureMaterialization owns EC2 block-device posture.
-	DomainEC2BlockDeviceKMSPostureMaterialization Domain = "ec2_block_device_kms_posture_materialization"
+	DomainEC2BlockDeviceKMSPostureMaterialization = contractdomain.DomainEC2BlockDeviceKMSPostureMaterialization
 	// DomainEC2InstanceIdentityMaterialization owns EC2 instance identity augmentation.
-	DomainEC2InstanceIdentityMaterialization Domain = "ec2_instance_identity_materialization"
+	DomainEC2InstanceIdentityMaterialization = contractdomain.DomainEC2InstanceIdentityMaterialization
 	// DomainEC2InstanceNodeMaterialization owns EC2 instance node materialization.
-	DomainEC2InstanceNodeMaterialization Domain = "ec2_instance_node_materialization"
+	DomainEC2InstanceNodeMaterialization = contractdomain.DomainEC2InstanceNodeMaterialization
 	// DomainEC2InternetExposureMaterialization owns EC2 exposure posture.
-	DomainEC2InternetExposureMaterialization Domain = "ec2_internet_exposure_materialization"
+	DomainEC2InternetExposureMaterialization = contractdomain.DomainEC2InternetExposureMaterialization
 	// DomainEC2UsesProfileMaterialization owns EC2 instance-profile edges.
-	DomainEC2UsesProfileMaterialization Domain = "ec2_uses_profile_materialization"
+	DomainEC2UsesProfileMaterialization = contractdomain.DomainEC2UsesProfileMaterialization
 	// DomainEshuSearchDocument owns curated search-document projection.
-	DomainEshuSearchDocument Domain = "eshu_search_document"
+	DomainEshuSearchDocument = contractdomain.DomainEshuSearchDocument
 	// DomainGCPRelationshipMaterialization owns GCP relationship materialization.
-	DomainGCPRelationshipMaterialization Domain = "gcp_relationship_materialization"
+	DomainGCPRelationshipMaterialization = contractdomain.DomainGCPRelationshipMaterialization
 	// DomainGCPResourceMaterialization owns GCP resource materialization.
-	DomainGCPResourceMaterialization Domain = "gcp_resource_materialization"
+	DomainGCPResourceMaterialization = contractdomain.DomainGCPResourceMaterialization
 	// DomainGovernance reserves the governance domain identifier.
-	DomainGovernance Domain = "governance"
+	DomainGovernance = contractdomain.DomainGovernance
 	// DomainIAMCanAssumeMaterialization owns IAM CAN_ASSUME edges.
-	DomainIAMCanAssumeMaterialization Domain = "iam_can_assume_materialization"
+	DomainIAMCanAssumeMaterialization = contractdomain.DomainIAMCanAssumeMaterialization
 	// DomainIAMCanPerformMaterialization owns IAM CAN_PERFORM edges.
-	DomainIAMCanPerformMaterialization Domain = "iam_can_perform_materialization"
+	DomainIAMCanPerformMaterialization = contractdomain.DomainIAMCanPerformMaterialization
 	// DomainIAMEscalationMaterialization owns IAM escalation edges.
-	DomainIAMEscalationMaterialization Domain = "iam_escalation_materialization"
+	DomainIAMEscalationMaterialization = contractdomain.DomainIAMEscalationMaterialization
 	// DomainIAMInstanceProfileRoleMaterialization owns instance-profile role edges.
-	DomainIAMInstanceProfileRoleMaterialization Domain = "iam_instance_profile_role_materialization"
+	DomainIAMInstanceProfileRoleMaterialization = contractdomain.DomainIAMInstanceProfileRoleMaterialization
 	// DomainIncidentRepositoryCorrelation owns incident-to-repository correlation.
-	DomainIncidentRepositoryCorrelation Domain = "incident_repository_correlation"
+	DomainIncidentRepositoryCorrelation = contractdomain.DomainIncidentRepositoryCorrelation
 	// DomainIncidentRoutingMaterialization owns incident-routing materialization.
-	DomainIncidentRoutingMaterialization Domain = "incident_routing_materialization"
+	DomainIncidentRoutingMaterialization = contractdomain.DomainIncidentRoutingMaterialization
 	// DomainInheritanceMaterialization owns inheritance edge materialization.
-	DomainInheritanceMaterialization Domain = "inheritance_materialization"
+	DomainInheritanceMaterialization = contractdomain.DomainInheritanceMaterialization
 	// DomainKubernetesCorrelation owns Kubernetes correlation.
-	DomainKubernetesCorrelation Domain = "kubernetes_correlation"
+	DomainKubernetesCorrelation = contractdomain.DomainKubernetesCorrelation
 	// DomainKubernetesCorrelationMaterialization owns Kubernetes correlation edges.
-	DomainKubernetesCorrelationMaterialization Domain = "kubernetes_correlation_materialization"
+	DomainKubernetesCorrelationMaterialization = contractdomain.DomainKubernetesCorrelationMaterialization
 	// DomainKubernetesNamespaceMaterialization owns Kubernetes namespace nodes.
-	DomainKubernetesNamespaceMaterialization Domain = "kubernetes_namespace_materialization"
+	DomainKubernetesNamespaceMaterialization = contractdomain.DomainKubernetesNamespaceMaterialization
 	// DomainKubernetesTopologyMaterialization owns live Kubernetes topology
 	// nodes and intra-cluster edges (#12231).
-	DomainKubernetesTopologyMaterialization Domain = "kubernetes_topology_materialization"
+	DomainKubernetesTopologyMaterialization = contractdomain.DomainKubernetesTopologyMaterialization
 	// DomainKubernetesWorkloadMaterialization owns Kubernetes workload nodes.
-	DomainKubernetesWorkloadMaterialization Domain = "kubernetes_workload_materialization"
+	DomainKubernetesWorkloadMaterialization = contractdomain.DomainKubernetesWorkloadMaterialization
 	// DomainMultiCloudRuntimeDrift owns provider-neutral runtime drift.
-	DomainMultiCloudRuntimeDrift Domain = "multi_cloud_runtime_drift"
+	DomainMultiCloudRuntimeDrift = contractdomain.DomainMultiCloudRuntimeDrift
 	// DomainObservabilityCoverageCorrelation owns observability correlation.
-	DomainObservabilityCoverageCorrelation Domain = "observability_coverage_correlation"
+	DomainObservabilityCoverageCorrelation = contractdomain.DomainObservabilityCoverageCorrelation
 	// DomainObservabilityCoverageMaterialization owns observability coverage edges.
-	DomainObservabilityCoverageMaterialization Domain = "observability_coverage_materialization"
+	DomainObservabilityCoverageMaterialization = contractdomain.DomainObservabilityCoverageMaterialization
 	// DomainOwnership reserves the ownership domain identifier.
-	DomainOwnership Domain = "ownership"
+	DomainOwnership = contractdomain.DomainOwnership
 	// DomainPackageSourceCorrelation owns package-source correlation.
-	DomainPackageSourceCorrelation Domain = "package_source_correlation"
+	DomainPackageSourceCorrelation = contractdomain.DomainPackageSourceCorrelation
 	// DomainPlatformInfraMaterialization owns platform-infrastructure materialization.
-	DomainPlatformInfraMaterialization Domain = "platform_infra_materialization"
+	DomainPlatformInfraMaterialization = contractdomain.DomainPlatformInfraMaterialization
 	// DomainRDSPostureMaterialization owns RDS posture materialization.
-	DomainRDSPostureMaterialization Domain = "rds_posture_materialization"
+	DomainRDSPostureMaterialization = contractdomain.DomainRDSPostureMaterialization
 	// DomainRationaleMaterialization owns rationale edge materialization.
-	DomainRationaleMaterialization Domain = "rationale_materialization"
+	DomainRationaleMaterialization = contractdomain.DomainRationaleMaterialization
 	// DomainS3ExternalPrincipalGrantMaterialization owns S3 external-principal grants.
-	DomainS3ExternalPrincipalGrantMaterialization Domain = "s3_external_principal_grant_materialization"
+	DomainS3ExternalPrincipalGrantMaterialization = contractdomain.DomainS3ExternalPrincipalGrantMaterialization
 	// DomainS3InternetExposureMaterialization owns S3 exposure posture.
-	DomainS3InternetExposureMaterialization Domain = "s3_internet_exposure_materialization"
+	DomainS3InternetExposureMaterialization = contractdomain.DomainS3InternetExposureMaterialization
 	// DomainS3LogsToMaterialization owns S3 logging edges.
-	DomainS3LogsToMaterialization Domain = "s3_logs_to_materialization"
+	DomainS3LogsToMaterialization = contractdomain.DomainS3LogsToMaterialization
 	// DomainSBOMAttestationAttachment owns SBOM attestation attachment.
-	DomainSBOMAttestationAttachment Domain = "sbom_attestation_attachment"
+	DomainSBOMAttestationAttachment = contractdomain.DomainSBOMAttestationAttachment
 	// DomainSSMHostInventoryMaterialization owns SSM host inventory observation
 	// nodes and their platform-pairing edges (eshu-hq/eshu#9558).
-	DomainSSMHostInventoryMaterialization Domain = "ssm_host_inventory_materialization"
+	DomainSSMHostInventoryMaterialization = contractdomain.DomainSSMHostInventoryMaterialization
 	// DomainSQLRelationshipMaterialization owns SQL relationship materialization.
-	DomainSQLRelationshipMaterialization Domain = "sql_relationship_materialization"
+	DomainSQLRelationshipMaterialization = contractdomain.DomainSQLRelationshipMaterialization
 	// DomainSecretsIAMGraphProjection owns secrets/IAM graph projection.
-	DomainSecretsIAMGraphProjection Domain = "secrets_iam_graph_projection"
+	DomainSecretsIAMGraphProjection = contractdomain.DomainSecretsIAMGraphProjection
 	// DomainSecretsIAMTrustChain owns secrets/IAM trust correlation.
 	DomainSecretsIAMTrustChain Domain = "secrets_iam_trust_chain" // #nosec G101 -- domain identifier, not a credential
 	// DomainSecurityAlertReconciliation owns security-alert reconciliation.
-	DomainSecurityAlertReconciliation Domain = "security_alert_reconciliation"
+	DomainSecurityAlertReconciliation = contractdomain.DomainSecurityAlertReconciliation
 	// DomainSecurityGroupCidrMaterialization owns security-group endpoint nodes.
-	DomainSecurityGroupCidrMaterialization Domain = "security_group_cidr_materialization"
+	DomainSecurityGroupCidrMaterialization = contractdomain.DomainSecurityGroupCidrMaterialization
 	// DomainSecurityGroupReachabilityMaterialization owns security-group reachability edges.
-	DomainSecurityGroupReachabilityMaterialization Domain = "security_group_reachability_materialization"
+	DomainSecurityGroupReachabilityMaterialization = contractdomain.DomainSecurityGroupReachabilityMaterialization
 	// DomainSecurityGroupRuleMaterialization owns security-group rule nodes.
-	DomainSecurityGroupRuleMaterialization Domain = "security_group_rule_materialization"
+	DomainSecurityGroupRuleMaterialization = contractdomain.DomainSecurityGroupRuleMaterialization
 	// DomainSemanticEntityMaterialization owns semantic entity materialization.
-	DomainSemanticEntityMaterialization Domain = "semantic_entity_materialization"
+	DomainSemanticEntityMaterialization = contractdomain.DomainSemanticEntityMaterialization
 	// DomainServiceCatalogCorrelation owns service-catalog correlation.
-	DomainServiceCatalogCorrelation Domain = "service_catalog_correlation"
+	DomainServiceCatalogCorrelation = contractdomain.DomainServiceCatalogCorrelation
 	// DomainShellExecMaterialization owns shell-exec materialization.
-	DomainShellExecMaterialization Domain = "shell_exec_materialization"
+	DomainShellExecMaterialization = contractdomain.DomainShellExecMaterialization
 	// DomainSubmodulePin owns submodule pin materialization.
-	DomainSubmodulePin Domain = "submodule_pin"
+	DomainSubmodulePin = contractdomain.DomainSubmodulePin
 	// DomainSupplyChainImpact owns supply-chain impact correlation.
-	DomainSupplyChainImpact Domain = "supply_chain_impact"
+	DomainSupplyChainImpact = contractdomain.DomainSupplyChainImpact
 	// DomainTerraformCatalogProjection projects Terraform provider and module
 	// declarations from active file facts and terraform_state_provider_binding
 	// facts into PostgreSQL catalog tables (#12225).
-	DomainTerraformCatalogProjection Domain = "terraform_catalog_projection"
+	DomainTerraformCatalogProjection = contractdomain.DomainTerraformCatalogProjection
 	// DomainTerraformStateCloudMaterialization owns exact ARN graph
 	// materialization of (:TerraformStateResource)-[:APPLIED_AS]->(:CloudResource)
 	// edges (#12219).
-	DomainTerraformStateCloudMaterialization Domain = "terraform_state_cloud_materialization"
+	DomainTerraformStateCloudMaterialization = contractdomain.DomainTerraformStateCloudMaterialization
 	// DomainGCPIAMBindingReadModel owns the gcp_iam_bindings_current read
 	// model of GCP IAM policy bindings (eshu-hq/eshu#12262).
-	DomainGCPIAMBindingReadModel Domain = "gcp_iam_binding_read_model"
+	DomainGCPIAMBindingReadModel = contractdomain.DomainGCPIAMBindingReadModel
 	// DomainWorkItemReadModel owns the work_items_current read model
 	// (eshu-hq/eshu#12262).
-	DomainWorkItemReadModel Domain = "work_item_read_model"
+	DomainWorkItemReadModel = contractdomain.DomainWorkItemReadModel
 	// DomainWorkloadCloudRelationshipMaterialization owns workload-cloud edges.
-	DomainWorkloadCloudRelationshipMaterialization Domain = "workload_cloud_relationship_materialization"
+	DomainWorkloadCloudRelationshipMaterialization = contractdomain.DomainWorkloadCloudRelationshipMaterialization
 	// DomainWorkloadIdentity owns workload identity resolution.
-	DomainWorkloadIdentity Domain = "workload_identity"
+	DomainWorkloadIdentity = contractdomain.DomainWorkloadIdentity
 	// DomainWorkloadMaterialization owns workload materialization.
-	DomainWorkloadMaterialization Domain = "workload_materialization"
+	DomainWorkloadMaterialization = contractdomain.DomainWorkloadMaterialization
 )
 
 const (
 	// DomainRepoDependency identifies repository dependency projection work.
-	DomainRepoDependency = "repo_dependency"
+	DomainRepoDependency = contractdomain.DomainRepoDependency
 	// DomainWorkloadDependency identifies workload dependency projection work.
-	DomainWorkloadDependency = "workload_dependency"
+	DomainWorkloadDependency = contractdomain.DomainWorkloadDependency
 	// DomainCodeCalls identifies code-call projection work.
-	DomainCodeCalls = "code_calls"
+	DomainCodeCalls = contractdomain.DomainCodeCalls
 	// DomainSQLRelationships identifies SQL relationship projection work.
-	DomainSQLRelationships = "sql_relationships"
+	DomainSQLRelationships = contractdomain.DomainSQLRelationships
 	// DomainShellExec identifies shell-exec projection work.
-	DomainShellExec = "shell_exec"
+	DomainShellExec = contractdomain.DomainShellExec
 	// DomainInheritanceEdges identifies inheritance projection work.
-	DomainInheritanceEdges = "inheritance_edges"
+	DomainInheritanceEdges = contractdomain.DomainInheritanceEdges
 	// DomainDocumentationEdges identifies documentation projection work.
-	DomainDocumentationEdges = "documentation_edges"
+	DomainDocumentationEdges = contractdomain.DomainDocumentationEdges
 	// DomainRationaleEdges identifies rationale projection work.
-	DomainRationaleEdges = "rationale_edges"
+	DomainRationaleEdges = contractdomain.DomainRationaleEdges
 	// DomainDeployableUnitEdges identifies deployable-unit projection work.
-	DomainDeployableUnitEdges = "deployable_unit_edges"
+	DomainDeployableUnitEdges = contractdomain.DomainDeployableUnitEdges
 	// DomainHandlesRoute identifies route-handler projection work.
-	DomainHandlesRoute = "handles_route"
+	DomainHandlesRoute = contractdomain.DomainHandlesRoute
 	// DomainRunsIn identifies runtime-placement projection work.
-	DomainRunsIn = "runs_in"
+	DomainRunsIn = contractdomain.DomainRunsIn
 	// DomainInvokesCloudAction identifies cloud-action projection work.
-	DomainInvokesCloudAction = "invokes_cloud_action"
+	DomainInvokesCloudAction = contractdomain.DomainInvokesCloudAction
 	// DomainCodeownersOwnershipEdges identifies CODEOWNERS projection work.
-	DomainCodeownersOwnershipEdges = "codeowners_ownership_edges"
+	DomainCodeownersOwnershipEdges = contractdomain.DomainCodeownersOwnershipEdges
 	// DomainSubmodulePinEdges identifies submodule-pin projection work.
-	DomainSubmodulePinEdges = "submodule_pin_edges"
+	DomainSubmodulePinEdges = contractdomain.DomainSubmodulePinEdges
 	// DomainSearchVectorBuild identifies search-vector build work.
-	DomainSearchVectorBuild Domain = "search_vector_build"
+	DomainSearchVectorBuild = contractdomain.DomainSearchVectorBuild
 )
 
-// ProjectionDomains returns the complete set of reducer-owned shared/edge
-// projection domains, in the same order the reducer root's
-// allProjectionDomains var used to declare them (moved here from
-// shared_projection.go, issue #6061). It is the authoritative registry the
-// reducer root's AllDomains uses for the capability surface inventory (that
-// function and the var it reads live in the root, not here, since this leaf
-// must not import the root back). It is a superset of the domains the shared
-// partition worker itself drains: code_calls, repo_dependency, and
-// deployable_unit_edges are driven by dedicated projection runners but are
-// still reducer-owned domains that must appear in the inventory.
-func ProjectionDomains() []Domain {
-	return contractdomain.ProjectionDomains()
-}
+// ProjectionDomains aliases the Layer 0 contract: the complete set of
+// reducer-owned shared/edge projection domains (moved here from
+// shared_projection.go, issue #6061), the authoritative registry the
+// reducer root's AllDomains uses for the capability surface inventory.
+var ProjectionDomains = contractdomain.ProjectionDomains
 
 // RationaleEvidenceSource is the evidence_source the rationale EXPLAINS edge
 // family writes under, kept as its own constant (rather than the shared
@@ -252,14 +244,10 @@ func ProjectionDomains() []Domain {
 // root's rationale_edge_materialization.go, issue #6061).
 const RationaleEvidenceSource = "reducer/rationale"
 
-// KnownDomains returns the validation set in deterministic order. It
-// delegates to contract/domain, the single implementation.
-func KnownDomains() []Domain {
-	return contractdomain.KnownDomains()
-}
+// KnownDomains aliases the Layer 0 contract: the validation set in
+// deterministic order.
+var KnownDomains = contractdomain.KnownDomains
 
-// ParseDomain converts one raw string into a known reducer domain. It
-// delegates to contract/domain, the single implementation.
-func ParseDomain(raw string) (Domain, error) {
-	return contractdomain.ParseDomain(raw)
-}
+// ParseDomain aliases the Layer 0 contract: converts one raw string into a
+// known reducer domain.
+var ParseDomain = contractdomain.ParseDomain

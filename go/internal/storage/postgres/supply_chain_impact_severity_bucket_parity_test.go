@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
+	"github.com/eshu-hq/eshu/go/internal/contract/model/supply/cvss"
 )
 
 // TestSeverityBucketSQLMatchesGoBucketOnRealPostgres executes cvss.BucketSQL,

@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
@@ -136,8 +137,8 @@ LIMIT 1`
 func (s Store) SyncAssetKeys(
 	ctx context.Context,
 	assetScopeID, generationID string,
-	depKeys []supplychaincore.AssetDependencyKey,
-	cpeKeys []supplychaincore.AssetCPEKey,
+	depKeys []contractsupply.AssetDependencyKey,
+	cpeKeys []contractsupply.AssetCPEKey,
 ) (written, deleted int64, err error) {
 	written, deleted, _, err = s.syncAssetKeys(ctx, assetScopeID, generationID, depKeys, cpeKeys)
 	return written, deleted, err
@@ -146,15 +147,16 @@ func (s Store) SyncAssetKeys(
 func (s Store) syncAssetKeys(
 	ctx context.Context,
 	assetScopeID, generationID string,
-	depKeys []supplychaincore.AssetDependencyKey,
-	cpeKeys []supplychaincore.AssetCPEKey,
+	depKeys []contractsupply.AssetDependencyKey,
+	cpeKeys []contractsupply.AssetCPEKey,
 ) (written, deleted int64, fenced bool, err error) {
 	if s.DB == nil {
 		return 0, 0, false, errors.New("catalog/asset index store database is required")
 	}
 	assetScopeID = strings.TrimSpace(assetScopeID)
 	generationID = strings.TrimSpace(generationID)
-	if assetScopeID == "" || strings.HasPrefix(assetScopeID, derivedImageScopePrefix) || !supplychaincore.IsAssetDirtyTriggerScope(assetScopeID) {
+	// IsAssetDirtyTriggerScope already rejects empty, blank, and derived-image scopes.
+	if strings.HasPrefix(assetScopeID, derivedImageScopePrefix) || !contractsupply.IsAssetDirtyTriggerScope(assetScopeID) {
 		return 0, 0, false, fmt.Errorf("asset_scope_id %q is not an owned non-derived asset scope", assetScopeID)
 	}
 	beginner, ok := s.DB.(db.Beginner)
@@ -201,11 +203,11 @@ func (s Store) syncAssetKeys(
 	}
 
 	depKeys = slices.Clone(depKeys)
-	slices.SortFunc(depKeys, func(a, b supplychaincore.AssetDependencyKey) int {
+	slices.SortFunc(depKeys, func(a, b contractsupply.AssetDependencyKey) int {
 		return cmp.Or(cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
 	})
 	cpeKeys = slices.Clone(cpeKeys)
-	slices.SortFunc(cpeKeys, func(a, b supplychaincore.AssetCPEKey) int {
+	slices.SortFunc(cpeKeys, func(a, b contractsupply.AssetCPEKey) int {
 		return cmp.Or(cmp.Compare(a.CPEProductKey, b.CPEProductKey), cmp.Compare(a.CPE, b.CPE), cmp.Compare(a.Version, b.Version))
 	})
 
@@ -294,8 +296,7 @@ const (
 // LoadEffectiveAssetManifestEnvelopes returns the active repository fact and
 // effective delta-overlaid (#7797) live git manifest dependency rows for one
 // git asset scope generation. Returns refused=true if the generation is no
-// longer active/current or if an active delta generation's base cannot be
-// resolved.
+// longer active/current or an active delta generation's base cannot be resolved.
 func (s Store) LoadEffectiveAssetManifestEnvelopes(
 	ctx context.Context,
 	scopeID, generationID string,
@@ -329,7 +330,7 @@ func (s Store) loadEffectiveAssetManifestEnvelopes(
 			}
 			return nil, effectiveManifestLoaded, err
 		}
-		if gen.Activation != supplychaincore.ManifestGenerationActive {
+		if gen.Activation != contractsupply.ManifestGenerationActive {
 			return nil, effectiveManifestFenced, nil
 		}
 		if gen.Current.BaseMissing || gen.Degraded {

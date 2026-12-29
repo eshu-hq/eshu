@@ -44,6 +44,14 @@ package or any other `storage/postgres` family package.
     without echoing raw payload bytes.
 - `ErrInvalidFactPayload`, `ErrFactPayloadNumberOutOfRange` — bounded
   classified sentinel errors returned by `UnmarshalFactPayload`.
+- `DecodeTypedFilePayload(raw []byte)` decodes raw file-fact payload bytes
+  into the used fields only: clean shapes take the struct-driven fast path
+  and hostile shapes fall back to the tolerant map conversion.
+- `ProjectTypedFileEnvelope(typed, factID, scopeID, tombstone)` rebuilds the
+  trimmed envelope the per-file bodies read, carrying only the used keys.
+- `DecodeTypedFileEnvelope(raw, factID, scopeID, tombstone)` composes the
+  two for the storage seam; storage calls it instead of importing the
+  reducer tree, which the layering gate forbids.
 - `EmptyToNil(value string) any` returns `nil` for an empty string so
   callers bind SQL `NULL` instead of `""`.
 - `EmptyToDefault(value, fallback string) string` returns `fallback` when

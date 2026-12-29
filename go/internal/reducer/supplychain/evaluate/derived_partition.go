@@ -26,15 +26,7 @@ import (
 // AuthorizedScanImpactEvidence is one complete, loader-authorized target
 // snapshot. Advisories are selected by server authority before this classifier
 // runs; their payload fields never grant public or target-private access.
-type AuthorizedScanImpactEvidence struct {
-	ScanTargetID          string
-	ScanGenerationID      string
-	OSPackages            []facts.Envelope
-	Analyses              []facts.Envelope
-	Advisories            []facts.Envelope
-	AuthorityDependencies []scfinding.AdvisoryAuthorityDependency
-	Complete              bool
-}
+type AuthorizedScanImpactEvidence = facts.AuthorizedScanImpactEvidence
 
 // BuildAuthorizedScanImpactFindings returns one union of already-classified
 // legacy findings and boundary-local scan findings for a single writer pass.

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	"github.com/eshu-hq/eshu/go/internal/contract/failure"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
-	"github.com/eshu-hq/eshu/go/internal/projector/failure"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/metric"
 )

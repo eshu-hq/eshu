@@ -61,18 +61,7 @@ func SemanticPayloadString(payload map[string]any, key string) string {
 // PayloadMap returns payload[key] when it holds a nested map, and nil for an
 // absent key, a nil value, or a value of any other type.
 func PayloadMap(payload map[string]any, key string) map[string]any {
-	if payload == nil {
-		return nil
-	}
-	value, ok := payload[key]
-	if !ok || value == nil {
-		return nil
-	}
-	m, ok := value.(map[string]any)
-	if !ok {
-		return nil
-	}
-	return m
+	return str.PayloadMap(payload, key)
 }
 
 // PayloadOrderedStrings returns the trimmed, non-empty strings at payload[key]
@@ -113,43 +102,7 @@ func PayloadOrderedStrings(payload map[string]any, key string) []string {
 // payload[key], accepting a []string or a []any of strings. It returns nil
 // rather than an empty slice when nothing survives trimming.
 func SemanticPayloadStringSlice(payload map[string]any, key string) []string {
-	if payload == nil {
-		return nil
-	}
-	value, ok := payload[key]
-	if !ok || value == nil {
-		return nil
-	}
-	switch typed := value.(type) {
-	case []string:
-		out := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if trimmed := strings.TrimSpace(item); trimmed != "" {
-				out = append(out, trimmed)
-			}
-		}
-		if len(out) == 0 {
-			return nil
-		}
-		return out
-	case []any:
-		out := make([]string, 0, len(typed))
-		for _, item := range typed {
-			text, ok := item.(string)
-			if !ok {
-				continue
-			}
-			if trimmed := strings.TrimSpace(text); trimmed != "" {
-				out = append(out, trimmed)
-			}
-		}
-		if len(out) == 0 {
-			return nil
-		}
-		return out
-	default:
-		return nil
-	}
+	return str.SemanticPayloadStringSlice(payload, key)
 }
 
 // PayloadBool reports whether payload[key] is true, accepting either a real
@@ -205,21 +158,7 @@ func CopyPayload(m map[string]any) map[string]any {
 // []map[string]any or a []any whose items are maps. Non-map items are skipped
 // and any other value yields nil.
 func MapSlice(value any) []map[string]any {
-	switch typed := value.(type) {
-	case []map[string]any:
-		return typed
-	case []any:
-		result := make([]map[string]any, 0, len(typed))
-		for _, item := range typed {
-			asMap, ok := item.(map[string]any)
-			if ok {
-				result = append(result, asMap)
-			}
-		}
-		return result
-	default:
-		return nil
-	}
+	return str.MapSlice(value)
 }
 
 // ToStringSlice coerces a payload value into a string slice, accepting a

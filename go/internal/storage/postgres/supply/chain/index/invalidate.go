@@ -12,8 +12,9 @@ import (
 	"sort"
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -165,7 +166,7 @@ RETURNING asset_scope_id, (xmax = 0) AS inserted`
 func (s Store) SnapshotPriorCatalogKeys(
 	ctx context.Context,
 	sourceScopeID, generationID string,
-) ([]supplychaincore.VulnCatalogPackageKey, []supplychaincore.VulnCatalogCPEKey, []string, error) {
+) ([]contractsupply.VulnCatalogPackageKey, []contractsupply.VulnCatalogCPEKey, []string, error) {
 	if s.DB == nil {
 		return nil, nil, nil, errors.New("catalog/asset index store database is required")
 	}
@@ -174,28 +175,28 @@ func (s Store) SnapshotPriorCatalogKeys(
 	if sourceScopeID == "" {
 		return nil, nil, nil, nil
 	}
-	depSet := make(map[supplychaincore.AssetDependencyKey]struct{})
+	depSet := make(map[contractsupply.AssetDependencyKey]struct{})
 	cpeSet := make(map[string]struct{})
 	cveSet := make(map[string]struct{})
 	if err := s.mergePriorCatalogKeys(ctx, sourceScopeID, generationID, depSet, cpeSet, cveSet); err != nil {
 		return nil, nil, nil, err
 	}
-	pkgKeys := make([]supplychaincore.VulnCatalogPackageKey, 0, len(depSet))
+	pkgKeys := make([]contractsupply.VulnCatalogPackageKey, 0, len(depSet))
 	for k := range depSet {
-		pkgKeys = append(pkgKeys, supplychaincore.VulnCatalogPackageKey{
+		pkgKeys = append(pkgKeys, contractsupply.VulnCatalogPackageKey{
 			KeyKind:   k.KeyKind,
 			Ecosystem: k.Ecosystem,
 			LookupKey: k.LookupKey,
 		})
 	}
-	slices.SortFunc(pkgKeys, func(a, b supplychaincore.VulnCatalogPackageKey) int {
+	slices.SortFunc(pkgKeys, func(a, b contractsupply.VulnCatalogPackageKey) int {
 		return cmp.Or(cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
 	})
-	cpeKeys := make([]supplychaincore.VulnCatalogCPEKey, 0, len(cpeSet))
+	cpeKeys := make([]contractsupply.VulnCatalogCPEKey, 0, len(cpeSet))
 	for prod := range cpeSet {
-		cpeKeys = append(cpeKeys, supplychaincore.VulnCatalogCPEKey{CPEProductKey: prod})
+		cpeKeys = append(cpeKeys, contractsupply.VulnCatalogCPEKey{CPEProductKey: prod})
 	}
-	slices.SortFunc(cpeKeys, func(a, b supplychaincore.VulnCatalogCPEKey) int {
+	slices.SortFunc(cpeKeys, func(a, b contractsupply.VulnCatalogCPEKey) int {
 		return cmp.Compare(a.CPEProductKey, b.CPEProductKey)
 	})
 	cves := make([]string, 0, len(cveSet))
@@ -216,20 +217,20 @@ func (s Store) InvalidateImpactedAssets(
 	ctx context.Context,
 	sourceScopeID, generationID, cause string,
 	cveIDs []string,
-	pkgKeys []supplychaincore.VulnCatalogPackageKey,
-	cpeKeys []supplychaincore.VulnCatalogCPEKey,
-) (supplychaincore.CatalogAssetInvalidationResult, error) {
-	var res supplychaincore.CatalogAssetInvalidationResult
+	pkgKeys []contractsupply.VulnCatalogPackageKey,
+	cpeKeys []contractsupply.VulnCatalogCPEKey,
+) (contractsupply.CatalogAssetInvalidationResult, error) {
+	var res contractsupply.CatalogAssetInvalidationResult
 	if s.DB == nil {
 		return res, errors.New("catalog/asset index store database is required")
 	}
 	sourceScopeID = strings.TrimSpace(sourceScopeID)
 	generationID = strings.TrimSpace(generationID)
 
-	depSet := make(map[supplychaincore.AssetDependencyKey]struct{}, len(pkgKeys))
+	depSet := make(map[contractsupply.AssetDependencyKey]struct{}, len(pkgKeys))
 	for _, k := range pkgKeys {
 		if k.KeyKind != "" && k.LookupKey != "" {
-			depSet[supplychaincore.AssetDependencyKey{KeyKind: k.KeyKind, Ecosystem: k.Ecosystem, LookupKey: k.LookupKey}] = struct{}{}
+			depSet[contractsupply.AssetDependencyKey{KeyKind: k.KeyKind, Ecosystem: k.Ecosystem, LookupKey: k.LookupKey}] = struct{}{}
 		}
 	}
 	cpeSet := make(map[string]struct{}, len(cpeKeys))
@@ -268,7 +269,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by package index: %w", err)
 		}
 		for _, sc := range scopes {
-			if sc != sourceScopeID && supplychaincore.IsAssetDirtyTriggerScope(sc) {
+			if sc != sourceScopeID && contractsupply.IsAssetDirtyTriggerScope(sc) {
 				res.PackageTargets++
 				allTargets[sc] = struct{}{}
 			}
@@ -282,7 +283,7 @@ func (s Store) InvalidateImpactedAssets(
 			return res, fmt.Errorf("invalidate assets by cpe index: %w", err)
 		}
 		for _, sc := range scopes {
-			if sc != sourceScopeID && supplychaincore.IsAssetDirtyTriggerScope(sc) {
+			if sc != sourceScopeID && contractsupply.IsAssetDirtyTriggerScope(sc) {
 				res.CPETargets++
 				allTargets[sc] = struct{}{}
 			}
@@ -292,9 +293,9 @@ func (s Store) InvalidateImpactedAssets(
 	if len(cveSet) > 0 {
 		cves := sortedSetSlice(cveSet)
 		cveTargets := make(map[string]struct{})
-		allowScope := supplychaincore.IsAssetDirtyTriggerScope
-		if cause == supplychaincore.TriggerReasonSuppression {
-			allowScope = supplychaincore.IsSuppressionInvalidationScope
+		allowScope := contractsupply.IsAssetDirtyTriggerScope
+		if cause == contractsupply.TriggerReasonSuppression {
+			allowScope = contractsupply.IsSuppressionInvalidationScope
 		}
 		scopes, err := queryStringColumn(ctx, s.DB, invalidateAssetsByWinnersCVESQL, array.Of(cves))
 		if err != nil {
@@ -347,7 +348,7 @@ func (s Store) InvalidateImpactedAssets(
 func (s Store) mergePriorCatalogKeys(
 	ctx context.Context,
 	sourceScopeID, generationID string,
-	depSet map[supplychaincore.AssetDependencyKey]struct{},
+	depSet map[contractsupply.AssetDependencyKey]struct{},
 	cpeSet map[string]struct{},
 	cveSet map[string]struct{},
 ) error {
@@ -362,7 +363,7 @@ func (s Store) mergePriorCatalogKeys(
 			return fmt.Errorf("scan prior vuln_catalog_package_index key: %w", err)
 		}
 		if kind != "" && key != "" {
-			depSet[supplychaincore.AssetDependencyKey{KeyKind: kind, Ecosystem: eco, LookupKey: key}] = struct{}{}
+			depSet[contractsupply.AssetDependencyKey{KeyKind: kind, Ecosystem: eco, LookupKey: key}] = struct{}{}
 		}
 		if cve != "" {
 			cveSet[cve] = struct{}{}

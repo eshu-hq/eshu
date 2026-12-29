@@ -10,7 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -90,9 +91,9 @@ ON CONFLICT (asset_scope_id) DO UPDATE SET
     dirty_version   = supply_chain_impact_asset_dirty_triggers.dirty_version + EXCLUDED.dirty_version,
     coalesced_count = supply_chain_impact_asset_dirty_triggers.coalesced_count + EXCLUDED.coalesced_count,
     trigger_reason  = CASE
-        WHEN supply_chain_impact_asset_dirty_triggers.trigger_reason = '` + supplychaincore.TriggerReasonStage2B1Backfill + `'
-             OR EXCLUDED.trigger_reason = '` + supplychaincore.TriggerReasonStage2B1Backfill + `'
-        THEN '` + supplychaincore.TriggerReasonStage2B1Backfill + `'
+        WHEN supply_chain_impact_asset_dirty_triggers.trigger_reason = '` + contractsupply.TriggerReasonStage2B1Backfill + `'
+             OR EXCLUDED.trigger_reason = '` + contractsupply.TriggerReasonStage2B1Backfill + `'
+        THEN '` + contractsupply.TriggerReasonStage2B1Backfill + `'
         WHEN EXCLUDED.trigger_reason <> '' THEN EXCLUDED.trigger_reason
         ELSE supply_chain_impact_asset_dirty_triggers.trigger_reason
     END,
@@ -146,7 +147,7 @@ type SupplyChainImpactAssetDirtyTriggerStore struct {
 	Instruments *telemetry.Instruments
 }
 
-var _ supplychaincore.SupplyChainImpactAssetDirtyTriggerEnqueuer = SupplyChainImpactAssetDirtyTriggerStore{}
+var _ contractsupply.SupplyChainImpactAssetDirtyTriggerEnqueuer = SupplyChainImpactAssetDirtyTriggerStore{}
 
 // NewSupplyChainImpactAssetDirtyTriggerStore wraps database for coalesced asset
 // dirty-trigger persistence.
@@ -166,7 +167,7 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) WithInstruments(inst *telemetry
 // ordering and records enqueued/coalesced OTel counters.
 func (s SupplyChainImpactAssetDirtyTriggerStore) EnqueueAssetDirtyTriggers(
 	ctx context.Context,
-	triggers []supplychaincore.AssetDirtyTrigger,
+	triggers []contractsupply.AssetDirtyTrigger,
 ) (inserted, coalesced int64, err error) {
 	inserted, coalesced, err = EnqueueAssetDirtyTriggers(ctx, s.DB, triggers)
 	if err != nil {
@@ -189,7 +190,7 @@ func (s SupplyChainImpactAssetDirtyTriggerStore) EnqueueAssetDirtyTriggers(
 func (s SupplyChainImpactAssetDirtyTriggerStore) ListAssetDirtyTriggers(
 	ctx context.Context,
 	limit int,
-) ([]supplychaincore.AssetDirtyTriggerRow, error) {
+) ([]contractsupply.AssetDirtyTriggerRow, error) {
 	return ListAssetDirtyTriggers(ctx, s.DB, limit)
 }
 
@@ -258,7 +259,7 @@ type foldedAssetDirtyTrigger struct {
 	batchCount    int64
 }
 
-func foldAndSortAssetDirtyTriggers(triggers []supplychaincore.AssetDirtyTrigger) []foldedAssetDirtyTrigger {
+func foldAndSortAssetDirtyTriggers(triggers []contractsupply.AssetDirtyTrigger) []foldedAssetDirtyTrigger {
 	byScope := make(map[string]foldedAssetDirtyTrigger, len(triggers))
 	for _, tr := range triggers {
 		scope := strings.TrimSpace(tr.AssetScopeID)
@@ -267,7 +268,7 @@ func foldAndSortAssetDirtyTriggers(triggers []supplychaincore.AssetDirtyTrigger)
 		}
 		cur := byScope[scope]
 		cur.assetScopeID = scope
-		if reason := strings.TrimSpace(tr.TriggerReason); reason != "" && cur.triggerReason != supplychaincore.TriggerReasonStage2B1Backfill {
+		if reason := strings.TrimSpace(tr.TriggerReason); reason != "" && cur.triggerReason != contractsupply.TriggerReasonStage2B1Backfill {
 			cur.triggerReason = reason
 		}
 		if src := strings.TrimSpace(tr.SourceScopeID); src != "" {
@@ -295,7 +296,7 @@ func foldAndSortAssetDirtyTriggers(triggers []supplychaincore.AssetDirtyTrigger)
 func EnqueueAssetDirtyTriggers(
 	ctx context.Context,
 	database db.Queryer,
-	triggers []supplychaincore.AssetDirtyTrigger,
+	triggers []contractsupply.AssetDirtyTrigger,
 ) (inserted, coalesced int64, err error) {
 	if database == nil {
 		return 0, 0, fmt.Errorf("asset dirty trigger database is required")
@@ -360,7 +361,7 @@ func ListAssetDirtyTriggers(
 	ctx context.Context,
 	database db.Queryer,
 	limit int,
-) ([]supplychaincore.AssetDirtyTriggerRow, error) {
+) ([]contractsupply.AssetDirtyTriggerRow, error) {
 	if database == nil {
 		return nil, fmt.Errorf("asset dirty trigger database is required")
 	}
@@ -372,9 +373,9 @@ func ListAssetDirtyTriggers(
 		return nil, fmt.Errorf("list supply chain impact asset dirty triggers: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []supplychaincore.AssetDirtyTriggerRow
+	var out []contractsupply.AssetDirtyTriggerRow
 	for rows.Next() {
-		var row supplychaincore.AssetDirtyTriggerRow
+		var row contractsupply.AssetDirtyTriggerRow
 		if err := rows.Scan(
 			&row.AssetScopeID,
 			&row.DirtyVersion,

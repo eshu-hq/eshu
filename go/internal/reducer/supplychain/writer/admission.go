@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // SupplyChainImpactWriteSupersededFailureClass classifies a write whose
@@ -17,7 +19,7 @@ import (
 // go/internal/storage/postgres/reducer_queue_readiness_sql.go): losing this
 // race is not the item's fault, and a retry re-reads evidence with a fresher
 // token and, absent a still-fresher concurrent pass, is admitted.
-const SupplyChainImpactWriteSupersededFailureClass = "supply_chain_impact_write_superseded"
+const SupplyChainImpactWriteSupersededFailureClass = contractsupply.SupplyChainImpactWriteSupersededFailureClass
 
 // SupplyChainImpactFencingTokenIssuer supplies the database-issued,
 // monotonically increasing fencing token each impact pass is stamped with
@@ -145,9 +147,10 @@ func tryAdmitSupplyChainImpactWrite(
 // commit or rollback; only the write transaction serializes, never evidence
 // loading or finding construction, and passes for other (scope, generation)
 // pairs proceed concurrently.
-const LockSupplyChainImpactConflictDomainQuery = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
+const LockSupplyChainImpactConflictDomainQuery = contractsupply.LockSupplyChainImpactConflictDomainQuery
 
-// SupplyChainImpactConflictDomainKeyExported executes supply-chain reducer logic in the writer package.
+// SupplyChainImpactConflictDomainKeyExported delegates to the Layer 0
+// contract, fixing the fact-kind namespace to this writer's canonical kind.
 // supplyChainImpactConflictDomainKey is the advisory-lock key text for one
 // (scope, generation) finding set. The fact kind prefix namespaces it away
 // from other domains' advisory keys; a 64-bit hash collision only costs a
@@ -156,17 +159,19 @@ const LockSupplyChainImpactConflictDomainQuery = `SELECT pg_advisory_xact_lock(h
 // The go-evidence lock key (SupplyChainImpactGoEvidenceLockKey, go_evidence_lock.go)
 // is a separate derivation in a separate namespace, taken after this lock, at the end of the transaction.
 func SupplyChainImpactConflictDomainKeyExported(scopeID, generationID string) string {
-	return SupplyChainImpactFactKind + "\x1f" + scopeID + "\x1f" + generationID
+	return contractsupply.SupplyChainImpactConflictDomainKeyExported(SupplyChainImpactFactKind, scopeID, generationID)
 }
 
 // SupplyChainImpactConflictDomainLockQuery is the transaction-scoped advisory
 // lock statement the impact writer takes for one (scope, generation). The
 // per-support backfill takes the same lock with the same key, so it cannot
 // interleave with a writer's fact and support writes or its retraction.
-const SupplyChainImpactConflictDomainLockQuery = LockSupplyChainImpactConflictDomainQuery
+const SupplyChainImpactConflictDomainLockQuery = contractsupply.SupplyChainImpactConflictDomainLockQuery
 
-// SupplyChainImpactConflictDomainKey returns the lock key text of one (scope,
-// generation) finding set, the argument of SupplyChainImpactConflictDomainLockQuery.
+// SupplyChainImpactConflictDomainKey delegates to the Layer 0 contract,
+// fixing the fact-kind namespace to this writer's canonical kind. It returns
+// the lock key text of one (scope, generation) finding set, the argument of
+// SupplyChainImpactConflictDomainLockQuery.
 func SupplyChainImpactConflictDomainKey(scopeID, generationID string) string {
-	return SupplyChainImpactConflictDomainKeyExported(scopeID, generationID)
+	return contractsupply.SupplyChainImpactConflictDomainKey(SupplyChainImpactFactKind, scopeID, generationID)
 }

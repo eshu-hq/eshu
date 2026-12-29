@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 // crossScopeProducerCollectorKindByDomain maps a producer REDUCER domain to the

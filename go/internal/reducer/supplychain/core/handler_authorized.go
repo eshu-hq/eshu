@@ -28,26 +28,20 @@ import (
 // evaluated inside the protected loader's read-only snapshot. Complete is
 // false when any core evidence branch was bounded before it reached a full
 // static set; suppression-only truncation remains separately fail-open.
-type AuthorizedStaticSupplyChainImpactLoad struct {
-	Envelopes            []facts.Envelope
-	SuppressionEnvelopes []facts.Envelope
-	Complete             bool
-	CoverageReason       string
-}
-
-// AuthorizedStaticSupplyChainImpactExpansion runs the existing static impact
-// expansion over the loader's authority-filtered fact store while its single
-// repeatable-read snapshot remains open. A nil publicAdvisories selects the
-// full legacy expansion for stores where protection was never onboarded
-// (byte-identical to the unwired path, including the os-package advisory
-// stage); a non-nil slice, even empty, selects the static-only snapshot
-// the engaged path merges with its receipt-backed advisories, so legacy
-// target-specific expansion cannot double-count the authorized target load.
-// Callers must preserve the distinction: the loader passes literal nil only
-// on the disengaged branch and the cloned advisory set on the engaged one.
-type AuthorizedStaticSupplyChainImpactExpansion func(
-	context.Context, factload.FactLoader, []facts.Envelope,
-) (AuthorizedStaticSupplyChainImpactLoad, error)
+type (
+	AuthorizedStaticSupplyChainImpactLoad = facts.AuthorizedStaticSupplyChainImpactLoad
+	// AuthorizedStaticSupplyChainImpactExpansion runs the existing static impact
+	// expansion over the loader's authority-filtered fact store while its single
+	// repeatable-read snapshot remains open. A nil publicAdvisories selects the
+	// full legacy expansion for stores where protection was never onboarded
+	// (byte-identical to the unwired path, including the os-package advisory
+	// stage); a non-nil slice, even empty, selects the static-only snapshot
+	// the engaged path merges with its receipt-backed advisories, so legacy
+	// target-specific expansion cannot double-count the authorized target load.
+	// Callers must preserve the distinction: the loader passes literal nil only
+	// on the disengaged branch and the cloned advisory set on the engaged one.
+	AuthorizedStaticSupplyChainImpactExpansion = facts.AuthorizedStaticSupplyChainImpactExpansion
+)
 
 // AuthorizedSupplyChainImpactEvidenceLoader loads static and target-local
 // evidence under one current protected authority snapshot before any limit.

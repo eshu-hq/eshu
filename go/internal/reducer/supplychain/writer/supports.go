@@ -9,17 +9,15 @@ import (
 	"fmt"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
 // SupplyChainImpactSupportsWrite counts what one supports upsert did: rows
 // inserted, rows updated because a derived column changed, and rows left alone
 // because the stored support already matched (the write-on-change guard).
-type SupplyChainImpactSupportsWrite struct {
-	Inserted  int64
-	Updated   int64
-	Unchanged int64
-}
+type SupplyChainImpactSupportsWrite = contractsupply.SupplyChainImpactSupportsWrite
 
 // SupplyChainImpactSupportsMaintainer is the optional surface a write
 // transaction offers for keeping the per-support table current (#10880 PR-B1,
@@ -31,15 +29,7 @@ type SupplyChainImpactSupportsWrite struct {
 // outlives its retraction. It derives the rows from the writer's own in-memory rows
 // (#10880 PR-C2 h), with the same column expressions the fact-derived backfill uses,
 // so the support is the finding payload verbatim.
-type SupplyChainImpactSupportsMaintainer interface {
-	// UpsertImpactSupportRows writes one support row per distinct fact id in rows,
-	// in fact id order, rewriting a row only when a derived column changed.
-	UpsertImpactSupportRows(ctx context.Context, rows []factwrite.VersionedRow) (SupplyChainImpactSupportsWrite, error)
-	// RecordRetractedImpactSupports counts the supports the pass's retraction
-	// statement deleted (the statement deletes them itself, #10880 PR-C2 i), with
-	// the pass's other support rows once the transaction commits.
-	RecordRetractedImpactSupports(ctx context.Context, rows int64)
-}
+type SupplyChainImpactSupportsMaintainer = contractsupply.SupplyChainImpactSupportsMaintainer
 
 // WriteSupplyChainImpactFindingRows is the impact writer's own write step
 // (#10880 PR-B2, arbiter-b2c decision 7; #10880 PR-C2 j): it upserts the per-support

@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -27,11 +28,11 @@ import (
 func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	ctx context.Context,
 	shardID, shardCount int,
-) (supplychaincore.SupplyChainImpactWinnersResweep, error) {
+) (contractsupply.SupplyChainImpactWinnersResweep, error) {
 	if shardCount <= 1 {
 		return s.ResweepWinnersKeyed(ctx)
 	}
-	var none supplychaincore.SupplyChainImpactWinnersResweep
+	var none contractsupply.SupplyChainImpactWinnersResweep
 	if shardCount != SupplyChainImpactWinnersShardCount {
 		return none, fmt.Errorf("supply chain impact winners shard count must be 1 or %d, got %d", SupplyChainImpactWinnersShardCount, shardCount)
 	}
@@ -48,7 +49,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	if ready, err := s.reconcileWinnersShardCutoverIfNeeded(ctx, beginner, shardCount); err != nil {
 		return none, err
 	} else if !ready {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
 	}
 	if err := s.fanOutWinnersStagingScopeIfNeeded(ctx, beginner, shardCount); err != nil {
 		return none, err
@@ -79,14 +80,14 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 		return none, err
 	}
 	if !claimed {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, nil
 	}
 	stored, err := readWinnersContract(ctx, tx)
 	if err != nil {
 		return none, err
 	}
 	if stored.HasVersion && stored.StoredVersion > stored.BinaryVersion {
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, nil
 	}
 	if swept, handled, err := s.shardTickSweepExclusion(ctx, tx, shardID, shardCount); err != nil || handled {
 		return swept, err
@@ -118,7 +119,7 @@ func (s SupplyChainImpactWinnersStore) ResweepWinnersKeyedShard(
 	}); err != nil {
 		return none, err
 	}
-	result := supplychaincore.SupplyChainImpactWinnersResweep{
+	result := contractsupply.SupplyChainImpactWinnersResweep{
 		Path:       telemetry.SupplyChainImpactWinnersPathKeyed,
 		ShardID:    shardID,
 		ShardCount: shardCount,
@@ -229,25 +230,25 @@ func (s SupplyChainImpactWinnersStore) shardTickSweepExclusion(
 	ctx context.Context,
 	tx db.Transaction,
 	shardID, shardCount int,
-) (supplychaincore.SupplyChainImpactWinnersResweep, bool, error) {
+) (contractsupply.SupplyChainImpactWinnersResweep, bool, error) {
 	running, target, err := peekWinnersFullSweep(ctx, tx)
 	if err != nil || !running {
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, false, err
+		return contractsupply.SupplyChainImpactWinnersResweep{}, false, err
 	}
 	switch {
 	case target > SupplyChainImpactWinnersContractVersion:
-		return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, true, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, StoodDown: true, ShardID: shardID, ShardCount: shardCount}, true, nil
 	case target == SupplyChainImpactWinnersContractVersion:
 		if shardID != 0 {
-			return supplychaincore.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, true, nil
+			return contractsupply.SupplyChainImpactWinnersResweep{Skipped: true, ShardID: shardID, ShardCount: shardCount}, true, nil
 		}
 		if err := tx.Rollback(); err != nil {
-			return supplychaincore.SupplyChainImpactWinnersResweep{}, true, fmt.Errorf("roll back shard 0 before running full sweep: %w", err)
+			return contractsupply.SupplyChainImpactWinnersResweep{}, true, fmt.Errorf("roll back shard 0 before running full sweep: %w", err)
 		}
 		res, err := s.WithShardCount(shardCount).sweepWinnersFull(ctx, keyedCapSweepRequest)
 		return res, true, err
 	default:
-		return supplychaincore.SupplyChainImpactWinnersResweep{}, false, nil
+		return contractsupply.SupplyChainImpactWinnersResweep{}, false, nil
 	}
 }
 
@@ -326,7 +327,7 @@ func (s SupplyChainImpactWinnersStore) runKeyedShard(
 	bounds winnersChunkBounds,
 	tickStamp time.Time,
 	shardID, shardCount int,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) (string, error) {
 	var over bool
 	if err := s.timePhase(ctx, telemetry.SupplyChainImpactWinnersPhaseBuildIdents, func() error {
@@ -434,7 +435,7 @@ func stampWinnersShardIdleHorizon(
 	tx db.Transaction,
 	tickStamp time.Time,
 	shardID, shardCount int,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 ) error {
 	remaining, remainingMin, upperBound, err := readWinnersShardResidual(ctx, tx, shardID)
 	if err != nil {
@@ -466,7 +467,7 @@ func applyWinnersKeyedShardWithSQL(
 	tx db.Transaction,
 	candidate time.Time,
 	shardID, shardCount int,
-	result *supplychaincore.SupplyChainImpactWinnersResweep,
+	result *contractsupply.SupplyChainImpactWinnersResweep,
 	applySQL string,
 ) error {
 	prev, err := readWinnersPreStampShardWatermark(ctx, tx, shardID)
@@ -483,4 +484,4 @@ func applyWinnersKeyedShardWithSQL(
 	return nil
 }
 
-var _ supplychaincore.SupplyChainImpactWinnersShardedKeyedRebuilder = SupplyChainImpactWinnersStore{}
+var _ contractsupply.SupplyChainImpactWinnersShardedKeyedRebuilder = SupplyChainImpactWinnersStore{}

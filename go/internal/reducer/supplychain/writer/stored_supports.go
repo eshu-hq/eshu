@@ -6,6 +6,8 @@ package writer
 import (
 	"context"
 	"fmt"
+
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // ListStoredSupplyChainImpactFindingsQuery reads the finding rows of the
@@ -73,9 +75,7 @@ const missingStableKeyPrefix = "missing-stable-key:"
 // fact twin, once per read, so an operator sees how many findings the pass had to
 // treat as changed for want of a key. A transaction without it reads the same rows
 // and records nothing.
-type SupplyChainImpactStoredKeyRecorder interface {
-	RecordStoredKeyMissing(ctx context.Context, rows int64)
-}
+type SupplyChainImpactStoredKeyRecorder = contractsupply.SupplyChainImpactStoredKeyRecorder
 
 // SupplyChainImpactStoredKeyFallbackRecorder is implemented by a writer
 // transaction that counts the stored rows whose support carried no stable key, so
@@ -84,9 +84,7 @@ type SupplyChainImpactStoredKeyRecorder interface {
 // It is the meter for the cold pre-350 reads the owner accepted instead of a
 // one-shot fill. A transaction without it reads the same rows and records
 // nothing.
-type SupplyChainImpactStoredKeyFallbackRecorder interface {
-	RecordStoredKeyFallback(ctx context.Context, rows int64)
-}
+type SupplyChainImpactStoredKeyFallbackRecorder = contractsupply.SupplyChainImpactStoredKeyFallbackRecorder
 
 // ReadStoredSupplyChainImpactFindings returns the rows of the generation being
 // written and of the scope's previous generation, in the order the database

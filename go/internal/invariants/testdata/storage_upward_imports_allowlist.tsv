@@ -2,20 +2,10 @@
 # Copyright (c) 2025-2026 eshu-hq
 # Shrink-only allowlist of pre-existing production imports from go/internal/storage/**
 # into upper layers (reducer, projector, collector, coordinator, runtime, testutil,
-# relationships, correlation). Ratcheted to 0 in Wave 1.
-go/internal/storage/postgres	go/internal/projector/failure
-go/internal/storage/postgres	go/internal/reducer/contract
-go/internal/storage/postgres	go/internal/reducer/sharedintent
-go/internal/storage/postgres	go/internal/reducer/supplychain/core
-go/internal/storage/postgres	go/internal/reducer/supplychain/core/cvss
-go/internal/storage/postgres/backfill	go/internal/reducer/contract
-go/internal/storage/postgres/backfill	go/internal/reducer/supplychain/core
-go/internal/storage/postgres/gomodules	go/internal/reducer/supplychain/core
-go/internal/storage/postgres/queue	go/internal/projector/failure
-go/internal/storage/postgres/readiness/producer	go/internal/reducer/contract
-go/internal/storage/postgres/readiness/wait	go/internal/reducer/contract
-go/internal/storage/postgres/scope/completion	go/internal/reducer/contract
-go/internal/storage/postgres/scope/completion	go/internal/reducer/supplychain/core
-go/internal/storage/postgres/supply/chain/index	go/internal/reducer/contract
-go/internal/storage/postgres/supply/chain/index	go/internal/reducer/supplychain/core
-go/internal/storage/postgres/vulnerability	go/internal/reducer/contract
+# relationships, correlation). The Wave 1 inversion is complete: every movable
+# symbol moved onto go/internal/contract/** ports, the envelope-bearing views
+# moved to go/internal/facts, and the remaining seams (decode
+# composition, extractor injection, leaf-tuple evidence loads) compose from
+# the storage side without naming an upper package. No pairs remain and
+# maxStorageUpwardImportPairs is 0; never re-add a pair to work around a new
+# edge — a new upward import needs a fresh design, not a wider allowlist.

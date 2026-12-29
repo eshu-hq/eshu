@@ -52,6 +52,16 @@ func TestAssetIndexBackfillRunnerWiringAndPhase1Gate(t *testing.T) {
 	if defaultRunner.Logger != logger {
 		t.Fatal("runner did not propagate Logger")
 	}
+	if defaultRunner.ExtractVulnCatalogKeys == nil {
+		t.Fatal("default ExtractVulnCatalogKeys = nil, want the evidence extractor wired")
+	}
+	if defaultRunner.ExtractAssetKeys == nil {
+		t.Fatal("default ExtractAssetKeys = nil, want the evidence extractor wired")
+	}
+	// Smoke-check the wired extractors on empty input: a nil function value
+	// would panic here, so this fails before the wiring fix and passes after.
+	defaultRunner.ExtractVulnCatalogKeys(nil)
+	defaultRunner.ExtractAssetKeys(nil)
 	phase2Runner := newAssetIndexBackfillRunner(nil, true, nil, logger)
 	if !phase2Runner.AssetOwnedEvaluationEnabled {
 		t.Fatal("AssetOwnedEvaluationEnabled = false, want true")

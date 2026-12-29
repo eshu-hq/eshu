@@ -6,6 +6,8 @@ package evaluate
 import (
 	"strings"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -116,11 +118,7 @@ const CatalogAssetKeyKindPackageID = "package_id"
 
 // AssetCPEKey is one normalized active asset CPE 2.3 lookup row stored in
 // asset_cpe_keys (#11943 Stage 2B-1).
-type AssetCPEKey struct {
-	CPEProductKey string
-	CPE           string
-	Version       string
-}
+type AssetCPEKey = contractsupply.AssetCPEKey
 
 // SupplyChainAffectedPackageNameCandidates executes supply-chain reducer logic in the evaluate package.
 func SupplyChainAffectedPackageNameCandidates(pkg supplychainmodel.AffectedPackage) []string {

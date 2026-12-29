@@ -8,9 +8,10 @@ import (
 	"errors"
 	"fmt"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
@@ -106,13 +107,13 @@ func (t supplyChainImpactTx) classifyFactWriteStopped(ctx context.Context, err e
 // statement of the write transaction, and any other error, comes back unchanged. An
 // error that is already the typed refusal is returned as it is.
 func classifyGoEvidenceLockTimeout(query string, err error) error {
-	var already *supplychaincore.SupplyChainImpactGoEvidenceChangedError
-	if err == nil || query != supplychaincore.SupplyChainImpactGoEvidenceSharedLockQuery ||
+	var already *contractsupply.SupplyChainImpactGoEvidenceChangedError
+	if err == nil || query != contractsupply.SupplyChainImpactGoEvidenceSharedLockQuery ||
 		errors.As(err, &already) || !coordination.IsLockNotAvailable(err) {
 		return err
 	}
-	return &supplychaincore.SupplyChainImpactGoEvidenceChangedError{
-		Cause: supplychaincore.GoEvidenceCauseLockTimeout,
+	return &contractsupply.SupplyChainImpactGoEvidenceChangedError{
+		Cause: contractsupply.GoEvidenceCauseLockTimeout,
 		Err:   err,
 	}
 }

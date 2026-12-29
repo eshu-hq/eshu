@@ -8,7 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -333,10 +334,10 @@ func (s SupplyChainImpactWinnersStore) finishWinnersFullSweepStep(
 // winnersFullSweepResult maps the sweep totals to the full-path result: the
 // batches' drained marks plus the final scope drain, in total and as the
 // trigger-owned sources the maintainer counts at consume.
-func winnersFullSweepResult(sweep winnersFullSweep, scopeTally winnersCaptureTally) supplychaincore.SupplyChainImpactWinnersResweep {
+func winnersFullSweepResult(sweep winnersFullSweep, scopeTally winnersCaptureTally) contractsupply.SupplyChainImpactWinnersResweep {
 	c := sweep.Counts
 	tally := addWinnersCaptureTally(sweep.DrainedBySource, scopeTally)
-	return supplychaincore.SupplyChainImpactWinnersResweep{
+	return contractsupply.SupplyChainImpactWinnersResweep{
 		Path:     telemetry.SupplyChainImpactWinnersPathFull,
 		Inserted: c.Inserted, Updated: c.Updated, Deleted: c.Deleted, Unchanged: c.Unchanged,
 		Identifiers:     tally.total(),

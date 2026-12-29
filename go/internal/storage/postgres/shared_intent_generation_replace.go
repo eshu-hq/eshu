@@ -16,8 +16,8 @@ import (
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 
 	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 )
 
 // repoDependencyReplaceAttempts bounds the widen-and-retry loop of

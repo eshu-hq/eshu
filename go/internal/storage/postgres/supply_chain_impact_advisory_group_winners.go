@@ -11,18 +11,19 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // advisoryGroupWinnerHiddenStatesSQL renders the shared hidden-suppression
 // list for the winners reader. It is derived from
-// supplychaincore.SupplyChainSuppressionHiddenStates (the evaluation.go:83-91
+// contractsupply.SupplyChainSuppressionHiddenStates (the evaluation.go:83-91
 // source: not_affected, accepted_risk, false_positive, ignored,
 // advisory_retracted) so a new hidden state hides here without a second edit;
 // expired, provider_dismissed, and scope_mismatch stay visible by construction.
 func advisoryGroupWinnerHiddenStatesSQL() string {
-	hidden := supplychaincore.SupplyChainSuppressionHiddenStates()
+	hidden := contractsupply.SupplyChainSuppressionHiddenStates()
 	quoted := make([]string, 0, len(hidden))
 	for _, state := range hidden {
 		quoted = append(quoted, "'"+string(state)+"'")
@@ -35,10 +36,10 @@ func advisoryGroupWinnerHiddenStatesSQL() string {
 // (impact_status.go): exact, derived, and possibly-affected findings project;
 // known-fixed and unknown findings never do.
 func advisoryGroupWinnerQualifyingStatusesSQL() string {
-	qualifying := []supplychaincore.SupplyChainImpactStatus{
-		supplychaincore.SupplyChainImpactAffectedExact,
-		supplychaincore.SupplyChainImpactAffectedDerived,
-		supplychaincore.SupplyChainImpactPossiblyAffected,
+	qualifying := []contractsupply.SupplyChainImpactStatus{
+		contractsupply.SupplyChainImpactAffectedExact,
+		contractsupply.SupplyChainImpactAffectedDerived,
+		contractsupply.SupplyChainImpactPossiblyAffected,
 	}
 	quoted := make([]string, 0, len(qualifying))
 	for _, status := range qualifying {

@@ -8,7 +8,13 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
+
+// The production fan-out port (cmd/reducer supplyChainImpactFanOutFor returns
+// this store unwrapped) must satisfy the reader the marker branch asserts;
+// without it every marker intent fails terminally on its first claim.
+var _ supplychaincore.ManifestDependencyGenerationReader = SupplyChainImpactFanOutStore{}
 
 // TestManifestGenerationQueriesDomainFamilyDriftGuard pins #13040 partition
 // pruning across the SIX fact_records scans in

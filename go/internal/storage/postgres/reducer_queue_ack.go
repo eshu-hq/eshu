@@ -12,9 +12,9 @@ import (
 	"time"
 
 	cicdcontract "github.com/eshu-hq/eshu/go/internal/contract/cicd"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

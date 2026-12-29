@@ -3,10 +3,7 @@
 
 package contract
 
-import (
-	"context"
-	"time"
-)
+import contractdomain "github.com/eshu-hq/eshu/go/internal/contract/domain"
 
 // ResolvedReadFingerprint identifies the resolved input one corpus-fenced
 // by-repos read returned (#8283). RepoIDs is the normalized repository set
@@ -14,17 +11,14 @@ import (
 // statement as the rows and the fence verdict, so it describes exactly the
 // rows the reducer read; callers treat it as opaque and never hash or
 // compare it in Go. An empty RepoIDs means the run read no by-repos input.
-type ResolvedReadFingerprint struct {
-	RepoIDs []string
-	Value   string
-}
+type ResolvedReadFingerprint = contractdomain.ResolvedReadFingerprint
 
 // EmptyResolvedReadFingerprint is the fingerprint value of a read that
 // selected no resolved row, and of a run that read no by-repos input at all
 // (a deployable_unit_correlation item with no workload candidate). The store's
 // SQL coalesces an empty row set to this exact value, so it is never NULL
 // and compares equal to itself on both sides of the reopen gate.
-const EmptyResolvedReadFingerprint = "empty-resolved-input"
+const EmptyResolvedReadFingerprint = contractdomain.EmptyResolvedReadFingerprint
 
 // DeployableUnitCorrelationLogicVersion is the version of the
 // deployable_unit_correlation handler logic a recorded fingerprint was taken
@@ -39,7 +33,7 @@ const EmptyResolvedReadFingerprint = "empty-resolved-input"
 //   - 1: initial reopen fingerprint contract (#8283).
 //   - 2: skip generic Dockerfile wrapper dirs, fixture/example Dockerfiles,
 //     Helm library charts, and multi-chart Helm chart repositories (#12571).
-const DeployableUnitCorrelationLogicVersion = 2
+const DeployableUnitCorrelationLogicVersion = contractdomain.DeployableUnitCorrelationLogicVersion
 
 // DeployableUnitReopenFingerprintRecorder stores the ResolvedReadFingerprint
 // of a deployable_unit_correlation run that is about to succeed, so the
@@ -48,27 +42,14 @@ const DeployableUnitCorrelationLogicVersion = 2
 // (workItemID plus claimedAt, the claim's last_attempt_at) and must return an
 // error wrapping ErrExecutionClaimRejected when that claim no longer holds
 // the item.
-type DeployableUnitReopenFingerprintRecorder interface {
-	RecordDeployableUnitReopenFingerprint(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		fingerprint ResolvedReadFingerprint,
-	) error
-}
+type DeployableUnitReopenFingerprintRecorder = contractdomain.DeployableUnitReopenFingerprintRecorder
 
 // AWSDriftReopenSnapshot is the ARN snapshot an aws_cloud_runtime_drift run
 // read (#10878, first domain). ARNIDs and ARNPayloadHashes are parallel
 // arrays in ascending ARN order; Fingerprint is
 // ComputeARNInputFingerprint over the snapshot map. The next run diffs the
 // recorded snapshot against its fresh load to narrow to changed ARNs.
-type AWSDriftReopenSnapshot struct {
-	ScopeID          string
-	GenerationID     string
-	ARNIDs           []string
-	ARNPayloadHashes []string
-	Fingerprint      string
-}
+type AWSDriftReopenSnapshot = contractdomain.AWSDriftReopenSnapshot
 
 // AWSDriftReopenFingerprintRecorder stores the AWSDriftReopenSnapshot of an
 // aws_cloud_runtime_drift run that is about to succeed, so the
@@ -83,15 +64,7 @@ type AWSDriftReopenSnapshot struct {
 // a full run advances the row's audit clock (last_audit_at) to this run,
 // while a delta preserves the existing clock under the same claimed_at
 // fence, so hourly deltas never defer the daily audit (#11018 P1).
-type AWSDriftReopenFingerprintRecorder interface {
-	RecordAWSDriftReopenFingerprint(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		snapshot AWSDriftReopenSnapshot,
-		fullRun bool,
-	) error
-}
+type AWSDriftReopenFingerprintRecorder = contractdomain.AWSDriftReopenFingerprintRecorder
 
 // ContainerIdentityReopenEpoch is the identity epoch a
 // container_image_identity run read (#10878, first domain): the count, max
@@ -99,11 +72,7 @@ type AWSDriftReopenFingerprintRecorder interface {
 // the active identity set. MaxObservedAt is nil on an empty set; the probe
 // scans NULL to the zero time so the empty-set epoch stays stable and
 // cacheable (#8607).
-type ContainerIdentityReopenEpoch struct {
-	EpochCount         int64
-	EpochMaxObservedAt *time.Time
-	EpochFingerprint   string
-}
+type ContainerIdentityReopenEpoch = contractdomain.ContainerIdentityReopenEpoch
 
 // ContainerIdentityReopenFingerprintRecorder stores the
 // ContainerIdentityReopenEpoch of a container_image_identity run that is
@@ -113,27 +82,20 @@ type ContainerIdentityReopenEpoch struct {
 // claim's last_attempt_at) and must return an error wrapping
 // ErrExecutionClaimRejected when that claim no longer holds the item. An
 // unclaimed run records nothing.
-type ContainerIdentityReopenFingerprintRecorder interface {
-	RecordContainerIdentityReopenEpoch(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		epoch ContainerIdentityReopenEpoch,
-	) error
-}
+type ContainerIdentityReopenFingerprintRecorder = contractdomain.ContainerIdentityReopenFingerprintRecorder
 
 // KubernetesCorrelationMaterializationLogicVersion is the version of the
 // kubernetes_correlation_materialization handler logic a recorded OCI epoch
 // was taken under (#12231). Bump it when the RUNS_IMAGE derivation changes so
 // every recorded item re-opens once under the new logic.
-const KubernetesCorrelationMaterializationLogicVersion = 1
+const KubernetesCorrelationMaterializationLogicVersion = contractdomain.KubernetesCorrelationMaterializationLogicVersion
 
 // KubernetesCorrelationReopenEpoch is the OCI-only epoch (count, max
 // observed_at, ordered-set fingerprint of the active OCI tag, manifest, and
 // index facts) a kubernetes_correlation_materialization run read, probed in
 // the same snapshot as its source rows (#12231). It has the identity epoch's
 // shape and shares its table, keyed by work_item_id.
-type KubernetesCorrelationReopenEpoch = ContainerIdentityReopenEpoch
+type KubernetesCorrelationReopenEpoch = contractdomain.KubernetesCorrelationReopenEpoch
 
 // KubernetesCorrelationReopenEpochRecorder stores the
 // KubernetesCorrelationReopenEpoch of a kubernetes_correlation_materialization
@@ -141,22 +103,12 @@ type KubernetesCorrelationReopenEpoch = ContainerIdentityReopenEpoch
 // item succeeded while no OCI evidence moved (#12231). The write is fenced on
 // the exact claim and must return an error wrapping ErrExecutionClaimRejected
 // when that claim no longer holds the item.
-type KubernetesCorrelationReopenEpochRecorder interface {
-	RecordKubernetesCorrelationReopenEpoch(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		epoch KubernetesCorrelationReopenEpoch,
-	) error
-}
-
-// WorkloadMaterializationLogicVersion is declared in change_signal.go
-// (#10878, same value and bump contract); it is not redeclared here.
+type KubernetesCorrelationReopenEpochRecorder = contractdomain.KubernetesCorrelationReopenEpochRecorder
 
 // ServiceCatalogCorrelationLogicVersion is the version of the
 // service_catalog_correlation handler logic a recorded fingerprint was taken
 // under (#10877). Same bump rule as WorkloadMaterializationLogicVersion.
-const ServiceCatalogCorrelationLogicVersion = 1
+const ServiceCatalogCorrelationLogicVersion = contractdomain.ServiceCatalogCorrelationLogicVersion
 
 // WorkloadMaterializationReopenFingerprintRecorder stores the
 // ResolvedReadFingerprint of a workload_materialization run that is about to
@@ -164,27 +116,13 @@ const ServiceCatalogCorrelationLogicVersion = 1
 // late-arriving foreign scope changes its resolved input (#10877). Same
 // claim-fenced write contract as
 // DeployableUnitReopenFingerprintRecorder.
-type WorkloadMaterializationReopenFingerprintRecorder interface {
-	RecordWorkloadMaterializationReopenFingerprint(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		fingerprint ResolvedReadFingerprint,
-	) error
-}
+type WorkloadMaterializationReopenFingerprintRecorder = contractdomain.WorkloadMaterializationReopenFingerprintRecorder
 
 // ServiceCatalogCorrelationReopenFingerprintRecorder stores the
 // ResolvedReadFingerprint of a service_catalog_correlation run that is about
 // to succeed (#10877). Same claim-fenced write contract as
 // DeployableUnitReopenFingerprintRecorder.
-type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
-	RecordServiceCatalogCorrelationReopenFingerprint(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		fingerprint ResolvedReadFingerprint,
-	) error
-}
+type ServiceCatalogCorrelationReopenFingerprintRecorder = contractdomain.ServiceCatalogCorrelationReopenFingerprintRecorder
 
 // KubernetesTopologyMaterializationLogicVersion is the version of the
 // kubernetes_topology_materialization bridge logic a recorded epoch was taken
@@ -201,7 +139,7 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 //     and backfills ownership. The epoch probe already covers the
 //     repository, kubernetes_topology_materialization, and
 //     workload_materialization arms the derivation reads.
-const KubernetesTopologyMaterializationLogicVersion = 3
+const KubernetesTopologyMaterializationLogicVersion = contractdomain.KubernetesTopologyMaterializationLogicVersion
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a
 // kubernetes_topology_materialization run read (#12231, #13458): the count and
@@ -213,15 +151,13 @@ const KubernetesTopologyMaterializationLogicVersion = 3
 // Repository nodes. It moves when a bridge target first lands or its
 // generation changes. It has the identity epoch's shape and shares its table,
 // keyed by work_item_id.
-type KubernetesTopologyReopenEpoch = ContainerIdentityReopenEpoch
+type KubernetesTopologyReopenEpoch = contractdomain.KubernetesTopologyReopenEpoch
 
 // KubernetesTopologyReopenEpochProber reads the current
 // KubernetesTopologyReopenEpoch. The handler probes it before its
 // cross-scope lookups, so a target that lands after the probe moves the
 // epoch past the recorded value and re-opens the item.
-type KubernetesTopologyReopenEpochProber interface {
-	ProbeKubernetesTopologyReopenEpoch(ctx context.Context) (KubernetesTopologyReopenEpoch, error)
-}
+type KubernetesTopologyReopenEpochProber = contractdomain.KubernetesTopologyReopenEpochProber
 
 // KubernetesTopologyReopenEpochRecorder stores the
 // KubernetesTopologyReopenEpoch of a kubernetes_topology_materialization run
@@ -229,11 +165,4 @@ type KubernetesTopologyReopenEpochProber interface {
 // succeeded while no bridge target moved (#12231). The write is fenced on the
 // exact claim and must return an error wrapping ErrExecutionClaimRejected
 // when that claim no longer holds the item.
-type KubernetesTopologyReopenEpochRecorder interface {
-	RecordKubernetesTopologyReopenEpoch(
-		ctx context.Context,
-		workItemID string,
-		claimedAt time.Time,
-		epoch KubernetesTopologyReopenEpoch,
-	) error
-}
+type KubernetesTopologyReopenEpochRecorder = contractdomain.KubernetesTopologyReopenEpochRecorder

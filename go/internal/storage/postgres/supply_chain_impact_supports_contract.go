@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // The supports contract (#10880 PR-B1). It is separate from the winners
@@ -163,7 +163,7 @@ func verifySupportsContractPin(version int, statements []string, pins map[int]st
 // file under its line cap.
 func (b SupplyChainImpactBeginner) BeginSupplyChainImpactTx(
 	ctx context.Context,
-) (supplychaincore.SupplyChainImpactTx, error) {
+) (contractsupply.SupplyChainImpactTx, error) {
 	tx, err := b.Beginner.Begin(ctx)
 	if err != nil {
 		return nil, err

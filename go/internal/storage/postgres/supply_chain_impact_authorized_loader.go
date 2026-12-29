@@ -13,12 +13,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -90,6 +90,59 @@ type AuthorizedSupplyChainImpactEvidenceLoader struct {
 	lsnReader   db.LSNFencedReader
 }
 
+// appendStaticEvidenceFactID appends the fact IDs envelope stands for in the
+// pass's evidence to dst. A plain envelope contributes its own FactID. A
+// file-reachability digest contributes the folded file IDs it carries under
+// contractsupply.PayloadKeyFileReachabilityDigestFileIDs (#9855 F1): the
+// protected writer accepts an evidence fact ID only when the loader listed
+// it, so the loader must list the folded file IDs, not the digest's
+// synthetic ID. The fold object itself stays in the reach package (storage
+// cannot name it); the sorted ID list beside it is the storage-readable
+// projection. A digest-shaped payload without a well-typed ID list falls
+// back to the FactID rather than dropping evidence silently.
+func appendStaticEvidenceFactID(dst []string, envelope facts.Envelope) []string {
+	if ids, ok := staticEvidenceFoldedFileIDs(envelope.Payload); ok {
+		return append(dst, ids...)
+	}
+	return append(dst, envelope.FactID)
+}
+
+// staticEvidenceFoldedFileIDs reads the folded-file ID list a digest envelope
+// carries, reporting false for any other shape (absent key, nil payload, or
+// a non-string list).
+func staticEvidenceFoldedFileIDs(payload map[string]any) ([]string, bool) {
+	if payload == nil {
+		return nil, false
+	}
+	// A missing key reads as a nil value, so one nil check covers absence.
+	raw := payload[contractsupply.PayloadKeyFileReachabilityDigestFileIDs]
+	if raw == nil {
+		return nil, false
+	}
+	switch ids := raw.(type) {
+	case []string:
+		if len(ids) == 0 {
+			return nil, false
+		}
+		return ids, true
+	case []any:
+		if len(ids) == 0 {
+			return nil, false
+		}
+		out := make([]string, 0, len(ids))
+		for _, item := range ids {
+			text, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, text)
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
 // WithLSNFencedReader returns a copy whose disengaged FactStore routes bounded
 // heavy supply-chain reads through reader (#11938). Engaged snapshots stay on
 // their single outer transaction.
@@ -105,7 +158,7 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) WithLSNFencedReader(
 // cannot produce a complete result and is rejected at wiring time. Its
 // FactStore records no metrics and logs nothing; production wiring uses
 // NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry.
-func NewAuthorizedSupplyChainImpactEvidenceLoader(database db.ExecQueryer) supplychaincore.AuthorizedSupplyChainImpactEvidenceLoader {
+func NewAuthorizedSupplyChainImpactEvidenceLoader(database db.ExecQueryer) *AuthorizedSupplyChainImpactEvidenceLoader {
 	return NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, nil, nil)
 }
 
@@ -118,14 +171,14 @@ func NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) supplychaincore.AuthorizedSupplyChainImpactEvidenceLoader {
+) *AuthorizedSupplyChainImpactEvidenceLoader {
 	if database == nil {
 		return nil
 	}
 	if _, ok := database.(db.ReadOnlyRepeatableReadBeginner); !ok {
 		return nil
 	}
-	return AuthorizedSupplyChainImpactEvidenceLoader{database: database, instruments: instruments, logger: logger}
+	return &AuthorizedSupplyChainImpactEvidenceLoader{database: database, instruments: instruments, logger: logger}
 }
 
 // factStore returns the loader's FactStore over its database, carrying the
@@ -140,15 +193,15 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) factStore() *FactStore {
 func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpactEvidence(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	static supplychaincore.AuthorizedStaticSupplyChainImpactExpansion,
-) (supplychaincore.AuthorizedSupplyChainImpactLoad, error) {
+	static facts.AuthorizedStaticSupplyChainImpactExpansion,
+) (facts.AuthorizedSupplyChainImpactLoad, error) {
 	if l.database == nil || static == nil {
-		return supplychaincore.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact snapshot dependencies are required")
+		return facts.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact snapshot dependencies are required")
 	}
 	if intent.ScopeID == "" || intent.GenerationID == "" || intent.Domain != reducercontract.DomainSupplyChainImpact {
-		return supplychaincore.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact intent boundary is invalid")
+		return facts.AuthorizedSupplyChainImpactLoad{}, fmt.Errorf("authorized impact intent boundary is invalid")
 	}
-	var loaded supplychaincore.AuthorizedSupplyChainImpactLoad
+	var loaded facts.AuthorizedSupplyChainImpactLoad
 	expandDisengaged := func() error {
 		// Protection was never onboarded here: advisory gating and
 		// target publication are not in use, so the static expansion
@@ -167,7 +220,7 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 		loaded.StaticEnvelopes = cloneAuthorizedImpactEnvelopes(staticLoad.Envelopes)
 		loaded.SuppressionEnvelopes = cloneAuthorizedImpactEnvelopes(staticLoad.SuppressionEnvelopes)
 		for _, envelope := range staticLoad.Envelopes {
-			loaded.StaticNonAdvisoryEvidenceFactIDs = supplychaincore.AppendEvidenceFactIDs(loaded.StaticNonAdvisoryEvidenceFactIDs, envelope)
+			loaded.StaticNonAdvisoryEvidenceFactIDs = appendStaticEvidenceFactID(loaded.StaticNonAdvisoryEvidenceFactIDs, envelope)
 		}
 		loaded.Complete = true
 		return nil
@@ -179,11 +232,11 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 	// rollback for a read that was supposed to stay disengaged.
 	engaged, err := authorizedImpactProtectionEngaged(ctx, l.database)
 	if err != nil {
-		return supplychaincore.AuthorizedSupplyChainImpactLoad{}, err
+		return facts.AuthorizedSupplyChainImpactLoad{}, err
 	}
 	if !engaged {
 		if err := expandDisengaged(); err != nil {
-			return supplychaincore.AuthorizedSupplyChainImpactLoad{}, err
+			return facts.AuthorizedSupplyChainImpactLoad{}, err
 		}
 		return loaded, nil
 	}
@@ -224,7 +277,7 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 				loaded.CoverageReason = "policy_unavailable"
 				return nil
 			}
-			loaded.StaticNonAdvisoryEvidenceFactIDs = supplychaincore.AppendEvidenceFactIDs(loaded.StaticNonAdvisoryEvidenceFactIDs, envelope)
+			loaded.StaticNonAdvisoryEvidenceFactIDs = appendStaticEvidenceFactID(loaded.StaticNonAdvisoryEvidenceFactIDs, envelope)
 		}
 		if !staticLoad.Complete {
 			loaded.CoverageReason = boundedAuthorizedImpactLoaderReason(staticLoad.CoverageReason)
@@ -245,7 +298,7 @@ func (l AuthorizedSupplyChainImpactEvidenceLoader) ListAuthorizedSupplyChainImpa
 		return nil
 	})
 	if err != nil {
-		return supplychaincore.AuthorizedSupplyChainImpactLoad{}, err
+		return facts.AuthorizedSupplyChainImpactLoad{}, err
 	}
 	return loaded, nil
 }

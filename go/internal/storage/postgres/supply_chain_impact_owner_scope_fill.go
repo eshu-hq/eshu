@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -219,8 +221,8 @@ func (f SupplyChainImpactOwnerScopeFill) fillChunk(ctx context.Context, beginner
 		return 0, 0, "", fmt.Errorf("begin supply chain impact owner scope fill transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, supplychaincore.SupplyChainImpactConflictDomainLockQuery,
-		supplychaincore.SupplyChainImpactConflictDomainKey(scope, generation)); err != nil {
+	if _, err := tx.ExecContext(ctx, contractsupply.SupplyChainImpactConflictDomainLockQuery,
+		contractsupply.SupplyChainImpactConflictDomainKey(facts.ReducerSupplyChainImpactFindingFactKind, scope, generation)); err != nil {
 		return 0, 0, "", fmt.Errorf("lock supply chain impact conflict domain: %w", err)
 	}
 	ids, err := queryBackfillFactIDs(ctx, tx, supplyChainImpactOwnerScopeFillChunkSQL, scope, generation, after, f.chunk())

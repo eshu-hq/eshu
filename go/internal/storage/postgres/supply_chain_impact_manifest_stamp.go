@@ -9,13 +9,14 @@ import (
 	"fmt"
 	"strings"
 
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 )
 
 // recordManifestTriggerCompletedQuery stamps the calling marker pass's own
 // work item with {at, baseline_generation_id} under
-// supplychaincore.PayloadKeyManifestTriggerCompleted (#9874 ruling D1). It is
+// contractsupply.PayloadKeyManifestTriggerCompleted (#9874 ruling D1). It is
 // fenced exactly like recordSupplyChainImpactFanOutStateQuery and the
 // acknowledgement: the lease owner, a live lease, and the attempt it claimed,
 // so a pass that lost its lease stamps nothing. It replaces the one key and
@@ -24,7 +25,7 @@ import (
 // item id, $3 lease owner, $4 last attempt, $5 baseline generation id.
 const recordManifestTriggerCompletedQuery = `
 UPDATE fact_work_items
-SET payload = payload || jsonb_build_object('` + supplychaincore.PayloadKeyManifestTriggerCompleted + `',
+SET payload = payload || jsonb_build_object('` + contractsupply.PayloadKeyManifestTriggerCompleted + `',
                   jsonb_build_object('at', $1::timestamptz, 'baseline_generation_id', $5::text)),
     updated_at = $1
 WHERE work_item_id = $2
@@ -36,7 +37,7 @@ WHERE work_item_id = $2
 `
 
 // RecordManifestTriggerCompleted implements the completion stamp of
-// supplychaincore.ManifestDependencyGenerationReader. It fails when the lease
+// contractsupply.ManifestDependencyGenerationReader. It fails when the lease
 // is no longer held, so the pass is retried rather than recorded as complete.
 func (s SupplyChainImpactFanOutStore) RecordManifestTriggerCompleted(
 	ctx context.Context,
@@ -74,11 +75,11 @@ func (s SupplyChainImpactFanOutStore) RecordManifestTriggerCompleted(
 // index scan already returns.
 var findInFlightNonMarkerScopesQuery = strings.Replace(findInFlightSupplyChainImpactScopesQuery,
 	"ORDER BY work.scope_id",
-	"  AND COALESCE(work.payload->>'"+supplychaincore.PayloadKeyTrigger+"', '') <> '"+supplychaincore.TriggerManifestDependency+"'\nORDER BY work.scope_id", 1)
+	"  AND COALESCE(work.payload->>'"+contractsupply.PayloadKeyTrigger+"', '') <> '"+contractsupply.TriggerManifestDependency+"'\nORDER BY work.scope_id", 1)
 
 // FindInFlightNonMarkerScopes implements the marker-free in-flight read of
-// supplychaincore.SupplyChainImpactFanOut and
-// supplychaincore.ManifestDependencyGenerationReader, under one bounded
+// contractsupply.SupplyChainImpactFanOut and
+// contractsupply.ManifestDependencyGenerationReader, under one bounded
 // read-only transaction and timeout like the holder read.
 func (s SupplyChainImpactFanOutStore) FindInFlightNonMarkerScopes(ctx context.Context, ownScopeID string) ([]string, error) {
 	return s.readScopeIDs(ctx, findInFlightNonMarkerScopesQuery, ownScopeID)

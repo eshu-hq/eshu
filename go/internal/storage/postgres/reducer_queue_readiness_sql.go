@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 const (

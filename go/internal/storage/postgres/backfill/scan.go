@@ -6,9 +6,9 @@ package backfill
 import (
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -101,7 +101,7 @@ func ScanFactEnvelopeWithPayloadSize(rows db.Rows) (facts.Envelope, int, error) 
 
 // ScanTypedFileEnvelope scans one fact_records row like ScanFactEnvelope but
 // decodes the payload through the typed file-payload decode
-// (core.DecodeTypedFileEnvelope), carrying only the keys the reachability
+// (typed file-payload decode), carrying only the keys the reachability
 // readers consume. It errors only on a scan failure or malformed JSON, never
 // on a shape mismatch.
 func ScanTypedFileEnvelope(rows db.Rows) (facts.Envelope, error) {
@@ -111,7 +111,7 @@ func ScanTypedFileEnvelope(rows db.Rows) (facts.Envelope, error) {
 
 // ScanTypedFileEnvelopeWithPayloadSize scans one fact_records row like
 // ScanFactEnvelopeWithPayloadSize but decodes the payload through the typed
-// file-payload decode (core.DecodeTypedFileEnvelope) and also returns the
+// file-payload decode (typed file-payload decode) and also returns the
 // raw payload byte length, so byte accounting stays on raw bytes read.
 func ScanTypedFileEnvelopeWithPayloadSize(rows db.Rows) (facts.Envelope, int, error) {
 	var factID string
@@ -152,9 +152,13 @@ func ScanTypedFileEnvelopeWithPayloadSize(rows db.Rows) (facts.Envelope, int, er
 		return facts.Envelope{}, 0, err
 	}
 
-	envelope, err := core.DecodeTypedFileEnvelope(rawPayload, factID, scopeID, isTombstone)
+	typedPayload, err := payloadstore.DecodeTypedFilePayload(rawPayload)
 	if err != nil {
 		return facts.Envelope{}, 0, err
+	}
+	envelope := facts.Envelope{
+		FactID: factID, ScopeID: scopeID,
+		Payload: contractsupply.ProjectTypedFilePayloadMap(typedPayload), IsTombstone: isTombstone,
 	}
 	envelope.FactKind = factKind
 	envelope.GenerationID = generationID

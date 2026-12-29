@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 const (
@@ -35,7 +35,7 @@ func supplyChainImpactFirstSeenStorageKey(stableKey string) (storageKey string, 
 }
 
 // This file implements the durable side of the #11031 finding first-seen
-// stamp (supplychaincore.SupplyChainImpactFirstSeenStore) on the production
+// stamp (contractsupply.SupplyChainImpactFirstSeenStore) on the production
 // write transaction: one row per bounded storage key (raw stable_fact_key up
 // to 1,024 bytes, or sha256:<hex> for longer or prefix-colliding keys) in
 // supply_chain_impact_finding_first_seen (migration 357), claimed with
@@ -72,7 +72,7 @@ WHERE stable_fact_key = ANY($1::text[])`
 // for its storage key, which alone supplies the inserted pair.
 type firstSeenClaimEntry struct {
 	storageKey string
-	claim      supplychaincore.SupplyChainImpactFirstSeenClaim
+	claim      contractsupply.SupplyChainImpactFirstSeenClaim
 }
 
 // ClaimSupplyChainImpactFirstSeen claims one durable stamp per stable key
@@ -90,9 +90,9 @@ type firstSeenClaimEntry struct {
 // grant is preserved.
 func (t supplyChainImpactTx) ClaimSupplyChainImpactFirstSeen(
 	ctx context.Context,
-	claims []supplychaincore.SupplyChainImpactFirstSeenClaim,
+	claims []contractsupply.SupplyChainImpactFirstSeenClaim,
 	now time.Time,
-) (map[string]supplychaincore.FirstSeenStamp, error) {
+) (map[string]contractsupply.FirstSeenStamp, error) {
 	entries := make([]firstSeenClaimEntry, 0, len(claims))
 	stableToStorage := make(map[string]string, len(claims))
 	seenStorage := make(map[string]struct{}, len(claims))
@@ -112,7 +112,7 @@ func (t supplyChainImpactTx) ClaimSupplyChainImpactFirstSeen(
 		}
 		entries = append(entries, firstSeenClaimEntry{storageKey: storageKey, claim: claim})
 	}
-	stamps := make(map[string]supplychaincore.FirstSeenStamp, len(stableToStorage))
+	stamps := make(map[string]contractsupply.FirstSeenStamp, len(stableToStorage))
 	if len(entries) == 0 {
 		return stamps, nil
 	}
@@ -144,7 +144,7 @@ func (t supplyChainImpactTx) ClaimSupplyChainImpactFirstSeen(
 		return nil, fmt.Errorf("resolve supply chain impact first seen: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	byStorage := make(map[string]supplychaincore.FirstSeenStamp, len(keys))
+	byStorage := make(map[string]contractsupply.FirstSeenStamp, len(keys))
 	for rows.Next() {
 		var key string
 		var at time.Time
@@ -152,7 +152,7 @@ func (t supplyChainImpactTx) ClaimSupplyChainImpactFirstSeen(
 		if err := rows.Scan(&key, &at, &source); err != nil {
 			return nil, fmt.Errorf("scan supply chain impact first seen: %w", err)
 		}
-		byStorage[key] = supplychaincore.FirstSeenStamp{FirstSeenAt: at.UTC(), PublishSource: source}
+		byStorage[key] = contractsupply.FirstSeenStamp{FirstSeenAt: at.UTC(), PublishSource: source}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read supply chain impact first seen: %w", err)
@@ -168,7 +168,7 @@ func (t supplyChainImpactTx) ClaimSupplyChainImpactFirstSeen(
 // resolveFirstSeenFallbacks reads every deduped fallback storage key's
 // surviving stamp in one batched primary-key SELECT. It issues no statement
 // when no entry carries a non-empty fallback (the zero-fallback fast path).
-func (t supplyChainImpactTx) resolveFirstSeenFallbacks(ctx context.Context, entries []firstSeenClaimEntry) (map[string]supplychaincore.FirstSeenStamp, error) {
+func (t supplyChainImpactTx) resolveFirstSeenFallbacks(ctx context.Context, entries []firstSeenClaimEntry) (map[string]contractsupply.FirstSeenStamp, error) {
 	var fallbackStorageKeys []string
 	seen := map[string]struct{}{}
 	for _, entry := range entries {
@@ -192,7 +192,7 @@ func (t supplyChainImpactTx) resolveFirstSeenFallbacks(ctx context.Context, entr
 		return nil, fmt.Errorf("resolve supply chain impact first seen fallbacks: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	byStorage := make(map[string]supplychaincore.FirstSeenStamp, len(fallbackStorageKeys))
+	byStorage := make(map[string]contractsupply.FirstSeenStamp, len(fallbackStorageKeys))
 	for rows.Next() {
 		var key string
 		var at time.Time
@@ -200,7 +200,7 @@ func (t supplyChainImpactTx) resolveFirstSeenFallbacks(ctx context.Context, entr
 		if err := rows.Scan(&key, &at, &source); err != nil {
 			return nil, fmt.Errorf("scan supply chain impact first seen fallback: %w", err)
 		}
-		byStorage[key] = supplychaincore.FirstSeenStamp{FirstSeenAt: at.UTC(), PublishSource: source}
+		byStorage[key] = contractsupply.FirstSeenStamp{FirstSeenAt: at.UTC(), PublishSource: source}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read supply chain impact first seen fallbacks: %w", err)
@@ -213,8 +213,8 @@ func (t supplyChainImpactTx) resolveFirstSeenFallbacks(ctx context.Context, entr
 // side supplies both fields atomically. A valid offer at or before the
 // earliest fallback keeps the claim's own pair; with no valid offer a
 // fallback at or before now wins over stamping now.
-func effectiveFirstSeenPair(claim supplychaincore.SupplyChainImpactFirstSeenClaim, fallbackByStorage map[string]supplychaincore.FirstSeenStamp, now time.Time) (time.Time, string) {
-	effectiveAt := supplychaincore.ResolveFirstSeenOffer(claim.OfferedAt, now)
+func effectiveFirstSeenPair(claim contractsupply.SupplyChainImpactFirstSeenClaim, fallbackByStorage map[string]contractsupply.FirstSeenStamp, now time.Time) (time.Time, string) {
+	effectiveAt := contractsupply.ResolveFirstSeenOffer(claim.OfferedAt, now)
 	effectiveSource := claim.PublishSource
 	var bestAt time.Time
 	bestKey := ""
@@ -229,7 +229,7 @@ func effectiveFirstSeenPair(claim supplychaincore.SupplyChainImpactFirstSeenClai
 		if !ok || stamp.FirstSeenAt.IsZero() {
 			continue
 		}
-		at := supplychaincore.ResolveFirstSeenOffer(stamp.FirstSeenAt, now)
+		at := contractsupply.ResolveFirstSeenOffer(stamp.FirstSeenAt, now)
 		if !found || at.Before(bestAt) || (at.Equal(bestAt) && storageKey < bestKey) {
 			bestAt, bestKey, bestSource, found = at, storageKey, stamp.PublishSource, true
 		}
@@ -250,6 +250,6 @@ func effectiveFirstSeenPair(claim supplychaincore.SupplyChainImpactFirstSeenClai
 	return effectiveAt, effectiveSource
 }
 
-// The offer clamp is supplychaincore.ResolveFirstSeenOffer, called above:
+// The offer clamp is contractsupply.ResolveFirstSeenOffer, called above:
 // the production claim resolves offers exactly the way the unit-proven pure
 // function does, so the two can never drift.

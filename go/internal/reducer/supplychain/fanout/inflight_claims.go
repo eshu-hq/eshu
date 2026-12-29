@@ -4,8 +4,7 @@
 package fanout
 
 import (
-	"context"
-	"time"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 )
 
 // InFlightClaim is one claimed or running findings item of another scope,
@@ -15,10 +14,7 @@ import (
 // or an acknowledgement only fences on it, so two reads that return the same
 // (ScopeID, ClaimedAt) saw the same claim. A zero ClaimedAt is a claim with no
 // recorded identity; it never matches, so such an item is always flagged.
-type InFlightClaim struct {
-	ScopeID   string
-	ClaimedAt time.Time
-}
+type InFlightClaim = contractsupply.InFlightClaim
 
 // InFlightClaimReader is the claim-identity form of the in-flight read
 // (#10972 D4b). A findings pass reads the in-flight set twice: once when its
@@ -27,20 +23,7 @@ type InFlightClaim struct {
 // source's load ended, so that pass loads its own evidence later and sees every
 // fact the source saw; flagging it would only rerun it. Both reads leave out
 // manifest markers and use the holder-read statement timeout.
-type InFlightClaimReader interface {
-	// FindInFlightNonMarkerClaims returns set B: the claims of the scopes,
-	// other than ownScopeID, whose non-marker findings item at the scope's
-	// active generation is claimed or running. It is the same row set as
-	// FindInFlightNonMarkerScopes, with each item's claim identity, and fails
-	// with ErrFanOutReadTimeout when it exceeds its timeout.
-	FindInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]InFlightClaim, error)
-	// SnapshotInFlightNonMarkerClaims returns set A: the claims of every
-	// claimed or running non-marker findings item of another scope, at ANY
-	// generation, so an item claimed before its generation became active is
-	// still named. A larger A can only keep a flag, never drop one. Same
-	// timeout contract.
-	SnapshotInFlightNonMarkerClaims(ctx context.Context, ownScopeID string) ([]InFlightClaim, error)
-}
+type InFlightClaimReader = contractsupply.InFlightClaimReader
 
 // FanOutOutcomeInFlightNarrowed defines a supply-chain domain constant in the fanout package.
 const

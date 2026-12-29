@@ -14,7 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	factload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -28,14 +28,6 @@ import (
 
 const supplyChainImpactContainerImageIdentityFactKind = "reducer_container_image_identity"
 
-// supplyChainImpactPayloadBudgetSpent reports whether the raw payload bytes the
-// call has kept so far exceed limit (zero is unlimited). It is checked before
-// each payload page and identity page, so the page that crosses the limit is
-// kept and no later page is fetched (#9781).
-func supplyChainImpactPayloadBudgetSpent(stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats, limit int64) bool {
-	return limit > 0 && stats.RetainedPayloadBytes > limit
-}
-
 // loadSupplyChainImpactPayloadPages fetches resolved facts by composite
 // primary key (domain_family, fact_id) in supplyChainImpactPayloadPageSize
 // logical pages in byte order, grouping IDs per family so each scalar probe
@@ -43,11 +35,11 @@ func supplyChainImpactPayloadBudgetSpent(stats *supplychaincore.SupplyChainImpac
 // the first page after retainedLimit raw payload bytes (#9781).
 func (s FactStore) loadSupplyChainImpactPayloadPages(
 	ctx context.Context, queryer db.Queryer, ids []supplyChainImpactResolvedID,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats, retainedLimit int64,
+	stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats, retainedLimit int64,
 ) ([]facts.Envelope, error) {
 	out := make([]facts.Envelope, 0, len(ids))
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
-		if supplyChainImpactPayloadBudgetSpent(stats, retainedLimit) {
+		if facts.PayloadBudgetSpent(stats, retainedLimit) {
 			return out, nil
 		}
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
@@ -58,8 +50,8 @@ func (s FactStore) loadSupplyChainImpactPayloadPages(
 		}
 		stats.RetainedPayloadBytes += pageBytes
 		stats.PayloadPages++
-		stats.Branches = append(stats.Branches, supplychaincore.SupplyChainImpactActiveEvidenceBranchStat{
-			Branch: supplychaincore.SupplyChainImpactActiveEvidencePayloadPage, Rows: len(byID), Duration: time.Since(started),
+		stats.Branches = append(stats.Branches, contractsupply.SupplyChainImpactActiveEvidenceBranchStat{
+			Branch: contractsupply.SupplyChainImpactActiveEvidencePayloadPage, Rows: len(byID), Duration: time.Since(started),
 			PayloadBytes: pageBytes,
 		})
 		for _, item := range page {
@@ -129,7 +121,7 @@ func supplyChainImpactPayloadPage(ctx context.Context, queryer db.Queryer, items
 // a snapshot or collation drift cannot silently change reachability evidence.
 func (s FactStore) foldSupplyChainImpactFilePages(
 	ctx context.Context, queryer db.Queryer, ids []string,
-	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	fold contractsupply.FileFoldSnapshot, stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) error {
 	for start := 0; start < len(ids); start += supplyChainImpactPayloadPageSize {
 		page := ids[start:min(start+supplyChainImpactPayloadPageSize, len(ids))]
@@ -139,8 +131,8 @@ func (s FactStore) foldSupplyChainImpactFilePages(
 			return err
 		}
 		stats.PayloadPages++
-		stats.Branches = append(stats.Branches, supplychaincore.SupplyChainImpactActiveEvidenceBranchStat{
-			Branch: supplychaincore.SupplyChainImpactActiveEvidenceFileFold, Rows: len(page), Duration: time.Since(started),
+		stats.Branches = append(stats.Branches, contractsupply.SupplyChainImpactActiveEvidenceBranchStat{
+			Branch: contractsupply.SupplyChainImpactActiveEvidenceFileFold, Rows: len(page), Duration: time.Since(started),
 			PayloadBytes: pageBytes,
 		})
 	}
@@ -149,14 +141,14 @@ func (s FactStore) foldSupplyChainImpactFilePages(
 
 func foldSupplyChainImpactFilePage(
 	ctx context.Context, queryer db.Queryer, page []string,
-	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	fold contractsupply.FileFoldSnapshot, stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) (int64, error) {
 	return foldSupplyChainImpactFilePageForKind(ctx, queryer, page, factload.FactKindFile, fold, stats)
 }
 
 func foldSupplyChainImpactFilePageForKind(
 	ctx context.Context, queryer db.Queryer, page []string, fileFactKind string,
-	fold *supplychaincore.FileReachabilityFold, stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	fold contractsupply.FileFoldSnapshot, stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) (int64, error) {
 	fileDomainFamily, err := facts.DomainFamilyForFactKind(fileFactKind)
 	if err != nil {
@@ -180,7 +172,11 @@ func foldSupplyChainImpactFilePageForKind(
 		scanned++
 		pageBytes += int64(size)
 		stats.FoldedPayloadBytes += int64(size)
-		if fold.Add(envelope) {
+		folded, foldErr := facts.FoldAdd(fold, envelope)
+		if foldErr != nil {
+			return 0, foldErr
+		}
+		if folded {
 			stats.FoldedFiles++
 		}
 	}
@@ -200,14 +196,14 @@ func foldSupplyChainImpactFilePageForKind(
 func (s FactStore) loadSupplyChainImpactIdentityStream(
 	ctx context.Context,
 	queryer db.Queryer,
-	filter supplychaincore.SupplyChainImpactFactFilter,
-	stats *supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	filter contractsupply.SupplyChainImpactFactFilter,
+	stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) ([]facts.Envelope, error) {
 	var out []facts.Envelope
 	var cursor *containerImageIdentitySupportCursor
 	cursorFactID := ""
 	for {
-		if supplyChainImpactPayloadBudgetSpent(stats, filter.PayloadBytesLimit) {
+		if facts.PayloadBudgetSpent(stats, filter.PayloadBytesLimit) {
 			return out, nil
 		}
 		started := time.Now()
@@ -241,8 +237,8 @@ func (s FactStore) loadSupplyChainImpactIdentityStream(
 			return nil, fmt.Errorf("list active supply chain impact facts: identity page: %w", err)
 		}
 		_ = rows.Close()
-		stats.Branches = append(stats.Branches, supplychaincore.SupplyChainImpactActiveEvidenceBranchStat{
-			Branch: supplychaincore.SupplyChainImpactActiveEvidenceIdentity, Rows: count, Duration: time.Since(started),
+		stats.Branches = append(stats.Branches, contractsupply.SupplyChainImpactActiveEvidenceBranchStat{
+			Branch: contractsupply.SupplyChainImpactActiveEvidenceIdentity, Rows: count, Duration: time.Since(started),
 			PayloadBytes: pageBytes,
 		})
 		stats.RetainedPayloadBytes += pageBytes
@@ -276,8 +272,7 @@ func acceptSupplyChainImpactIdentityFact(
 	return cursor, nil
 }
 
-// scanSupplyChainImpactFact decodes the sixteen columns both the payload page
-// and the identity function return.
+// scanSupplyChainImpactFact decodes the sixteen columns the payload page and the identity function return.
 func scanSupplyChainImpactFact(rows db.Rows) (facts.Envelope, error) {
 	envelope, _, err := scanSizedSupplyChainImpactFact(rows)
 	return envelope, err
@@ -315,8 +310,8 @@ func scanSizedSupplyChainImpactFact(rows db.Rows) (facts.Envelope, int, error) {
 // the foreign-key guard returned rows, a WARN line naming the drifted kinds.
 func (s FactStore) recordSupplyChainImpactLoad(
 	ctx context.Context,
-	filter supplychaincore.SupplyChainImpactFactFilter,
-	stats supplychaincore.SupplyChainImpactActiveEvidenceLoadStats,
+	filter contractsupply.SupplyChainImpactFactFilter,
+	stats contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
 ) {
 	if s.instruments != nil {
 		for _, branch := range stats.Branches {
@@ -353,7 +348,7 @@ func (s FactStore) recordSupplyChainImpactLoad(
 
 // FoldPythonReachabilityFiles pages one scope generation's file facts filtered
 // by a top-level payload key/value allowlist and folds each row into fold,
-// dropping the decoded envelope. It returns the folded file count and the raw
+// dropping the decoded envelope, returning the folded file count and the raw
 // payload bytes read. Live memory stays bounded by the index plus one page
 // instead of every decoded payload (#9860). It mirrors the page loop of
 // ListFactsByKindAndPayloadValue, including the snapshot variants, so the
@@ -364,7 +359,7 @@ func (s FactStore) FoldPythonReachabilityFiles(
 	generationID string,
 	payloadKey string,
 	payloadValues []string,
-	fold *supplychaincore.FileReachabilityFold,
+	fold contractsupply.FileFoldSnapshot,
 ) (int, int64, error) {
 	if s.database == nil {
 		return 0, 0, fmt.Errorf("fact store database is required")
@@ -437,7 +432,7 @@ func (s FactStore) foldPythonReachabilityFilePage(
 	payloadValues []string,
 	cursorObservedAt *time.Time,
 	cursorFactID string,
-	fold *supplychaincore.FileReachabilityFold,
+	fold contractsupply.FileFoldSnapshot,
 ) (pythonReachabilityFilePage, error) {
 	query := listFactsByKindAndPayloadValueQuery
 	if s.impactStaticSnapshot {
@@ -489,7 +484,11 @@ func (s FactStore) foldPythonReachabilityFilePage(
 		page.lastFactID = envelope.FactID
 		page.rows++
 		page.payloadBytes += int64(size)
-		if fold.Add(envelope) {
+		folded, foldErr := facts.FoldAdd(fold, envelope)
+		if foldErr != nil {
+			return pythonReachabilityFilePage{}, foldErr
+		}
+		if folded {
 			page.files++
 		}
 	}

@@ -12,6 +12,10 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	contractfactload "github.com/eshu-hq/eshu/go/internal/contract/fact/load"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
 var (
@@ -371,4 +375,44 @@ func EmptyToDefault(value, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// DecodeTypedFilePayload decodes raw file-fact payload bytes into the used
+// fields only. Clean shapes decode in one struct-driven pass; hostile shapes
+// fall back to the tolerant map conversion. It errors only on malformed
+// JSON; a shape mismatch at any field decodes as absent, never as an error.
+func DecodeTypedFilePayload(raw []byte) (contractsupply.TypedFilePayload, error) {
+	if typed, err := contractsupply.DecodeTypedFilePayloadFast(raw); err == nil {
+		return typed, nil
+	}
+	wide, err := UnmarshalFactPayload(raw)
+	if err != nil {
+		return contractsupply.TypedFilePayload{}, err
+	}
+	return contractsupply.TypedFilePayloadFromMap(wide), nil
+}
+
+// ProjectTypedFileEnvelope rebuilds the envelope the existing per-file bodies
+// read, carrying ONLY the used keys. Parity between the index built from
+// these envelopes and the index built from full map-decoded envelopes proves
+// a typed decode of the used fields is sufficient.
+func ProjectTypedFileEnvelope(typed contractsupply.TypedFilePayload, factID, scopeID string, tombstone bool) facts.Envelope {
+	return facts.Envelope{
+		FactID: factID, ScopeID: scopeID, FactKind: contractfactload.FactKindFile,
+		Payload: contractsupply.ProjectTypedFilePayloadMap(typed), IsTombstone: tombstone,
+	}
+}
+
+// DecodeTypedFileEnvelope is the storage seam over the typed file-payload
+// decode: it decodes raw file-fact payload bytes into the used fields only
+// and projects the trimmed envelope the per-file bodies read. FactID,
+// ScopeID, and the tombstone bit travel outside the payload column, so the
+// caller supplies them; generation, observed-at, and source-ref metadata
+// stays with the caller's row scan. It errors only on malformed JSON.
+func DecodeTypedFileEnvelope(raw []byte, factID, scopeID string, tombstone bool) (facts.Envelope, error) {
+	typed, err := DecodeTypedFilePayload(raw)
+	if err != nil {
+		return facts.Envelope{}, err
+	}
+	return ProjectTypedFileEnvelope(typed, factID, scopeID, tombstone), nil
 }

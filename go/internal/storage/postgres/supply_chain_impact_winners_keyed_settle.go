@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/vulnsource"
@@ -256,8 +257,8 @@ func (t winnersCaptureTally) total() int64 {
 
 // triggerSources returns the consumed marks (version sums) of the sources a
 // database trigger owns, the only ones the maintainer counts at consume.
-func (t winnersCaptureTally) triggerSources() supplychaincore.WinnersTriggerCaptured {
-	return supplychaincore.WinnersTriggerCaptured{
+func (t winnersCaptureTally) triggerSources() contractsupply.WinnersTriggerCaptured {
+	return contractsupply.WinnersTriggerCaptured{
 		Activation: t[telemetry.SupplyChainImpactWinnersSourceActivation],
 		Operator:   t[telemetry.SupplyChainImpactWinnersSourceOperator],
 		Scanner:    t[telemetry.SupplyChainImpactWinnersSourceScanner],

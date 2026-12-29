@@ -22,12 +22,11 @@ import (
 	scwinners "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
-// AppendEvidenceFactIDs forwards to reach.AppendEvidenceFactIDs for supply-chain impact callers.
-func AppendEvidenceFactIDs(p0 []string, p1 facts.Envelope) []string {
-	return screach.AppendEvidenceFactIDs(p0, p1)
-}
+// AppendEvidenceFactIDs re-exports screach.AppendEvidenceFactIDs for supply-chain impact callers.
+var AppendEvidenceFactIDs = screach.AppendEvidenceFactIDs
 
 // BuildAuthorizedScanImpactFindings forwards to evaluate.BuildAuthorizedScanImpactFindings for supply-chain impact callers.
 func BuildAuthorizedScanImpactFindings(p0 []SupplyChainImpactFinding, p1 []AuthorizedScanImpactEvidence) ([]SupplyChainImpactFinding, error) {
@@ -49,10 +48,8 @@ func BuildVulnerabilitySuppressions(p0 []facts.Envelope) ([]scsuppress.Vulnerabi
 	return scsuppress.BuildVulnerabilitySuppressions(p0)
 }
 
-// CapFanOutStampCVEIDs forwards to fanout.CapFanOutStampCVEIDs for supply-chain impact callers.
-func CapFanOutStampCVEIDs(p0 []string) []string {
-	return scfanout.CapFanOutStampCVEIDs(p0)
-}
+// CapFanOutStampCVEIDs re-exports scfanout.CapFanOutStampCVEIDs for supply-chain impact callers.
+var CapFanOutStampCVEIDs = scfanout.CapFanOutStampCVEIDs
 
 // ClassifyEnrichmentCarrySample forwards to winners.ClassifyEnrichmentCarrySample for supply-chain impact callers.
 func ClassifyEnrichmentCarrySample(p0 string, p1 string, p2 time.Time, p3 time.Time, p4 time.Time) EnrichmentCarryVerdict {
@@ -79,10 +76,8 @@ func ClassifyPublishCohortSampleWithModified(p0 string, p1 string, p2 time.Time,
 	return scwriter.ClassifyPublishCohortSampleWithModified(p0, p1, p2, p3)
 }
 
-// DecodeTypedFileEnvelope forwards to reach.DecodeTypedFileEnvelope for supply-chain impact callers.
-func DecodeTypedFileEnvelope(p0 []byte, p1 string, p2 string, p3 bool) (facts.Envelope, error) {
-	return screach.DecodeTypedFileEnvelope(p0, p1, p2, p3)
-}
+// DecodeTypedFileEnvelope re-exports payloadstore.DecodeTypedFileEnvelope for supply-chain impact callers.
+var DecodeTypedFileEnvelope = payloadstore.DecodeTypedFileEnvelope
 
 // DigestExcludedPayloadKeys forwards to winners.DigestExcludedPayloadKeys for supply-chain impact callers.
 func DigestExcludedPayloadKeys() []string {
@@ -109,25 +104,19 @@ func EvaluateSupplyChainSuppression(p0 SupplyChainImpactFinding, p1 []scsuppress
 	return scsuppress.EvaluateSupplyChainSuppression(p0, p1, p2)
 }
 
-// ExtractAssetKeys forwards to evidence.ExtractAssetKeys for supply-chain impact callers.
-func ExtractAssetKeys(p0 []facts.Envelope) ([]AssetDependencyKey, []AssetCPEKey) {
-	return scevidence.ExtractAssetKeys(p0)
-}
+// ExtractAssetKeys re-exports scevidence.ExtractAssetKeys for supply-chain impact callers.
+var ExtractAssetKeys = scevidence.ExtractAssetKeys
 
-// ExtractVulnCatalogKeys forwards to evidence.ExtractVulnCatalogKeys for supply-chain impact callers.
-func ExtractVulnCatalogKeys(p0 []facts.Envelope) ([]VulnCatalogPackageKey, []VulnCatalogCPEKey, []string) {
-	return scevidence.ExtractVulnCatalogKeys(p0)
-}
+// ExtractVulnCatalogKeys re-exports scevidence.ExtractVulnCatalogKeys for supply-chain impact callers.
+var ExtractVulnCatalogKeys = scevidence.ExtractVulnCatalogKeys
 
 // ExtractVulnInvalidationCVEIDs forwards to evidence.ExtractVulnInvalidationCVEIDs for supply-chain impact callers.
 func ExtractVulnInvalidationCVEIDs(p0 []facts.Envelope) []string {
 	return scevidence.ExtractVulnInvalidationCVEIDs(p0)
 }
 
-// FanOutStampJSON forwards to fanout.FanOutStampJSON for supply-chain impact callers.
-func FanOutStampJSON(p0 FanOutOrigin) ([]byte, error) {
-	return scfanout.FanOutStampJSON(p0)
-}
+// FanOutStampJSON re-exports scfanout.FanOutStampJSON for supply-chain impact callers.
+var FanOutStampJSON = scfanout.FanOutStampJSON
 
 // FirstSeenClaimsForRows forwards to writer.FirstSeenClaimsForRows for supply-chain impact callers.
 func FirstSeenClaimsForRows(p0 []factwrite.VersionedRow, p1 []string) []SupplyChainImpactFirstSeenClaim {
@@ -149,25 +138,17 @@ func IntentCarriesFanOutDebt(p0 reducercontract.Intent) bool {
 	return scfanout.IntentCarriesFanOutDebt(p0)
 }
 
-// IsAssetDirtyTriggerScope forwards to evidence.IsAssetDirtyTriggerScope for supply-chain impact callers.
-func IsAssetDirtyTriggerScope(p0 string) bool {
-	return scevidence.IsAssetDirtyTriggerScope(p0)
-}
+// IsAssetDirtyTriggerScope re-exports scevidence.IsAssetDirtyTriggerScope for supply-chain impact callers.
+var IsAssetDirtyTriggerScope = scevidence.IsAssetDirtyTriggerScope
 
-// IsNonDerivedScannerWorkerScope forwards to evidence.IsNonDerivedScannerWorkerScope for supply-chain impact callers.
-func IsNonDerivedScannerWorkerScope(p0 string) bool {
-	return scevidence.IsNonDerivedScannerWorkerScope(p0)
-}
+// IsNonDerivedScannerWorkerScope re-exports scevidence.IsNonDerivedScannerWorkerScope for supply-chain impact callers.
+var IsNonDerivedScannerWorkerScope = scevidence.IsNonDerivedScannerWorkerScope
 
-// IsSuppressionInvalidationScope forwards to fanout.IsSuppressionInvalidationScope for supply-chain impact callers.
-func IsSuppressionInvalidationScope(p0 string) bool {
-	return scfanout.IsSuppressionInvalidationScope(p0)
-}
+// IsSuppressionInvalidationScope re-exports scfanout.IsSuppressionInvalidationScope for supply-chain impact callers.
+var IsSuppressionInvalidationScope = scfanout.IsSuppressionInvalidationScope
 
-// MarshalImpactPublicationSetDocument forwards to writer.MarshalImpactPublicationSetDocument for supply-chain impact callers.
-func MarshalImpactPublicationSetDocument(p0 ProtectedScanImpactPublicationSet) ([]byte, error) {
-	return scwriter.MarshalImpactPublicationSetDocument(p0)
-}
+// MarshalImpactPublicationSetDocument re-exports scwriter.MarshalImpactPublicationSetDocument for supply-chain impact callers.
+var MarshalImpactPublicationSetDocument = scwriter.MarshalImpactPublicationSetDocument
 
 // NewFileReachabilityFold forwards to reach.NewFileReachabilityFold for supply-chain impact callers.
 func NewFileReachabilityFold(p0 []facts.Envelope) *FileReachabilityFold {
@@ -189,15 +170,11 @@ func ResolveAssetOwnerScopeID(p0 string, p1 string) string {
 	return scevidence.ResolveAssetOwnerScopeID(p0, p1)
 }
 
-// ResolveFirstSeenOffer forwards to writer.ResolveFirstSeenOffer for supply-chain impact callers.
-func ResolveFirstSeenOffer(p0 time.Time, p1 time.Time) time.Time {
-	return scwriter.ResolveFirstSeenOffer(p0, p1)
-}
+// ResolveFirstSeenOffer re-exports scwriter.ResolveFirstSeenOffer for supply-chain impact callers.
+var ResolveFirstSeenOffer = scwriter.ResolveFirstSeenOffer
 
-// RetryableFanOutError forwards to finding.RetryableFanOutError for supply-chain impact callers.
-func RetryableFanOutError(p0 error) error {
-	return scfinding.RetryableFanOutError(p0)
-}
+// RetryableFanOutError re-exports scfinding.RetryableFanOutError for supply-chain impact callers.
+var RetryableFanOutError = scfinding.RetryableFanOutError
 
 // ScopedPassCVEIDs forwards to fanout.ScopedPassCVEIDs for supply-chain impact callers.
 func ScopedPassCVEIDs(p0 reducercontract.Intent) []string {
@@ -219,20 +196,13 @@ func SupplyChainImpactGoEvidenceEpilogueViolation(p0 []string, p1 string) string
 	return scwriter.SupplyChainImpactGoEvidenceEpilogueViolation(p0, p1)
 }
 
-// SupplyChainImpactGoEvidenceLockKey forwards to writer.SupplyChainImpactGoEvidenceLockKey for supply-chain impact callers.
-func SupplyChainImpactGoEvidenceLockKey(p0 string) string {
-	return scwriter.SupplyChainImpactGoEvidenceLockKey(p0)
-}
-
 // SupplyChainImpactPreLockStatementViolation forwards to writer.SupplyChainImpactPreLockStatementViolation for supply-chain impact callers.
 func SupplyChainImpactPreLockStatementViolation(p0 string) string {
 	return scwriter.SupplyChainImpactPreLockStatementViolation(p0)
 }
 
-// SupplyChainSuppressionHiddenStates forwards to suppress.SupplyChainSuppressionHiddenStates for supply-chain impact callers.
-func SupplyChainSuppressionHiddenStates() []SupplyChainSuppressionState {
-	return scsuppress.SupplyChainSuppressionHiddenStates()
-}
+// SupplyChainSuppressionHiddenStates re-exports scsuppress.SupplyChainSuppressionHiddenStates for supply-chain impact callers.
+var SupplyChainSuppressionHiddenStates = scsuppress.SupplyChainSuppressionHiddenStates
 
 // SupplyChainSuppressionStateIsHidden forwards to suppress.SupplyChainSuppressionStateIsHidden for supply-chain impact callers.
 func SupplyChainSuppressionStateIsHidden(p0 SupplyChainSuppressionState) bool {

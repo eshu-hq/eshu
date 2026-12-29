@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -22,9 +24,7 @@ import (
 // each to its go-reachability scope's active generation and skips ids that
 // cannot name one, so this package never imports the collector scope
 // contract.
-type GoReachabilityFactFilter struct {
-	RepositoryIDs []string
-}
+type GoReachabilityFactFilter = contractsupply.GoReachabilityFactFilter
 
 // activeGoReachabilityFactLoader is the optional production seam behind the
 // cross-scope Go stage. Loaders that do not implement it (including test
@@ -48,7 +48,7 @@ type GoReachabilityEvidence struct {
 // resolved pairs. A loader that has only the fact-only seam above fails the pass
 // closed: it cannot name a resolved go scope that holds no facts.
 type activeGoReachabilityEvidenceLoader interface {
-	ListActiveGoReachabilityEvidence(context.Context, GoReachabilityFactFilter) (GoReachabilityEvidence, error)
+	ListActiveGoReachabilityEvidence(context.Context, GoReachabilityFactFilter) ([]facts.Envelope, []contractsupply.GoEvidenceGeneration, error)
 }
 
 // LoadGoReachabilityEvidenceFacts loads the active generation's
@@ -76,11 +76,11 @@ func (h EvidenceLoader) LoadGoReachabilityEvidence(
 		return GoReachabilityEvidence{}, nil
 	}
 	if loader, ok := h.FactLoader.(activeGoReachabilityEvidenceLoader); ok {
-		evidence, err := loader.ListActiveGoReachabilityEvidence(ctx, filter)
+		envelopes, generations, err := loader.ListActiveGoReachabilityEvidence(ctx, filter)
 		if err != nil {
 			return GoReachabilityEvidence{}, factload.ClassifyFactLoadError(err)
 		}
-		return evidence, nil
+		return GoReachabilityEvidence{Facts: envelopes, Generations: generations}, nil
 	}
 	if _, ok := h.FactLoader.(activeGoReachabilityFactLoader); ok {
 		// A facts-only loader cannot say which go scopes it resolved, and a resolved scope

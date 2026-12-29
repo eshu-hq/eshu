@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 const (

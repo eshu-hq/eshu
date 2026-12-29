@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"strings"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/contract/service/catalog"
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 // corpusFenceConsumerClasses pairs each corpus-fence consumer domain with the
