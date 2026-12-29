@@ -86,7 +86,7 @@ surfaces:
   `AtlantisProject`/`AtlantisWorkflow` and its
   `MANAGES`/`ATLANTIS_DEPENDS_ON`/`USES_WORKFLOW` edges can be read back this
   way. `atlantis_project`/`atlantis_workflow` are registered for entity-context
-  resolution in `go/internal/query/entity/content_types.go`
+  resolution in `eshu-api`
   (`resolveContentBackedEntityTypes` for the content-store fallback,
   `graphResolvableNotLanguageQueryableEntityTypes` for graph-label filtering).
   They are deliberately **not** language-queryable — Atlantis entities carry
@@ -94,7 +94,7 @@ surfaces:
   from the `language-query` `entity_type` enum.
 - **Typed relationships catalog**: `MANAGES`, `ATLANTIS_DEPENDS_ON`, and
   `USES_WORKFLOW` are registered verbs in the fixed relationships catalog
-  (`go/internal/query/relationships_catalog_cypher.go`, `layer: infra`), so
+  (in `eshu-api`, `layer: infra`), so
   they are browsable and countable through `POST /api/v0/relationships/catalog`,
   `POST /api/v0/relationships/edges`, and the `list_relationship_edges` MCP
   tool -- the same surface `CALLS`, `IMPORTS`, and the other Terraform-family

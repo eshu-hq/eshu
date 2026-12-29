@@ -35,7 +35,7 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 | --- | --- |
 | Docker Compose bootstrap | You want the supported local stack (Neo4j + Postgres) to index a mounted directory on startup. |
 | Host CLI into Compose stores | Compose is already running and you want to index another checkout from your terminal. |
-| Local Eshu service (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB owner (`eshu graph start`). Use Docker Compose for routine local development instead. |
+| Local Eshu service (unvalidated) | You are explicitly testing the unvalidated embedded workspace owner (`eshu graph start`). Use Docker Compose for routine local development instead. |
 
 ## Bootstrap with Docker Compose
 
@@ -87,7 +87,7 @@ eshu index .
 ```
 
 Neo4j is the sole supported graph backend (`ESHU_GRAPH_BACKEND=neo4j`,
-`DEFAULT_DATABASE=neo4j`, `ESHU_NEO4J_DATABASE=neo4j`). Retired NornicDB
+`DEFAULT_DATABASE=neo4j`, `ESHU_NEO4J_DATABASE=neo4j`). Retired graph-backend
 settings fail closed.
 
 ## Start a local Eshu service (unvalidated)

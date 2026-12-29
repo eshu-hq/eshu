@@ -5,7 +5,7 @@ This page tracks the checked-in Go PHP parser and query contract in the current 
 Canonical implementation:
 - Parser: `eshu-parser:php/`
 - Registry: `eshu-parser:registry.go`
-- Query proof: `go/internal/query/*php*`
+- Query proof: `eshu-api` PHP query tests
 - Fixture repo: `tests/fixtures/ecosystems/php_comprehensive/`
 
 ## Parser Contract

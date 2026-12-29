@@ -15,10 +15,10 @@ preflight and the docs freshness guard.
 | Capability matrix | `specs/capability-matrix.v1.yaml` + `specs/capability-matrix/*.yaml` | capability ids, per-profile support and truth ceilings, declared tools, proof signals, answering stores |
 | Editorial overlay | `specs/capability-catalog.v1.yaml` | display names, owner packages, maturity overrides, known gaps, linked issues, docs, exemptions, non-MCP surfaces |
 | Authorization catalog | `specs/authorization-catalog.v1.yaml` | built-in roles, data classes, permission families, bootstrap-owner posture, and per-capability grant metadata |
-| Live MCP registry | `go/internal/mcp` (`ReadOnlyTools`) | the tool names exposed to MCP clients |
+| Live MCP registry | `eshu-mcp` (`ReadOnlyTools`) | the tool names exposed to MCP clients |
 | Surface inventory overlay | `specs/surface-inventory.v1.yaml` | surface readiness lanes plus collector fact-kind provenance contracts |
 
-The matrix and Go contract (`go/internal/query/contract`) remain the source
+The matrix and Go contract (`go/internal/apicontract`, served by `eshu-api`) remain the source
 of truth for runtime behavior. The catalog adds the editorial and reconciliation
 layer; it never changes runtime truth. See
 Capability Conformance Spec.

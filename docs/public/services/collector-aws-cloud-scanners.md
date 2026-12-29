@@ -4,7 +4,7 @@ Use this page for the AWS `service_kind` values backed by production scanner
 adapters in the `eshu-hq/eshu-collector-aws-cloud` satellite. The core host
 maintains the canonical scheduling vocabulary in
 `go/internal/freshness/aws/servicekinds.go` and the query-side
-resource-type catalog in `go/internal/query/cloud/catalog/`.
+resource-type catalog in `eshu-api`.
 
 The collector is metadata-only. It emits reported facts for reducer admission.
 It does not mutate AWS resources, read protected payloads, or write graph truth.

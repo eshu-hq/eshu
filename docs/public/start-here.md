@@ -49,7 +49,7 @@ by Neo4j and Postgres):
   `compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout) for
   both evaluation and local development.
 - Embedded [Local binaries](run-locally/index.md#local-binaries-unvalidated) (`eshu graph start`
-  with embedded NornicDB) are not currently validated and are deferred until an
+  with an embedded graph backend) are not currently validated and are deferred until an
   embedded graph backend is qualified.
 
 See [Run locally](run-locally/index.md) for the full comparison.

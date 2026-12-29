@@ -56,7 +56,7 @@ MCP resource blocks carry the canonical envelope byte-for-byte; `data.answer_pac
 
 ## Visualization Packet (`VisualizationPacket`)
 
-Implemented in `go/internal/query/visualization/{packet,story,evidence}.go`. A `VisualizationPacket` transforms an already-authorized `service_story`, `evidence_citation`, or `incident_context` response into a bounded, explainable subgraph without running Cypher or querying stores.
+Implemented in `eshu-api` (visualization packet, story, and evidence shaping). A `VisualizationPacket` transforms an already-authorized `service_story`, `evidence_citation`, or `incident_context` response into a bounded, explainable subgraph without running Cypher or querying stores.
 
 ### Privacy, Stable IDs, and Payload Limits
 

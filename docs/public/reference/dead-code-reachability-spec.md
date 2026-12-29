@@ -479,7 +479,7 @@ Promoting any language or scope above `derived` requires:
 2. Query tests for unused, reachable, excluded, and ambiguous results.
 3. API, MCP, and CLI output for truth labels, classifications, maturity, and
    exactness blockers.
-4. Backend conformance for NornicDB and Neo4j query shapes.
+4. Backend conformance for Neo4j query shapes.
 5. Performance evidence for bounded candidate scans on representative input.
 
 Until those gates pass, Eshu can help find cleanup candidates, but humans and

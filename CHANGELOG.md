@@ -36,6 +36,11 @@ Commit-level pre-release engineering history remains in `git log`.
   commands remain; only the 4 core-retained stubs (`admin`, `graph`, `watch`,
   `w`) point back to the core `eshu` binary alongside `index`, `mcp start`, and
   `component`.
+- **Newly extracted satellites.** The Console (`eshu-console`), public website
+  (`eshu-website`), end-to-end suites (`eshu-e2e`), workspace-local SQLite
+  companion (`eshu-local`), and the document/media import collectors
+  (`eshu-collector-document-import`, `eshu-collector-media-import`) now live
+  in their own repositories; see [REPOSITORIES.md](REPOSITORIES.md).
 - **Deployment assets moved to `eshu-deploy`.** The Helm chart, Docker Compose
   stacks, and Kubernetes deployment guides live in
   [eshu-hq/eshu-deploy](https://github.com/eshu-hq/eshu-deploy). The default

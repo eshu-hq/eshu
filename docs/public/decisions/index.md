@@ -19,7 +19,7 @@ repository under
 
 | Decision | Choice | Status |
 | --- | --- | --- |
-| [ADR-001: Graph backend](#adr-001-neo4j-as-canonical-deployment-graph-backend) | Neo4j is the supported canonical deployment graph backend; embedded NornicDB is local-only and secondary. | Accepted |
+| [ADR-001: Graph backend](#adr-001-neo4j-as-canonical-deployment-graph-backend) | Neo4j is the supported canonical deployment graph backend; the earlier embedded backend is retired and not supported. | Accepted |
 | [ADR-002: Write pipeline](#adr-002-facts-first-postgres-durable-queue-before-graph-projection) | Intake commits immutable facts to Postgres and enqueues durable work; only the resolution engine projects graph truth. | Accepted |
 | [ADR-003: Query contract](#adr-003-read-only-mcp-and-http-api-surfaces-with-explicit-truth-and-freshness-labels) | HTTP API and MCP expose bounded, read-only answers carrying explicit truth, provenance, and freshness labels. | Accepted |
 | [ADR-004: Repository boundaries](#adr-004-satellite-repository-boundaries-for-collectors-deploy-api-and-mcp) | Core owns facts, reduction, and shared contracts; collectors, deployment assets, API, and MCP sit in focused satellite repos. | Accepted |
@@ -27,23 +27,24 @@ repository under
 
 ### ADR-001: Neo4j as Canonical Deployment Graph Backend
 
-- **Context:** Eshu originally carried both NornicDB and Neo4j behind a shared
+- **Context:** Eshu originally carried both an embedded graph backend and Neo4j behind a shared
   Cypher/Bolt interface. Production-scale workloads and read-latency profiling
   exposed permanent Cypher semantic divergences and concurrent write defects
-  in embedded NornicDB compared to Neo4j.
+  in the embedded backend compared to Neo4j.
 - **Decision:** Neo4j is the supported canonical graph backend for shared and
   production deployments. Correctness contracts, Cypher compliance checks, and
-  performance budgets are defined against the pinned Neo4j version. Embedded
-  NornicDB remains available as a secondary, zero-setup local option for single-workspace
-  CLI runs (`eshu graph start`), not as a deployment backend.
+  performance budgets are defined against the pinned Neo4j version. The earlier
+  embedded backend is retired: it is not supported for deployment or for local
+  workspace runs, and retired backend settings fail closed.
 - **Consequences:** Operators get a proven transactional graph store with
   predictable query plans and operational tooling. New query and writer code
-  targets standard Neo4j Cypher without maintaining NornicDB-specific variants.
-  Local workflows that want zero container setup still keep an embedded path.
+  targets standard Neo4j Cypher without maintaining backend-specific variants.
+  Local workflows that want zero container setup use the `eshu-local` SQLite
+  code-graph instead of an embedded graph backend.
 - **Alternatives:** Maintaining full parity across two graph engines imposed
   high CI and query-rewrite costs without closing upstream semantic gaps.
 - **Status:** Accepted. See [Architecture](../architecture.md),
-  [Graph Backend Installation](../reference/graph-backend-operations.md#backend-selection-and-installation-matrix), and
+  [Graph Backend Installation](../reference/graph-backend-operations.md#backend-selection-matrix), and
   [7331-neo4j-primary-graph-backend-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/7331-neo4j-primary-graph-backend-decision.md).
 
 ### ADR-002: Facts-First Postgres Durable Queue Before Graph Projection

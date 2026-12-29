@@ -1,9 +1,9 @@
 # Repository Map
 
-Eshu is split across 39 product repositories in the
+Eshu is split across 40 product repositories in the
 [`eshu-hq`](https://github.com/eshu-hq) organization. Including the
 organization profile repository (`.github`), that is
-40 active public repositories in total (supporting upstream forks and test
+41 active public repositories in total (supporting upstream forks and test
 fixtures such as `embedded-postgres`, `saml`, `tree-sitter-elixir`, and
 `eshu-go-reachability-fixture` are excluded from the product count, and the
 legacy `eshu-ingester` skeleton is archived). Here's the full product list
@@ -51,6 +51,7 @@ flowchart LR
 - [eshu-console](https://github.com/eshu-hq/eshu-console) — the Eshu Console web app: the browser interface operators use to explore the graph, findings, and capability matrix through the read API.
 - [eshu-website](https://github.com/eshu-hq/eshu-website) — the public `geteshu.com` marketing website.
 - [eshu-e2e](https://github.com/eshu-hq/eshu-e2e) — the end-to-end test suites that exercise authentication, MCP, and the Console against a full stack.
+- [eshu-local](https://github.com/eshu-hq/eshu-local) — the standalone companion binary for workspace-local SQLite code indexing, hooks, and stdio MCP without Docker (invoked directly or via `eshu local` in `eshu-cli`).
 
 ## Runtime services and workers
 

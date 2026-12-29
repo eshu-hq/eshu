@@ -21,7 +21,7 @@ High-authority capabilities (transitive call graphs, call-chain paths, dead-code
 | --- | --- |
 | `level`, `capability`, `profile` | Rollup truth level, conformance capability ID, and runtime profile (`local_lightweight`, `local_authoritative`, `local_full_stack`, `production`). |
 | `basis` | `authoritative_graph`, `semantic_facts`, `content_index`, `hybrid`, `runtime_state`, or `no_backend_read` (always `level: fallback`; currently emitted only on empty-grant pages of `code/language-query`, `code/imports/investigate`, `repositories/by-language`, and `repositories/language-inventory` — not a universal marker for every no-read path). |
-| `backend`, `reason` | Optional graph backend (`neo4j` or `nornicdb`) and human-readable explanation. |
+| `backend`, `reason` | Optional graph backend (`neo4j`, the only supported value) and human-readable explanation. |
 | `freshness` | `{state, observed_at?, detail?, cause?, next_check?}` where `state` is `fresh`, `stale`, `building`, or `unavailable`. |
 | `omissions` | Additive list of `{section, detail, total}` (`detail`: `"omitted"` or `"handles"`, `total`: pre-cut count) set by `trace_deployment_chain`, workload/service context, and `POST /api/v0/code/dead-code/cross-repo` when `evidence_detail=handles` or `sections` selects a subset. Never read an absent key listed here as "none exist". |
 
@@ -78,7 +78,7 @@ Closed, strictly ordered vocabulary (`go/internal/contract/truth/deployment_tier
 
 ### Version Resolution Reuse (`version_resolution_tier`)
 
-`supply_chain_impact` findings also emit `version_resolution_tier` and `version_resolution_corroboration[]` (`go/internal/query/supply/chain/impact/version_resolution.go`), reusing the exact same closed tier vocabulary to identify which tier backs the judged `subject_digest`/`image_ref`/`observed_version`:
+`supply_chain_impact` findings also emit `version_resolution_tier` and `version_resolution_corroboration[]` (in `eshu-api`), reusing the exact same closed tier vocabulary to identify which tier backs the judged `subject_digest`/`image_ref`/`observed_version`:
 
 - The reducer bakes `ci_declared_artifact_digest`/`ci_declared_image_ref` only on strong CI matches (digest or image-ref match, never weak repo+env matches). A contradicting CI digest (e.g., a moved tag) never wins `version_resolution_tier`; resolution falls through to the next eligible tier and records the CI claim in `version_resolution_corroboration` with closed `agreement` (`agrees`, `disagrees`, `not_comparable` for cross-axis digest-vs-version comparisons).
 - `version_resolution_tier` can be weaker than `deployment_truth_tier` (when a CI hop carries no concrete artifact identity), or present (`config_only` from `observed_version`) when `deployment_truth_tier` is absent (e.g., static npm/PyPI dependency with no workload/image anchor).

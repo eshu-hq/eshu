@@ -266,8 +266,7 @@ The partitioned runner handles `platform_infra`, `workload_dependency`,
 
 ## Concurrency Model
 
-- The main reducer loop is concurrent by default. NornicDB uses `NumCPU`
-  workers and a claim window equal to workers. Neo4j uses `min(NumCPU, 4)`
+- The main reducer loop is concurrent by default. Neo4j uses `min(NumCPU, 4)`
   workers and a larger bounded claim window.
 - `SharedProjectionRunner` uses up to `min(NumCPU, 4)` partition workers by
   default. Tune `ESHU_SHARED_PROJECTION_WORKERS` only when telemetry proves
@@ -293,8 +292,9 @@ The partitioned runner handles `platform_infra`, `workload_dependency`,
   always execute their three role statements
   (`repository_relationship_edges`, `runs_on_relationships`,
   `evidence_artifacts`) sequentially, each in its own transaction with a
-  per-statement timing log, because grouped DELETEs under-apply on NornicDB
-  v1.1.11.
+  per-statement timing log, because grouped DELETEs under-applied on the
+  retired embedded graph backend (kept sequential for safety and
+  per-statement timing visibility).
 - The generation-retention runner runs beside those loops and relies on
   Postgres row locks plus bounded batch and row limits. Do not reduce reducer
   worker counts to make retention safe.

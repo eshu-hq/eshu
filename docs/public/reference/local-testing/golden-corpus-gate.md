@@ -2,7 +2,7 @@
 
 !!! note "Neo4j is the sole supported graph backend"
     By owner order (2026-11-05) Neo4j is the sole supported graph backend,
-    and NornicDB runtime/CI support has been retired. The Neo4j gate
+    and support for the earlier embedded backend has been retired. The Neo4j gate
     (`corpus-gate (neo4j)`) and the Neo4j-only capture checks (statement and
     writer coverage) run and block.
 
@@ -23,7 +23,7 @@ The gate asserts the four B-7 acceptance buckets:
 | Bucket | Assertion |
 | --- | --- |
 | (a) drains | `fact_work_items` residual rows and `shared_projection_intents` nonterminal rows both reach their snapshot bound. The `shared_projection_intents` check is the decisive one — a zero `fact_work_items` queue alone misses held projection intents. To avoid passing on an *unreduced* pipeline, the drain is **populated-then-drained**: it is accepted only after the reducer has been observed to emit the `repo_dependency` domain (`-require-populated-domains`), so a poll that fires before the reducer starts cannot read an empty `0/0` and pass. The `repo_dependency` subset is reported because it is the primary drain signal. |
-| (b) graph truth | Required correlations exist (`rc-1` deployable-unit, `rc-3` cross-repo `DEPENDS_ON`, ...). Per-label node and per-relationship edge counts are reported against the snapshot tolerances. No node or edge property may hold an unresolved `row.<key>` token, the text NornicDB stores when a writer omits an `UNWIND` row key it reads. |
+| (b) graph truth | Required correlations exist (`rc-1` deployable-unit, `rc-3` cross-repo `DEPENDS_ON`, ...). Per-label node and per-relationship edge counts are reported against the snapshot tolerances. No node or edge property may hold an unresolved `row.<key>` token, the text a graph store can surface when a writer omits an `UNWIND` row key it reads. |
 | (c) query truth | Canonical HTTP responses (`GET /api/v0/repositories`, `GET /api/v0/status/operator-control-plane`) carry their required shape. |
 | (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings (B-11) — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression](#macro-per-phase-regression). |
 
@@ -138,7 +138,7 @@ bash scripts/verify-golden-corpus-gate.sh
 The gate runs exclusively against Neo4j, the canonical supported backend:
 the orchestrator uses `compose/docker-compose.neo4j.yml`, the `neo4j` service,
 and the `neo4j` database, and every snapshot assertion is the blocking parity
-signal for AC3. Setting `ESHU_GRAPH_BACKEND=nornicdb` fails closed.
+signal for AC3. Setting `ESHU_GRAPH_BACKEND` to a retired value fails closed.
 
 ```bash
 bash scripts/verify-golden-corpus-gate.sh
@@ -265,13 +265,11 @@ behavior is unchanged.
 In CI the gate runs as the **Golden Corpus Gate** workflow, required on any PR
 that touches a pipeline phase (collector, parser, projector, reducer, query,
 storage, the pipeline command binaries, the cassettes, or the snapshot). Its
-`corpus-gate` job is a matrix with one cell per graph backend:
+`corpus-gate` job has a single Neo4j cell:
 `corpus-gate (neo4j)` is blocking (`golden-corpus-gate-neo4j` in
 `specs/ci-gates.v1.yaml`), because Neo4j is the supported backend.
-`corpus-gate (nornicdb)` was watch-only (`golden-corpus-gate`: `blocking: false`,
-layer `secondary`) and is now off in CI (2026-11-05, manual tier): a red NornicDB cell was a backend-drift signal to triage, and
-`required-gates-complete` does not wait for it. The former `differential-capture`
-and `differential nornicdb vs neo4j` jobs have been retired along with NornicDB
-support; local runs sharing a host still use the cross-run lock and run serially. The
+The former second-backend cell and the former `differential-capture`
+jobs were retired with the earlier embedded backend (2026-11-05);
+local runs sharing a host still use the cross-run lock and run serially. The
 replay-coverage manifest cites the Neo4j row as each entry's `proof_gate`,
 because the coverage gate rejects a proof gate that does not block.

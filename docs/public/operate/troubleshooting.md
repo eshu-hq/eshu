@@ -23,7 +23,7 @@ restarting the resolution engine will not fix repository discovery.
 | Indexing is slow or skips repositories | Ingester | ingester discovery logs (`eshu-ingester`) | [Slow or noisy repositories](#slow-or-noisy-repositories) |
 | API or MCP returns `401`, `403`, or fails startup | API / MCP Server | Auth env vars (`ESHU_API_KEY`, OIDC/scoped tokens) | [API or MCP auth errors](#api-or-mcp-auth-errors) |
 | Pod stays NotReady or `/readyz` fails | Schema Bootstrap / Target Pod | `GET /readyz` (`status_schema` check) | [Health or readiness check fails](#health-or-readiness-check-fails) |
-| Graph-backed query returns `503`, `504`, or `500` | Graph backend (Neo4j / NornicDB) | `ESHU_GRAPH_BACKEND` + `query.graph_read.error` logs | [Graph query timeouts or failures](#graph-query-timeouts-or-failures) |
+| Graph-backed query returns `503`, `504`, or `500` | Graph backend (Neo4j) | `ESHU_GRAPH_BACKEND` + `query.graph_read.error` logs | [Graph query timeouts or failures](#graph-query-timeouts-or-failures) |
 | Local Compose cannot see repositories | Local Compose mount | `ESHU_FILESYSTEM_HOST_ROOT` absolute path check | [Compose mount problems](#compose-mount-problems) |
 
 ## Install and PATH
@@ -36,9 +36,9 @@ CLI, the local runtime services, and the pinned satellite binaries:
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
-`go install github.com/eshu-hq/eshu/go/cmd/eshu@latest` installs only the CLI.
-It does not install helper binaries such as `eshu-ingester`, `eshu-reducer`,
-or `eshu-mcp-server`, which `eshu graph start` and `eshu mcp start` look up on
+`./scripts/install.sh` installs only the standalone `eshu` CLI from `eshu-cli`.
+It does not install core helper binaries such as `eshu-ingester`, `eshu-reducer`,
+or `eshu-mcp-server`, which `./scripts/install-local-binaries.sh` builds onto
 `PATH`. See [Local binaries](../run-locally/index.md#local-binaries-unvalidated).
 
 ## Health green, answers stale

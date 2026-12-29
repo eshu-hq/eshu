@@ -93,7 +93,7 @@ Source commit: `3a642b7c5da1eae9049c1f5b6369f03593ffaa7b`
   Hapi/lib-api-hapi handler exports, TypeScript interface implementation
   methods, and bounded static module references as root evidence (still
   conservative `derived` truth, not cleanup-safe `exact` truth).
-- **Local runtime selection**: Setting a NornicDB binary path alone no longer
+- **Local runtime selection**: Setting an embedded-backend binary path alone no longer
   forces process mode; process mode requires explicit runtime opt-in (see
   [Graph Backend Operations](../reference/graph-backend-operations.md)).
   Post-fix self-repo projection completed in ~19.4s (discovery ~7.85s; Go

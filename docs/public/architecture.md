@@ -197,12 +197,13 @@ downgrading the answer.
 
 ## See how the repositories fit together
 
-Eshu ships from 39 product repositories (40 active public repositories
+Eshu ships from 40 product repositories (41 active public repositories
 including `.github`). This core repository holds the pure-Go fact store,
 projector, reducer, and docs. The Console source
 lives in `eshu-console` and the public website in `eshu-website`. Tree-sitter parsing and Git repository snapshotting
 run out-of-tree in `eshu-parser` and `eshu-collector-git`, and `eshu-api` owns
-the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface.
+the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface. End-to-end
+suites live in `eshu-e2e`, and workspace-local SQLite indexing in `eshu-local`.
 
 Collectors observe one outside system each and emit facts; none of them writes
 the graph. See the root `REPOSITORIES.md` for the grouped repository-family
@@ -219,12 +220,12 @@ and graph writes use the backend-neutral Cypher storage layer.
 **Neo4j** is the only validated graph backend for both deployments and local
 Docker Compose development (`compose/docker-compose.yaml` and
 `compose/docker-compose.neo4j.yml`), and the one correctness proofs and
-performance budgets run against. **NornicDB** is not currently validated and is
+performance budgets run against. An embedded graph backend is not currently validated and is
 not supported for deployment; use Docker Compose with Neo4j for local
-development until NornicDB or another embedded graph backend is qualified.
+development until an embedded graph backend is qualified.
 
-`ESHU_GRAPH_BACKEND` selects the active adapter (`neo4j` or `nornicdb`; an empty
-value defaults to `neo4j`, and an invalid value fails startup).
+`ESHU_GRAPH_BACKEND` selects the active adapter (`neo4j` is the only supported
+value; an empty value defaults to `neo4j`, and retired or invalid values fail closed).
 Backend-specific DDL, runtime settings, retry classification, and adapter
 differences stay inside narrow storage seams so query handlers and reducer
 domains never branch on graph brand.
@@ -287,7 +288,8 @@ response `count`, `limit`, `truncated`, and cursor fields.
 
 Maintainer implementation details live in `go/cmd/ingester/README.md`,
 `go/internal/reducer/README.md`, `go/internal/workflow/README.md`, and
-`go/internal/query/README.md`.
+`go/internal/apicontract/README.md`. The read/query implementation itself
+lives in the `eshu-api` satellite.
 
 ## Go deeper by contract
 

@@ -2,7 +2,7 @@
 
 Use these routes for IaC cleanup candidates, AWS runtime drift, source/content
 reads, shared-infrastructure tracing, impact analysis, and environment
-comparison. The route list is verified against `go/internal/query`.
+comparison. The route list is verified against `eshu-api`.
 
 ## Route Map
 

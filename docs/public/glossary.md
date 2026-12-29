@@ -236,7 +236,7 @@ Streamable HTTP (`POST /mcp`) and legacy HTTP+SSE (`GET /sse` +
 
 The graph database Eshu stores its linked map in. Neo4j is the only validated
 graph backend, used by both Helm deployments and local Docker Compose
-development. Embedded local storage (NornicDB) is not currently validated and
+development. Embedded local storage is not currently validated and
 is deferred for future local-mode work.
 
 ### Postgres (PostgreSQL)

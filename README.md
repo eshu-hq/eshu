@@ -321,14 +321,17 @@ See [Demo mode](docs/public/getting-started/first-five-questions.md#start-the-de
 
 For local Eshu development, use Docker Compose with Neo4j
 (`compose/docker-compose.neo4j.yml` above). The embedded local binary mode
-(`eshu graph start` and workspace-local `eshu mcp start` over embedded
-NornicDB) is **not currently validated** — it requires validating NornicDB (or
-another embedded graph backend) before it is ready for routine local
+(`eshu graph start` and workspace-local `eshu mcp start` over an embedded
+graph backend) is **not currently validated** — it requires qualifying an
+embedded graph backend before it is ready for routine local
 development.
 
-If you need locally compiled core binaries (`eshu index`, `eshu admin`, or
-helper runtimes on `PATH`) for host CLI indexing against Compose stores or
-explicit NornicDB validation work, you need Go 1.26.x (pinned in `go/go.mod`),
+If you need locally compiled core binaries (the pure-Go data plane —
+`eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`,
+`eshu-bootstrap-data-plane`, `eshu-collector-component-extension`,
+`eshu-derived-planner` — plus `eshu-admin` and `eshu-admin-status` on `PATH`)
+for host-side work against Compose stores or explicit embedded-backend
+validation work, you need Go 1.26.x (pinned in `go/go.mod`),
 a C compiler for CGO (Xcode Command Line Tools on macOS, `build-essential` on
 Debian or Ubuntu), and outbound GitHub access:
 
@@ -349,11 +352,12 @@ Most users only need the standalone
 `eshu mcp tools`, `eshu docs verify`, and `eshu vuln-scan` against a local
 Compose or hosted stack.
 
-Build core `eshu` from this repository only if you operate host-side admin,
-indexing, local SQLite MCP, or component commands (`admin`, `api`, `component`,
-`graph`, `index`, `local`, `mcp start`, `serve`, `watch`, and `w`). If you
-install both, check `which -a eshu` to confirm which binary comes first on
-`PATH`.
+Build the core binaries from this repository only if you operate the
+host-side data plane or operator CLI: the pure-Go binaries above, with
+`eshu-admin` (`admin`, `component`, `version`, `help`) as the core operator
+CLI. User CLI commands live in `eshu-cli`, and zero-Docker local SQLite MCP
+lives in `eshu-local`. If you install both `eshu-cli` and the core binaries,
+check `which -a eshu` to confirm which binary comes first on `PATH`.
 
 To write your own collector, use the GA Go modules in
 [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) (`github.com/eshu-hq/eshu-sdk/collector`,
@@ -399,10 +403,10 @@ notes before upgrading.
 | --- | --- |
 | Local Docker Compose stack | Supported path for local development and evaluation with Neo4j + Postgres (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy): `compose/docker-compose.yaml` for pre-built images, `compose/docker-compose.neo4j.yml` for local source builds) |
 | Kubernetes (Helm) | Chart 0.5.1 (`oci://ghcr.io/eshu-hq/charts/eshu --version 0.5.1`); see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
-| Graph backend | Neo4j is the only validated graph backend (used by both Helm deployments and local Docker Compose). Embedded NornicDB is unvalidated and deferred until a future embedded backend is qualified. |
+| Graph backend | Neo4j is the only validated graph backend (used by both Helm deployments and local Docker Compose). An embedded graph backend is unvalidated and deferred until a future embedded backend is qualified. |
 | HTTP API and MCP server | Supported |
-| Embedded local binary mode (`eshu graph start` / local stdio MCP) | Unvalidated (requires validating NornicDB or another embedded graph backend); use Docker Compose with Neo4j for local development for now |
-| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) ships full user CLI parity (`mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`, `vuln-scan` with configured-service and automatic local-runtime modes, `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands); core `eshu` owns admin, graph, index, `mcp start`, watch, and component commands |
+| Embedded local binary mode (`eshu graph start` / local stdio MCP) | Unvalidated (requires qualifying an embedded graph backend); use Docker Compose with Neo4j for local development for now |
+| Standalone CLI (`eshu-cli`) & core binaries | Standalone `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) ships full user CLI parity (`mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`, `vuln-scan` with configured-service and automatic local-runtime modes, `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands); core ships the pure-Go data-plane binaries (`eshu-ingester`, `eshu-reducer`, `eshu-bootstrap-index`, `eshu-bootstrap-data-plane`, `eshu-collector-component-extension`, `eshu-derived-planner`) plus the `eshu-admin` operator CLI and `eshu-admin-status`, and zero-Docker local SQLite MCP lives in `eshu-local` |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |
 
@@ -419,7 +423,7 @@ through it, so every surface returns the same answer.
 
 Read [How Eshu works](docs/public/concepts/how-it-works.md),
 [Architecture](docs/public/architecture.md) (including what runs where), and
-[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 39 product
+[REPOSITORIES.md](REPOSITORIES.md) for one line on each of the 40 product
 repositories.
 
 ## Documentation
@@ -433,7 +437,7 @@ repositories.
 
 ## Development
 
-Build and test from the Go module root: `cd go && go test ./cmd/eshu -count=1`.
+Build and test from the Go module root: `cd go && go test ./...`.
 From the repository root, `make help` lists targets, `make pre-push` runs the
 fast checks, and `make prove` needs no credentials. Most code lives in
 [go/](go/), runnable demos and reference extensions in

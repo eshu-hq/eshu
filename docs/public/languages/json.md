@@ -104,7 +104,7 @@ not readable JSON emits nothing.
   previously fabricated per-section counter. Because `content.CanonicalEntityID`
   hashes `line_number` into the materialized entity's identity, this is a
   one-time content-entity identity migration, live-verified against an
-  isolated Postgres + NornicDB stack with an old-binary-then-new-binary
+  isolated Postgres + graph-backend stack with an old-binary-then-new-binary
   re-ingest of the same repository:
     - Function rows reach the graph (`node:Function`), and the existing
       generation-stamped canonical retract

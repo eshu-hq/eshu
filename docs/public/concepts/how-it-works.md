@@ -87,7 +87,6 @@ and repair, gating edge writes behind readiness phases so endpoints exist
 before an edge is merged:
 
 - **Neo4j** — the supported canonical graph backend
-- **NornicDB** — secondary, not supported for deployment
 - **PostgreSQL** — content store for source text retrieval and full-text search
 
 Direct facts (files, functions, Terraform resources, K8s manifests, images,
@@ -124,7 +123,7 @@ same results, different interfaces.
 - **Completeness**: whether indexed state is fresh enough for the question.
 - **Truth level**: whether an answer is exact, derived, partial, fallback, or
   unsupported for the active profile.
-- **Backend**: Neo4j (primary canonical graph backend) or local NornicDB behind
+- **Backend**: Neo4j (the canonical graph backend) behind
   the shared graph ports. Handlers depend on graph and content ports, not
   concrete backend code.
 

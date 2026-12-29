@@ -200,7 +200,7 @@ fencing ([Postgres Read Routing](../../reference/postgres-operations.md#postgres
 | --- | --- | --- | --- |
 | Demo mode (`eshu demo up`) | Zero-credential evaluation on synthetic data | Compose containers (demo stack) | [First Five Questions & Demo Mode](../../getting-started/first-five-questions.md) |
 | Docker Compose (`eshu-deploy`) | Supported local evaluation and Eshu development | Compose containers (Postgres + Neo4j) | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
-| Local binaries (`eshu graph start`) | Unvalidated / deferred embedded backend testing | Embedded NornicDB + embedded Postgres | [Run Locally](../../run-locally/index.md) |
+| Local binaries (`eshu graph start`) | Unvalidated / deferred embedded backend testing | Embedded graph backend + embedded Postgres | [Run Locally](../../run-locally/index.md) |
 | Shared Kubernetes (`eshu-deploy`) | Team-wide indexing, hosted collectors, SSO/scoped tokens | External Postgres + Neo4j | [Deployment Overview](../../deployment/index.md) |
 
 Related: [Pipeline and Correlations](pipeline.md),

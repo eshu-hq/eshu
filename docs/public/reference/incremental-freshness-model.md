@@ -431,10 +431,9 @@ directly:
   (or `completed`) with no `pending` successor and no `failed` generation is
   current. A `pending` generation indicates projection is still catching up.
 
-The CLI scan-readiness path applies the same logic: a `failed` generation in the
-generation history is treated as terminal, and a `pending` generation reports
-that generations are still catching up
-(`go/cmd/eshu/scan_status.go`).
+The CLI scan-readiness path in `eshu-cli` applies the same logic: a `failed`
+generation in the generation history is treated as terminal, and a `pending`
+generation reports that generations are still catching up.
 
 For hosted runtime layout (which service owns each surface), see
 [Service Runtimes — Core Services](../deployment/service-runtimes.md#core-runtime-map) and

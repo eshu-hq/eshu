@@ -565,8 +565,8 @@ from a private operator environment.
 
 The same cross-scope denial is proven on a live Kubernetes cluster through the
 Helm chart, not only in Compose. The driver installs the chart into a uniquely
-named namespace (designed for a single-node local cluster such as OrbStack), uses
-the bundled NornicDB graph backend and a minimal in-namespace Postgres, mounts an
+named namespace (designed for a single-node local cluster such as OrbStack),
+uses an in-namespace graph backend and a minimal in-namespace Postgres, mounts an
 operator-managed scoped-token registry Secret into the API and MCP server through
 the chart's `api.extraVolumes`/`mcpServer.extraVolumes` hooks, seeds two
 repositories with a one-shot `bootstrap-index` Job, and asserts the cross-scope

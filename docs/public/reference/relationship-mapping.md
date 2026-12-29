@@ -25,7 +25,7 @@ Use this page as the route map. The details are split by job:
 | Indexing | parsed files, graph entities, raw source properties | source-local graph and facts | infer cross-repo truth from partial data |
 | Evidence extraction | explainable source signals from facts and files | `EvidenceFact` rows with kind, type, confidence, rationale, and details | collapse every signal into `DEPENDS_ON` for convenience |
 | Resolution | candidate grouping, assertions, rejection, confidence filtering | `ResolvedRelationship` rows | write graph edges or shape user prose |
-| Reducer materialization | canonical workload, platform, dependency, and shared graph writes | Neo4j/NornicDB edges and Postgres readiness rows | invent evidence that did not survive resolution |
+| Reducer materialization | canonical workload, platform, dependency, and shared graph writes | Neo4j edges and Postgres readiness rows | invent evidence that did not survive resolution |
 | Query and story shaping | concise read-side summaries | `story`, `deployment_overview`, context fields, limitations | create new canonical truth |
 
 If a change feels ambiguous, ask which stage owns the decision before editing.

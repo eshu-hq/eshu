@@ -11,7 +11,7 @@ loop from startup to one indexed repository and one useful answer.
 | Path | Status | Start here when | Runtime shape |
 | --- | --- | --- | --- |
 | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) | Supported | Evaluating Eshu, developing Eshu locally, or running the full API, Console, and MCP stack. | Containers for Neo4j, Postgres, schema migration, bootstrap indexing, API (`:8080`), MCP (`:8081`), ingester, reducer, and projector. Use `compose/docker-compose.yaml` (published images) or `compose/docker-compose.neo4j.yml` (local source build). |
-| [Local binaries (unvalidated)](#local-binaries-unvalidated) | Unvalidated (embedded NornicDB) | Installing host CLI helpers (`eshu index`, `eshu admin`) or explicitly qualifying embedded NornicDB. | Workspace-local `eshu` owner starting embedded Postgres, embedded NornicDB, `eshu-ingester`, and `eshu-reducer`. Do not use for routine development. |
+| [Local binaries (unvalidated)](#local-binaries-unvalidated) | Unvalidated (embedded graph backend) | Installing host CLI helpers (`eshu index`, `eshu admin`) or explicitly qualifying an embedded graph backend. | Workspace-local `eshu` owner starting embedded Postgres, an embedded graph backend, `eshu-ingester`, and `eshu-reducer`. Do not use for routine development. |
 
 ## Prebuilt CLI installer vs. checkout source build
 
@@ -55,7 +55,7 @@ placeholder passwords).
 ### Native Windows CLI-only build (remote or Docker API)
 
 A native Windows `eshu.exe` build does not run the embedded local owner
-(`eshu graph start`, embedded Postgres/NornicDB, or `eshu-bootstrap-index`).
+(`eshu graph start`, embedded Postgres/graph backend, or `eshu-bootstrap-index`).
 Use it only as a thin CLI client against a Docker Desktop or hosted API (note
 that `hosted-setup` and `mcp setup` belong to standalone `eshu-cli` `v0.2.3+`,
 not the core `eshu` binary):
@@ -86,7 +86,7 @@ filesystem (never `/mnt/c`) before running `./scripts/install-local-binaries.sh`
 !!! warning "Embedded local mode is not currently validated — use Docker Compose for now"
     Neo4j is Eshu's only validated graph backend. `eshu graph start` and
     workspace-local `eshu mcp start` rely on embedded PostgreSQL 18.6.1 and
-    embedded NornicDB, which is **not currently validated**. Use Docker Compose
+    an embedded graph backend, which is **not currently validated**. Use Docker Compose
     with Neo4j for routine local development. (Workspaces with a legacy
     PostgreSQL 16 data directory fail closed with manual reset instructions.)
 

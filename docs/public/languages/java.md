@@ -40,7 +40,7 @@ Primary proof:
 - `eshu-parser:java/java_reflection_test.go`
 - `go/internal/reducer/code/call/java_reflection_test.go`
 - `go/internal/reducer/code/call/materialization/routes_java_test.go`
-- `go/internal/query/codequery/deadcode/java_roots_test.go`
+- eshu-api (Java dead-code root tests)
 - eshu-api (`TestHandleRouteToCallerResolvesJavaSpringHandler`)
 
 ## Declared JVM versions
@@ -131,8 +131,7 @@ Supported today:
   `go/internal/reducer/handles_route_projection_process_test.go` (intent to
   `HANDLES_ROUTE` edge write with endpoint-presence gating),
   `go/internal/storage/cypher/edge/writer/handles_route_test.go` (edge Cypher
-  dispatch), and `go/internal/query/codequery/route_to_caller_live_test.go` (live
-  NornicDB read of a materialized `HANDLES_ROUTE` edge).
+  dispatch), and eshu-api route-to-caller live tests (live graph read of a materialized `HANDLES_ROUTE` edge).
 - Gradle plugin/task/DSL roots, JUnit tests and lifecycle methods,
   Jenkins/Stapler extension points, serialization hooks, ServiceLoader
   providers, and Spring Boot autoconfiguration metadata are modeled roots.

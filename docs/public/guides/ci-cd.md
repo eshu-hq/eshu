@@ -97,7 +97,7 @@ Syntax follows `.gitignore` patterns. See the [.eshuignore reference](../use/ind
 For repositories with 100,000+ lines of code:
 
 1. **Use the canonical Neo4j stack** — Neo4j is the supported graph backend
-   for deployment; do not use NornicDB or retired local-only graph backends
+   for deployment; do not use retired local-only graph backends
    for large graphs
 2. **Increase graph/backend memory when needed** — tune the backend you selected
 3. **Exclude test fixtures** — add `tests/` to `.eshuignore` if test code inflates the graph without adding signal
