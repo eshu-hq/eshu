@@ -83,15 +83,16 @@ FROM content_file_secret_lines ORDER BY repo_id, relative_path, line_number`)
 	return out
 }
 
-// TestContentFileSecretLinesMigrationBackfillsAndReappliesLive applies
-// migration 138 to a content_files table that already holds rows (the upgrade
-// path): the backfill must produce exactly the expected findings, and applying
-// the file a second time must be a no-op.
+// TestContentFileSecretLinesMigrationBackfillsAndReappliesLive proves that
+// applying the v1.0 baseline restores dropped secret-line tables/triggers,
+// populates exact side rows via the installed triggers, starts readiness as
+// not_built (epoch 3), and leaves both side rows and bulk-load state intact on
+// re-apply.
 func TestContentFileSecretLinesMigrationBackfillsAndReappliesLive(t *testing.T) {
 	ctx, db := openSecretLinesDatabase(t)
 
-	// Return the database to its pre-138 state, then load rows the migration
-	// must backfill.
+	// Drop the side-table objects so pass 1 proves the v1.0 baseline recreates
+	// the tables, initial readiness row, and triggers cleanly.
 	for _, stmt := range []string{
 		`DROP TRIGGER content_files_secret_lines_insert ON content_files`,
 		`DROP TRIGGER content_files_secret_lines_update ON content_files`,
@@ -102,16 +103,6 @@ func TestContentFileSecretLinesMigrationBackfillsAndReappliesLive(t *testing.T) 
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
-	_, err := db.ExecContext(ctx, `
-INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, language, indexed_at) VALUES
- ('repo-a', 'src/a.go', E'package a\npassword = "hunter2hunter2"\nAKIAABCDEFGHIJKLMNOP\n', 'h1', 3, 'go', now()),
- ('repo-a', 'src/b_test.go', 'token = "abcdefgh"', 'h2', 1, NULL, now()),
- ('repo-a', 'src/clean.go', E'package clean\nfunc Add() {}\n', 'h3', 2, 'go', now()),
- ('repo-b', 'src/stripe.go', 'stripe = "sk_live_ABCDEFGH12"', 'h4', 1, 'go', now()),
- ('repo-b', 'src/crlf.py', E'x = 1\r\ntoken=abcdefgh1\r\n', 'h5', 2, 'python', now())`)
-	if err != nil {
-		t.Fatalf("seed pre-138 content_files: %v", err)
-	}
 
 	want := []string{
 		"repo-a|src/a.go|2|go|password_literal|false",
@@ -121,28 +112,40 @@ INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_c
 	}
 	for pass := 1; pass <= 2; pass++ {
 		if err := execBaselineForTest(ctx, db); err != nil {
-			t.Fatalf("apply migration 138 (pass %d): %v", pass, err)
+			t.Fatalf("apply v1 baseline (pass %d): %v", pass, err)
+		}
+		if pass == 1 {
+			_, err := db.ExecContext(ctx, `
+INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, language, indexed_at) VALUES
+ ('repo-a', 'src/a.go', E'package a\npassword = "hunter2hunter2"\nAKIAABCDEFGHIJKLMNOP\n', 'h1', 3, 'go', now()),
+ ('repo-a', 'src/b_test.go', 'token = "abcdefgh"', 'h2', 1, NULL, now()),
+ ('repo-a', 'src/clean.go', E'package clean\nfunc Add() {}\n', 'h3', 2, 'go', now()),
+ ('repo-b', 'src/stripe.go', 'stripe = "sk_live_ABCDEFGH12"', 'h4', 1, 'go', now()),
+ ('repo-b', 'src/crlf.py', E'x = 1\r\ntoken=abcdefgh1\r\n', 'h5', 2, 'python', now())`)
+			if err != nil {
+				t.Fatalf("seed content_files after baseline pass 1: %v", err)
+			}
 		}
 		if got := secretLinesSideRows(t, ctx, db); !slices.Equal(got, want) {
 			t.Fatalf("pass %d side rows = %v, want %v", pass, got, want)
 		}
 		requireSecretLinesParity(t, ctx, db, fmt.Sprintf("pass %d", pass))
-		// The migration's backfill makes the table complete, so readiness starts
-		// ready; a re-apply must not reset a bulk load's state.
+		// Baseline ships post-472 state (not_built, epoch 3); a re-apply must
+		// not reset an already-built or in-progress bulk load's state.
 		var state string
 		var epoch int64
 		if err := db.QueryRowContext(ctx, `SELECT state, epoch FROM content_file_secret_lines_state WHERE singleton`).Scan(&state, &epoch); err != nil {
 			t.Fatalf("pass %d read state: %v", pass, err)
 		}
 		if pass == 1 {
-			if state != "ready" {
-				t.Fatalf("pass 1 state = %q, want ready", state)
+			if state != "not_built" || epoch != 3 {
+				t.Fatalf("pass 1 state = (%q, epoch %d), want (not_built, epoch 3)", state, epoch)
 			}
-			if _, err := db.ExecContext(ctx, `UPDATE content_file_secret_lines_state SET state = 'not_built', epoch = 7`); err != nil {
+			if _, err := db.ExecContext(ctx, `UPDATE content_file_secret_lines_state SET state = 'ready', epoch = 7`); err != nil {
 				t.Fatal(err)
 			}
-		} else if state != "not_built" || epoch != 7 {
-			t.Fatalf("re-applying the migration reset the bulk load state to %q epoch %d, want not_built epoch 7", state, epoch)
+		} else if state != "ready" || epoch != 7 {
+			t.Fatalf("re-applying the baseline reset the bulk load state to %q epoch %d, want ready epoch 7", state, epoch)
 		}
 	}
 
