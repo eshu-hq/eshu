@@ -51,7 +51,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/freshness/links/link.go",
 		"go/internal/storage/postgres/migrations/400_changed_since_scope_delete_cleanup.sql",
 		"go/internal/storage/postgres/migrations/401_changed_since_orphan_cleanup.sql",
-		"go/internal/storage/postgres/workflow_control_schema_sql.go",
+		"go/internal/storage/postgres/workflow/control/schema_sql.go",
 		// #12310: ssmhost fact loader, live partial-index proof, and migrations 458-459 select postgres-scheduled-live.
 		"go/internal/storage/postgres/facts/ssmhost/loader.go",
 		"go/internal/storage/postgres/facts/ssmhost/loader_live_test.go",

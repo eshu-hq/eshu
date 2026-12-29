@@ -209,7 +209,6 @@ workflows:
   - go/internal/storage/postgres/ingestion_reopen_batch_concurrency_live_test.go
   - go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go
   - go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go
-  - go/internal/storage/postgres/inserted_scopes.go
   - go/internal/storage/postgres/instrumented_locked_write_batch.go
   - go/internal/storage/postgres/intents/lease.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
@@ -394,10 +393,11 @@ workflows:
   - go/internal/storage/postgres/value_flow_refresh_fanout_live_test.go
   - go/internal/storage/postgres/vault/readmodel/*.go
   - go/internal/storage/postgres/vault/readmodel/store_live_test.go
-  - go/internal/storage/postgres/workflow_control.go
-  - go/internal/storage/postgres/workflow_control_open_targets.go
-  - go/internal/storage/postgres/workflow_control_schema_sql.go
-  - go/internal/storage/postgres/workflow_coordinator_state.go
+  - go/internal/storage/postgres/workflow/control/coordinator_state.go
+  - go/internal/storage/postgres/workflow/control/inserted_scopes.go
+  - go/internal/storage/postgres/workflow/control/open_targets.go
+  - go/internal/storage/postgres/workflow/control/schema_sql.go
+  - go/internal/storage/postgres/workflow/control/store.go
   - go/internal/storage/postgres/workitem/readmodel/*.go
   - go/internal/storage/postgres/workitem/readmodel/store_live_test.go
   - go/internal/storage/postgres/workload_candidate_precondition.go

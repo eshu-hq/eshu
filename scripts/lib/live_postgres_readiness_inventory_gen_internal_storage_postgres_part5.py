@@ -96,19 +96,12 @@ TABLE = {
         "go/internal/storage/postgres/resolved_relationships_retention_fingerprint_live_test.go": (
             "TestResolvedRelationshipsRetentionFingerprintLive",
         ),
+        "go/internal/storage/postgres/retire_reads_live_test.go": (
+            "TestRetireUnclaimedLiveReadsUnaffected",
+        ),
         "go/internal/storage/postgres/retirement_table_census_live_test.go": (
             "TestRetirementTableCensusClassifiesEveryScopeKeyedTable",
             "TestRetirementTableCensusSeededViolationProvesSensitivity",
-        ),
-        "go/internal/storage/postgres/run_reconciliation_factless_live_test.go": (
-            "TestWorkflowControlStoreIntegrationReconcileConvergesFactlessClaim",
-            "TestWorkflowControlStoreIntegrationReconcileHoldsFactCommittedClaim",
-        ),
-        "go/internal/storage/postgres/run_reconciliation_terminal_siblings_live_test.go": (
-            "TestTerminalSiblingsStayOpenThroughReconcileGuardAndClaimLive",
-            "TestTerminalSiblingsEveryPathBackToPendingKeepsRunOpenLive",
-            "TestTerminalSiblingsFailedRunItemsStayFrozenLive",
-            "TestTerminalSiblingsNoDuplicateUnderConcurrentLifecycleLive",
         ),
         "go/internal/storage/postgres/run_watermark_guard_live_test.go": (
             "TestCICDRunWatermarkGuardAcrossGenerationsLive",
@@ -313,59 +306,6 @@ TABLE = {
         "go/internal/storage/postgres/unchanged_skip_proof_live_test.go": (
             "TestUpsertFactBatchSkipsUnchangedRow",
             "TestUpsertFactBatchUnchangedGuardChangeMatrix",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_class_columns_live_test.go": (
-            "TestWorkflowClaimClassColumnsRoundTrip",
-            "TestWorkflowClaimClassColumnsBackfill",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_depth_live_test.go": (
-            "TestWorkflowClaimDepthEightClaimersDrainExactlyOnce",
-            "TestWorkflowClaimDepthFairRotationServesSmallKeysEarly",
-            "TestClaimDepthAnalysisHelpers",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_forced_serial_live_test.go": (
-            "TestWorkflowClaimPacingForcedSerialTripsOverlapGate",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_order_plan_live_test.go": (
-            "TestWorkflowClaimCandidateUsesFairClaimIndex",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_pacing_depth_live_test.go": (
-            "TestWorkflowClaimPacingRecordsDepthPendingGauge",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_pacing_failure_live_test.go": (
-            "TestWorkflowClaimPacingFailsOpenOnLatchQueryFailure",
-            "TestWorkflowClaimPacingFailsOpenOnLatchAdvanceFailure",
-            "TestWorkflowClaimPacingStuckHoldsMidBandAndReleasesBelowWatermark",
-            "TestWorkflowClaimPacingStuckEmitsOperatorSignals",
-        ),
-        "go/internal/storage/postgres/workflow_control_claim_pacing_live_test.go": (
-            "TestWorkflowClaimPacingEngagesOnDomainDepth",
-            "TestWorkflowClaimPacingHysteresisRelease",
-            "TestWorkflowClaimPacingFailsOpenOnDepthQueryFailure",
-            "TestWorkflowClaimPacingStuckSignal",
-            "TestWorkflowClaimPacingGlobalCeiling",
-            "TestWorkflowClaimPacingIdleDrainHoldsGrantOverlap",
-            "TestWorkflowClaimPacingEngagedDrainCompletesExactlyOnce",
-            "TestWorkflowClaimPacingSwitchPreservesEngagedAt",
-            "TestWorkflowClaimPacingDepthCacheReuse",
-        ),
-        "go/internal/storage/postgres/workflow_control_fair_claim_live_test.go": (
-            "TestWorkflowFairClaimLotteryMatchesSimulatedDraw",
-            "TestWorkflowFairClaimPriorityPrecedesRotation",
-            "TestWorkflowFairnessKeyDepthsReportsTopKeysAndDistinctCount",
-            "TestWorkflowClaimDepthStaggeredStartHoldsGates",
-        ),
-        "go/internal/storage/postgres/workflow_control_quota_live_test.go": (
-            "TestClaimQuotaOverBudgetThrottlesOnIdleSystem",
-            "TestClaimQuotaRacingReplicasCannotOvershoot",
-            "TestClaimQuotaStateSurvivesCoordinatorRestart",
-            "TestClaimQuotaUnreadableFallsBackToFloorRate",
-        ),
-        "go/internal/storage/postgres/workflow_control_quota_partition_live_test.go": (
-            "TestClaimQuotaScopesPartitionBudget",
-        ),
-        "go/internal/storage/postgres/workflow_control_quota_plan_live_test.go": (
-            "TestClaimQuotaGatedPlanStaysIndexServed",
         ),
         "go/internal/storage/postgres/workflow_terminal_failure_ack_live_test.go": (
             "TestCollectorTerminalFailureAcknowledgementSemanticsLive",

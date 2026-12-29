@@ -69,6 +69,34 @@ func jsonTokenStream(t *testing.T, text string) []string {
 // A document it rejects (a malformed activation document, for example) never
 // reaches jsonb in production, but the stored-text contract still covers it, so
 // those rows run the same upsert statement the store runs, directly.
+const canonicalTestUpsertQuery = `
+INSERT INTO collector_instances (
+    instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled,
+    display_name, configuration, last_observed_at, deactivated_at,
+    created_at, updated_at, extension_hosted, scan_interval_ns,
+    projection_version, projection_source_sha256
+) VALUES (
+    $1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8::jsonb, $9::timestamptz,
+    CASE WHEN $4 THEN NULL ELSE $9::timestamptz END,
+    $9::timestamptz, $9::timestamptz,
+    $10::boolean, $11::bigint, $12::integer, $13::bytea
+)
+ON CONFLICT (instance_id) DO UPDATE
+SET collector_kind = EXCLUDED.collector_kind,
+    mode = EXCLUDED.mode,
+    enabled = EXCLUDED.enabled,
+    bootstrap = EXCLUDED.bootstrap,
+    claims_enabled = EXCLUDED.claims_enabled,
+    display_name = EXCLUDED.display_name,
+    configuration = EXCLUDED.configuration,
+    last_observed_at = EXCLUDED.last_observed_at,
+    deactivated_at = EXCLUDED.deactivated_at,
+    updated_at = EXCLUDED.updated_at,
+    extension_hosted = EXCLUDED.extension_hosted,
+    scan_interval_ns = EXCLUDED.scan_interval_ns,
+    projection_version = EXCLUDED.projection_version,
+    projection_source_sha256 = EXCLUDED.projection_source_sha256`
+
 func writeCanonicalConfigurationInstances(
 	t *testing.T,
 	f *terminalFailureLiveFixture,
@@ -107,11 +135,11 @@ func writeCanonicalConfigurationInstances(
 		t.Fatalf("canonicalizeCollectorConfigurations() error = %v", err)
 	}
 	for i, m := range materialized {
-		projection := deriveCollectorInstanceProjection(canonical[i].text, canonical[i].scanInterval)
-		f.exec(upsertCollectorInstanceQuery, m.InstanceID, string(m.CollectorKind), string(m.Mode), m.Enabled,
+		projection := deriveCollectorInstanceProjection(canonical[i].Text, canonical[i].ScanInterval)
+		f.exec(canonicalTestUpsertQuery, m.InstanceID, string(m.CollectorKind), string(m.Mode), m.Enabled,
 			m.Bootstrap, m.ClaimsEnabled, m.DisplayName, m.Configuration, m.LastObservedAt,
-			projection.extensionHosted, projection.scanIntervalNanoseconds(),
-			CollectorInstanceProjectionVersion, collectorInstanceConfigurationSHA256(canonical[i].text))
+			projection.ExtensionHosted, projection.ScanIntervalNanoseconds(),
+			CollectorInstanceProjectionVersion, collectorInstanceConfigurationSHA256(canonical[i].Text))
 	}
 }
 

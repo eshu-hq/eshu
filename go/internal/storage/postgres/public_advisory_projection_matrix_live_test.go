@@ -31,7 +31,7 @@ func (f publicAdvisoryProjectionFixture) rawAdvisoryElement(t *testing.T, instan
 		"configuration": json.RawMessage(instance.Configuration),
 	}
 	if project {
-		canonical, err := canonicalizeCollectorConfigurations(f.ctx, f.store.database, []string{instance.Configuration})
+		canonical, err := canonicalizeCollectorConfigurations(f.ctx, SQLDB{DB: f.admin}, []string{instance.Configuration})
 		if err != nil {
 			t.Fatalf("canonicalize: %v", err)
 		}
@@ -59,7 +59,7 @@ func (f publicAdvisoryProjectionFixture) rawReconcile(t *testing.T, expected, de
 		t.Fatalf("encode payload: %v", err)
 	}
 	var revision int64
-	return f.coordinator.db.QueryRowContext(f.ctx, reconcilePublicAdvisoriesQuery, expected, desired,
+	return f.coordinator.db.QueryRowContext(f.ctx, reconcilePublicAdvisoriesQueryForTest, expected, desired,
 		string(encoded), scannerProofPolicyRevision, scannerProofDatabaseIdentity).Scan(&revision)
 }
 

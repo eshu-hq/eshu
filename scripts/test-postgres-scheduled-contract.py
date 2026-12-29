@@ -201,7 +201,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
 
     def test_readiness_shape_a_and_workflow_control_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
-            "go/internal/storage/postgres/workflow_control_schema_sql.go",
+            "go/internal/storage/postgres/workflow/control/schema_sql.go",
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
@@ -252,10 +252,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/workflow/component/activation/*.go",
             "go/internal/workflow/component/extension/*.go",
             "go/internal/runtime/schedule/*.go",
-            "go/internal/storage/postgres/inserted_scopes.go",
-            "go/internal/storage/postgres/workflow_control.go",
-            "go/internal/storage/postgres/workflow_control_open_targets.go",
-            "go/internal/storage/postgres/workflow_coordinator_state.go",
+            "go/internal/storage/postgres/workflow/control/inserted_scopes.go",
+            "go/internal/storage/postgres/workflow/control/store.go",
+            "go/internal/storage/postgres/workflow/control/open_targets.go",
+            "go/internal/storage/postgres/workflow/control/coordinator_state.go",
         ):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")

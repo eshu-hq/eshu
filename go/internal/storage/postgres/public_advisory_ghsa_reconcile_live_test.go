@@ -68,7 +68,7 @@ func TestPublicAdvisoryReconcileRefusesUnsupportedSourcesLive(t *testing.T) {
 		if err != nil {
 			t.Fatalf("marshal instances: %v", err)
 		}
-		_, err = principals.coordinator.db.ExecContext(ctx, reconcilePublicAdvisoriesQuery,
+		_, err = principals.coordinator.db.ExecContext(ctx, reconcilePublicAdvisoriesQueryForTest,
 			expected, desired, string(encoded), scannerProofPolicyRevision, scannerProofDatabaseIdentity)
 		return err
 	}

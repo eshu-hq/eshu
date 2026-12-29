@@ -172,7 +172,8 @@ class EventProofTest(unittest.TestCase):
                 "contention-gate",
                 contract
                 + proof_step("Run reducer contention gate", "./internal/storage/postgres/", "^(TestMainLive)$", "contention-storage_postgres")
-                + proof_step("Run readiness wait ledger proofs", "./internal/storage/postgres/readiness/wait/", "^(TestWaitLive)$", "contention-readiness_wait"),
+                + proof_step("Run readiness wait ledger proofs", "./internal/storage/postgres/readiness/wait/", "^(TestWaitLive)$", "contention-readiness_wait")
+                + proof_step("Run workflow control contention proofs", "./internal/storage/postgres/workflow/control/", "^(TestControlLive)$", "contention-workflow_control"),
             )
             + job(
                 "contention-gate-storage-b",
@@ -236,6 +237,33 @@ class EventProofTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "missing event verifier"):
                 MODULE.verify_inventory(root, inventory)
+
+    def test_workflow_control_package_enrolled_and_captured(self) -> None:
+        """Workflow/control contention proofs stay enrolled and capturable."""
+        package = "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
+        self.assertEqual(
+            MODULE.PROOF_STEPS[package],
+            ("Run workflow control contention proofs",),
+        )
+        line = (
+            "go test ./internal/storage/postgres/workflow/control/ "
+            "-run '^(TestSourceBackpressureConsultUsesClaimableSourceIndexAndMatchesLegacy)$' "
+            "-json -race -count=1 -timeout 600s | tee \"${RUNNER_TEMP}/contention-workflow_control.jsonl\""
+        )
+        match = MODULE.GO_CAPTURE.match(line)
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertEqual(match.group(1), "./internal/storage/postgres/workflow/control/")
+        inventory = MODULE.load_inventory()
+        control_entries = {
+            path: entry for path, entry in inventory.items()
+            if entry.get("package") == package
+        }
+        self.assertTrue(control_entries)
+        self.assertIn(
+            "go/internal/storage/postgres/workflow/control/source_backpressure_consult_index_live_test.go",
+            control_entries,
+        )
 
     def test_ci_wiring_selects_harness_changes(self) -> None:
         """Scheduled contention workflow stays declared in ci-gates and runs its contract self-tests."""

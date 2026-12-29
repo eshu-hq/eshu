@@ -13,7 +13,7 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	cassette="${repo_root}/testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
 	work_items_schema="${repo_root}/go/internal/storage/postgres/migrations/005_fact_work_items.sql"
 	queue_source="${repo_root}/go/internal/storage/postgres/reducer_queue.go"
-	readiness_source="${repo_root}/go/internal/storage/postgres/reducer_queue_readiness_sql.go"
+	readiness_source="${repo_root}/go/internal/storage/postgres/internal/pgshared/readiness.go"
 	replay_source="${repo_root}/go/internal/storage/postgres/reducer_queue_replay.go"
 	[[ -f "${live_lib}" ]] || fail "missing ${live_lib}"
 	[[ -f "${cells_lib}" ]] || fail "missing ${cells_lib}"

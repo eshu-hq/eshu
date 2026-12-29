@@ -113,6 +113,10 @@ TABLE = {
             "TestChangedSinceFullToDeltaActiveOverlayLive",
             "TestDeltaActiveNoRegressionExplainLive",
         ),
+        "go/internal/storage/postgres/class_columns_live_test.go": (
+            "TestWorkflowClaimClassColumnsRoundTrip",
+            "TestWorkflowClaimClassColumnsBackfill",
+        ),
         "go/internal/storage/postgres/collector_evidence_summary_incremental_live_test.go": (
             "TestCollectorEvidenceIncrementalRefreshMatchesFullResweepLive",
             "TestLastFullCollectorEvidenceMaterializedAtEmptyLive",
@@ -126,15 +130,13 @@ TABLE = {
         "go/internal/storage/postgres/collector_instance_canonical_configuration_live_test.go": (
             "TestCanonicalConfigurationMatchesPostgresJSONBLive",
         ),
+        "go/internal/storage/postgres/collector_instance_projection_list_live_test.go": (
+            "TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive",
+        ),
         "go/internal/storage/postgres/collector_instance_projection_live_test.go": (
             "TestCollectorInstanceProjectionReaderGrantAndSetEqualityLive",
             "TestCollectorInstanceProjectionUpsertConflictBranchLive",
             "TestCollectorInstanceProjectionMigrationRewriteTimingLive",
-        ),
-        "go/internal/storage/postgres/collector_instance_projection_matrix_live_test.go": (
-            "TestCollectorInstanceProjectionOldWriterMatrixAndRepairLive",
-            "TestCollectorInstanceProjectionRepairCompareAndSetRaceLive",
-            "TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive",
         ),
         "go/internal/storage/postgres/collector_terminal_failure_ack_live_test.go": (
             "TestTerminalFailureAckStoreRefusalsLive",
@@ -183,49 +185,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/content_store_policy_upgrade_live_test.go": (
             "TestContentStorePolicyHealsStoredRowsOnTheNextGeneration",
-        ),
-        "go/internal/storage/postgres/control_claim_stats_concurrency_live_test.go": (
-            "TestWorkflowStatsAnalyzeDuringClaims",
-        ),
-        "go/internal/storage/postgres/control_claim_stats_live_test.go": (
-            "TestWorkflowClaimColdTableTheory",
-            "TestWorkflowClaimFirstClaimAfterBulkAdmission",
-            "TestWorkflowClaimFirstClaimAfterBulkAdmissionOntoStatlessTable",
-        ),
-        "go/internal/storage/postgres/control_expire_stale_runs_live_test.go": (
-            "TestExpireStaleRunsLiveHappyPath",
-            "TestExpireStaleRunsLiveIdempotent",
-            "TestExpireStaleRunsLiveClaimRace",
-            "TestExpireStaleRunsLiveGuardRelease",
-        ),
-        "go/internal/storage/postgres/control_expire_stale_runs_plan_live_test.go": (
-            "TestExpireStaleOpenRunsPlanStaysIndexServed",
-        ),
-        "go/internal/storage/postgres/control_retire_unclaimed_live_test.go": (
-            "TestRetireUnclaimedLiveHappyPath",
-            "TestRetireUnclaimedLiveIdempotent",
-            "TestRetireUnclaimedLiveGateRefusals",
-            "TestRetireUnclaimedLiveClaimRace",
-            "TestRetireUnclaimedLiveHeldRow",
-            "TestRetireUnclaimedLiveReconcileClosesRun",
-            "TestRetireUnclaimedLiveGuardRelease",
-            "TestRetireUnclaimedLiveReadsUnaffected",
-            "TestRetireUnclaimedLiveRecheckAfterReactivation",
-        ),
-        "go/internal/storage/postgres/control_scanner_admission_atomicity_live_test.go": (
-            "TestScannerAdmissionRejectsConflictingDuplicateSourceLive",
-        ),
-        "go/internal/storage/postgres/control_scanner_discovery_scale_live_test.go": (
-            "TestScannerDiscoveryScaleShapeLive",
-        ),
-        "go/internal/storage/postgres/control_scanner_targets_live_test.go": (
-            "TestScannerImageTargetAdmissionAndCompletionLive",
-            "TestScannerMigration241RefusesNonPublicSchemaLive",
-            "TestScannerProtectedApiIgnoresTempShadowLive",
-            "TestScannerImageTargetConcurrentCrossInstanceAdmissionLive",
-        ),
-        "go/internal/storage/postgres/control_scanner_targets_tenant_live_test.go": (
-            "TestScannerImageTargetHostedBoundaryAndGrantRevocationLive",
         ),
         "go/internal/storage/postgres/corpus_fence_observer_live_test.go": (
             "TestQueueObserverStoreCorpusFenceCountsRunOnPostgres",

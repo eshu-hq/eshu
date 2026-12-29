@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -50,7 +49,7 @@ func readSourcePacingStatus(
 		rows = append(rows, sourcePacingSnapshot(signal, latches[signal.SourceSystem], asOf, config))
 	}
 	for source, latch := range latches {
-		if latch.engaged && !seen[source] {
+		if latch.Engaged && !seen[source] {
 			rows = append(rows, sourcePacingSnapshot(
 				workflow.SourceQueueSignal{SourceSystem: source}, latch, asOf, config))
 		}
@@ -61,7 +60,7 @@ func readSourcePacingStatus(
 // anyLatchEngaged reports whether any source's latch is engaged.
 func anyLatchEngaged(latches map[string]sourceLatchState) bool {
 	for _, latch := range latches {
-		if latch.engaged {
+		if latch.Engaged {
 			return true
 		}
 	}
@@ -87,10 +86,10 @@ func sourcePacingSnapshot(
 		OldestClaimableAge: signal.OldestClaimableAge,
 		ClaimableDepth:     signal.ClaimableDepth,
 	}
-	if latch.engaged {
+	if latch.Engaged {
 		row.Slowed = true
 		row.Reason = workflow.SourceBackpressureReasonSourceBehind
-		row.EngagedSince = latch.engagedAt
+		row.EngagedSince = latch.EngagedAt
 		verdict := workflow.DecideSourceSlowed(
 			config, signal, workflow.SourceBackpressureLatch{Engaged: true}, engagedFor(latch, asOf))
 		row.Stuck = verdict.Slowed && verdict.Stuck
@@ -138,35 +137,4 @@ func readSourceClaimableSignals(
 		return nil, err
 	}
 	return signals, nil
-}
-
-// readSourceBackpressureLatches reads every reducer-source latch row on a
-// read-only queryer for status publication.
-func readSourceBackpressureLatches(
-	ctx context.Context,
-	queryer db.Queryer,
-) (map[string]sourceLatchState, error) {
-	rows, err := queryer.QueryContext(ctx, sourceBackpressureLatchQuery)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	latches := make(map[string]sourceLatchState)
-	for rows.Next() {
-		var domain string
-		var engaged bool
-		var at sql.NullTime
-		if err := rows.Scan(&domain, &engaged, &at); err != nil {
-			return nil, err
-		}
-		row := sourceLatchState{engaged: engaged}
-		if at.Valid {
-			row.engagedAt = at.Time
-		}
-		latches[domain] = row
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return latches, nil
 }

@@ -329,60 +329,135 @@ tests:
     class: postgres_ci
     reason: "#7795 disposable PostgreSQL proof that an ignored redelivery demotes the queued row to ignored, that a stale claimed row with an ignored decision fails with the ignored_decision class instead of requeueing and stays terminal across reaps, and that the same-tick ignored-decision fail is decision-guarded and returns only the rows it terminated; runs in isolated disposable schemas gated by the ESHU_WEBHOOK_CLAIM_LEASE_PROOF_DSN env Skip; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_class_columns_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8469 step 2 normalisation proof on real PostgreSQL: three-segment fairness keys with target class in claim_priority and the ecosystem in claim_ecosystem round-trip through enqueue and claim, the registry status surface counts rows by the real column, and migration 204 backfill classifies a legacy four-segment row; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_depth_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_depth_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8468 claim-issuance-under-depth harness proofs on real PostgreSQL: eight concurrent claimers on eight distinct pinned backends drain a seeded workflow backlog exactly once (no duplicate work-item or claim grant under SKIP LOCKED and the Read Committed EvalPlanQual recheck, one completed claim row per item), and the #8469 fair-rotation bound proves every key of a skewed backlog is first granted within the first draws (small keys no longer wait for the 500-item large key to drain); isolated schema from ESHU_POSTGRES_DSN with the full bootstrap applied by the harness opener; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_forced_serial_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_forced_serial_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8725 forced-serialization RED proof on real PostgreSQL: serializing claim grants collapses attempt-window overlap to one, proving the overlap signal responds to contention instead of sitting at a fixed value"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_order_plan_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_order_plan_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8469 step 3 claim-plan proof on real PostgreSQL: the priority-then-rotation candidate SELECT (derived from the production claimNextWorkflowWorkItemQuery constant, never hand-copied) plans as loose distinct-pair probes from workflow_work_items_fair_claim_idx with no sequential scan of the backlog, so claim cost scales with distinct keys rather than backlog size; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_pacing_depth_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_pacing_depth_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8472 pacing depth signal proof on real PostgreSQL: the per-domain pending-depth gauge an operator reads to answer why pacing engaged is recorded from the same depth observation that feeds the pacing verdict"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_pacing_failure_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_pacing_failure_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8473 pacing failure-story proofs on real PostgreSQL: latch-signal loss fails open with the outage named, an overdue engagement re-reads depth and releases only below the release watermark, and every overdue verdict emits the stuck operator signal"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_claim_pacing_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_pacing_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8470 depth-pacing proofs on real PostgreSQL: pacing engages on per-domain/global depth with hysteresis behind a shared latch, releases below the low watermark, fails open when the depth query fails, and emits a stuck signal instead of releasing blindly; pacing-configured drains hold the anti-serialization floor"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_fair_claim_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/claim_stats_concurrency_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9871 concurrency proof on real PostgreSQL: six claimers poll a cold workflow_work_items table while ANALYZE (SKIP_LOCKED) runs; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/claim_stats_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9871 claim-plan proof on real PostgreSQL: the fair-claim candidate on a freshly bulk-loaded never-analyzed workflow_work_items table, then after ANALYZE; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/collector_instance_projection_matrix_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11715 disposable PostgreSQL 18 proof of the collector_instances projection's fail-closed freshness and repair: against a frozen copy of the pre-#11715 upsert, an old writer that changes configuration or inserts a row leaves projection_current false with stale values kept, an old rewrite of the same configuration or a deactivation by either binary keeps it true, a wrong projection_version or a direct INSERT without a projection is not current, and a direct write of projection_current is refused; the repair sweep makes every such row current and a second pass is a no-op; a configuration change that holds the row lock makes the sweep's compare-and-set wait, re-check, and match no row, and a retry with the new digest repairs it; and NewProjectedTerminalFailureAckStore listing under a column-granted reader role equals ListTerminalFailures on seedListFixture and fails closed on a row that is not current; isolated bootstrapped database per test; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/expire_stale_runs_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10791 run-age bound proofs on real PostgreSQL: stale open runs terminal-fail pending and claimed items with run_age_bound_exceeded, idempotent re-run, claim-versus-expire race with exactly-once and no deadlock, reconcile closes the run, and the guard re-admits the target; isolated disposable databases"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/expire_stale_runs_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10802 real PostgreSQL plan proof for the run-age bound expiry statement: the per-tick candidate walk over a backlog-shaped fixture (many fresh-run pending items plus stale runs) serves the work-item backlog from the open-items updated index with no sequential scan of that table; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/fair_claim_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8469 step 3 rotation proofs on real PostgreSQL: a single-claimer lottery with fixed salts grants exactly the independently simulated salted-draw sequence (the statement honors the salt end to end), and mixed priority tiers drain strictly tier by tier with rotation only inside a tier; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_quota_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/nvd_baseline_plan_admission_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10828 disposable PostgreSQL proof that the NVD baseline per-year plan row commits or rolls back with the work items and slot progress of one guarded admission, is written only for a chunk the insert accepted (never one the terminal-run skip, the open-target guard, or a primary-key conflict dropped), is stamped from the database clock after the planning-lock wait, and is not written by the plain or slot-progress entry points; isolated bootstrap schema with migration 312"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/nvd_baseline_plan_locking_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10828 disposable PostgreSQL proof of the NVD baseline plan row's locking: two coordinators of different instances that share one baseline run and name the same years in opposite order neither deadlock nor retry, because the writer takes row locks in one order, and an admission that records plan rows holds the same single advisory lock as one that does not plus only RowExclusiveLock on the plan table and its primary key; isolated bootstrap schema with migration 312"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/pacing_latch_interleave_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10882 latch write interleaving on real PostgreSQL: engagements and releases of one latch row race from independent pools, each winning statement is a real flip of the row, the wins alternate, and the fleet counter and every process's gauge land on the row's final state"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/pacing_latch_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10882 latch transition accounting on real PostgreSQL: N independent pools consult an over-threshold source (and an over-threshold depth domain) at once and exactly one statement moves the shared latch row, one engagement is counted fleet-wide, engaged_at is the winner's, a steady-state consult writes nothing, and after release every process's active gauge reads 0"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/quota_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8834 quota claim proofs on real PostgreSQL: idle throttling and window release, racing replicas bounded by a shared reservation, restart durability, and unreadable-budget floor fallback; six-root baseline proven with race detection; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_quota_partition_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/quota_partition_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8834 real PostgreSQL quota partition proof: an exhausted component and scope pair does not block a different scope, and each scope grants its own limit; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/workflow_control_quota_plan_live_test.go
+  - file: go/internal/storage/postgres/workflow/control/quota_plan_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8834 real PostgreSQL quota-gated claim plan proof: indexed fair candidate walk and quota primary-key budget filter without a backlog sequential scan; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/retire_unclaimed_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/run_reconciliation_factless_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9257 disposable PostgreSQL proof that reconcile converges a run whose completed claim committed no facts and holds a run whose committed facts are not yet published; the companion hermetic shape test pins the index prefixes; enrolled in the live-postgres-readiness runner; sub-second local proof on a throwaway database"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/run_reconciliation_terminal_siblings_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10091 disposable PostgreSQL proof through the real reconcile, open-target guard and claim path that a terminal work item keeps its pending siblings open, that the run fails only once they drain, that every path back to pending keeps the run open, that a failed run's items stay frozen, and that concurrent workers, reconcilers and a planner never hold two open items for one target; each proof creates its own isolated bootstrapped schema; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/scanner_admission_atomicity_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9299 disposable PostgreSQL proof that conflicting same-observation source bindings fail admission atomically with no partial plan"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/scanner_discovery_scale_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9299 disposable PostgreSQL proof that re-measures the shipped derivation statements at QA-scale cardinality (300k observations, 40 scopes) with plan shapes and wall times logged at this head"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/scanner_targets_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9299 disposable PostgreSQL proof for scanner target admission and completion, concurrent cross-instance admission, temp-shadow rejection, and the 241 public-schema guard refusal"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/workflow/control/scanner_targets_tenant_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9299 disposable PostgreSQL proof for hosted tenant boundaries and grant-revocation target suppression"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/workflow_terminal_failure_ack_live_test.go
     tag: ~

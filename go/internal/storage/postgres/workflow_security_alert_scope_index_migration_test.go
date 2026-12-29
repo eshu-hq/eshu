@@ -63,7 +63,7 @@ func TestWorkflowSecurityAlertScopeIndexMigration(t *testing.T) {
 	if !coordination.IsSoleConcurrentIndexStatement(migration) {
 		t.Fatalf("security-alert scope index migration is not one isolated concurrent-index statement")
 	}
-	if strings.Contains(workflowControlSchemaSQL, workflowSecurityAlertScopeIndexName) {
-		t.Fatalf("workflowControlSchemaSQL carries %s; it must stay migration-only", workflowSecurityAlertScopeIndexName)
+	if strings.Contains(WorkflowControlSchemaSQL(), workflowSecurityAlertScopeIndexName) {
+		t.Fatalf("WorkflowControlSchemaSQL() carries %s; it must stay migration-only", workflowSecurityAlertScopeIndexName)
 	}
 }

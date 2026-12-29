@@ -74,6 +74,11 @@ tests:
     class: postgres_ci
     reason: "#10823 disposable PostgreSQL 18 proof that a relationship generation which stops being an orphan between the census and its batch is skipped as ineligible with every row intact (a scope generation row appears, the generation row turns active, a scope pointer names it), that the production relationship activation blocks behind the batch's generation row lock instead of racing the deletes and re-creates the generation only after the batch commits, that a repeated activation race never leaves an active generation row without the children its own statement kept, and that the claim-fenced activation cannot revive an id that has no scope generation"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/retire_reads_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/retirement/store/purge_lockbusy_live_test.go
     tag: ~
     class: postgres_ci
@@ -88,16 +93,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10794 retirement table census on a disposable PostgreSQL 18 schema: every scope- or repo-keyed table resolves to a census row and the seeded source_repo_id probe is reported, so a new scope-keyed migration cannot merge unclassified; each test builds its own isolated schema"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/run_reconciliation_factless_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9257 disposable PostgreSQL proof that reconcile converges a run whose completed claim committed no facts and holds a run whose committed facts are not yet published; the companion hermetic shape test pins the index prefixes; enrolled in the live-postgres-readiness runner; sub-second local proof on a throwaway database"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/run_reconciliation_terminal_siblings_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10091 disposable PostgreSQL proof through the real reconcile, open-target guard and claim path that a terminal work item keeps its pending siblings open, that the run fails only once they drain, that every path back to pending keeps the run open, that a failed run's items stay frozen, and that concurrent workers, reconcilers and a planner never hold two open items for one target; each proof creates its own isolated bootstrapped schema; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/run_watermark_guard_live_test.go
     tag: ~

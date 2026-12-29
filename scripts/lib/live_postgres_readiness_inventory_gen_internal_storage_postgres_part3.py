@@ -23,12 +23,6 @@ TABLE = {
         "go/internal/storage/postgres/migration_169_reader_bound_live_test.go": (
             "TestMigration169PhasedBackfillReaderBoundLive",
         ),
-        "go/internal/storage/postgres/nvd_baseline_plan_admission_live_test.go": (
-            "TestWorkflowControlBaselinePlansLive",
-        ),
-        "go/internal/storage/postgres/nvd_baseline_plan_locking_live_test.go": (
-            "TestWorkflowControlBaselinePlansLockingLive",
-        ),
         "go/internal/storage/postgres/nvd_baseline_r6_convergence_live_test.go": (
             "TestNVDBaselineTwoPassesConvergeToOneRowSetLive",
         ),
@@ -80,13 +74,6 @@ TABLE = {
         "go/internal/storage/postgres/owned_target_slot_progress_live_test.go": (
             "TestOwnedTargetSlotProgressLive",
             "TestOwnedTargetSlotProgressSurvivesPFlipLive",
-        ),
-        "go/internal/storage/postgres/pacing_latch_interleave_live_test.go": (
-            "TestPacingLatchEngageReleaseInterleavingLive",
-        ),
-        "go/internal/storage/postgres/pacing_latch_race_live_test.go": (
-            "TestSourceBackpressureLatchRaceCountsOneTransitionLive",
-            "TestWorkflowClaimPacingLatchRaceCountsOneTransitionLive",
         ),
         "go/internal/storage/postgres/package_manifest_central_pin_live_test.go": (
             "TestNotCentralVersionDeclarationSQLAgreesWithGoLive",

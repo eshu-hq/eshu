@@ -49,6 +49,9 @@ PROOF_STEPS = {
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": (
         "Run readiness wait ledger proofs",
     ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control": (
+        "Run workflow control contention proofs",
+    ),
 }
 # Indexes into the storage/postgres PROOF_STEPS entry of the four shards
 # (#11252, #11696, #11867). reducer_contention_shards.json assigns alternatives to them.
@@ -65,7 +68,7 @@ SUITE_SHARDS = {
 MAX_STEP_TIMEOUT_SECONDS = 1400
 CONTRACT_STEP = "Verify contention runner contract"
 GO_CAPTURE = re.compile(
-    r"^go test (\./internal/(?:storage/postgres/readiness/wait|storage/postgres|query)/) "
+    r"^go test (\./internal/(?:storage/postgres/workflow/control|storage/postgres/readiness/wait|storage/postgres|query)/) "
     r"-run '([^']+)' -json -race -count=1 -timeout ([0-9]+)s(?: -v)? "
     r'\| tee "(\$\{RUNNER_TEMP\}/contention-[\w-]+\.jsonl)"$'
 )
