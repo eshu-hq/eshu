@@ -22,10 +22,10 @@ import (
 // one also has a dead-lettered reducer row.
 const replaySupersededSeedSQL = `
 ALTER TABLE fact_work_items
-    ADD COLUMN container_image_identity_v2_required boolean NOT NULL DEFAULT false,
-    ADD COLUMN container_image_identity_v2_authorized_status text NOT NULL DEFAULT '',
-    ADD COLUMN container_image_identity_v3_required boolean NOT NULL DEFAULT false,
-    ADD COLUMN container_image_identity_v3_authorized_status text NOT NULL DEFAULT '';
+    ADD COLUMN IF NOT EXISTS container_image_identity_v2_required boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS container_image_identity_v2_authorized_status text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS container_image_identity_v3_required boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS container_image_identity_v3_authorized_status text NOT NULL DEFAULT '';
 INSERT INTO ingestion_scopes (
     scope_id, scope_kind, source_system, source_key, collector_kind,
     partition_key, observed_at, ingested_at, status, active_generation_id

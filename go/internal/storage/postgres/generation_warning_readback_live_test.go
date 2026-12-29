@@ -128,23 +128,26 @@ func assertFactRecordsWarningPlan(
 		if node.RelationName == "fact_work_items" && node.ActualLoops > maxLateralLoops {
 			t.Errorf("%s fact_work_items probe Actual Loops = %.0f, want <= %.0f (LATERAL ran before LIMIT)", label, node.ActualLoops, maxLateralLoops)
 		}
-		if node.RelationName != "fact_records" {
+		if node.RelationName != "fact_records" && node.RelationName != "fact_records_cloud_infra" {
 			return
 		}
 		sawFactScan = true
 		if node.NodeType == "Seq Scan" {
-			t.Errorf("%s planned a Seq Scan on fact_records (index=%q); expected fact_records_scope_generation_idx or fact_records_collector_status_active_idx", label, node.IndexName)
+			t.Errorf("%s planned a Seq Scan on %s (index=%q); expected fact_records_scope_generation_idx or fact_records_collector_status_active_idx", label, node.RelationName, node.IndexName)
 			return
 		}
 		if !strings.Contains(node.NodeType, "Index") {
-			t.Errorf("%s used non-index scan %q on fact_records", label, node.NodeType)
+			t.Errorf("%s used non-index scan %q on %s", label, node.NodeType, node.RelationName)
 			return
 		}
 		switch node.IndexName {
-		case "fact_records_scope_generation_idx", "fact_records_collector_status_active_idx":
+		case "fact_records_scope_generation_idx",
+			"fact_records_collector_status_active_idx",
+			"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx",
+			"fact_records_cloud_infra_scope_id_generation_id_source_syst_idx":
 			sawWarningSeekIndex = true
 		default:
-			t.Errorf("%s used index %q on fact_records; want fact_records_scope_generation_idx or fact_records_collector_status_active_idx (NOT fact_records_scope_generation_keyset_idx)", label, node.IndexName)
+			t.Errorf("%s used index %q on %s; want fact_records_scope_generation_idx or fact_records_collector_status_active_idx (or cloud_infra leaf partition index)", label, node.IndexName, node.RelationName)
 		}
 		if !strings.Contains(node.IndexCond, "fact_kind") {
 			t.Errorf("%s index %q missing fact_kind in Index Cond (%q)", label, node.IndexName, node.IndexCond)

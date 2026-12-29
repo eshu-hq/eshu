@@ -36,35 +36,13 @@ func openArgoCDScopeIndexLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 func applyArgoCDScopeIndexLiveSchema(ctx context.Context, database *sql.DB) error {
-	for _, name := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"fact_records_domain_family_fact_id_uniq",
-		"fact_work_items",
-		"relationship_tables",
-		"deferred_backfill_partition_memo",
-		"relationship_reference_candidate_keys",
-		"reducer_work_item_reopened_at",
-		"package_manifest_consumption_keys",
-		"package_registry_identity_keys",
-		"scope_generations_delta_baseline_commit_sha",
-		"scope_generations_projection_write_started_at",
-		"repository_retirements",
-		"scope_generations_delta_union_base_commit_sha",
-		"relationship_lookup_keys",
-		"relationship_reference_candidate_keys_reference_tokens",
-		"fact_records_keyset_index",
-		"fact_records_anchor_payload_trgm_idx",
-		"fact_work_items_replay_attempt_baseline",
-		"fact_work_items_last_requeue_reason",
-		"scope_generations_committed_lsn",
-		"argocd_manifest_scope_index",
-	} {
-		if err := execBaselineForTest(ctx, database); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
+	if err := execBaselineForTest(ctx, database); err != nil {
+		return fmt.Errorf("apply baseline: %w", err)
+	}
+	if _, err := database.ExecContext(ctx,
+		"DELETE FROM ingestion_scopes WHERE scope_id IN ('eshu:global', 'synthetic:advisory-groups')",
+	); err != nil {
+		return fmt.Errorf("clear baseline genesis scopes: %w", err)
 	}
 	return nil
 }

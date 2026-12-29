@@ -90,6 +90,17 @@ func setupProducerActivationCommonTablesSQL() []string {
 	}
 }
 
+func baselineARNIndexSQLForTest() (string, error) {
+	const marker = "CREATE INDEX IF NOT EXISTS fact_records_terraform_state_resource_arn_idx "
+	for _, line := range strings.Split(baselineSQLForTest(), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, marker) {
+			return strings.ReplaceAll(trimmed, "CREATE INDEX CONCURRENTLY ", "CREATE INDEX "), nil
+		}
+	}
+	return "", fmt.Errorf("missing %q in v1 baseline SQL", marker)
+}
+
 func setupProducerActivationPartitionedSchema(ctx context.Context, db *sql.DB) error {
 	ddl := append(setupProducerActivationCommonTablesSQL(),
 		`CREATE TABLE fact_records (
@@ -109,7 +120,10 @@ func setupProducerActivationPartitionedSchema(ctx context.Context, db *sql.DB) e
 	for _, family := range allEightFactRecordPartitions {
 		ddl = append(ddl, fmt.Sprintf(`CREATE TABLE fact_records_%s PARTITION OF fact_records FOR VALUES IN ('%s')`, family, family))
 	}
-	arnIdxSQL := strings.ReplaceAll(baselineSQLForTest(), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")
+	arnIdxSQL, err := baselineARNIndexSQLForTest()
+	if err != nil {
+		return err
+	}
 	arnIdxSQL = strings.ReplaceAll(arnIdxSQL, "ON fact_records ", "ON fact_records_cloud_infra ")
 	ddl = append(ddl,
 		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
@@ -124,6 +138,11 @@ func setupProducerActivationPartitionedSchema(ctx context.Context, db *sql.DB) e
 }
 
 func setupProducerActivationUnpartitionedNullableSchema(ctx context.Context, db *sql.DB) error {
+	arnIdxSQL, err := baselineARNIndexSQLForTest()
+	if err != nil {
+		return err
+	}
+	arnIdxSQL = strings.ReplaceAll(arnIdxSQL, "ON fact_records_cloud_infra ", "ON fact_records ")
 	ddl := append(setupProducerActivationCommonTablesSQL(),
 		`CREATE TABLE fact_records (
 			fact_id TEXT PRIMARY KEY,
@@ -138,7 +157,7 @@ func setupProducerActivationUnpartitionedNullableSchema(ctx context.Context, db 
 			is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL DEFAULT '{}'::jsonb
 		)`,
 		`CREATE INDEX fact_records_scope_generation_idx ON fact_records (scope_id, generation_id, fact_kind, observed_at DESC)`,
-		strings.ReplaceAll(baselineSQLForTest(), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX "),
+		arnIdxSQL,
 	)
 	for _, stmt := range ddl {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {

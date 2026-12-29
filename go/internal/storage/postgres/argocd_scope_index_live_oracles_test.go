@@ -44,8 +44,9 @@ func checkArgoCDConfigNarrowedPlan(plan string) error {
 	if !hasArgoCDScopeIndexScan(plan) {
 		return fmt.Errorf("generator config plan did not use an index scan on argocd_manifest_scope_index:\n%s", plan)
 	}
-	if !strings.Contains(plan, "Index Scan using fact_records_scope_generation_idx") {
-		return fmt.Errorf("generator config plan did not use fact_records_scope_generation_idx:\n%s", plan)
+	if !strings.Contains(plan, "Index Scan using fact_records_scope_generation_idx") &&
+		!strings.Contains(plan, "Index Scan using fact_records_code_scope_id_generation_id_fact_kind_observed_idx") {
+		return fmt.Errorf("generator config plan did not use fact_records_scope_generation_idx (or fact_records_code leaf partition index):\n%s", plan)
 	}
 	if strings.Contains(plan, "Seq Scan on fact_records") {
 		return fmt.Errorf("generator config plan Seq Scanned fact_records:\n%s", plan)

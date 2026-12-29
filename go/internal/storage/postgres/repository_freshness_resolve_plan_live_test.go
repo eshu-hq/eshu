@@ -25,13 +25,13 @@ var (
 func open12137IsolatedSchema(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
 	return postgresproof.OpenIsolatedSchema(t, dsn, "p12137", func(ctx context.Context, db *sql.DB) error {
-		for _, name := range []string{
-			"ingestion_scopes", "scope_generations", "fact_records",
-			"fact_records_domain_family_additive", "fact_domain_family_cloudtrail_activity_summary",
-		} {
-			if err := execBaselineForTest(ctx, db); err != nil {
-				return fmt.Errorf("apply %s: %w", name, err)
-			}
+		if err := execBaselineForTest(ctx, db); err != nil {
+			return fmt.Errorf("apply baseline: %w", err)
+		}
+		if _, err := db.ExecContext(ctx,
+			"DELETE FROM ingestion_scopes WHERE scope_id IN ('eshu:global', 'synthetic:advisory-groups')",
+		); err != nil {
+			return fmt.Errorf("clear baseline genesis scopes: %w", err)
 		}
 		return nil
 	})
@@ -324,7 +324,9 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 SELECT CASE WHEN v = 1 THEN active_generation_id ELSE active_generation_id || '-old' END,
        scope_id, 'snapshot', $1::timestamptz - ((v - 1) || ' hours')::interval, $1::timestamptz - ((v - 1) || ' hours')::interval,
        CASE WHEN v = 1 THEN 'active' ELSE 'superseded' END
-FROM ingestion_scopes, generate_series(1, 2) v`, now)
+FROM ingestion_scopes, generate_series(1, 2) v
+WHERE scope_id NOT IN ('eshu:global', 'synthetic:advisory-groups')
+ON CONFLICT (generation_id) DO NOTHING`, now)
 
 	exec("mixed repo facts", `
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
