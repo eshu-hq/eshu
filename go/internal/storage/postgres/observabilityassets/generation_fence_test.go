@@ -26,13 +26,17 @@ func TestGenerationAwareFenceDedup(t *testing.T) {
 		want string
 	}{
 		{"newer generation beats retried older", []Asset{
-			asset("gen-1", 2, t0, "old"), asset("gen-2", 1, t0.Add(time.Minute), "new")}, "new"},
+			asset("gen-1", 2, t0, "old"), asset("gen-2", 1, t0.Add(time.Minute), "new"),
+		}, "new"},
 		{"late retry of older does not regress newer", []Asset{
-			asset("gen-2", 1, t0.Add(time.Minute), "new"), asset("gen-1", 3, t0, "old")}, "new"},
+			asset("gen-2", 1, t0.Add(time.Minute), "new"), asset("gen-1", 3, t0, "old"),
+		}, "new"},
 		{"same generation retry beats stale lease under skew", []Asset{
-			asset("gen-1", 1, t0, "stale"), asset("gen-1", 2, t0.Add(-time.Second), "retry")}, "retry"},
+			asset("gen-1", 1, t0, "stale"), asset("gen-1", 2, t0.Add(-time.Second), "retry"),
+		}, "retry"},
 		{"identical replay converges", []Asset{
-			asset("gen-1", 1, t0, "same"), asset("gen-1", 1, t0, "same")}, "same"},
+			asset("gen-1", 1, t0, "same"), asset("gen-1", 1, t0, "same"),
+		}, "same"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

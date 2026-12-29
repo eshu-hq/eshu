@@ -31,15 +31,20 @@ func TestGenerationAwareFenceDedup(t *testing.T) {
 		want string
 	}{
 		{"newer generation beats retried older", []Object{
-			obj("gen-1", 2, t0, "old"), obj("gen-2", 1, t0.Add(time.Minute), "new")}, "new"},
+			obj("gen-1", 2, t0, "old"), obj("gen-2", 1, t0.Add(time.Minute), "new"),
+		}, "new"},
 		{"newer generation beats retried older reversed", []Object{
-			obj("gen-2", 1, t0.Add(time.Minute), "new"), obj("gen-1", 2, t0, "old")}, "new"},
+			obj("gen-2", 1, t0.Add(time.Minute), "new"), obj("gen-1", 2, t0, "old"),
+		}, "new"},
 		{"late retry of older does not regress newer", []Object{
-			obj("gen-2", 1, t0.Add(time.Minute), "new"), obj("gen-1", 3, t0, "old")}, "new"},
+			obj("gen-2", 1, t0.Add(time.Minute), "new"), obj("gen-1", 3, t0, "old"),
+		}, "new"},
 		{"same generation retry beats stale lease under skew", []Object{
-			obj("gen-1", 1, t0, "stale"), obj("gen-1", 2, t0.Add(-time.Second), "retry")}, "retry"},
+			obj("gen-1", 1, t0, "stale"), obj("gen-1", 2, t0.Add(-time.Second), "retry"),
+		}, "retry"},
 		{"identical replay converges", []Object{
-			obj("gen-1", 1, t0, "same"), obj("gen-1", 1, t0, "same")}, "same"},
+			obj("gen-1", 1, t0, "same"), obj("gen-1", 1, t0, "same"),
+		}, "same"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

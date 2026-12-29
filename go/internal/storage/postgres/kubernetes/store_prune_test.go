@@ -9,9 +9,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
-	"time"
 )
 
 // pruneMarker matches every prune statement shape.
