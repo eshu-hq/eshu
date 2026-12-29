@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // activeCollectorScopesCTE selects the active generation of every readiness
@@ -18,46 +20,11 @@ import (
 // reader. It is cheap: it scans ingestion_scopes / scope_generations (one row per
 // scope), never fact_records. activated_at feeds only the incremental refresh's
 // dirty-scope signal (#12925); the read and the full resweep ignore it.
-const activeCollectorScopesCTE = `active_scopes AS (
-SELECT
-    scope.collector_kind,
-    scope.scope_id,
-    scope.active_generation_id AS generation_id,
-    scope.source_system,
-    COALESCE(NULLIF(BTRIM(scope.payload ->> 'instance_id'), ''), '') AS scope_instance_id,
-    generation.observed_at,
-    generation.ingested_at,
-    generation.activated_at,
-    COALESCE((generation.payload ->> 'stream_dropped')::boolean, false) AS stream_dropped
-FROM ingestion_scopes AS scope
-JOIN scope_generations AS generation
-  ON generation.scope_id = scope.scope_id
- AND generation.generation_id = scope.active_generation_id
-WHERE scope.active_generation_id IS NOT NULL
-  AND scope.collector_kind IN (
-    'aws',
-    'ci_cd_run',
-    'cloudflare',
-    'documentation',
-    'git',
-    'grafana',
-    'jira',
-    'kubernetes_live',
-    'loki',
-    'oci_registry',
-    'package_registry',
-    'pagerduty',
-    'prometheus_mimir',
-    'sbom_attestation',
-    'scanner_worker',
-    'security_alert',
-    'tempo',
-    'terraform_state',
-    'vault_live',
-    'vulnerability_intelligence'
-)
-  AND generation.status = 'active'
-)`
+const activeCollectorScopesCTE = pgshared.ActiveCollectorScopesCTE
+
+// reducerDerivedFactKindLikePattern matches every reducer-derived fact kind;
+// the canonical pattern lives with the changed-since link ledger store.
+const reducerDerivedFactKindLikePattern = linksfreshnessstore.ReducerDerivedFactKindLikePattern
 
 // rebuildCollectorEvidenceSummarySQL reconciles collector_evidence_summary to the
 // current active fact set in one atomic statement (#3466). The per-scope LATERAL

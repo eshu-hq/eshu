@@ -15,7 +15,7 @@ line number, so they survive edits.
 |---|--------|-----------|
 | 2 | Facts filtered paging (query handlers only) | `go/internal/storage/postgres/facts_filtered.go` (`ListFactsByKind` variants) |
 | 24 | Content reads (files, entities) | go/internal/query/content_reader.go (`NewContentReader`), go/internal/query/content_reader_entity.go (`GetEntityContent`) |
-| 27 | Status snapshots and ledger reads, behind a writer checkpoint | `go/internal/storage/postgres/status.go` (`NewStatusStore`) |
+| 27 | Status snapshots and ledger reads, behind a writer checkpoint | `go/internal/storage/postgres/status/store/store.go` (`NewStatusStore`) |
 | 43 | IaC inventory read port | go/internal/query/iac/inventory_postgres.go (`PostgresIaCInventoryStore`) |
 
 ## Split (S) — only the named half moves

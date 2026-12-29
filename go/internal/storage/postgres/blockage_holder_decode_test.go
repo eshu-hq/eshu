@@ -28,7 +28,7 @@ func TestActiveWorkSummaryDecodesBlockageHolderDomain(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var summary activeWorkSummary
-			err := summary.add(activeWorkSectionBlockage, tc.row)
+			err := summary.Add(activeWorkSectionBlockage, tc.row)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("add() error = nil, want a decode error; blockages=%+v", summary.Blockages)

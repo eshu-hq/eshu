@@ -41,7 +41,7 @@ const (
 // tenant's cloud drift findings (existence, volume, or identity), the same
 // defense-in-depth double guard LiveActivityStore.ReadLiveActivity uses
 // (allScopes there is this field's inverse; see buildLiveActivityQuery in
-// go/internal/storage/postgres/status_operations.go).
+// go/internal/storage/postgres/status/store/operations.go).
 type AWSCloudRuntimeDriftFindingFilter struct {
 	ScopeID         string
 	AccountID       string

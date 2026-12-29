@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -272,9 +273,9 @@ func TestChangedSinceLedgerReadFallbacksMatchLegacy(t *testing.T) {
 
 	t.Run("chain too large", func(t *testing.T) {
 		scopeID := newScope(t, "budget")
-		previous := ledgerReadChainBudget
-		ledgerReadChainBudget = 1
-		defer func() { ledgerReadChainBudget = previous }()
+		previous := statusstore.LedgerReadChainBudget
+		statusstore.LedgerReadChainBudget = 1
+		defer func() { statusstore.LedgerReadChainBudget = previous }()
 		assertLedgerMatchesLegacy(t, ctx, database, scopeID, scopeID+"-g0", 5)
 	})
 

@@ -41,7 +41,7 @@ func renderChangedSinceOracleFragments() string {
 	out.WriteString("# GENERATED FILE - DO NOT EDIT. Regenerate with:\n")
 	out.WriteString("#   " + changedSinceOracleFragmentsUpdateEnv + "=1 go test ./internal/storage/postgres -run ChangedSinceOracleFragments\n")
 	out.WriteString("# The SQL fragments the golden-corpus changed-since oracle shares with the\n")
-	out.WriteString("# get_changed_since statement (go/internal/storage/postgres/changed_since_sql.go).\n")
+	out.WriteString("# get_changed_since statement (go/internal/storage/postgres/status/store/changed_since_sql.go).\n")
 	out.WriteString("# shellcheck disable=SC2034\n")
 	for _, fragment := range changedSinceOracleFragments() {
 		out.WriteString(fragment[0] + `="` + escape.Replace(fragment[1]) + `"` + "\n")

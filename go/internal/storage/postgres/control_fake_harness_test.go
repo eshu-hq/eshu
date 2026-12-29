@@ -62,18 +62,6 @@ func (tx *fakeTransaction) Rollback() error {
 	return nil
 }
 
-// sourceBackpressureTestConfig mirrors the proposed source-backpressure
-// thresholds at test scale for the status publication proofs.
-func sourceBackpressureTestConfig() workflow.SourceBackpressureConfig {
-	return workflow.SourceBackpressureConfig{
-		EngageAge:     time.Hour,
-		ReleaseAge:    15 * time.Minute,
-		DepthFloor:    25,
-		GrantDelay:    2 * time.Second,
-		MaxEngagement: 30 * time.Minute,
-	}
-}
-
 // collectorInstanceProjectionGoldenRow is one pinned version-1 derivation
 // for the root live proofs; the unit corpus lives with the derivation in
 // workflow/control.
@@ -152,39 +140,6 @@ func openWorkflowControlIntegrationStore(t *testing.T) (*sql.DB, *WorkflowContro
 func nullText(value string) sql.NullString { return sql.NullString{String: value, Valid: true} }
 
 func nanos(d time.Duration) sql.NullInt64 { return sql.NullInt64{Int64: int64(d), Valid: true} }
-
-// sourceBackpressureFakeDB scripts QueryContext responses in call order
-// for the status publication proofs.
-type sourceBackpressureFakeDB struct {
-	responses []fakeRows
-	queries   []string
-	execs     []sourceBackpressureExec
-}
-
-type sourceBackpressureExec struct {
-	query string
-	args  []any
-}
-
-func (f *sourceBackpressureFakeDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	f.queries = append(f.queries, query)
-	if len(f.responses) == 0 {
-		return &fakeRows{}, nil
-	}
-	next := f.responses[0]
-	f.responses = f.responses[1:]
-	return &next, nil
-}
-
-func (f *sourceBackpressureFakeDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
-	f.execs = append(f.execs, sourceBackpressureExec{query: query, args: args})
-	return sourceBackpressureResult{}, nil
-}
-
-type sourceBackpressureResult struct{}
-
-func (sourceBackpressureResult) LastInsertId() (int64, error) { return 0, nil }
-func (sourceBackpressureResult) RowsAffected() (int64, error) { return 1, nil }
 
 // reconcilePublicAdvisoriesQueryForTest mirrors the control store's
 // reconcile statement for the advisory live proofs that seed policy state

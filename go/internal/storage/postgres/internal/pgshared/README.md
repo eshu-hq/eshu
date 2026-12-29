@@ -49,6 +49,14 @@ queue lane instead.
   `DefaultWinnersWakeLockTimeout`, `WinnersWakeLockTimeoutSQL` — the
   winners-wake lock-contention classification the supply lane and the
   queue lane both need.
+- `ActiveFactWorkItemsScopeStateCTE`, `ActiveFactWorkItemsScopeJoinWhere`,
+  `ActiveFactWorkItemsFromWhere`, `ActiveFactWorkItemsCTE`,
+  `ActiveFactWorkItemsPerRowCTE`, `ActiveCollectorScopesCTE`,
+  `RetentionHashID` — the active fact-work-item filter family and the
+  active collector scope set the status store leaf (`status/store`) and
+  the root observers compose verbatim, plus the retention-event hashed
+  identifier the retention writer stamps and the changed-since read
+  recomputes.
 - `RelationshipDigest`, `RelationshipCandidateID`, `InsertCandidateSQL`,
   `InsertResolvedSQL`, `UpsertRelationshipCandidates`,
   `UpsertResolvedRelationships` — the relationship candidate and resolved

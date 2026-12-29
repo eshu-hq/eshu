@@ -208,5 +208,9 @@ bash -n "${lib_dir}/graph_rebuild_runtime.sh"
 if ! rg -q '/db/neo4j/tx/commit' "${lib_dir}/graph_rebuild_runtime.sh"; then
 	fail "graph_rebuild_runtime.sh must query Neo4j /db/neo4j/tx/commit"
 fi
+bash -n "${lib_dir}/golden-corpus-changed-since-sql-fragments.sh"
+if ! rg -Fq 'go/internal/storage/postgres/status/store/changed_since_sql.go' "${lib_dir}/golden-corpus-changed-since-sql-fragments.sh"; then
+	fail "golden-corpus-changed-since-sql-fragments.sh must cite go/internal/storage/postgres/status/store/changed_since_sql.go"
+fi
 
 printf 'PASS: golden repository changed-since leaf helper\n'

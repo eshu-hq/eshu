@@ -207,7 +207,7 @@ current pin.
    `repo_dependency` reads zero outstanding and zero in flight, as
    `domain_backlogs` on `GET /api/v0/status` with an all-scopes token (the
    `shared_projection_pending` and `shared_projection_active_leases` reads in
-   `go/internal/storage/postgres/status_queries.go`), or directly
+   `go/internal/storage/postgres/status/store/queries.go`), or directly
    `SELECT projection_domain, count(*) FROM shared_projection_intents WHERE
    completed_at IS NULL GROUP BY 1`. The held set includes the service-catalog
    correlation domain, whose `service_evidence_key` embeds the instance id.
