@@ -112,7 +112,7 @@ reopens, and risking round-cap truncation.
   test pins this behavior in `intents_test.go`, and the fix is tracked in
   `#11689` rather than widening `#11097`.
 - **One-line rollback:** Remove `PackageExpansionBound` in
-  `go/internal/reducer/defaults_additive_domains_supply_chain.go` (nil restores
+  `go/internal/reducer/registry/defaults_additive_domains_supply_chain.go` (nil restores
   unbounded package expansion independently of `CriteriaExpansionBound`).
 
 ## Rejected Alternatives

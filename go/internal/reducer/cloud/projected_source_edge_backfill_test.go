@@ -35,7 +35,7 @@ func (f fakeProjectedSourceEdgeBackfillReader) EnumerateProjectedSourceEdges(
 // fakeProjectedSourceEdgeLedger satisfies ProjectedSourceLedger and records
 // RecordProjectedSources calls for assertion. It is a dedicated fixture for
 // this backfiller's tests (distinct from fakeProjectedSourceLedger and
-// statefulProjectedSourceLedger in projected_source_ledger_test.go) because it
+// statefulProjectedSourceLedger in test_doubles_test.go) because it
 // needs per-call error injection that those fixtures do not model.
 type fakeProjectedSourceEdgeLedger struct {
 	recorded  map[string][]string // key: evidenceSource|scopeID|generationID

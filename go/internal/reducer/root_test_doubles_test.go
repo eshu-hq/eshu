@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -199,36 +198,6 @@ func (r *recordingCypherExecutor) ExecuteGroup(ctx context.Context, statements [
 	return nil
 }
 
-type fakeNeo4jExecutor struct {
-	calls     []fakeExecutorCall
-	groups    [][]contractwrite.Statement
-	errOnCall int
-	err       error
-}
-
-type fakeExecutorCall struct {
-	Cypher     string
-	Parameters map[string]any
-}
-
-func (f *fakeNeo4jExecutor) Execute(_ context.Context, stmt contractwrite.Statement) error {
-	f.calls = append(f.calls, fakeExecutorCall{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
-	if f.errOnCall > 0 && len(f.calls) == f.errOnCall {
-		return f.err
-	}
-	return nil
-}
-
-func (f *fakeNeo4jExecutor) ExecuteGroup(ctx context.Context, statements []contractwrite.Statement) error {
-	f.groups = append(f.groups, append([]contractwrite.Statement(nil), statements...))
-	for _, statement := range statements {
-		if err := f.Execute(ctx, statement); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type recordingKubernetesWorkloadNodeWriter struct {
 	calls          int
 	rows           []map[string]any
@@ -319,30 +288,6 @@ func (f *stubInfrastructurePlatformLookup) ListProvisionedPlatforms(
 		result[repoID] = append([]InfrastructurePlatformRow(nil), f.platforms[repoID]...)
 	}
 	return result, nil
-}
-
-func containsRecordedCypher(calls []recordedCypherCall, fragment string) bool {
-	for _, call := range calls {
-		if strings.Contains(call.cypher, fragment) {
-			return true
-		}
-	}
-	return false
-}
-
-func recordedCallContainsParam(calls []recordedCypherCall, key, want string) bool {
-	for _, call := range calls {
-		rows, ok := call.params["rows"].([]map[string]any)
-		if !ok {
-			continue
-		}
-		for _, row := range rows {
-			if fmt.Sprint(row[key]) == want {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type stubDeployableUnitFactLoader struct {
@@ -563,27 +508,6 @@ func (w *recordingRationaleIntentWriter) UpsertIntents(_ context.Context, rows [
 	return nil
 }
 
-func (w *recordingRationaleIntentWriter) refreshRows() []sharedintent.Row {
-	var out []sharedintent.Row
-	for _, row := range w.rows {
-		if sharedintent.IsRepoRefreshRow(row) {
-			out = append(out, row)
-		}
-	}
-	return out
-}
-
-func (w *recordingRationaleIntentWriter) edgeRows() []sharedintent.Row {
-	var out []sharedintent.Row
-	for _, row := range w.rows {
-		if !sharedintent.IsRepoRefreshRow(row) {
-			out = append(out, row)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].IntentID < out[j].IntentID })
-	return out
-}
-
 type recordingSubmodulePinEdgeWriter struct {
 	retractDomain string
 	retractRows   []sharedintent.Row
@@ -722,36 +646,6 @@ func (f *fakeRepoDependencyIntentStore) WithAcceptanceUnit(
 		return true, err
 	}
 	return true, nil
-}
-
-func (f *fakeRepoDependencyIntentStore) claimCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.leaseClaims
-}
-
-func repoDependencyIntentRow(
-	intentID string,
-	scopeID string,
-	acceptanceUnitID string,
-	repositoryID string,
-	sourceRunID string,
-	generationID string,
-	createdAt time.Time,
-	payload map[string]any,
-) sharedintent.Row {
-	return sharedintent.Row{
-		IntentID:         intentID,
-		ProjectionDomain: reducercontract.DomainRepoDependency,
-		PartitionKey:     intentID,
-		ScopeID:          scopeID,
-		AcceptanceUnitID: acceptanceUnitID,
-		RepositoryID:     repositoryID,
-		SourceRunID:      sourceRunID,
-		GenerationID:     generationID,
-		Payload:          payload,
-		CreatedAt:        createdAt,
-	}
 }
 
 func platformInfraTerraformEnvelopes() []facts.Envelope {

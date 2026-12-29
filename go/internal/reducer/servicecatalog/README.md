@@ -206,14 +206,13 @@ vulnerabilities) register no instrument of their own.
   sibling family.** Do not split them into a second package; they share
   `ServiceCatalogCorrelationHandler`'s optional loader fields and commit into
   the same generation as ownership.
-- **A `_test.go` file's exports never cross a package boundary.** The root's
-  own wiring tests (`defaults_cicd_test.go`,
-  `service_runtime_instance_lookup_test.go`) that exercise this family's
-  exported entry points end to end keep a trimmed local copy of the
-  unexported test doubles in
-  `service_catalog_correlation_root_test_doubles_test.go`; if you rename or
-  reshape a fixture here that file's comment says it mirrors, check whether
-  the root copy needs the same change.
+- **A `_test.go` file's exports never cross a package boundary.** The registry
+  wiring tests (`registry/defaults_cicd_test.go`,
+  `registry/service_runtime_instance_lookup_test.go`) that exercise this
+  family's exported entry points end to end keep a trimmed local copy of the
+  unexported test doubles in `registry/test_doubles_test.go`; if you rename or
+  reshape a fixture here that those tests mirror, check whether the registry
+  copy needs the same change.
 - **`ServiceMaterializationGenerationID` is a durable fingerprint, not a
   display value.** Any change to which fields feed it, or their ordering,
   changes every service's generation id and defeats the idempotent

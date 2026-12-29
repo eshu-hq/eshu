@@ -15,6 +15,8 @@ See `doc.go` for the package contract.
   `crossrepo`, `admissiondecision`, `code/value/affected`) and lower-layer
   reducer subpackages (`cloud`, `codedep`, `workload`).
 - Never imports `go/internal/reducer` or `go/internal/reducer/registry`.
+- Update `fact_bindings.go` and regenerate `specs/fact-kind-registry.v1.yaml`
+  when Kubernetes live fact-kind consumption changes.
 
 ## Telemetry & Operations
 

@@ -75,7 +75,7 @@ step 2. The loader's storage side was not traced.
 Step 3 stops at a round limit and an evidence budget. A run that stops there is
 partial: it writes what it built and retracts nothing. The criteria expansion
 bound (`reducer/supplychain/evidence/criteria_bound.go`, wired in
-`reducer/defaults_additive_domains_supply_chain.go`) keeps a product name that
+`reducer/registry/defaults_additive_domains_supply_chain.go`) keeps a product name that
 the run does not own from pulling in other vulnerabilities.
 
 Step 2 happens before step 3, and nothing reads the manifest rows again

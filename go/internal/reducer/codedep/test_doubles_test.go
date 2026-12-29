@@ -38,9 +38,8 @@ func readinessLookupFixed(ready, ok bool) gpphase.ReadinessLookup {
 }
 
 type stubFactLoader struct {
-	envelopes         []facts.Envelope
-	calls             int
-	mayHoldCandidates bool
+	envelopes []facts.Envelope
+	calls     int
 }
 
 func (f *stubFactLoader) ListFacts(_ context.Context, _, _ string) ([]facts.Envelope, error) {

@@ -5,7 +5,6 @@ package reducer
 
 import (
 	"context"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
@@ -207,27 +206,6 @@ func (w *recordingCodeInterprocEvidenceWriter) RetractStaleCodeInterprocEvidence
 	return nil
 }
 
-// stubCodeInterprocEvidenceLoader satisfies BOTH the fixpoint projector's
-// typed taint.InterprocEvidenceLoader (returning inputs) and the
-// materialization handler's taint.InterprocEvidenceFactLoader
-// (returning envelopes built from the same inputs), so the one stub serves
-// both call contexts.
-type stubCodeInterprocEvidenceLoader struct {
-	inputs []taint.InterprocEvidenceInput
-}
-
-func (l stubCodeInterprocEvidenceLoader) LoadCodeInterprocEvidence(context.Context, string, string) ([]taint.InterprocEvidenceInput, error) {
-	return l.inputs, nil
-}
-
-func (l stubCodeInterprocEvidenceLoader) LoadCodeInterprocEvidenceFacts(context.Context, string, string) ([]facts.Envelope, error) {
-	envelopes := make([]facts.Envelope, 0, len(l.inputs))
-	for _, in := range l.inputs {
-		envelopes = append(envelopes, codeInterprocEvidenceEnvelope(in))
-	}
-	return envelopes, nil
-}
-
 // codeInterprocEvidenceEnvelope builds a valid code_interproc_evidence fact
 // envelope carrying the fields a sample taint.InterprocEvidenceInput
 // decodes to.
@@ -269,68 +247,4 @@ func sampleCodeInterprocInput() taint.InterprocEvidenceInput {
 		SinkFunctionName: "execQuery", Language: "go", SinkKind: "sql",
 		SourceKind: "http_request", Confidence: 0.7, Cloud: true,
 	}
-}
-
-// fakeBackfillStateMarker satisfies value.BackfillStateMarker (this package's
-// own copy, shared by this file's
-// projected_source_edge_backfill_test.go and taint's own copy of this
-// same fake in code/taint/interproc_projected_edge_backfill_test.go).
-type fakeBackfillStateMarker struct {
-	complete     map[string]bool
-	markComplete map[string]time.Time
-}
-
-func newFakeBackfillStateMarker() *fakeBackfillStateMarker {
-	return &fakeBackfillStateMarker{
-		complete:     make(map[string]bool),
-		markComplete: make(map[string]time.Time),
-	}
-}
-
-func (m *fakeBackfillStateMarker) IsComplete(_ context.Context, key string) (bool, error) {
-	return m.complete[key], nil
-}
-
-func (m *fakeBackfillStateMarker) MarkComplete(_ context.Context, key string, at time.Time) error {
-	m.markComplete[key] = at
-	return nil
-}
-
-// splitPipeKey splits a "|"-delimited fake-store key into up to 3 parts.
-func splitPipeKey(key string) [3]string {
-	var parts [3]string
-	si := 0
-	for i := 0; i < 3; i++ {
-		next := indexByteIn(key, '|', si)
-		if next < 0 {
-			parts[i] = key[si:]
-			return parts
-		}
-		parts[i] = key[si:next]
-		si = next + 1
-	}
-	return parts
-}
-
-func indexByteIn(s string, b byte, start int) int {
-	for i := start; i < len(s); i++ {
-		if s[i] == b {
-			return i
-		}
-	}
-	return -1
-}
-
-// stringSlicesEqual reports whether two string slices hold the same values
-// in the same order.
-func stringSlicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

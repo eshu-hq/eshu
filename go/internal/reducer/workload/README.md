@@ -16,6 +16,8 @@ See `doc.go` for the package contract.
   `workload/retract`, `workload/cloud/gcp`, `awscloud`) and
   `go/internal/reducer/cloud`.
 - Never imports `go/internal/reducer`, `correlation`, `codedep`, or `registry`.
+- Update `fact_bindings.go` and regenerate `specs/fact-kind-registry.v1.yaml`
+  when fact-kind consumption changes.
 
 ## Telemetry & Operations
 

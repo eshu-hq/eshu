@@ -63,22 +63,22 @@ scope-derived single-value properties are last-writer-wins by commit order:
   (`go/internal/storage/cypher/cloud/resource/node_writer.go`; the
   executed statement is `canonicalCloudResourceUpsertCypher`, the same constant plus the teeth no-op `teethCloudResourceUpsertExtraSet`).
 - The GCP row builder stamps the writing fact's envelope metadata into those
-  properties (`go/internal/reducer/gcp_resource_materialization.go:305-327`,
+  properties (`go/internal/reducer/cloud/gcp_resource_materialization.go:305-327`,
   `source_fact_id` at `:321`); uid derives from payload identity only —
   `cloudResourceUID(projectID, location, assetType, fullResourceName)`
   (`gcp_resource_materialization.go:304`).
 - The AWS row builder is the same shape
-  (`go/internal/reducer/aws_resource_materialization.go:282-304`,
+  (`go/internal/reducer/cloud/aws_resource_materialization.go:282-304`,
   `source_fact_id` at `:298`), with service-anchor fields merged in
   (`aws_resource_materialization.go:305-307`,
-  `go/internal/reducer/aws_resource_service_anchor.go:33-54`); uid derives
+  `go/internal/reducer/cloud/aws_resource_service_anchor.go:33-54`); uid derives
   from `(account_id, region, resource_type, resource_id)`
   (`aws_resource_materialization.go:333-340`).
 - Azure, EC2-instance, and Kubernetes-workload materializers repeat the
-  pattern (`go/internal/reducer/azure_resource_materialization.go:203-224`,
+  pattern (`go/internal/reducer/cloud/azure_resource_materialization.go:203-224`,
   `source_fact_id` at `:218`;
   `go/internal/reducer/ec2instance/ec2_instance_node_rows.go`;
-  `go/internal/reducer/kubernetes_workload_materialization.go:312`).
+  `go/internal/reducer/correlation/kubernetes_workload_materialization.go:312`).
 
 Cross-scope concurrency is by design, not an accident. The reducer's claim
 fence is scoped per scope: the AWS resource domain is classified `safe` with
@@ -142,7 +142,7 @@ unions written as whole values —
 `go/internal/reducer/incident/repository_correlation_writer.go`,
 `go/internal/reducer/cicdrun/ci_cd_run_correlation_writer.go`) and
 `related_scope_ids`/`entity_keys` unions
-(`go/internal/reducer/workload_identity_writer.go:164-165`, `:200-201`).
+(`go/internal/reducer/workload/identity_writer.go:164-165`, `:200-201`).
 The critical structural difference: every one of those unions is computed
 inside one handler invocation over inputs that handler loaded, then written
 as a whole value. Cross-scope CloudResource contention is the opposite
@@ -172,7 +172,7 @@ and has no scope-wide retract"
 edge-level mechanism filtered by `scope_id` + `evidence_source`
 (`go/internal/storage/cypher/cloud/resource/edge_writer.go`, `:68`) over
 the projected source ledger
-(`go/internal/reducer/projected_source_ledger.go:11-57`). A shared node
+(`go/internal/reducer/contract/projected_source_ledger.go`). A shared node
 survives either scope's re-ingestion; only its property values are
 contested.
 

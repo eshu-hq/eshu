@@ -230,7 +230,7 @@ each by tier; only Tier-1/Tier-2 carry a tool.
 | `HAS_VERSION` | package ecosystem (`gomod`/`npm`/`pip`/`maven`/`cargo`) | `storage/cypher/package/registry/edge_writer.go:27` |
 | `DECLARES_DEPENDENCY` | package ecosystem | `storage/cypher/package/registry/edge_writer.go:35` |
 | `DEPENDS_ON_PACKAGE` | package ecosystem | `storage/cypher/package/registry/edge_writer.go:38` |
-| `PROVISIONS_PLATFORM` | `terraform`/IaC | `reducer/infrastructure_platform_materializer.go:147` |
+| `PROVISIONS_PLATFORM` | `terraform`/IaC | `reducer/cloud/infrastructure_platform_materializer.go:147` |
 | `INVOKES_CLOUD_ACTION` | `aws` | `canonical/node/invokes_cloud_action_edges.go:18` |
 | `HANDLES_ROUTE` | language/framework | `canonical/node/handles_route_edges.go:19` |
 | `RUNS_IN` | runtime (reducer workload binding) | `canonical/node/runs_in_edges.go:27` |

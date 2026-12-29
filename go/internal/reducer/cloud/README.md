@@ -17,6 +17,8 @@ See `doc.go` for the package contract.
   graph/telemetry contracts.
 - Never imports `go/internal/reducer` or higher-layer reducer subpackages
   (`workload`, `correlation`, `registry`).
+- Update `fact_bindings.go` and regenerate `specs/fact-kind-registry.v1.yaml`
+  when cloud fact-kind consumption changes.
 
 ## Telemetry & Operations
 

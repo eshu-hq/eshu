@@ -12,8 +12,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -581,24 +579,6 @@ func (r *failingReopenFingerprintRecorder) RecordWorkloadMaterializationReopenFi
 ) error {
 	r.calls++
 	return r.err
-}
-
-type failingGroupExecutor struct {
-	err   error
-	calls int
-}
-
-func (e *failingGroupExecutor) ExecuteCypher(context.Context, string, map[string]any) error {
-	return e.err
-}
-
-func (e *failingGroupExecutor) Execute(_ context.Context, _ contractwrite.Statement) error {
-	return e.err
-}
-
-func (e *failingGroupExecutor) ExecuteGroup(ctx context.Context, _ []contractwrite.Statement) error {
-	e.calls++
-	return e.err
 }
 
 type errFactLoaderStub struct {

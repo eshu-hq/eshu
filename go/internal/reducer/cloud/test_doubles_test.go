@@ -57,36 +57,6 @@ func (r *recordingCypherExecutor) ExecuteGroup(ctx context.Context, statements [
 	return nil
 }
 
-type fakeNeo4jExecutor struct {
-	calls     []fakeExecutorCall
-	groups    [][]contractwrite.Statement
-	errOnCall int
-	err       error
-}
-
-type fakeExecutorCall struct {
-	Cypher     string
-	Parameters map[string]any
-}
-
-func (f *fakeNeo4jExecutor) Execute(_ context.Context, stmt contractwrite.Statement) error {
-	f.calls = append(f.calls, fakeExecutorCall{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
-	if f.errOnCall > 0 && len(f.calls) == f.errOnCall {
-		return f.err
-	}
-	return nil
-}
-
-func (f *fakeNeo4jExecutor) ExecuteGroup(ctx context.Context, statements []contractwrite.Statement) error {
-	f.groups = append(f.groups, append([]contractwrite.Statement(nil), statements...))
-	for _, statement := range statements {
-		if err := f.Execute(ctx, statement); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type recordingGraphProjectionPhasePublisher struct {
 	calls [][]gpphase.PhaseState
 	err   error
