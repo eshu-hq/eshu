@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-oci-registry
 reducer_bindings:
-    - core/core_handle_oci_registry
+    - evidence/evidence_supply_chain_impact_filter_oci_registry
     - sbomattest/sbomattest_handle_oci_registry
 declaration: go/internal/facts/supply/chain/oci_registry.go:99

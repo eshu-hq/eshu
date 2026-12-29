@@ -17,5 +17,5 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `aws_ssm_host_application` | `collector-aws-cloud` | `core/core_handle_aws_ssm_host, ssmhost/ssmhost_handle_aws_ssm_host_application` | `GET /api/v0/cloud/ssm-host-inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_ssm_host_application.v1.schema.json` |
-| `aws_ssm_host_platform` | `collector-aws-cloud` | `core/core_handle_aws_ssm_host, ssmhost/ssmhost_handle_aws_ssm_host_platform` | `GET /api/v0/cloud/ssm-host-inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_ssm_host_platform.v1.schema.json` |
+| `aws_ssm_host_application` | `collector-aws-cloud` | `evaluate/evaluate_build_supply_chain_impact_findings_aws_ssm_host, ssmhost/ssmhost_handle_aws_ssm_host_application` | `GET /api/v0/cloud/ssm-host-inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_ssm_host_application.v1.schema.json` |
+| `aws_ssm_host_platform` | `collector-aws-cloud` | `evaluate/evaluate_build_supply_chain_impact_findings_aws_ssm_host, ssmhost/ssmhost_handle_aws_ssm_host_platform` | `GET /api/v0/cloud/ssm-host-inventory` | `github.com/eshu-hq/eshu-sdk/factschema/schema/aws_ssm_host_platform.v1.schema.json` |
