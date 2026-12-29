@@ -6,7 +6,7 @@ package reachabilitystore
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	codeintel "github.com/eshu-hq/eshu/go/internal/contract/code/intel"
 )
 
 func cleanCodeReachabilityEntityIDs(entityIDs []string) []string {

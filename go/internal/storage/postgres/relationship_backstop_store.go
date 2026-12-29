@@ -13,9 +13,9 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/maint/backstop"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
@@ -182,7 +182,7 @@ func (s *RelationshipBackstopStore) LoadShardWindow(
 	}
 	rows, err := s.database.QueryContext(
 		ctx, loadBackstopShardWindowSQL, shardCount, shardID, cursor, limit+1,
-		string(gpphase.KeyspaceCrossRepoEvidence), string(gpphase.PhaseBackwardEvidenceCommitted),
+		string(phasecontract.KeyspaceCrossRepoEvidence), string(phasecontract.PhaseBackwardEvidenceCommitted),
 	)
 	if err != nil {
 		return backstop.WindowSnapshot{}, fmt.Errorf("query shard %d window: %w", shardID, err)

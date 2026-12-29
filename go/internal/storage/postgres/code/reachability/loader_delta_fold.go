@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
+	codeintel "github.com/eshu-hq/eshu/go/internal/contract/code/intel"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
 )
 
 type deltaReachabilityEdge struct {

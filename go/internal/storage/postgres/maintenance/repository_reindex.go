@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/runtime"
+	requestcontract "github.com/eshu-hq/eshu/go/internal/contract/maint/request"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -75,7 +75,7 @@ func NewRepositoryReindexStore(database db.ExecQueryer) RepositoryReindexStore {
 func (s RepositoryReindexStore) RequestRepositoryReindex(
 	ctx context.Context,
 	scopeIDs []string,
-) ([]runtime.RepositoryReindexRequest, error) {
+) ([]requestcontract.RepositoryReindexRequest, error) {
 	if s.database == nil {
 		return nil, errors.New("repository reindex store database is required")
 	}
@@ -89,9 +89,9 @@ func (s RepositoryReindexStore) RequestRepositoryReindex(
 	}
 	defer func() { _ = rows.Close() }()
 
-	requests := make([]runtime.RepositoryReindexRequest, 0, len(normalized))
+	requests := make([]requestcontract.RepositoryReindexRequest, 0, len(normalized))
 	for rows.Next() {
-		var request runtime.RepositoryReindexRequest
+		var request requestcontract.RepositoryReindexRequest
 		if err := rows.Scan(&request.ScopeID, &request.RequestedAt); err != nil {
 			return nil, fmt.Errorf("request repository reindex: %w", err)
 		}
@@ -104,7 +104,7 @@ func (s RepositoryReindexStore) RequestRepositoryReindex(
 	if len(requests) != len(normalized) {
 		return nil, fmt.Errorf("request repository reindex: %d watermarks returned for %d scopes", len(requests), len(normalized))
 	}
-	slices.SortFunc(requests, func(a, b runtime.RepositoryReindexRequest) int {
+	slices.SortFunc(requests, func(a, b requestcontract.RepositoryReindexRequest) int {
 		return strings.Compare(a.ScopeID, b.ScopeID)
 	})
 	return requests, nil

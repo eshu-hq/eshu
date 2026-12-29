@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -257,7 +258,7 @@ func (h EC2InstanceIdentityMaterializationHandler) shouldSkipRetract(ctx context
 // intent the succeeded-only reopen path would not reopen, mirroring
 // GCPRelationshipNodesNotReadyFailureClass and
 // KubernetesCorrelationNodesNotReadyFailureClass.
-const EC2InstanceIdentityNodesNotReadyFailureClass = "ec2_instance_identity_nodes_not_ready"
+const EC2InstanceIdentityNodesNotReadyFailureClass = readiness.EC2InstanceIdentityNodesNotReadyFailureClass
 
 // ec2InstanceIdentityNodesNotReadyError marks the readiness-gate miss as
 // retryable so the durable queue re-runs the intent once the EC2 instance node

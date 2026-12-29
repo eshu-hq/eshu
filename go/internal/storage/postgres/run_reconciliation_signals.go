@@ -9,8 +9,8 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -66,7 +66,7 @@ func (s *WorkflowControlStore) recordTerminalDeadLetterBlocks(
 		counts := deadLetterCountsByCollector[string(state.CollectorKind)]
 		key := workflow.PhasePublicationKey{
 			Keyspace:  state.Keyspace,
-			PhaseName: gpphase.Phase(state.PhaseName),
+			PhaseName: phasecontract.Phase(state.PhaseName),
 		}
 		if counts[key] <= 0 {
 			// Blocked for a different reason (terminal collector failure),
@@ -101,9 +101,9 @@ func (s *WorkflowControlStore) recordTerminalDeadLetterBlocks(
 // if that coincidence ever changes.
 func workflowReducerDeadLetterDomainForPhase(phaseName string) string {
 	switch phaseName {
-	case string(gpphase.PhaseDeploymentMapping):
+	case string(phasecontract.PhaseDeploymentMapping):
 		return string(reducer.DomainDeploymentMapping)
-	case string(gpphase.PhaseWorkloadMaterialization):
+	case string(phasecontract.PhaseWorkloadMaterialization):
 		return string(reducer.DomainWorkloadMaterialization)
 	default:
 		return phaseName

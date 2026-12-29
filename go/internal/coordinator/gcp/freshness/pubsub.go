@@ -131,7 +131,7 @@ func NormalizePubSubPush(payload []byte) (Trigger, error) {
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
 	}
-	return trigger.normalized(), nil
+	return trigger.Normalized(), nil
 }
 
 // parentScopeFromAncestors derives the parent scope kind and id from a CAI
@@ -178,7 +178,7 @@ func gcpChangeMarker(windowStart time.Time, assetUpdate time.Time, messageID str
 
 func boundMetadataValue(raw string, maxBytes int) string {
 	cleaned := strings.TrimSpace(raw)
-	if cleaned == "" || len(cleaned) > maxBytes || containsDisallowedControlByte(cleaned) {
+	if cleaned == "" || len(cleaned) > maxBytes || strings.ContainsAny(cleaned, "\x00\r\n") {
 		return ""
 	}
 	return cleaned

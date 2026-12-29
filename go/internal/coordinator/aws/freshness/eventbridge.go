@@ -96,7 +96,7 @@ func normalizeConfigChangeEvent(event eventBridgeEnvelope) (Trigger, error) {
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
 	}
-	return trigger.normalized(), nil
+	return trigger.Normalized(), nil
 }
 
 func normalizeCloudTrailAPIEvent(event eventBridgeEnvelope) (Trigger, error) {
@@ -126,7 +126,7 @@ func normalizeCloudTrailAPIEvent(event eventBridgeEnvelope) (Trigger, error) {
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
 	}
-	return trigger.normalized(), nil
+	return trigger.Normalized(), nil
 }
 
 func deltaActionFromConfigStatus(status string) DeltaAction {
@@ -185,7 +185,7 @@ func cloudTrailResourceARN(resourceID string, resources []string) string {
 func firstBoundedValue(maxBytes int, values ...string) string {
 	for _, raw := range values {
 		cleaned := strings.TrimSpace(raw)
-		if cleaned == "" || len(cleaned) > maxBytes || containsDisallowedControlByte(cleaned) {
+		if cleaned == "" || len(cleaned) > maxBytes || strings.ContainsAny(cleaned, "\x00\r\n") {
 			continue
 		}
 		return cleaned

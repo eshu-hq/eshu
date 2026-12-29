@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -148,7 +148,7 @@ func (s *GraphProjectionPhaseStateStore) EnsureSchema(ctx context.Context) error
 }
 
 // Upsert writes readiness rows in batches.
-func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []gpphase.PhaseState) error {
+func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []phasecontract.PhaseState) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -208,17 +208,17 @@ func (s *GraphProjectionPhaseStateStore) Upsert(ctx context.Context, rows []gpph
 	return nil
 }
 
-func hasReadinessGatePhaseRow(rows []gpphase.PhaseState) bool {
+func hasReadinessGatePhaseRow(rows []phasecontract.PhaseState) bool {
 	for _, row := range rows {
-		if row.Phase != gpphase.PhaseCanonicalNodesCommitted ||
+		if row.Phase != phasecontract.PhaseCanonicalNodesCommitted ||
 			strings.TrimSpace(row.Key.SourceRunID) != strings.TrimSpace(row.Key.GenerationID) {
 			continue
 		}
 		switch row.Key.Keyspace {
-		case gpphase.KeyspaceCloudResourceUID,
-			gpphase.KeyspaceKubernetesWorkloadUID,
-			gpphase.KeyspaceSecurityGroupRuleUID,
-			gpphase.KeyspaceSecurityGroupEndpointUID:
+		case phasecontract.KeyspaceCloudResourceUID,
+			phasecontract.KeyspaceKubernetesWorkloadUID,
+			phasecontract.KeyspaceSecurityGroupRuleUID,
+			phasecontract.KeyspaceSecurityGroupEndpointUID:
 			return true
 		default:
 			// Non-readiness keyspaces do not gate any domain_readiness_gates row.
@@ -230,8 +230,8 @@ func hasReadinessGatePhaseRow(rows []gpphase.PhaseState) bool {
 // Lookup reports whether the exact bounded readiness phase exists.
 func (s *GraphProjectionPhaseStateStore) Lookup(
 	ctx context.Context,
-	key gpphase.PhaseKey,
-	phase gpphase.Phase,
+	key phasecontract.PhaseKey,
+	phase phasecontract.Phase,
 ) (bool, bool, error) {
 	rows, err := s.database.QueryContext(
 		ctx,
@@ -262,17 +262,17 @@ func (s *GraphProjectionPhaseStateStore) Lookup(
 	return ready, true, rows.Err()
 }
 
-// PublishGraphProjectionPhases implements gpphase.PhasePublisher.
-func (s *GraphProjectionPhaseStateStore) PublishGraphProjectionPhases(ctx context.Context, rows []gpphase.PhaseState) error {
+// PublishGraphProjectionPhases implements phasecontract.PhasePublisher.
+func (s *GraphProjectionPhaseStateStore) PublishGraphProjectionPhases(ctx context.Context, rows []phasecontract.PhaseState) error {
 	return s.Upsert(ctx, rows)
 }
 
 // NewGraphProjectionReadinessLookup performs exact readiness lookup against the
 // durable graph projection phase table.
-func NewGraphProjectionReadinessLookup(database db.ExecQueryer) gpphase.ReadinessLookup {
+func NewGraphProjectionReadinessLookup(database db.ExecQueryer) phasecontract.ReadinessLookup {
 	store := NewGraphProjectionPhaseStateStore(database)
 
-	return func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
+	return func(key phasecontract.PhaseKey, phase phasecontract.Phase) (bool, bool) {
 		ready, found, err := store.Lookup(context.Background(), key, phase)
 		if err != nil {
 			return false, false
@@ -300,17 +300,17 @@ func NewGraphProjectionReadinessLookup(database db.ExecQueryer) gpphase.Readines
 // PrefetchStats when the caller attached one.
 func (s *GraphProjectionPhaseStateStore) LookupBatch(
 	ctx context.Context,
-	keys []gpphase.PhaseKey,
-	phase gpphase.Phase,
-) ([]gpphase.PhaseKey, error) {
+	keys []phasecontract.PhaseKey,
+	phase phasecontract.Phase,
+) ([]phasecontract.PhaseKey, error) {
 	seen := make(map[string]struct{}, len(keys))
-	distinct := make([]gpphase.PhaseKey, 0, len(keys))
+	distinct := make([]phasecontract.PhaseKey, 0, len(keys))
 	for _, key := range keys {
 		key.ScopeID = strings.TrimSpace(key.ScopeID)
 		key.AcceptanceUnitID = strings.TrimSpace(key.AcceptanceUnitID)
 		key.SourceRunID = strings.TrimSpace(key.SourceRunID)
 		key.GenerationID = strings.TrimSpace(key.GenerationID)
-		key.Keyspace = gpphase.Keyspace(strings.TrimSpace(string(key.Keyspace)))
+		key.Keyspace = phasecontract.Keyspace(strings.TrimSpace(string(key.Keyspace)))
 		if err := key.Validate(); err != nil {
 			continue
 		}
@@ -326,7 +326,7 @@ func (s *GraphProjectionPhaseStateStore) LookupBatch(
 	}
 
 	start := time.Now()
-	found := make([]gpphase.PhaseKey, 0, len(distinct))
+	found := make([]phasecontract.PhaseKey, 0, len(distinct))
 	queries := 0
 	for i := 0; i < len(distinct); i += graphProjectionPhaseStateLookupChunkSize {
 		end := i + graphProjectionPhaseStateLookupChunkSize
@@ -349,9 +349,9 @@ func (s *GraphProjectionPhaseStateStore) LookupBatch(
 // phase with a single UNNEST/JOIN query and returns the present keys.
 func (s *GraphProjectionPhaseStateStore) lookupPhaseChunk(
 	ctx context.Context,
-	chunk []gpphase.PhaseKey,
-	phase gpphase.Phase,
-) ([]gpphase.PhaseKey, error) {
+	chunk []phasecontract.PhaseKey,
+	phase phasecontract.Phase,
+) ([]phasecontract.PhaseKey, error) {
 	scopes := make([]string, len(chunk))
 	units := make([]string, len(chunk))
 	runs := make([]string, len(chunk))
@@ -372,18 +372,18 @@ func (s *GraphProjectionPhaseStateStore) lookupPhaseChunk(
 		return nil, fmt.Errorf("query graph projection phase state batch (%d keys): %w", len(chunk), err)
 	}
 	defer func() { _ = rows.Close() }()
-	var found []gpphase.PhaseKey
+	var found []phasecontract.PhaseKey
 	for rows.Next() {
 		var scopeID, acceptanceUnitID, sourceRunID, generationID, keyspace string
 		if err := rows.Scan(&scopeID, &acceptanceUnitID, &sourceRunID, &generationID, &keyspace); err != nil {
 			return nil, fmt.Errorf("scan graph projection phase state batch: %w", err)
 		}
-		found = append(found, gpphase.PhaseKey{
+		found = append(found, phasecontract.PhaseKey{
 			ScopeID:          strings.TrimSpace(scopeID),
 			AcceptanceUnitID: strings.TrimSpace(acceptanceUnitID),
 			SourceRunID:      strings.TrimSpace(sourceRunID),
 			GenerationID:     strings.TrimSpace(generationID),
-			Keyspace:         gpphase.Keyspace(strings.TrimSpace(keyspace)),
+			Keyspace:         phasecontract.Keyspace(strings.TrimSpace(keyspace)),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -400,10 +400,10 @@ func (s *GraphProjectionPhaseStateStore) lookupPhaseChunk(
 // former one-Lookup-per-key loop. Per-key found/not-found semantics,
 // TrimSpace normalization, and the batch-error-fails-selection contract
 // are unchanged.
-func NewGraphProjectionReadinessPrefetch(database db.ExecQueryer) gpphase.ReadinessPrefetch {
+func NewGraphProjectionReadinessPrefetch(database db.ExecQueryer) phasecontract.ReadinessPrefetch {
 	store := NewGraphProjectionPhaseStateStore(database)
 
-	return func(ctx context.Context, keys []gpphase.PhaseKey, phase gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	return func(ctx context.Context, keys []phasecontract.PhaseKey, phase phasecontract.Phase) (phasecontract.ReadinessLookup, error) {
 		found, err := store.LookupBatch(ctx, keys, phase)
 		if err != nil {
 			return nil, err
@@ -413,7 +413,7 @@ func NewGraphProjectionReadinessPrefetch(database db.ExecQueryer) gpphase.Readin
 			readyByKey[graphProjectionReadinessCompositeKey(key, phase)] = true
 		}
 
-		return func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
+		return func(key phasecontract.PhaseKey, phase phasecontract.Phase) (bool, bool) {
 			composite := graphProjectionReadinessCompositeKey(key, phase)
 			ready, ok := readyByKey[composite]
 			return ready, ok
@@ -421,13 +421,13 @@ func NewGraphProjectionReadinessPrefetch(database db.ExecQueryer) gpphase.Readin
 	}
 }
 
-func upsertGraphProjectionPhaseStateBatch(ctx context.Context, database db.ExecQueryer, batch []gpphase.PhaseState) error {
+func upsertGraphProjectionPhaseStateBatch(ctx context.Context, database db.ExecQueryer, batch []phasecontract.PhaseState) error {
 	if len(batch) == 0 {
 		return nil
 	}
 
 	// Sort and deduplicate by PK in C/byte order to avoid 40P01 deadlocks.
-	ordered := make([]gpphase.PhaseState, 0, len(batch))
+	ordered := make([]phasecontract.PhaseState, 0, len(batch))
 	for _, row := range batch {
 		if err := row.Key.Validate(); err != nil {
 			return fmt.Errorf("validate graph projection phase key: %w", err)
@@ -436,11 +436,11 @@ func upsertGraphProjectionPhaseStateBatch(ctx context.Context, database db.ExecQ
 		row.Key.AcceptanceUnitID = strings.TrimSpace(row.Key.AcceptanceUnitID)
 		row.Key.SourceRunID = strings.TrimSpace(row.Key.SourceRunID)
 		row.Key.GenerationID = strings.TrimSpace(row.Key.GenerationID)
-		row.Key.Keyspace = gpphase.Keyspace(strings.TrimSpace(string(row.Key.Keyspace)))
-		row.Phase = gpphase.Phase(strings.TrimSpace(string(row.Phase)))
+		row.Key.Keyspace = phasecontract.Keyspace(strings.TrimSpace(string(row.Key.Keyspace)))
+		row.Phase = phasecontract.Phase(strings.TrimSpace(string(row.Phase)))
 		ordered = append(ordered, row)
 	}
-	slices.SortFunc(ordered, func(a, b gpphase.PhaseState) int {
+	slices.SortFunc(ordered, func(a, b phasecontract.PhaseState) int {
 		return cmp.Or(
 			cmp.Compare(a.Key.ScopeID, b.Key.ScopeID),
 			cmp.Compare(a.Key.AcceptanceUnitID, b.Key.AcceptanceUnitID),
@@ -485,7 +485,7 @@ func upsertGraphProjectionPhaseStateBatch(ctx context.Context, database db.ExecQ
 	return nil
 }
 
-func graphProjectionReadinessCompositeKey(key gpphase.PhaseKey, phase gpphase.Phase) string {
+func graphProjectionReadinessCompositeKey(key phasecontract.PhaseKey, phase phasecontract.Phase) string {
 	return strings.Join([]string{
 		strings.TrimSpace(key.ScopeID),
 		strings.TrimSpace(key.AcceptanceUnitID),

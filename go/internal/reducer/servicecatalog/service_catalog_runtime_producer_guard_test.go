@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -194,7 +195,7 @@ func runtimeProducerSetProblems(
 			sharedFenced[class.sharedIntentProducer] = true
 			if !slices.Contains(sharedProducers, class.sharedIntentProducer) {
 				problems = append(problems, "shared intent producer domain "+string(class.sharedIntentProducer)+" of "+path+
-					" is not in runtimeSharedIntentProducerDomains")
+					" is not in readiness.RuntimeSharedIntentProducerDomainNames")
 			}
 		case strings.TrimSpace(class.excluded) == "":
 			problems = append(problems, "classification "+path+" names neither a producer domain nor an exclusion reason")
@@ -212,7 +213,7 @@ func runtimeProducerSetProblems(
 	}
 	for _, producer := range sharedProducers {
 		if !sharedFenced[producer] {
-			problems = append(problems, "runtimeSharedIntentProducerDomains entry "+string(producer)+" has no classified writer")
+			problems = append(problems, "readiness.RuntimeSharedIntentProducerDomainNames entry "+string(producer)+" has no classified writer")
 		}
 	}
 	return problems
@@ -224,8 +225,13 @@ func runtimeProducerSetProblems(
 func TestRuntimeProducerSetCoversEveryRuntimeWriter(t *testing.T) {
 	t.Parallel()
 
+	sharedNames := readiness.RuntimeSharedIntentProducerDomainNames()
+	sharedProducers := make([]reducercontract.Domain, len(sharedNames))
+	for i, name := range sharedNames {
+		sharedProducers[i] = reducercontract.Domain(name)
+	}
 	if problems := runtimeProducerSetProblems(t, goModuleRoot, runtimeWriterClasses,
-		RuntimeProducerDomains(), RuntimeSharedIntentProducerDomains()); len(problems) > 0 {
+		RuntimeProducerDomains(), sharedProducers); len(problems) > 0 {
 		t.Fatalf("runtime producer set drifted from source:\n  %s", strings.Join(problems, "\n  "))
 	}
 }
@@ -293,7 +299,7 @@ func TestRuntimeProducerSetGuardFailsOnSeededDrift(t *testing.T) {
 			seed:      func() {},
 			producers: producers,
 			shared:    nil,
-			want:      "shared intent producer domain repo_dependency of internal/storage/cypher/canonical/node/relationships_edges.go is not in runtimeSharedIntentProducerDomains",
+			want:      "shared intent producer domain repo_dependency of internal/storage/cypher/canonical/node/relationships_edges.go is not in readiness.RuntimeSharedIntentProducerDomainNames",
 		},
 	}
 	for name, tc := range cases {

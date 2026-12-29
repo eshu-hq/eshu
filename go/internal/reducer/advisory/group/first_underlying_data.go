@@ -21,7 +21,6 @@ import (
 // payload-scoped, so old rows, the work-item id, the conflict key, and the
 // claim path need no migration: the claim restores the whole payload onto
 // the intent.
-const PayloadKeyFirstUnderlyingDataAt = "first_underlying_data_at"
 
 // Closed advisory-origin values for the per-verdict origin attribution on
 // watermark_waits_total (#11080). The verdict fires before any winner row

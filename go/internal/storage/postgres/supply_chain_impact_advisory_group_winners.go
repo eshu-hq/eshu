@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
@@ -111,11 +111,11 @@ WHERE (CASE WHEN btrim(w.cve_id) <> '' THEN w.cve_id ELSE w.advisory_id END) = $
 ORDER BY w.repository_id, w.package_id`
 
 // QualifyingAdvisoryGroupWinners returns the qualifying canonical winners
-// behind one advisory group as advisorygroup.WinnerRow values, in
+// behind one advisory group as advisory.WinnerRow values, in
 // repository/package order, with members and purl resolved from each winner's
 // fact. A winner without a fact row still projects with an empty purl and nil
 // members.
-func (s FactStore) QualifyingAdvisoryGroupWinners(ctx context.Context, groupID string) ([]advisorygroup.WinnerRow, error) {
+func (s FactStore) QualifyingAdvisoryGroupWinners(ctx context.Context, groupID string) ([]advisory.WinnerRow, error) {
 	if s.database == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
@@ -125,9 +125,9 @@ func (s FactStore) QualifyingAdvisoryGroupWinners(ctx context.Context, groupID s
 	}
 	defer func() { _ = rows.Close() }()
 
-	winners := make([]advisorygroup.WinnerRow, 0, 64)
+	winners := make([]advisory.WinnerRow, 0, 64)
 	for rows.Next() {
-		var row advisorygroup.WinnerRow
+		var row advisory.WinnerRow
 		var membersJSON, workloadsJSON []byte
 		if err := rows.Scan(
 			&row.RepositoryID,
@@ -197,8 +197,8 @@ func (s FactStore) AdvisoryGroupWinnersWatermark(ctx context.Context) (time.Time
 }
 
 var (
-	_ advisorygroup.WinnersReader = FactStore{}
-	_ advisorygroup.WinnersReader = (*FactStore)(nil)
+	_ advisory.WinnersReader = FactStore{}
+	_ advisory.WinnersReader = (*FactStore)(nil)
 )
 
 // selectSupplyChainImpactWinnersFullSweepStateSQL reads the bounded full
@@ -213,20 +213,20 @@ WHERE singleton = 1`
 // bounded full winners resweep singleton (#12030). When the singleton row does
 // not exist yet it returns a zero WinnersFullSweepState with nil error without
 // inserting a row.
-func (s FactStore) AdvisoryGroupWinnersFullSweepState(ctx context.Context) (advisorygroup.WinnersFullSweepState, error) {
+func (s FactStore) AdvisoryGroupWinnersFullSweepState(ctx context.Context) (advisory.WinnersFullSweepState, error) {
 	if s.database == nil {
-		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("fact store database is required")
+		return advisory.WinnersFullSweepState{}, fmt.Errorf("fact store database is required")
 	}
 	rows, err := s.database.QueryContext(ctx, selectSupplyChainImpactWinnersFullSweepStateSQL)
 	if err != nil {
-		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
+		return advisory.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
+			return advisory.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
 		}
-		return advisorygroup.WinnersFullSweepState{}, nil
+		return advisory.WinnersFullSweepState{}, nil
 	}
 	var (
 		running             bool
@@ -234,12 +234,12 @@ func (s FactStore) AdvisoryGroupWinnersFullSweepState(ctx context.Context) (advi
 		updatedAt, lastDone sql.NullTime
 	)
 	if err := rows.Scan(&running, &fullID, &batchesDone, &updatedAt, &lastDone); err != nil {
-		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state scan: %w", err)
+		return advisory.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state scan: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return advisorygroup.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
+		return advisory.WinnersFullSweepState{}, fmt.Errorf("advisory group winners full sweep state: %w", err)
 	}
-	state := advisorygroup.WinnersFullSweepState{
+	state := advisory.WinnersFullSweepState{
 		Running:     running,
 		FullID:      fullID.Int64,
 		BatchesDone: batchesDone.Int64,

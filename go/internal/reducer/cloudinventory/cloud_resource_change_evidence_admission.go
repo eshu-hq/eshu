@@ -4,7 +4,6 @@
 package cloudinventory
 
 import (
-	"context"
 	"sort"
 	"strings"
 	"time"
@@ -16,26 +15,6 @@ const (
 	maxCloudResourceChangeEvidencePerResource = 25
 	maxCloudResourceChangePropertyPaths       = 25
 )
-
-// CloudResourceChangeEvidenceRecord is one provider resource-change source fact
-// projected into the fields the shared admission path may attach as freshness
-// evidence. RawIdentity is the changed provider resource identity; it is used
-// only for canonical uid resolution and must not be persisted in readback
-// evidence.
-type CloudResourceChangeEvidenceRecord struct {
-	Provider                 string
-	RawIdentity              string
-	EvidenceKey              string
-	ChangeType               string
-	ChangeTime               time.Time
-	Operation                string
-	ClientType               string
-	ActorClass               string
-	ActorFingerprint         string
-	ChangedPropertyPaths     []string
-	ChangedPropertyTruncated bool
-	TombstoneCandidate       bool
-}
 
 // CloudResourceChangeEvidence is the sanitized freshness row attached to an
 // admitted canonical CloudResource. It intentionally excludes provider
@@ -51,21 +30,6 @@ type CloudResourceChangeEvidence struct {
 	ChangedPropertyPaths     []string
 	ChangedPropertyTruncated bool
 	TombstoneCandidate       bool
-}
-
-// CloudResourceChangeEvidenceLoader loads resource-change source facts for the
-// inventory admission generation. Provider implementations may map the supplied
-// inventory scope/generation to a sibling resource-change lane, but the final
-// read must stay bounded to one current source generation so stale freshness
-// evidence cannot leak into a newer admission.
-type CloudResourceChangeEvidenceLoader interface {
-	// LoadCloudResourceChangeEvidence returns resource-change records relevant
-	// to the supplied inventory admission scope and generation.
-	LoadCloudResourceChangeEvidence(
-		ctx context.Context,
-		scopeID string,
-		generationID string,
-	) ([]CloudResourceChangeEvidenceRecord, error)
 }
 
 // attachCloudResourceChangeEvidence merges sanitized change evidence onto the

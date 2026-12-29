@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -64,7 +65,7 @@ const kubernetesCorrelationEdgeEvidenceSource = "reducer/kubernetes-correlation"
 // non-counting retry class so a readiness miss never erodes the retry budget and
 // dead-letters a still-pending edge intent the succeeded-only reopen path would not
 // reopen (issue #4142 item 3), mirroring SecretsIAMEndpointNotReadyFailureClass.
-const KubernetesCorrelationNodesNotReadyFailureClass = "kubernetes_correlation_nodes_not_ready"
+const KubernetesCorrelationNodesNotReadyFailureClass = readiness.KubernetesCorrelationNodesNotReadyFailureClass
 
 // KubernetesCorrelationEdgeWriter persists and retracts canonical RUNS_IMAGE
 // edges between a live KubernetesWorkload node and the digest-addressed OCI source

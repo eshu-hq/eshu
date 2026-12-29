@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -152,4 +153,54 @@ func TestQualifyingAdvisoryGroupWinnersScansImpactColumns(t *testing.T) {
 	if !errors.As(err, &syntax) {
 		t.Fatalf("malformed workload_ids error = %v, want the JSON syntax error wrapped", err)
 	}
+}
+
+// TestAdvisoryGroupWinnersFullSweepStateWrapsErrorChain pins %w wrapping on
+// every failure of the bounded full-sweep singleton read: a caller matching
+// on the query, iteration, scan, or tail error with errors.Is must see the
+// driver cause. It kills the four AdvisoryGroupWinnersFullSweepState errwrap
+// mutants (:222/:227/:237/:240), each of which downgrades one %w to %v and
+// drops the chain that subtest asserts.
+func TestAdvisoryGroupWinnersFullSweepStateWrapsErrorChain(t *testing.T) {
+	t.Parallel()
+
+	boom := errors.New("full sweep boom")
+	t.Run("query", func(t *testing.T) {
+		t.Parallel()
+		queryer := &fakeExecQueryer{queryResponses: []queueFakeRows{{err: boom}}}
+		_, err := NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		if !errors.Is(err, boom) {
+			t.Fatalf("query error = %v, want it to wrap %v", err, boom)
+		}
+	})
+	t.Run("iteration", func(t *testing.T) {
+		t.Parallel()
+		queryer := &fakeExecQueryer{queryResponses: []queueFakeRows{{rowErr: boom}}}
+		_, err := NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		if !errors.Is(err, boom) {
+			t.Fatalf("iteration error = %v, want it to wrap %v", err, boom)
+		}
+	})
+	t.Run("scan", func(t *testing.T) {
+		t.Parallel()
+		queryer := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{"not-a-bool"}}}}}
+		_, err := NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		if err == nil || errors.Unwrap(err) == nil {
+			t.Fatalf("scan error = %v, want a wrapped decode cause", err)
+		}
+	})
+	t.Run("tail", func(t *testing.T) {
+		t.Parallel()
+		queryer := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{{
+			true,
+			sql.NullInt64{Int64: 7, Valid: true},
+			sql.NullInt64{Int64: 3, Valid: true},
+			sql.NullTime{},
+			sql.NullTime{},
+		}}, rowErr: boom}}}
+		_, err := NewFactStore(queryer).AdvisoryGroupWinnersFullSweepState(context.Background())
+		if !errors.Is(err, boom) {
+			t.Fatalf("tail error = %v, want it to wrap %v", err, boom)
+		}
+	})
 }

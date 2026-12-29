@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -70,7 +70,7 @@ func (s ImpactStore) ImpactProducerState(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) (securityalert.ImpactProducerState, error) {
+) (readiness.ImpactProducerState, error) {
 	return s.producerState(ctx, scopeID, generationID, reducercontract.DomainSupplyChainImpact)
 }
 
@@ -85,7 +85,7 @@ func (s ImpactStore) SBOMAttestationAttachmentState(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
-) (securityalert.ImpactProducerState, error) {
+) (readiness.ImpactProducerState, error) {
 	return s.producerState(ctx, scopeID, generationID, reducercontract.DomainSBOMAttestationAttachment)
 }
 
@@ -96,36 +96,36 @@ func (s ImpactStore) producerState(
 	scopeID string,
 	generationID string,
 	domain reducercontract.Domain,
-) (securityalert.ImpactProducerState, error) {
+) (readiness.ImpactProducerState, error) {
 	if s.DB == nil {
-		return securityalert.ImpactProducerState{}, fmt.Errorf("%s producer readiness store requires a database", domain)
+		return readiness.ImpactProducerState{}, fmt.Errorf("%s producer readiness store requires a database", domain)
 	}
 	scopeID, generationID = strings.TrimSpace(scopeID), strings.TrimSpace(generationID)
 	if scopeID == "" || generationID == "" {
-		return securityalert.ImpactProducerState{}, fmt.Errorf("%s producer readiness requires a scope and generation id", domain)
+		return readiness.ImpactProducerState{}, fmt.Errorf("%s producer readiness requires a scope and generation id", domain)
 	}
 	rows, err := s.DB.QueryContext(ctx, ImpactProducerStateQuery, scopeID, generationID, string(domain))
 	if err != nil {
-		return securityalert.ImpactProducerState{}, fmt.Errorf("query %s producer state: %w", domain, err)
+		return readiness.ImpactProducerState{}, fmt.Errorf("query %s producer state: %w", domain, err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return securityalert.ImpactProducerState{}, fmt.Errorf("read %s producer state: %w", domain, err)
+			return readiness.ImpactProducerState{}, fmt.Errorf("read %s producer state: %w", domain, err)
 		}
-		return securityalert.ImpactProducerState{}, fmt.Errorf("%s producer state query returned no row", domain)
+		return readiness.ImpactProducerState{}, fmt.Errorf("%s producer state query returned no row", domain)
 	}
-	var state securityalert.ImpactProducerState
+	var state readiness.ImpactProducerState
 	var workableAt sql.NullTime
 	if err := rows.Scan(&state.Pending, &state.Retrying, &state.Claimed, &state.Running,
 		&state.Succeeded, &state.Failed, &state.Total, &workableAt); err != nil {
-		return securityalert.ImpactProducerState{}, fmt.Errorf("scan %s producer state: %w", domain, err)
+		return readiness.ImpactProducerState{}, fmt.Errorf("scan %s producer state: %w", domain, err)
 	}
 	if workableAt.Valid {
 		state.NewestInFlightWorkableAt = workableAt.Time
 	}
 	if err := rows.Err(); err != nil {
-		return securityalert.ImpactProducerState{}, fmt.Errorf("read %s producer state: %w", domain, err)
+		return readiness.ImpactProducerState{}, fmt.Errorf("read %s producer state: %w", domain, err)
 	}
 	return state, nil
 }

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
@@ -395,15 +395,15 @@ func (s Store) publishDeferredBackfillPartition(
 	}
 
 	now := s.now()
-	phaseRow := gpphase.PhaseState{
-		Key: gpphase.PhaseKey{
+	phaseRow := phasecontract.PhaseState{
+		Key: phasecontract.PhaseKey{
 			ScopeID:          partition.ScopeID,
 			AcceptanceUnitID: partition.ScopeID,
 			SourceRunID:      partition.GenerationID,
 			GenerationID:     partition.GenerationID,
-			Keyspace:         gpphase.KeyspaceCrossRepoEvidence,
+			Keyspace:         phasecontract.KeyspaceCrossRepoEvidence,
 		},
-		Phase:       gpphase.PhaseBackwardEvidenceCommitted,
+		Phase:       phasecontract.PhaseBackwardEvidenceCommitted,
 		CommittedAt: now,
 		UpdatedAt:   now,
 	}
@@ -412,7 +412,7 @@ func (s Store) publishDeferredBackfillPartition(
 	}
 	phaseStore := s.NewPhaseStore(tx)
 	if err := phaseStore.PublishGraphProjectionPhases(
-		ctx, []gpphase.PhaseState{phaseRow},
+		ctx, []phasecontract.PhaseState{phaseRow},
 	); err != nil {
 		return deferredFanInOutcome{}, fmt.Errorf("publish backward evidence readiness: %w", err)
 	}
@@ -442,7 +442,7 @@ func (s Store) publishDeferredBackfillPartition(
 	// that parked inside this transaction's window had a wait row, and that
 	// waiter's park-time check could not see the uncommitted phase.
 	if s.WakePhaseWaitsAfterCommit != nil {
-		s.WakePhaseWaitsAfterCommit(ctx, []gpphase.PhaseState{phaseRow})
+		s.WakePhaseWaitsAfterCommit(ctx, []phasecontract.PhaseState{phaseRow})
 	}
 	return deferredFanInOutcome{Published: true}, nil
 }

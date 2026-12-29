@@ -15,7 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -336,8 +336,8 @@ func (s *WorkflowControlStore) listWorkflowCollectorPhaseCounts(
 			phaseCounts[collectorKind] = make(map[workflow.PhasePublicationKey]int)
 		}
 		phaseCounts[collectorKind][workflow.PhasePublicationKey{
-			Keyspace:  gpphase.Keyspace(strings.TrimSpace(keyspace)),
-			PhaseName: gpphase.Phase(strings.TrimSpace(phaseName)),
+			Keyspace:  phasecontract.Keyspace(strings.TrimSpace(keyspace)),
+			PhaseName: phasecontract.Phase(strings.TrimSpace(phaseName)),
 		}] = publishedCount
 	}
 	if err := rows.Err(); err != nil {
@@ -377,8 +377,8 @@ func (s *WorkflowControlStore) listWorkflowCollectorTerminalDeadLetterCounts(
 			deadLetterCounts[collectorKind] = make(map[workflow.PhasePublicationKey]int)
 		}
 		deadLetterCounts[collectorKind][workflow.PhasePublicationKey{
-			Keyspace:  gpphase.Keyspace(strings.TrimSpace(keyspace)),
-			PhaseName: gpphase.Phase(strings.TrimSpace(phaseName)),
+			Keyspace:  phasecontract.Keyspace(strings.TrimSpace(keyspace)),
+			PhaseName: phasecontract.Phase(strings.TrimSpace(phaseName)),
 		}] = deadLetteredCount
 	}
 	if err := rows.Err(); err != nil {

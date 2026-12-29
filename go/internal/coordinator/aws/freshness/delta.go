@@ -74,7 +74,7 @@ func CoalesceResourceDeltas(triggers []Trigger) (ResourceDeltaBatch, error) {
 		latestObservedAt time.Time
 	)
 	for i, raw := range triggers {
-		t := raw.normalized()
+		t := raw.Normalized()
 		if err := t.Validate(); err != nil {
 			return ResourceDeltaBatch{}, fmt.Errorf("aws freshness trigger[%d]: %w", i, err)
 		}

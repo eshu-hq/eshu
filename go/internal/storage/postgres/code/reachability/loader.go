@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	codeintel "github.com/eshu-hq/eshu/go/internal/contract/code/intel"
 )
 
 const listCodeReachabilityRootsSQL = `

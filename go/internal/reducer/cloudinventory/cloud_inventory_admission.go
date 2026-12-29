@@ -19,23 +19,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// SourceLayer classifies which evidence layer a cloud-inventory record carries.
-// Declared, applied, and observed are distinct inputs; the admission path keeps
-// them separate so a provider observation never overwrites declared IaC truth.
-type SourceLayer string
-
-const (
-	// SourceLayerDeclared marks source-controlled IaC intent (Terraform/GitOps
-	// declaration) for a resource identity.
-	SourceLayerDeclared SourceLayer = "declared"
-	// SourceLayerApplied marks applied state evidence (Terraform state) for a
-	// resource identity.
-	SourceLayerApplied SourceLayer = "applied"
-	// SourceLayerObserved marks direct provider control-plane observation for a
-	// resource identity.
-	SourceLayerObserved SourceLayer = "observed"
-)
-
 // ManagementOrigin records the strongest evidence layer that contributed to one
 // admitted canonical resource. Declared outranks applied, which outranks
 // observed, so observed provider facts never demote declared management truth.
@@ -52,38 +35,6 @@ const (
 	// canonical resource.
 	ManagementOriginObserved ManagementOrigin = "observed"
 )
-
-// CloudInventoryRecord is one provider cloud-inventory source fact projected
-// into the fields the shared admission path needs. RawIdentity is the provider
-// raw identity preserved by the collector: an AWS ARN, a GCP Cloud Asset
-// Inventory full resource name, or an Azure ARM resource id.
-type CloudInventoryRecord struct {
-	// Provider is the source provider token (aws, gcp, azure, ...).
-	Provider string
-	// FactKind is the provider-specific source fact kind, preserved unchanged.
-	FactKind string
-	// RawIdentity is the provider raw identity the reducer resolves into a uid.
-	RawIdentity string
-	// ResourceType is the provider resource type, kept as bounded evidence.
-	ResourceType string
-	// AccountID is the raw provider account/tenant identifier read directly
-	// from the source fact's own identity fields: aws_resource.account_id,
-	// gcp_cloud_resource.project_id, or azure_cloud_resource.subscription_id
-	// (go/internal/storage/postgres/cloud_inventory_evidence.go's
-	// cloudInventorySourceFactMapping.accountIDKey). It is never derived from
-	// the ingestion scope: a canonical scope id is a derived, opaque per-
-	// collector-partition identifier (for AWS, one partition per
-	// account+region+service claim) that can differ from the account number
-	// even within one account, so scope_id was never a safe stand-in for it
-	// (#5238).
-	AccountID string
-	// SourceLayer classifies the evidence layer of this record.
-	SourceLayer SourceLayer
-	// Attributes carries bounded redaction-safe typed-depth attributes from the
-	// provider source fact (e.g. table_type, schema_field_count, kms_key_name).
-	// Only observed-layer facts carry attributes; nil means no attributes.
-	Attributes map[string]any
-}
 
 // AdmittedCloudResource is one canonical CloudResource identity admitted from
 // one or more provider records that resolved to the same cloud_resource_uid.
@@ -177,20 +128,6 @@ type CloudInventoryAdmissionWriteResult struct {
 	CanonicalWrites int
 	// EvidenceSummary is a short operator-facing description.
 	EvidenceSummary string
-}
-
-// CloudInventoryEvidenceLoader loads provider cloud-inventory source facts for
-// one scope generation. Implementations must bound the load to the supplied
-// scope and generation so stale generations cannot leak rows into a newer
-// admission.
-type CloudInventoryEvidenceLoader interface {
-	// LoadCloudInventoryEvidence returns the provider cloud-inventory records in
-	// scope for the given generation.
-	LoadCloudInventoryEvidence(
-		ctx context.Context,
-		scopeID string,
-		generationID string,
-	) ([]CloudInventoryRecord, error)
 }
 
 // CloudInventoryAdmissionWriter persists admitted canonical CloudResource rows

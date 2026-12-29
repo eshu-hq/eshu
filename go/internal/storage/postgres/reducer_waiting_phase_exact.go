@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -163,7 +163,7 @@ var (
 // names no template, so a sibling canonical-nodes publish such as
 // aws_resource_materialization never wakes the EC2 wait and sends no extra
 // statement.
-func exactPhaseWakeKeys(rows []gpphase.PhaseState, enrolled map[waitingPhaseRequirement]bool) []exactPhaseWakeKey {
+func exactPhaseWakeKeys(rows []phasecontract.PhaseState, enrolled map[waitingPhaseRequirement]bool) []exactPhaseWakeKey {
 	var out []exactPhaseWakeKey
 	seen := map[string]bool{}
 	for _, row := range rows {
@@ -213,7 +213,7 @@ func wakeExactPhaseWaits(
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
 	site string,
-	rows []gpphase.PhaseState,
+	rows []phasecontract.PhaseState,
 	now time.Time,
 ) error {
 	for _, target := range exactPhaseWakeKeys(rows, exactPhaseEnrollment()) {
@@ -261,7 +261,7 @@ func WakeExactPhaseWaitsAfterCommit(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
-	rows []gpphase.PhaseState,
+	rows []phasecontract.PhaseState,
 ) {
 	wakeExactPhaseWaitsAfterCommitWithin(ctx, database, instruments, rows, PostCommitExactPhaseWakeTimeout)
 }
@@ -273,7 +273,7 @@ func wakeExactPhaseWaitsAfterCommitWithin(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
-	rows []gpphase.PhaseState,
+	rows []phasecontract.PhaseState,
 	timeout time.Duration,
 ) {
 	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
@@ -293,7 +293,7 @@ func WakePhaseWaitsAfterCommit(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
-	rows []gpphase.PhaseState,
+	rows []phasecontract.PhaseState,
 ) {
 	wakeCoarsePhaseWaitsAfterCommitWithin(ctx, database, instruments, rows, PostCommitExactPhaseWakeTimeout)
 	WakeExactPhaseWaitsAfterCommit(ctx, database, instruments, rows)
@@ -305,7 +305,7 @@ func wakeCoarsePhaseWaitsAfterCommitWithin(
 	ctx context.Context,
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
-	rows []gpphase.PhaseState,
+	rows []phasecontract.PhaseState,
 	timeout time.Duration,
 ) {
 	wakeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
@@ -339,7 +339,7 @@ func wakeCoarsePhaseWaitsAfterCommitWithin(
 // logPostCommitExactPhaseWakeError records a failed post-commit exact-phase
 // re-wake at ERROR, naming the first row's scope and generation (the fan-in
 // publishes one partition per call).
-func logPostCommitExactPhaseWakeError(ctx context.Context, rows []gpphase.PhaseState, err error) {
+func logPostCommitExactPhaseWakeError(ctx context.Context, rows []phasecontract.PhaseState, err error) {
 	attrs := []any{
 		slog.String("queue", "reducer"),
 		slog.String("op", "phase_publish_post_commit_wake"),

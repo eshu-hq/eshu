@@ -395,3 +395,26 @@ func (s *memoryFixpointComponentStore) StoreValueFlowFixpointComponents(
 	}
 	return nil
 }
+
+// TestSortedSanitizersOrdersByNeutralizes pins the sanitizer tiebreak in
+// valueFlowComponentKey: sanitizers on the same port sort by their joined
+// Neutralizes kinds, so the component key is deterministic. It kills the
+// sortedSanitizers join-comparison cond mutant (< to >= reverses this
+// order); both input orders are exercised because sort.Slice keeps a
+// two-element slice as-is when the less function reports false both ways.
+func TestSortedSanitizersOrdersByNeutralizes(t *testing.T) {
+	t.Parallel()
+
+	sanitizerA := interproc.Sanitizer{Neutralizes: []string{"a"}}
+	sanitizerB := interproc.Sanitizer{Neutralizes: []string{"b"}}
+	for _, input := range [][]interproc.Sanitizer{
+		{sanitizerA, sanitizerB},
+		{sanitizerB, sanitizerA},
+	} {
+		got := sortedSanitizers(input)
+		if len(got) != 2 || len(got[0].Neutralizes) != 1 || got[0].Neutralizes[0] != "a" ||
+			len(got[1].Neutralizes) != 1 || got[1].Neutralizes[0] != "b" {
+			t.Fatalf("sortedSanitizers(%v) = %v, want Neutralizes [a] before [b]", input, got)
+		}
+	}
+}

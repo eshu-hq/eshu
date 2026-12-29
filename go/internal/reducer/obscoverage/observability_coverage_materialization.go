@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -399,7 +400,7 @@ func (observabilityCoverageNodesNotReadyError) Retryable() bool { return true }
 // succeeded-only reopen path would never reopen. Declaring the constant is not
 // what enrolls it -- see that list's doc comment, and the go/ast completeness
 // test that now checks every readiness class is registered.
-const ObservabilityCoverageNodesNotReadyFailureClass = "observability_coverage_nodes_not_ready"
+const ObservabilityCoverageNodesNotReadyFailureClass = readiness.ObservabilityCoverageNodesNotReadyFailureClass
 
 func (observabilityCoverageNodesNotReadyError) FailureClass() string {
 	return ObservabilityCoverageNodesNotReadyFailureClass

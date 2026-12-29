@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	codeintel "github.com/eshu-hq/eshu/go/internal/contract/code/intel"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )

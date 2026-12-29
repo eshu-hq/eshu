@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
 const (
@@ -120,8 +120,8 @@ func reducerClaimReadinessCTEs() string {
 }
 
 type reducerClaimReadinessRequirement struct {
-	keyspace             gpphase.Keyspace
-	phase                gpphase.Phase
+	keyspace             phasecontract.Keyspace
+	phase                phasecontract.Phase
 	acceptanceUnitPrefix string
 }
 
@@ -138,7 +138,7 @@ func cloudResourceReadinessSpec(domain reducercontract.Domain) reducerClaimReadi
 		gateClass:            readinessGateClassCloudResourceUID,
 		acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
 		requirements: []reducerClaimReadinessRequirement{
-			{keyspace: gpphase.KeyspaceCloudResourceUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+			{keyspace: phasecontract.KeyspaceCloudResourceUID, phase: phasecontract.PhaseCanonicalNodesCommitted},
 		},
 	}
 }
@@ -149,7 +149,7 @@ func kubernetesWorkloadReadinessSpec(domain reducercontract.Domain) reducerClaim
 		gateClass:            readinessGateClassKubernetesWorkloadUID,
 		acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
 		requirements: []reducerClaimReadinessRequirement{
-			{keyspace: gpphase.KeyspaceKubernetesWorkloadUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+			{keyspace: phasecontract.KeyspaceKubernetesWorkloadUID, phase: phasecontract.PhaseCanonicalNodesCommitted},
 		},
 	}
 }
@@ -161,13 +161,13 @@ func ec2ScopePrefixReadinessSpec(domain reducercontract.Domain) reducerClaimRead
 		acceptanceUnitSource: readinessAcceptanceScopePrefix,
 		requirements: []reducerClaimReadinessRequirement{
 			{
-				keyspace:             gpphase.KeyspaceCloudResourceUID,
-				phase:                gpphase.PhaseCanonicalNodesCommitted,
+				keyspace:             phasecontract.KeyspaceCloudResourceUID,
+				phase:                phasecontract.PhaseCanonicalNodesCommitted,
 				acceptanceUnitPrefix: ec2InstanceNodeAcceptanceUnitPrefix,
 			},
 			{
-				keyspace:             gpphase.KeyspaceCloudResourceUID,
-				phase:                gpphase.PhaseCanonicalNodesCommitted,
+				keyspace:             phasecontract.KeyspaceCloudResourceUID,
+				phase:                phasecontract.PhaseCanonicalNodesCommitted,
 				acceptanceUnitPrefix: awsResourceAcceptanceUnitPrefix,
 			},
 		},
@@ -204,9 +204,9 @@ var reducerClaimReadinessSpecs = []reducerClaimReadinessSpec{
 		gateClass:            readinessGateClassSecurityGroupReachability,
 		acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
 		requirements: []reducerClaimReadinessRequirement{
-			{keyspace: gpphase.KeyspaceSecurityGroupRuleUID, phase: gpphase.PhaseCanonicalNodesCommitted},
-			{keyspace: gpphase.KeyspaceSecurityGroupEndpointUID, phase: gpphase.PhaseCanonicalNodesCommitted},
-			{keyspace: gpphase.KeyspaceCloudResourceUID, phase: gpphase.PhaseCanonicalNodesCommitted},
+			{keyspace: phasecontract.KeyspaceSecurityGroupRuleUID, phase: phasecontract.PhaseCanonicalNodesCommitted},
+			{keyspace: phasecontract.KeyspaceSecurityGroupEndpointUID, phase: phasecontract.PhaseCanonicalNodesCommitted},
+			{keyspace: phasecontract.KeyspaceCloudResourceUID, phase: phasecontract.PhaseCanonicalNodesCommitted},
 		},
 	},
 	ec2ScopePrefixReadinessSpec(reducercontract.DomainEC2UsesProfileMaterialization),

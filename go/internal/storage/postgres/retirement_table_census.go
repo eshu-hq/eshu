@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
+	"github.com/eshu-hq/eshu/go/internal/contract/retirement"
 )
 
 // retirementCensusParents are the five parent tables whose foreign keys

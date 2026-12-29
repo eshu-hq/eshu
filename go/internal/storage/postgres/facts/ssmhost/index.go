@@ -8,9 +8,9 @@ import (
 	"sort"
 	"time"
 
+	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
 )
 

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -157,13 +157,13 @@ func (e AdvisoryGroupProjectionEnqueuer) EnqueueAdvisoryGroupProjections(
 		// the work item id, so coalescing and the ON CONFLICT identity
 		// are unchanged.
 		if firstData := originFirstUnderlyingData(origin); !firstData.IsZero() {
-			payload[advisorygroup.PayloadKeyFirstUnderlyingDataAt] = firstData.UTC().Format(time.RFC3339Nano)
+			payload[advisory.PayloadKeyFirstUnderlyingDataAt] = firstData.UTC().Format(time.RFC3339Nano)
 		}
 		intents = append(intents, runtime.ReducerIntent{
 			ScopeID:      AdvisoryGroupsSyntheticScope,
 			GenerationID: AdvisoryGroupsSyntheticGenesis,
 			Domain:       reducercontract.DomainAdvisoryGroupProjection,
-			EntityKey:    advisorygroup.EntityKey(groupID),
+			EntityKey:    advisory.EntityKey(groupID),
 			Reason:       advisoryGroupProjectionCause,
 			SourceSystem: origin.SourceSystem,
 			Payload:      payload,

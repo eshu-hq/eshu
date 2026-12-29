@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 )
 
 // Anchor is one (workload id, environment) pair a USES row needs a
@@ -29,7 +31,7 @@ type ExistenceLookup interface {
 // committing every USES row it has (missing anchors are MATCH no-ops). It is
 // enrolled in the reducer queue's nonCountingReducerRetryFailureClasses and
 // bounded by the readiness-wait ledger's first-defer anchor (see Wait).
-const NotReadyFailureClass = "workload_cloud_relationship_instances_not_ready"
+const NotReadyFailureClass = readiness.WorkloadCloudRelationshipInstancesNotReadyFailureClass
 
 // NotReadyError re-offers the intent, after its rows committed, until its
 // missing WorkloadInstance endpoints exist or the wait settles.

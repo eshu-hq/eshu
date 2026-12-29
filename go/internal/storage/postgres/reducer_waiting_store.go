@@ -11,26 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2usesprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -436,29 +422,29 @@ func waitingPhaseDeferrals() []WaitingDeferral {
 	phase := waitingPhaseDeferral
 	save := "producer phase-commit upsert (graph_projection_phase_state)"
 	return []WaitingDeferral{
-		phase(kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass, save),
-		phase(kubernetestopology.NodesNotReadyFailureClass, save),
+		phase(readiness.KubernetesCorrelationNodesNotReadyFailureClass, save),
+		phase(readiness.KubernetesTopologyNodesNotReadyFailureClass, save),
 		phase(reducer.GCPRelationshipNodesNotReadyFailureClass, save),
-		phase(ec2instance.EC2InstanceIdentityNodesNotReadyFailureClass, save),
+		phase(readiness.EC2InstanceIdentityNodesNotReadyFailureClass, save),
 		phase(awscloud.AWSCloudImageNodesNotReadyFailureClass, save),
-		phase(cloudownership.CloudResourceOwnershipNodesNotReadyFailureClass, save),
+		phase(readiness.CloudResourceOwnershipNodesNotReadyFailureClass, save),
 		phase(tfstatecloud.TerraformStateCloudNodesNotReadyFailureClass, save),
 		phase(reducer.AWSRelationshipNodesNotReadyFailureClass, save),
 		phase(reducer.AzureRelationshipNodesNotReadyFailureClass, save),
-		phase(iamcan.IAMCanAssumeNodesNotReadyFailureClass, save),
-		phase(iamcan.IAMCanPerformNodesNotReadyFailureClass, save),
-		phase(iamescalation.IAMEscalationNodesNotReadyFailureClass, save),
-		phase(iaminstprofile.IAMInstanceProfileRoleNodesNotReadyFailureClass, save),
-		phase(obscoverage.ObservabilityCoverageNodesNotReadyFailureClass, save),
-		phase(rdsposture.RDSPostureNodesNotReadyFailureClass, save),
-		phase(secgroup.SecurityGroupReachabilityNodesNotReadyFailureClass, save),
+		phase(readiness.IAMCanAssumeNodesNotReadyFailureClass, save),
+		phase(readiness.IAMCanPerformNodesNotReadyFailureClass, save),
+		phase(readiness.IAMEscalationNodesNotReadyFailureClass, save),
+		phase(readiness.IAMInstanceProfileRoleNodesNotReadyFailureClass, save),
+		phase(readiness.ObservabilityCoverageNodesNotReadyFailureClass, save),
+		phase(readiness.RDSPostureNodesNotReadyFailureClass, save),
+		phase(readiness.SecurityGroupReachabilityNodesNotReadyFailureClass, save),
 		phase(reducer.WorkloadCloudRelationshipNodesNotReadyFailureClass, save),
-		phase(ec2blockkms.EC2BlockDeviceKMSPostureNodesNotReadyFailureClass, save),
-		phase(internetexposure.EC2InternetExposureNodesNotReadyFailureClass, save),
-		phase(ec2usesprofile.EC2UsesProfileNodesNotReadyFailureClass, save),
-		phase(s3grant.S3ExternalPrincipalGrantNodesNotReadyFailureClass, save),
-		phase(internetexposure.S3InternetExposureNodesNotReadyFailureClass, save),
-		phase(s3logsto.S3LogsToNodesNotReadyFailureClass, save),
+		phase(readiness.EC2BlockDeviceKMSPostureNodesNotReadyFailureClass, save),
+		phase(readiness.EC2InternetExposureNodesNotReadyFailureClass, save),
+		phase(readiness.EC2UsesProfileNodesNotReadyFailureClass, save),
+		phase(readiness.S3ExternalPrincipalGrantNodesNotReadyFailureClass, save),
+		phase(readiness.S3InternetExposureNodesNotReadyFailureClass, save),
+		phase(readiness.S3LogsToNodesNotReadyFailureClass, save),
 		phase(reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass, save),
 	}
 }

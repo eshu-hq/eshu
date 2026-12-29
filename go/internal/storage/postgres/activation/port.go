@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
+	"github.com/eshu-hq/eshu/go/internal/contract/maint/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 

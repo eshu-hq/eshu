@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
+	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/reachability"
 )
 

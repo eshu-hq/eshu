@@ -3,7 +3,11 @@
 
 package gcp
 
-import "strings"
+import (
+	"strings"
+
+	gcpcontract "github.com/eshu-hq/eshu/go/internal/contract/freshness/gcp"
+)
 
 // CollectorKind is the durable collector_kind value for GCP cloud facts and
 // the first segment of every derived GCP scope id.
@@ -17,31 +21,15 @@ const unknownLabel = "unknown"
 // provider location.
 const globalLocation = "global"
 
-// ParentScopeKind enumerates the Cloud Asset Inventory parent scope kinds a
-// GCP collector claim can shard by. Values are bounded enums safe for
-// telemetry labels and scope identity; they never carry provider numbers or
-// names.
-type ParentScopeKind string
+// ParentScopeKind aliases the Layer 0 contract enum.
+type ParentScopeKind = gcpcontract.ParentScopeKind
 
+// Parent scope kind constants aliasing the Layer 0 contract definitions.
 const (
-	// ParentScopeOrganization is an organization-level CAI parent scope.
-	ParentScopeOrganization ParentScopeKind = "organization"
-	// ParentScopeFolder is a folder-level CAI parent scope.
-	ParentScopeFolder ParentScopeKind = "folder"
-	// ParentScopeProject is a project-level CAI parent scope.
-	ParentScopeProject ParentScopeKind = "project"
+	ParentScopeOrganization = gcpcontract.ParentScopeOrganization
+	ParentScopeFolder       = gcpcontract.ParentScopeFolder
+	ParentScopeProject      = gcpcontract.ParentScopeProject
 )
-
-// Valid reports whether the parent scope kind is one of the bounded enum
-// values.
-func (p ParentScopeKind) Valid() bool {
-	switch p {
-	case ParentScopeOrganization, ParentScopeFolder, ParentScopeProject:
-		return true
-	default:
-		return false
-	}
-}
 
 // DeriveScopeID builds the stable Eshu scope id for a bounded GCP shard in
 // the contract form

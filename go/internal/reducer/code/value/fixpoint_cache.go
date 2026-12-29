@@ -7,7 +7,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -294,7 +296,7 @@ func valueFlowComponentKey(program interproc.Program, versions map[summary.Funct
 	for _, sanitizer := range sortedSanitizers(program.Sanitizers) {
 		b.WriteString("sanitizer:")
 		writePort(&b, sanitizer.Port)
-		for _, kind := range sortedStrings(sanitizer.Neutralizes) {
+		for _, kind := range slices.Sorted(slices.Values(sanitizer.Neutralizes)) {
 			b.WriteByte('|')
 			b.WriteString(kind)
 		}
@@ -324,7 +326,7 @@ func valueFlowComponentFunctionIDs(program interproc.Program) []summary.Function
 	for _, sanitizer := range program.Sanitizers {
 		add(sanitizer.Port.Func)
 	}
-	return sortedFunctionIDs(seen)
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func sortedEdges(edges []interproc.Edge) []interproc.Edge {
@@ -465,7 +467,7 @@ func sortedSanitizers(sanitizers []interproc.Sanitizer) []interproc.Sanitizer {
 		if out[i].Port != out[j].Port {
 			return valueFlowPortLess(out[i].Port, out[j].Port)
 		}
-		return strings.Join(sortedStrings(out[i].Neutralizes), "\x00") < strings.Join(sortedStrings(out[j].Neutralizes), "\x00")
+		return strings.Join(slices.Sorted(slices.Values(out[i].Neutralizes)), "\x00") < strings.Join(slices.Sorted(slices.Values(out[j].Neutralizes)), "\x00")
 	})
 	return out
 }
@@ -491,10 +493,4 @@ func writePort(b *strings.Builder, port interproc.Port) {
 	b.WriteString(strconv.Itoa(port.Slot.Index))
 	b.WriteByte(':')
 	b.WriteString(port.Slot.Name)
-}
-
-func sortedStrings(values []string) []string {
-	out := append([]string(nil), values...)
-	sort.Strings(out)
-	return out
 }

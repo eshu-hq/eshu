@@ -3,6 +3,8 @@
 
 package ownership
 
+import "github.com/eshu-hq/eshu/go/internal/contract/readiness"
+
 // EvidenceSource stamps DERIVED_OWNED_BY edges owned by this domain so
 // scoped retractions never touch other writers' assertions.
 const EvidenceSource = "reducer/cloud-resource-ownership"
@@ -31,7 +33,7 @@ const (
 // readiness-gate deferral when the scope's canonical CloudResource nodes have
 // not yet published canonical_nodes_committed. Enrolled as a non-counting
 // retry class so readiness races never erode the retry budget.
-const CloudResourceOwnershipNodesNotReadyFailureClass = "cloud_resource_ownership_nodes_not_ready"
+const CloudResourceOwnershipNodesNotReadyFailureClass = readiness.CloudResourceOwnershipNodesNotReadyFailureClass
 
 // MatchBasis is the closed enum naming which deterministic correlation tier
 // proved a DERIVED_OWNED_BY relationship.

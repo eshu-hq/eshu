@@ -135,7 +135,7 @@ b3d7781c2e	ban	from:repo,!self self
 f86af9e7c6	ban	nonstd !internal/reducer/factwrite
 6d1ad2133f	ban	internal/reducer
 e7d47948c1	ban	transitive internal/reducer
-a654525ae9	ban	nonstd !internal/reducer/contract !internal/reducer/sharedintent !internal/reducer/payloadcore
+a654525ae9	ban	nonstd !internal/reducer/contract !internal/reducer/sharedintent !internal/reducer/payloadcore !internal/contract/phase
 0bc658dc91	ban	transitive internal/reducer
 fd5944cb8d	ban	transitive internal/reducer
 f8c59882c2	ban	transitive internal/reducer ; internal/reducer/... !@shared !internal/reducer/iampolicy !self/...

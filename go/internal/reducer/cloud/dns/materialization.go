@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -31,7 +32,7 @@ const (
 	// DNSRecordNodesNotReadyFailureClass classifies readiness deferral as
 	// non-counting retryable in reducer_queue_readiness_sql.go so intents wait until
 	// same-scope or sibling-scope CloudResource nodes commit.
-	DNSRecordNodesNotReadyFailureClass = "dns_record_nodes_not_ready"
+	DNSRecordNodesNotReadyFailureClass = readiness.DNSRecordNodesNotReadyFailureClass
 
 	dnsEvidenceSource = "reducer/cloud-dns"
 	dnsRecordLabel    = "DNSRecord"

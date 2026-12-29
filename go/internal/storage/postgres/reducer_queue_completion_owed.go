@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"time"
 
+	factwrite "github.com/eshu-hq/eshu/go/internal/contract/fact/write"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 )
 
 // markCICDCompletionOwedQuery sets the completion-owed marker and earliest

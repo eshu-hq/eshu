@@ -19,7 +19,7 @@ const (
 	// go/internal/storage/** into upper architecture layers. Lower this ceiling
 	// as Wave 1 inverts storage adapters onto go/internal/contract/** ports
 	// until it reaches 0.
-	maxStorageUpwardImportPairs = 121
+	maxStorageUpwardImportPairs = 76
 )
 
 var storageForbiddenUpperPrefixes = []string{

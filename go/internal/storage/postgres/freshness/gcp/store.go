@@ -12,8 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
+	freshness "github.com/eshu-hq/eshu/go/internal/contract/freshness/gcp"
 )
 
 // GCPFreshnessStore persists GCP Cloud Asset Inventory event-driven refresh
@@ -272,7 +271,7 @@ func scanGCPFreshnessTrigger(rows db.Rows) (freshness.StoredTrigger, error) {
 		return freshness.StoredTrigger{}, err
 	}
 	stored.Kind = freshness.EventKind(kind)
-	stored.ParentScopeKind = gcp.ParentScopeKind(parentScopeKind)
+	stored.ParentScopeKind = freshness.ParentScopeKind(parentScopeKind)
 	stored.Status = freshness.TriggerStatus(status)
 	return stored, nil
 }

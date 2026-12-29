@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
+	scannercomponent "github.com/eshu-hq/eshu/go/internal/contract/scanner"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

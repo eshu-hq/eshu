@@ -73,7 +73,6 @@ prefix is a historical artifact of the flat root, not a package boundary.
 | `CorpusFencedResolvedRelationshipLoader` | the deployment/dependencies shared, corpus-fenced relationship loader contract (locally redeclared, see below) |
 | `ServiceCatalogCorrelationResolutionNotReadyFailureClass` | the non-counting readiness class of the corpus-fence deferral |
 | `RuntimeProducerReadiness` / `RuntimeProducerState` / `RuntimeProducerDomains` | the runtime fence's producer readiness port, its per-repository state, and the enumerated producer domain set |
-| `RuntimeSharedIntentProducerDomains` | the shared-intent projection domains whose pending RUNS_ON intents also hold the fence: `repo_dependency` |
 | `RuntimeNotReadyFailureClass` | the non-counting readiness class of the runtime fence deferral |
 | `RuntimeReadinessReady` / `NoProducer` / `Deferred` / `BoundExceeded` | the closed outcome set of `eshu_dp_service_catalog_runtime_readiness_total` |
 

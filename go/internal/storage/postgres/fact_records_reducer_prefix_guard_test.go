@@ -136,7 +136,16 @@ func TestFactRecordsInsertEnumerationSeededViolation(t *testing.T) {
 }
 
 // loadFactwriteImporters loads, with types, every package that imports the
-// reducer factwrite helpers, optionally overlaying synthetic files.
+// reducer factwrite helpers — either the reducer/factwrite package or,
+// directly, the Layer 0 contract/fact/write package its row types moved
+// to (storage/postgres does the latter) — optionally overlaying synthetic
+// files. Matching only the old path would silently exempt every direct
+// contract/fact/write importer from the kind check.
+func isFactwriteImportPath(importPath string) bool {
+	return strings.HasSuffix(importPath, "/reducer/factwrite") ||
+		strings.HasSuffix(importPath, "/contract/fact/write")
+}
+
 func loadFactwriteImporters(t *testing.T, overlay map[string][]byte) []*packages.Package {
 	t.Helper()
 	root := "../../.."
@@ -150,8 +159,11 @@ func loadFactwriteImporters(t *testing.T, overlay map[string][]byte) []*packages
 		if strings.HasSuffix(pkg.PkgPath, "/reducer/factwrite/testutil") {
 			continue // test helper package: reads rows, never chooses a kind
 		}
+		if strings.HasSuffix(pkg.PkgPath, "/reducer/factwrite") || strings.HasSuffix(pkg.PkgPath, "/contract/fact/write") {
+			continue // the helper implementation itself: it receives kinds from its callers, which are scanned in their own packages
+		}
 		for imp := range pkg.Imports {
-			if strings.HasSuffix(imp, "/reducer/factwrite") {
+			if isFactwriteImportPath(imp) {
 				importers = append(importers, pkg.PkgPath)
 				break
 			}
@@ -180,7 +192,7 @@ func loadFactwriteImporters(t *testing.T, overlay map[string][]byte) []*packages
 // FactKind field (Row, VersionedRow).
 func factwriteRowType(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), "/reducer/factwrite") {
+	if !ok || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), "/reducer/factwrite") && !strings.HasSuffix(named.Obj().Pkg().Path(), "/contract/fact/write") {
 		return false
 	}
 	st, ok := named.Underlying().(*types.Struct)

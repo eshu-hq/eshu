@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
@@ -293,7 +294,7 @@ func (s3InternetExposureNodesNotReadyError) Retryable() bool { return true }
 // succeeded-only reopen path would never reopen. Declaring the constant is not
 // what enrolls it -- see that list's doc comment, and the go/ast completeness
 // test that now checks every readiness class is registered.
-const S3InternetExposureNodesNotReadyFailureClass = "s3_internet_exposure_nodes_not_ready"
+const S3InternetExposureNodesNotReadyFailureClass = readiness.S3InternetExposureNodesNotReadyFailureClass
 
 func (s3InternetExposureNodesNotReadyError) FailureClass() string {
 	return S3InternetExposureNodesNotReadyFailureClass

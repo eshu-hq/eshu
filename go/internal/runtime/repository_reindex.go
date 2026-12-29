@@ -3,14 +3,7 @@
 
 package runtime
 
-import "time"
+import requestcontract "github.com/eshu-hq/eshu/go/internal/contract/maint/request"
 
-// RepositoryReindexRequest is one per-repository reindex watermark (#7620):
-// the git default-branch repository scope a request named and the stored
-// database-clock time of its newest request. Git ingesters force a full
-// re-parse of the scope while its newest activated full generation predates
-// RequestedAt; nothing claims or completes the request.
-type RepositoryReindexRequest struct {
-	ScopeID     string
-	RequestedAt time.Time
-}
+// RepositoryReindexRequest aliases the Layer 0 contract definition.
+type RepositoryReindexRequest = requestcontract.RepositoryReindexRequest

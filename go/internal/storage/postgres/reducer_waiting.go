@@ -8,20 +8,17 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/advisory"
+	phasecontract "github.com/eshu-hq/eshu/go/internal/contract/phase"
+	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 )
 
 // WaitingWakeKind is the closed waits_for_kind enum for the reducer waiting
@@ -138,8 +135,8 @@ type WaitingDeferral struct {
 	// wait phase-exact (#11104): it parks on {scope_id, generation_id,
 	// keyspace, phase}, its satisfaction reads that generation's own phase
 	// row, and the phase Upsert wakes it by the exact key.
-	Keyspace gpphase.Keyspace
-	Phase    gpphase.Phase
+	Keyspace phasecontract.Keyspace
+	Phase    phasecontract.Phase
 	// AcceptanceUnitPrefix, when set on a phase-exact row, names a phase
 	// published under <prefix><scope_id> instead of the scope itself
 	// (#12919): the park key then also carries that acceptance_unit_id, so
@@ -153,7 +150,7 @@ type WaitingDeferral struct {
 	ProviderLocality WaitingProviderLocality
 	// Counting reports whether failures in this class count toward MaxAttempts:
 	// true for own-gate counting classes (WaitingWakeSiteCounting) and
-	// advisorygroup.WinnersWatermarkStaleFailureClass (which parks on
+	// advisory.WinnersWatermarkStaleFailureClass (which parks on
 	// ResweepWinners while staying counting); false means the class is exempt
 	// from the retry budget (nonCountingReducerRetryFailureClasses).
 	Counting bool
@@ -169,13 +166,13 @@ type WaitingDeferral struct {
 func winnersWatermarkDeferrals() []WaitingDeferral {
 	return []WaitingDeferral{
 		{
-			FailureClass:  advisorygroup.WinnersWatermarkNotReadyFailureClass,
+			FailureClass:  advisory.WinnersWatermarkNotReadyFailureClass,
 			WaitsForKind:  WaitingKindWinnersWatermark,
 			WakeSite:      WaitingWakeSiteInTx,
 			ProvidingSave: "winners maintainer resweep commit (ResweepWinners)",
 		},
 		{
-			FailureClass:  advisorygroup.WinnersWatermarkStaleFailureClass,
+			FailureClass:  advisory.WinnersWatermarkStaleFailureClass,
 			WaitsForKind:  WaitingKindWinnersWatermark,
 			WakeSite:      WaitingWakeSiteInTx,
 			ProvidingSave: "winners maintainer resweep commit (ResweepWinners); the stale wait stays counting and still dead-letters past MaxAttempts",
@@ -297,13 +294,13 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave: "sink-chain writer terminal Ack; completion-event fanout",
 		},
 		{
-			FailureClass:  workloadinstance.NotReadyFailureClass,
+			FailureClass:  readiness.WorkloadCloudRelationshipInstancesNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "workload-instance endpoint commit; audit terminal-progress fallback + backstop",
 		},
 		{
-			FailureClass:  iamcan.IAMCanPerformTargetNotReadyFailureClass,
+			FailureClass:  readiness.IAMCanPerformTargetNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "sibling-scope target commit; audit terminal-progress fallback + backstop",
@@ -315,7 +312,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProvidingSave: "sibling-scope aws_resource target commit; audit terminal-progress fallback + backstop",
 		},
 		{
-			FailureClass:  dnscloud.DNSRecordNodesNotReadyFailureClass,
+			FailureClass:  readiness.DNSRecordNodesNotReadyFailureClass,
 			WaitsForKind:  WaitingKindTargetCommitted,
 			WakeSite:      WaitingWakeSiteAudit,
 			ProvidingSave: "own-scope or sibling-scope <provider>_resource_materialization canonical_nodes_committed phase commit; audit terminal-progress fallback + completion fanout + backstop",
@@ -342,8 +339,8 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WaitsForKind:         WaitingKindPhaseCommitted,
 			WakeSite:             WaitingWakeSiteInTx,
 			ProvidingSave:        "ec2_instance_node_materialization phase-commit upsert (graph_projection_phase_state ec2_instance_node_materialization:<scope> canonical_nodes_committed; in-tx exact wake + post-commit re-wake); audit exact-phase re-check + backstop",
-			Keyspace:             gpphase.KeyspaceCloudResourceUID,
-			Phase:                gpphase.PhaseCanonicalNodesCommitted,
+			Keyspace:             phasecontract.KeyspaceCloudResourceUID,
+			Phase:                phasecontract.PhaseCanonicalNodesCommitted,
 			AcceptanceUnitPrefix: ec2InstanceNodeAcceptanceUnitPrefix,
 		},
 		{
@@ -355,8 +352,8 @@ func WaitingDeferralMap() []WaitingDeferral {
 			WaitsForKind:  WaitingKindPhaseCommitted,
 			WakeSite:      WaitingWakeSiteInTx,
 			ProvidingSave: "deferred-backfill fan-in publish of the generation's own backward_evidence_committed phase (in-tx exact wake + post-commit re-wake); audit exact-phase re-check + backstop",
-			Keyspace:      gpphase.KeyspaceCrossRepoEvidence,
-			Phase:         gpphase.PhaseBackwardEvidenceCommitted,
+			Keyspace:      phasecontract.KeyspaceCrossRepoEvidence,
+			Phase:         phasecontract.PhaseBackwardEvidenceCommitted,
 		},
 		{
 			FailureClass:  reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
@@ -426,7 +423,7 @@ func WaitingDeferralMap() []WaitingDeferral {
 			ProviderLocality: WaitingProviderCrossScope,
 		},
 		{
-			FailureClass:     securityalert.ImpactNotReadyFailureClass,
+			FailureClass:     readiness.ImpactNotReadyFailureClass,
 			WaitsForKind:     WaitingKindProducerTerminal,
 			WakeSite:         WaitingWakeSiteInTx,
 			ProvidingSave:    "supply_chain_impact terminal Ack in the wait's scope and generation",

@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	querycodedivergence "github.com/eshu-hq/eshu/go/internal/codedivergence"
-	reducercodedivergence "github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
+	reducercodedivergence "github.com/eshu-hq/eshu/go/internal/contract/code/divergence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
