@@ -125,13 +125,41 @@ if [[ -s "${list_out}" ]] && rg -q -v '^\./[A-Za-z0-9_./-]+$' "${list_out}"; the
 	note "FAIL: auto-discovery output has a line that is not a ./package path"
 	fail=1
 fi
-# Nested modules under go/tools/ have their own go.mod and must not be passed
-# to `(cd go && go test ...)` by parent-module auto-discovery (#13507).
-if [[ -s "${list_out}" ]] && rg -q '^\./tools(/|$)' "${list_out}"; then
-	note "FAIL: auto-discovery included nested go/tools module package(s)"
-	fail=1
+# Nested go/tools module benchmark packages stay discovered and run in their
+# own go/tools module so moved benchmarks never silently drop out of CI (#13507).
+for known_tools in ./tools/internal/ifa ./tools/internal/ifa/materializededges; do
+	if rg -q -x -F -- "${known_tools}" "${list_out}"; then
+		check "auto-discovery lists the nested go/tools benchmark package ${known_tools}" 0
+	else
+		check "auto-discovery lists the nested go/tools benchmark package ${known_tools}" 1
+	fi
+done
+tools_out="${tmp_root}/bench-results-tools.txt"
+if env -u ESHU_POSTGRES_DSN -u ESHU_REDUCER_CLAIM_BENCH_DSN \
+	BENCH_OUTPUT="${tools_out}" \
+	BENCH_PACKAGES="./tools/internal/ifa/materializededges" \
+	BENCH_PATTERN="BenchmarkExpectedEdgeKey" \
+	BENCH_TIME="1x" \
+	BENCH_COUNT="1" \
+	"${producer}" >/dev/null 2>&1; then
+	check "producer exits 0 on a nested go/tools benchmark package" 0
 else
-	check "auto-discovery excludes nested go/tools module packages" 0
+	check "producer exits 0 on a nested go/tools benchmark package" 1
+fi
+[[ -f "${tools_out}" ]]; check "producer writes results file for nested go/tools benchmark" $?
+if [[ -f "${tools_out}" ]]; then
+	rg -q "^BenchmarkExpectedEdgeKey" "${tools_out}"; check "nested go/tools results file contains benchmark rows" $?
+fi
+# Whitespace-only BENCH_PACKAGES must fail closed instead of exiting 0 with an
+# empty results file.
+blank_out="${tmp_root}/bench-results-blank.txt"
+if env -u ESHU_POSTGRES_DSN -u ESHU_REDUCER_CLAIM_BENCH_DSN \
+	BENCH_OUTPUT="${blank_out}" \
+	BENCH_PACKAGES="   " \
+	"${producer}" >/dev/null 2>&1; then
+	check "producer rejects whitespace-only BENCH_PACKAGES" 1
+else
+	check "producer rejects whitespace-only BENCH_PACKAGES" 0
 fi
 if [[ -s "${list_out}" ]]; then
 	check "auto-discovery lists at least one package" 0
