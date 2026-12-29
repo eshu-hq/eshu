@@ -44,6 +44,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/cross_scope_completion_queue_lifecycle_postgres_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL ACK and completion proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cross_scope_completion_scale_postgres_live_test.go
     tag: ~
     class: scheduled

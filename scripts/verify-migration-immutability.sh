@@ -353,9 +353,9 @@ squash_baseline_pins_ok() {
     got="$(git -C "$repo_root" show "HEAD:${file}" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
     [ "$got" = "$want" ] || return 1
   done <<PINS
-${migrations_dir}/001_baseline.sql	21ea71786848f2ff0163d5d35164c91c58c6cfbd9a6c04eebe1285d3358347db
+${migrations_dir}/001_baseline.sql	8b5f8e6de348a9717ed9f1987624060f85cab897c455d080bc76893e95d2a949
 ${migrations_dir}/002_baseline_public_only.sql	489c9573b64f96ac9ca7c12becd1f019a49e6f84eba54b837bb119627dc6b0ba
-${migrations_dir}/001_baseline.deferred.sql	c06f4089a01453ba25c188ecb4347c815c4af128b6838edbe79ca1265b2da80c
+${migrations_dir}/001_baseline.deferred.sql	9b51f027a325770af96ae8cb52875915ae37860d43227c6f1356de5a6d659d62
 PINS
   local want003 got003
   want003="$(git -C "$repo_root" show "${base_commit}:${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"

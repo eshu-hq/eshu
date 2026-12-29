@@ -23,7 +23,7 @@ import (
 // checksum). Never edit an existing line: widen deferred behavior through a
 // new migration instead. #7002 states the same rule for shipped files.
 var deferredDefinitionShippedChecksums = map[string]string{
-	"baseline": "c06f4089a01453ba25c188ecb4347c815c4af128b6838edbe79ca1265b2da80c",
+	"baseline": "9b51f027a325770af96ae8cb52875915ae37860d43227c6f1356de5a6d659d62",
 }
 
 // validateDeferredDefinitionChecksums fails when the rewritten set or any

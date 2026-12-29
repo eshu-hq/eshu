@@ -211,6 +211,7 @@ func TestTerraformStateRecentWarningsQueryMaterializesWarningFacts(t *testing.T)
 		"warning_facts AS MATERIALIZED (",
 		"FROM fact_records",
 		"WHERE fact_kind = 'terraform_state_warning'",
+		"AND domain_family = 'cloud_infra'",
 		"FROM warning_facts AS fact",
 	} {
 		if !strings.Contains(terraformStateRecentWarningsQuery, want) {

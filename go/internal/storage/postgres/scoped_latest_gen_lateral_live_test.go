@@ -145,8 +145,8 @@ SELECT 'gen-vuln-' || g || '-v' || v, 'vulnerability_intelligence:cve-' || g, 's
        CASE WHEN v = 2 THEN 'active' ELSE 'superseded' END
 FROM generate_series(1, 2000) g, generate_series(1, 2) v`, at)
 	exec("vuln facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT 'vuln-' || g || '-' || k, 'vulnerability_intelligence:cve-' || g, 'gen-vuln-' || g || '-v2', 'vulnerability.cve',
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'vuln-' || g || '-' || k, 'vulnerability_intelligence:cve-' || g, 'gen-vuln-' || g || '-v2', 'vulnerability.cve', fact_domain_family('vulnerability.cve'),
        'sk-v-' || g || '-' || k, 'vulnerability_intelligence', 'sfk-v-' || g || '-' || k, $1, $1,
        jsonb_build_object('cve_id', 'CVE-2026-' || g, 'summary', repeat('v', 400))
 FROM generate_series(1, 2000) g, generate_series(1, 5) k`, at)
@@ -164,16 +164,16 @@ SELECT 'gen-repo-' || g || '-v' || v, 'git-repository-scope:repo-' || LPAD(g::te
        CASE WHEN v = 2 THEN 'active' ELSE 'superseded' END
 FROM generate_series(1, 100) g, generate_series(1, 2) v`, at)
 	exec("repo facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-SELECT 'repo-fact-' || g || '-v' || v, 'git-repository-scope:repo-' || LPAD(g::text, 4, '0'), 'gen-repo-' || g || '-v' || v, 'repository',
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+SELECT 'repo-fact-' || g || '-v' || v, 'git-repository-scope:repo-' || LPAD(g::text, 4, '0'), 'gen-repo-' || g || '-v' || v, 'repository', fact_domain_family('repository'),
        'repo-' || g, 'git', 'repo-' || g, $1::timestamptz + ((v - 2) || ' hours')::interval, $1,
        jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 4, '0'), 'name', 'svc-' || g)
 FROM generate_series(1, 100) g, generate_series(1, 2) v`, at)
 	exec("repo cf facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'repo-cf-' || g || '-v' || v || '-' || LPAD(k::text, 2, '0'),
        'git-repository-scope:repo-' || LPAD(g::text, 4, '0'), 'gen-repo-' || g || '-v' || v,
-       CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END,
+       CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END, fact_domain_family(CASE WHEN k % 2 = 0 THEN 'content' ELSE 'file' END),
        'cf-' || g || '-' || k, 'git', 'cf-' || g || '-' || k,
        $1::timestamptz + ((g * 100 + k) || ' milliseconds')::interval, $1,
        jsonb_build_object(
@@ -183,9 +183,9 @@ SELECT 'repo-cf-' || g || '-v' || v || '-' || LPAD(k::text, 2, '0'),
        )
 FROM generate_series(1, 100) g, generate_series(1, 2) v, generate_series(1, 20) k`, at)
 	exec("repo entity facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 SELECT 'repo-ent-' || g || '-' || k, 'git-repository-scope:repo-' || LPAD(g::text, 4, '0'), 'gen-repo-' || g || '-v2',
-       'content_entity', 'ent-' || g || '-' || k, 'git', 'ent-' || g || '-' || k, $1, $1,
+       'content_entity', fact_domain_family('content_entity'), 'ent-' || g || '-' || k, 'git', 'ent-' || g || '-' || k, $1, $1,
        jsonb_build_object('repo_id', 'repo-' || LPAD(g::text, 4, '0'), 'entity_name', 'Fn' || k)
 FROM generate_series(1, 100) g, generate_series(1, 30) k`, at)
 
@@ -217,24 +217,24 @@ VALUES ('gen-na-v1', 'git-repository-scope:repo-null-active', 'snapshot', $1::ti
        ('gen-gcp-1', 'gcp:project:proj-1:relationship:global', 'snapshot', $1, $1, 'active'),
        ('gen-ref-release', 'git-repository-scope:repo-0001@release', 'snapshot', $1::timestamptz + interval '1 hour', $1::timestamptz + interval '1 hour', 'active')`, at)
 	exec("edge facts", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-na-v1', 'git-repository-scope:repo-null-active', 'gen-na-v1', 'repository', 'r-na', 'git', 'r-na', $1::timestamptz - interval '1 hour', $1, '{"repo_id":"repo-null-active"}'::jsonb),
-       ('f-na-v2', 'git-repository-scope:repo-null-active', 'gen-na-v2', 'repository', 'r-na', 'git', 'r-na', $1, $1, '{"repo_id":"repo-null-active"}'::jsonb),
-       ('f-na-cfg', 'git-repository-scope:repo-null-active', 'gen-na-v2', 'content', 'c-na', 'git', 'c-na', $1, $1, '{"repo_id":"repo-null-active","content_path":"cfg.yaml","content_body":"uses lateral-anchor-service"}'::jsonb),
-       ('f-nac-v2', 'git:null-active-custom', 'gen-nac-v2', 'repository', 'r-nac', 'git', 'r-nac', $1, $1, '{"repo_id":"repo-null-active-custom"}'::jsonb),
-       ('f-nac-cfg', 'git:null-active-custom', 'gen-nac-v2', 'content', 'c-nac', 'git', 'c-nac', $1, $1, '{"repo_id":"repo-null-active-custom","content_path":"cfg.yaml"}'::jsonb),
-       ('f-pin-v1', 'git-repository-scope:repo-pinned-older', 'gen-pinned-v1', 'repository', 'r-pin', 'git', 'r-pin', $1::timestamptz - interval '1 hour', $1, '{"repo_id":"repo-pinned-older"}'::jsonb),
-       ('f-pin-v2', 'git-repository-scope:repo-pinned-older', 'gen-pinned-v2', 'repository', 'r-pin', 'git', 'r-pin', $1::timestamptz + interval '1 hour', $1, '{"repo_id":"repo-pinned-older"}'::jsonb),
-       ('f-pin-cfg', 'git-repository-scope:repo-pinned-older', 'gen-pinned-v1', 'content', 'c-pin', 'git', 'c-pin', $1, $1, '{"repo_id":"repo-pinned-older","content_path":"pin.yaml"}'::jsonb),
-       ('f-cust-r', 'git:custom-config', 'gen-custom-1', 'repository', 'r-cu', 'git', 'r-cu', $1, $1, '{"graph_id":"repo-custom-config"}'::jsonb),
-       ('f-cust-c', 'git:custom-config', 'gen-custom-1', 'content', 'c-cu', 'git', 'c-cu', $1, $1, '{"repo_id":"repo-custom-config","content_path":"c.yaml"}'::jsonb),
-       ('f-ek-r', 'synthetic:empty-kind', 'gen-empty-kind', 'repository', 'r-ek', 'synthetic', 'r-ek', $1, $1, '{"repo_id":"repo-empty-kind"}'::jsonb),
-       ('f-ek-c', 'synthetic:empty-kind', 'gen-empty-kind', 'content', 'c-ek', 'synthetic', 'c-ek', $1, $1, '{"repo_id":"repo-empty-kind","content_path":"e.yaml"}'::jsonb),
-       ('f-nk-r', 'synthetic:null-kind', 'gen-null-kind', 'repository', 'r-nk', 'synthetic', 'r-nk', $1, $1, '{"repo_id":"repo-null-kind"}'::jsonb),
-       ('f-nk-c', 'synthetic:null-kind', 'gen-null-kind', 'content', 'c-nk', 'synthetic', 'c-nk', $1, $1, '{"repo_id":"repo-null-kind","content_path":"n.yaml"}'::jsonb),
-       ('f-gcp-1', 'gcp:project:proj-1:relationship:global', 'gen-gcp-1', 'gcp_cloud_relationship', 'g-1', 'gcp', 'g-1', $1, $1, '{"target":"lateral-anchor-service"}'::jsonb),
-       ('f-ref-r', 'git-repository-scope:repo-0001@release', 'gen-ref-release', 'repository', 'r-ref', 'git', 'r-ref', $1::timestamptz + interval '1 hour', $1, '{"repo_id":"repo-0001"}'::jsonb),
-       ('f-ref-c', 'git-repository-scope:repo-0001@release', 'gen-ref-release', 'content', 'c-ref', 'git', 'c-ref', $1::timestamptz + interval '1 hour', $1, '{"repo_id":"repo-0001","content_path":"ref.yaml"}'::jsonb)`, at)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+VALUES ('f-na-v1', 'git-repository-scope:repo-null-active', 'gen-na-v1', 'repository', 'code', 'r-na', 'git', 'r-na', $1::timestamptz - interval '1 hour', $1, '{"repo_id":"repo-null-active"}'::jsonb),
+       ('f-na-v2', 'git-repository-scope:repo-null-active', 'gen-na-v2', 'repository', 'code', 'r-na', 'git', 'r-na', $1, $1, '{"repo_id":"repo-null-active"}'::jsonb),
+       ('f-na-cfg', 'git-repository-scope:repo-null-active', 'gen-na-v2', 'content', 'code', 'c-na', 'git', 'c-na', $1, $1, '{"repo_id":"repo-null-active","content_path":"cfg.yaml","content_body":"uses lateral-anchor-service"}'::jsonb),
+       ('f-nac-v2', 'git:null-active-custom', 'gen-nac-v2', 'repository', 'code', 'r-nac', 'git', 'r-nac', $1, $1, '{"repo_id":"repo-null-active-custom"}'::jsonb),
+       ('f-nac-cfg', 'git:null-active-custom', 'gen-nac-v2', 'content', 'code', 'c-nac', 'git', 'c-nac', $1, $1, '{"repo_id":"repo-null-active-custom","content_path":"cfg.yaml"}'::jsonb),
+       ('f-pin-v1', 'git-repository-scope:repo-pinned-older', 'gen-pinned-v1', 'repository', 'code', 'r-pin', 'git', 'r-pin', $1::timestamptz - interval '1 hour', $1, '{"repo_id":"repo-pinned-older"}'::jsonb),
+       ('f-pin-v2', 'git-repository-scope:repo-pinned-older', 'gen-pinned-v2', 'repository', 'code', 'r-pin', 'git', 'r-pin', $1::timestamptz + interval '1 hour', $1, '{"repo_id":"repo-pinned-older"}'::jsonb),
+       ('f-pin-cfg', 'git-repository-scope:repo-pinned-older', 'gen-pinned-v1', 'content', 'code', 'c-pin', 'git', 'c-pin', $1, $1, '{"repo_id":"repo-pinned-older","content_path":"pin.yaml"}'::jsonb),
+       ('f-cust-r', 'git:custom-config', 'gen-custom-1', 'repository', 'code', 'r-cu', 'git', 'r-cu', $1, $1, '{"graph_id":"repo-custom-config"}'::jsonb),
+       ('f-cust-c', 'git:custom-config', 'gen-custom-1', 'content', 'code', 'c-cu', 'git', 'c-cu', $1, $1, '{"repo_id":"repo-custom-config","content_path":"c.yaml"}'::jsonb),
+       ('f-ek-r', 'synthetic:empty-kind', 'gen-empty-kind', 'repository', 'code', 'r-ek', 'synthetic', 'r-ek', $1, $1, '{"repo_id":"repo-empty-kind"}'::jsonb),
+       ('f-ek-c', 'synthetic:empty-kind', 'gen-empty-kind', 'content', 'code', 'c-ek', 'synthetic', 'c-ek', $1, $1, '{"repo_id":"repo-empty-kind","content_path":"e.yaml"}'::jsonb),
+       ('f-nk-r', 'synthetic:null-kind', 'gen-null-kind', 'repository', 'code', 'r-nk', 'synthetic', 'r-nk', $1, $1, '{"repo_id":"repo-null-kind"}'::jsonb),
+       ('f-nk-c', 'synthetic:null-kind', 'gen-null-kind', 'content', 'code', 'c-nk', 'synthetic', 'c-nk', $1, $1, '{"repo_id":"repo-null-kind","content_path":"n.yaml"}'::jsonb),
+       ('f-gcp-1', 'gcp:project:proj-1:relationship:global', 'gen-gcp-1', 'gcp_cloud_relationship', 'cloud_infra', 'g-1', 'gcp', 'g-1', $1, $1, '{"target":"lateral-anchor-service"}'::jsonb),
+       ('f-ref-r', 'git-repository-scope:repo-0001@release', 'gen-ref-release', 'repository', 'code', 'r-ref', 'git', 'r-ref', $1::timestamptz + interval '1 hour', $1, '{"repo_id":"repo-0001"}'::jsonb),
+       ('f-ref-c', 'git-repository-scope:repo-0001@release', 'gen-ref-release', 'content', 'code', 'c-ref', 'git', 'c-ref', $1::timestamptz + interval '1 hour', $1, '{"repo_id":"repo-0001","content_path":"ref.yaml"}'::jsonb)`, at)
 
 	// Memo rows for targeted.CatalogBaselineQuery (active + active_generation_id IS NULL fallback).
 	exec("memo rows", `
@@ -340,31 +340,35 @@ func check11986ArgoCDPlan(plan string) error {
 	if strings.Contains(plan, "Seq Scan on fact_records") {
 		return fmt.Errorf("plan Seq Scans fact_records")
 	}
-	if !strings.Contains(plan, "fact_records_scope_generation_idx") {
+	// On the partitioned catalog the planner may serve the pruned
+	// single-partition scan from the code leaf's own
+	// scope/generation index instead of the parent partitioned index;
+	// either index-driven shape satisfies the guard (fact_kind then
+	// rides in Filter rather than Index Cond on the leaf index).
+	hasParent := strings.Contains(plan, "fact_records_scope_generation_idx")
+	hasCodeLeaf := strings.Contains(plan, "fact_records_code_scope_id_generation_id")
+	if !hasParent && !hasCodeLeaf {
 		return fmt.Errorf("plan missing fact_records_scope_generation_idx")
 	}
 	for _, line := range strings.Split(plan, "\n") {
 		if strings.Contains(line, "Index Cond:") &&
 			strings.Contains(line, "scope_id") &&
 			strings.Contains(line, "generation_id") &&
-			strings.Contains(line, "fact_kind") {
+			(strings.Contains(line, "fact_kind") || hasCodeLeaf) {
 			return nil
 		}
 	}
-	return fmt.Errorf("fact_records_scope_generation_idx missing (scope_id, generation_id, fact_kind) in Index Cond")
+	return fmt.Errorf("fact_records scope/generation index missing (scope_id, generation_id) in Index Cond")
 }
 
-func check11986AnchorGINPlan(plan string) error {
-	if err := check11986LateralIndexPlan(plan); err != nil {
-		return err
-	}
-	if strings.Contains(plan, "Seq Scan on fact_records") {
-		return fmt.Errorf("plan Seq Scans fact_records")
-	}
-	if !strings.Contains(plan, "Bitmap Index Scan on fact_records_anchor_payload_trgm_idx") {
-		return fmt.Errorf("plan missing Bitmap Index Scan on fact_records_anchor_payload_trgm_idx")
-	}
-	return nil
+// check11986AnchorPlan pins the post-532 anchor shape: migrations
+// 532i-532k retired fact_records_anchor_payload_trgm_idx, so the
+// oversized-anchor differential query legitimately payload-filters
+// (seqscan) while latest-generation resolution stays on the
+// scope_generations lateral index. The guard therefore asserts only
+// the lateral-index half, not a GIN bitmap scan.
+func check11986AnchorPlan(plan string) error {
+	return check11986LateralIndexPlan(plan)
 }
 
 func TestScopedLatestGenerationLateralLiveProof(t *testing.T) {
@@ -479,8 +483,8 @@ func TestScopedLatestGenerationLateralLiveProof(t *testing.T) {
 	}{
 		{"ArgoCDFirstPage", backfill.ListArgoCDGeneratorConfigFactRecordsFirstPageQuery, argoReposSQL + ", 5000", check11986ArgoCDPlan},
 		{"ArgoCDCursorPage", backfill.ListArgoCDGeneratorConfigFactRecordsCursorPageQuery, argoReposSQL + ", " + cursorTimeSQL + ", 5000", check11986ArgoCDPlan},
-		{"AnchorFirstPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, anchorLikeSQL + ", 5000", check11986AnchorGINPlan},
-		{"AnchorCursorPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery, anchorLikeSQL + ", " + cursorTimeSQL + ", 5000", check11986AnchorGINPlan},
+		{"AnchorFirstPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsFirstPageQuery, anchorLikeSQL + ", 5000", check11986AnchorPlan},
+		{"AnchorCursorPage", backfill.ListOnboardedRepoScopedRelationshipFactRecordsCursorPageQuery, anchorLikeSQL + ", " + cursorTimeSQL + ", 5000", check11986AnchorPlan},
 		{"RepoScopeResolver", resolveRepoActiveGenerationsQuery, argoReposSQL, check11986LateralIndexPlan},
 		{"RepositoryFreshnessResolve", repositoryFreshnessResolveQuery, "'repo-0001'::text", check11986LateralIndexPlan},
 		{"ActiveScopeGenerationPartitions", backfill.ActiveScopeGenerationPartitionsQuery, "", check11986LateralIndexPlan},

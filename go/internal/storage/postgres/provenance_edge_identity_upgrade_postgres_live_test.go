@@ -38,9 +38,10 @@ func TestProvenanceEdgeIdentityUpgradeSeedsCurrentReplayOnceLive(t *testing.T) {
 		runningOwner  = "upgrade-old-reducer"
 		upgradeMarker = "provenance_edge_identity_upgrade_096"
 	)
-	// ApplyBootstrap has already installed 096 in the isolated schema. Remove
-	// its triggers so the fixtures below reproduce rows that existed before the
-	// pre-upgrade hook; executing MigrationSQL recreates the production shape.
+	// The isolated schema carries the final baseline shape (529 retired the
+	// 096 triggers). The fixtures below reproduce rows that existed before
+	// the pre-upgrade hook; replaying the frozen 096 seed recreates the
+	// capability triggers and the one-time replay seed.
 	if _, err := db.ExecContext(ctx, `
 DROP TRIGGER IF EXISTS fact_work_items_require_provenance_edge_identity_insert ON fact_work_items;
 DROP TRIGGER IF EXISTS fact_work_items_require_provenance_edge_identity_update ON fact_work_items;
@@ -102,7 +103,7 @@ DELETE FROM cross_scope_completion_upgrade_markers WHERE marker_name = $1
 		t.Fatalf("reset isolated provenance upgrade marker: %v", err)
 	}
 
-	if err := execBaselineForTest(ctx, db); err != nil {
+	if _, err := db.ExecContext(ctx, provenanceEdgeIdentityUpgrade096SQL); err != nil {
 		t.Fatalf("apply provenance identity upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "pending", false)
@@ -248,7 +249,7 @@ WHERE work_item_id = $1
 	assertCrossScopeConsumerState(t, ctx, db, packageID, "succeeded", false)
 	assertProvenanceIdentityUpgradeRequired(t, ctx, db, packageID, false)
 
-	if err := execBaselineForTest(ctx, db); err != nil {
+	if _, err := db.ExecContext(ctx, provenanceEdgeIdentityUpgrade096SQL); err != nil {
 		t.Fatalf("reapply provenance identity upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "dead_letter", false)

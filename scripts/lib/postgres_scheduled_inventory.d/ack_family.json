@@ -78,7 +78,6 @@
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestCrossScopeCompletionQueueMigrationLifecycleLive",
       "TestCrossScopeCompletionSourceIndexLifecycleLive"
     ]
   },
@@ -91,6 +90,13 @@
       "TestCrossScopeCompletionIdentityActivationRaceReopensConsumerLive",
       "TestCrossScopeCompletionIdentityThenCICDConvergesLive",
       "TestCrossScopeCompletionSuppressesUnchangedIdentityReplayLive"
+    ]
+  },
+  "go/internal/storage/postgres/cross_scope_completion_queue_lifecycle_postgres_live_test.go": {
+    "group": "ack_family",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCrossScopeCompletionQueueMigrationLifecycleLive"
     ]
   },
   "go/internal/storage/postgres/cross_scope_completion_snapshot_postgres_live_test.go": {

@@ -451,9 +451,11 @@ WHERE fact_id = 'row-guard-part:v2' AND domain_family = 'code'`,
 
 func proveRowGuardReplay(t *testing.T, ctx context.Context, exec SQLDB, db *sql.DB) {
 	t.Helper()
-	guard := Definition{Name: "fact_records_container_image_identity_row_guard", SQL: baselineSQLForTest()}
-	// Clear 513's receipt to force re-execution, then prove replay converges.
-	if _, err := db.ExecContext(ctx, `DELETE FROM eshu_schema_migrations WHERE path = $1`, guard.Path); err != nil {
+	// Clear the ledger to force re-execution of the baseline carrying
+	// 513's row guard, then prove replay converges. (Deleting only the
+	// 001 receipt would leave a lone 003 receipt, which the adoption
+	// guard reads as a pre-squash ledger and refuses.)
+	if _, err := db.ExecContext(ctx, `DELETE FROM eshu_schema_migrations`); err != nil {
 		t.Fatalf("clear 513 tracking for replay: %v", err)
 	}
 	if err := ApplyBootstrap(ctx, exec); err != nil {

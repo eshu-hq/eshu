@@ -95,7 +95,7 @@ func assertMigration529DropsTruncatedStatementTriggers(t *testing.T, ctx context
 			t.Fatalf("seed 75-char statement trigger %q: %v", stmt, err)
 		}
 	}
-	if err := execBaselineForTest(ctx, conn); err != nil {
+	if _, err := conn.ExecContext(ctx, migration529SQL); err != nil {
 		t.Fatalf("apply 529 against 75-char truncated statement triggers: %v", err)
 	}
 	var remaining int

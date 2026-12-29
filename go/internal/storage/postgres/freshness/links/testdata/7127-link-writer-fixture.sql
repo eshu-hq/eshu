@@ -57,8 +57,8 @@ LANGUAGE sql STABLE AS $$
   FROM (VALUES (3, 301), (4, 401)) hv(h, lo), generate_series(lo, lo + 59) f
   WHERE g >= h
   UNION ALL
-  SELECT CASE WHEN d = 40001 THEN CASE WHEN g = 1 THEN 'kindflip_b' ELSE 'kindflip_a' END
-              ELSE (ARRAY['documentation_link','documentation_section','terraform_block','kubernetes_resource'])[d % 4 + 1] END,
+  SELECT CASE WHEN d = 40001 THEN CASE WHEN g = 1 THEN 'documentation_link' ELSE 'documentation_section' END
+              ELSE (ARRAY['documentation_link','documentation_section','terraform_state_resource','kubernetes_live.pod_template'])[d % 4 + 1] END,
          'fact:' || md5('d' || d), fpath(f),
          CASE WHEN r = 1 THEN jsonb_build_object('ref', d, 'body', repeat(md5('b' || d), 17))
               ELSE jsonb_build_object('ref', d, 'dup', 2, 'x', CASE WHEN d <= 30100 THEN 'x' || least(g, 2) ELSE 'x' END) END,
@@ -83,7 +83,7 @@ LANGUAGE sql STABLE AS $$
   FROM p, truth(sc, p.g, nf, ne, nd) t WHERE p.t IN ('F', 'O')
   UNION ALL
   -- full-gen tombstones (F1, F2): the 320 retired fact keys
-  SELECT (ARRAY['documentation_link','documentation_section','terraform_block','kubernetes_resource'])[d % 4 + 1],
+  SELECT (ARRAY['documentation_link','documentation_section','terraform_state_resource','kubernetes_live.pod_template'])[d % 4 + 1],
          'fact:' || md5('d' || d), fpath((d - 1) % nf + 1), '{}'::jsonb, 1, true
   FROM p, generate_series(10000 + p.g * 1000 + 1, 10000 + p.g * 1000 + 320) d WHERE p.t = 'F' AND p.g IN (1, 2)
   UNION ALL
@@ -139,6 +139,10 @@ SET work_mem = '2GB';
 INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, collector_kind,
                           source_confidence, source_system, source_fact_key, source_uri, observed_at, ingested_at,
                           is_tombstone, payload)
+-- Every fixture kind above is a registered fact kind: the baseline
+-- partition CHECK (domain_family = fact_domain_family(fact_kind))
+-- rejects synthetic kinds outright, so fact_domain_family(kind) is
+-- both the insert value and the constraint proof.
 SELECT md5(gen || '|' || k || '|' || dup || '|' || tomb) || md5(k || gen || dup), scope_id, gen, kind, fact_domain_family(kind), k, 'git',
        'observed', 'git', k, uri, now(), now(), tomb, payload
 FROM (

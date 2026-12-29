@@ -57,44 +57,6 @@ func openFactDomainFamilyLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	return ctx, db
 }
 
-// applyPre515BootstrapWithoutContentSearchIndexes bootstraps the deferred
-// v1 baseline (001_baseline.deferred.sql, without the content trigram
-// indexes) on an isolated test schema, then drops the NOT NULL on
-// fact_records.domain_family to simulate the pre-515 nullable shape that
-// NULL-row proofs need. Wave 2A retired the per-file 001..514 prefix slice;
-// the deferred baseline plus the DROP NOT NULL reproduces the same
-// starting catalog state for those proofs. Public-only definitions are
-// skipped on isolated test schemas exactly as the production bootstrap
-// does.
-func applyPre515BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.Context, db *sql.DB) {
-	t.Helper()
-	kept := make([]postgres.Definition, 0, 512)
-	for _, def := range postgres.BootstrapDefinitionsWithoutContentSearchIndexes() {
-		if def.PublicOnly {
-			continue
-		}
-		kept = append(kept, def)
-	}
-	if err := postgres.ApplyDefinitions(ctx, postgres.SQLDB{DB: db}, kept); err != nil {
-		t.Fatalf("apply deferred baseline definitions: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records ALTER COLUMN domain_family DROP NOT NULL`); err != nil {
-		t.Fatalf("drop domain_family NOT NULL for pre-515 simulation: %v", err)
-	}
-	var notNullExists bool
-	if err := db.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM pg_constraint
-			WHERE conrelid = 'fact_records'::regclass
-			  AND conname = 'fact_records_domain_family_not_null'
-		)`).Scan(&notNullExists); err != nil {
-		t.Fatalf("probe 515 constraint absence: %v", err)
-	}
-	if notNullExists {
-		t.Fatal("fact_records_domain_family_not_null exists after pre-515 simulation, want absent")
-	}
-}
-
 // applyPre522BootstrapWithoutContentSearchIndexes re-applies the deferred
 // v1 baseline definitions (without content trigram indexes). Wave 2A
 // retired the pre-524 heap prefix: fact_records ships partitioned in the
@@ -121,6 +83,29 @@ func applyPre522BootstrapWithoutContentSearchIndexes(t *testing.T, ctx context.C
 	if relkind != "p" {
 		t.Fatalf("live fact_records relkind = %q after deferred baseline, want partitioned 'p'", relkind)
 	}
+}
+
+// requireSQLStateAny is requireSQLState accepting any of wantCodes. PG18
+// routes a NULL partition-key insert on partitioned fact_records before
+// the parent NOT NULL check, so the same fail-closed write surfaces as
+// 23514 (no partition) on the baseline catalog and 23502 (not-null
+// violation) on a heap catalog; proofs accept either fail-closed code.
+func requireSQLStateAny(t *testing.T, err error, label string, wantCodes ...string) *pgconn.PgError {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("%s: got nil error, want SQLSTATE %v", label, wantCodes)
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		t.Fatalf("%s: error %T (%v) is not *pgconn.PgError (want SQLSTATE %v)", label, err, err, wantCodes)
+	}
+	for _, wantCode := range wantCodes {
+		if pgErr.Code == wantCode {
+			return pgErr
+		}
+	}
+	t.Fatalf("%s: SQLSTATE = %s (%s), want %v", label, pgErr.Code, pgErr.Message, wantCodes)
+	return pgErr
 }
 
 func requireSQLState(t *testing.T, err error, wantCode, label string) *pgconn.PgError {
@@ -337,14 +322,19 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 		return err
 	}
 
-	// (a) NULL domain_family fails closed with SQLSTATE 23502 on the
-	// 515/516 NOT NULL constraint (old-binary NULL writes no longer
-	// insert) and persists zero rows.
+	// (a) NULL domain_family fails closed: PG18 routes the partitioned
+	// parent before the NOT NULL check, so the baseline catalog surfaces
+	// 23514 (no partition for the NULL key) where a heap catalog surfaces
+	// 23502 on the 515/516 NOT NULL constraint. Either fail-closed code
+	// persists zero rows; the column itself is NOT NULL (partitioned PK).
 	nullInsertErr := insertFact("fact-null-compat", "collector-aws-cloud.record", nil)
-	nullInsertPG := requireSQLState(t, nullInsertErr, "23502", "INSERT with domain_family = NULL")
-	if nullInsertPG.TableName != "fact_records" || nullInsertPG.ColumnName != "domain_family" {
+	nullInsertPG := requireSQLStateAny(t, nullInsertErr, "INSERT with domain_family = NULL", "23502", "23514")
+	if nullInsertPG.Code == "23502" && (nullInsertPG.TableName != "fact_records" || nullInsertPG.ColumnName != "domain_family") {
 		t.Fatalf("NULL insert error = (table=%q, column=%q), want (fact_records, domain_family)",
 			nullInsertPG.TableName, nullInsertPG.ColumnName)
+	}
+	if !readNotNullConvalidated(t, ctx, db) {
+		t.Fatal("fact_records.domain_family attnotnull = false, want true on the baseline catalog")
 	}
 	var nullRowCount int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fact_records WHERE fact_id = 'fact-null-compat'`).Scan(&nullRowCount); err != nil || nullRowCount != 0 {
@@ -382,7 +372,9 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	requireSQLState(t, unknownErr, "22023", "INSERT unknown fact_kind with non-null domain_family")
 
 	// (e) UPDATE enforcing the same contract on a matching row, plus
-	// UPDATE SET domain_family = NULL failing closed with 23502.
+	// UPDATE SET domain_family = NULL failing closed (23502 not-null on
+	// a heap catalog, 23514 no-partition routing on the partitioned
+	// baseline).
 	if err := insertFact("fact-update-compat", "collector-aws-cloud.record", "cloud_infra"); err != nil {
 		t.Fatalf("INSERT fact-update-compat failed: %v", err)
 	}
@@ -391,8 +383,8 @@ func TestFactDomainFamilySQLParityAndConstraintLive(t *testing.T) {
 	requireSQLState(t, updateBadErr, "23514", "UPDATE mismatched domain_family")
 	_, updateNullErr := db.ExecContext(ctx, `
 		UPDATE fact_records SET domain_family = NULL WHERE fact_id = 'fact-update-compat'`)
-	updateNullPG := requireSQLState(t, updateNullErr, "23502", "UPDATE domain_family = NULL")
-	if updateNullPG.TableName != "fact_records" || updateNullPG.ColumnName != "domain_family" {
+	updateNullPG := requireSQLStateAny(t, updateNullErr, "UPDATE domain_family = NULL", "23502", "23514")
+	if updateNullPG.Code == "23502" && (updateNullPG.TableName != "fact_records" || updateNullPG.ColumnName != "domain_family") {
 		t.Fatalf("NULL update error = (table=%q, column=%q), want (fact_records, domain_family)",
 			updateNullPG.TableName, updateNullPG.ColumnName)
 	}

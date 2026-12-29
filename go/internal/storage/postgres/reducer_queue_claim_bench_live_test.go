@@ -287,8 +287,11 @@ func createReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor
 	if _, err := database.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
 		return fmt.Errorf("create schema: %w", err)
 	}
-	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := database.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		return fmt.Errorf("set search_path: %w", err)
+	}
+	if _, err := database.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		return fmt.Errorf("install pg_trgm: %w", err)
 	}
 	return applyReducerClaimBenchmarkSchema(ctx, database)
 }

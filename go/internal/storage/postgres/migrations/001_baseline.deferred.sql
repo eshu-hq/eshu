@@ -19076,4 +19076,23 @@ WHERE singleton = TRUE AND state <> 'ready' AND eshu_content_substring_indexes_v
 DO $baseline_guard$ DECLARE lv bigint; ic boolean; BEGIN SELECT last_value, is_called INTO lv, ic FROM container_image_identity_activation_epoch_seq; IF NOT ic OR lv < 2 THEN PERFORM setval('container_image_identity_activation_epoch_seq', 2, true); END IF; END $baseline_guard$;
 DO $baseline_guard$ DECLARE lv bigint; ic boolean; BEGIN SELECT last_value, is_called INTO lv, ic FROM supply_chain_impact_winners_dirty_log_seq_seq; IF NOT ic OR lv < 1 THEN PERFORM setval('supply_chain_impact_winners_dirty_log_seq_seq', 1, true); END IF; END $baseline_guard$;
 
+-- Revoke PUBLIC privileges stripped by pg_dump --no-privileges: the
+-- pre-squash migrations revoked PUBLIC access on these SECURITY
+-- DEFINER trigger functions (and the two authority tables) after
+-- creation; the dump-time default would otherwise grant EXECUTE on
+-- every function to PUBLIC.
+REVOKE ALL ON FUNCTION advisory_catalog_capture_generation_change() FROM PUBLIC;
+REVOKE ALL ON FUNCTION advisory_catalog_capture_scope_change() FROM PUBLIC;
+REVOKE ALL ON FUNCTION advisory_catalog_generation_has_facts(TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION advisory_catalog_scope_has_rollup_keys(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION changed_since_cleanup_deleted_scopes() FROM PUBLIC;
+REVOKE ALL ON FUNCTION domain_readiness_gates_on_phase_delete() FROM PUBLIC;
+REVOKE ALL ON FUNCTION domain_readiness_gates_on_phase_insert() FROM PUBLIC;
+REVOKE ALL ON FUNCTION domain_readiness_gates_on_phase_update() FROM PUBLIC;
+REVOKE ALL ON FUNCTION generation_retention_row_count_cache_cleanup() FROM PUBLIC;
+REVOKE ALL ON FUNCTION supply_chain_impact_winners_capture_activation() FROM PUBLIC;
+REVOKE ALL ON FUNCTION supply_chain_impact_winners_capture_scope_delete() FROM PUBLIC;
+REVOKE ALL ON owned_target_slot_progress FROM PUBLIC;
+REVOKE ALL ON scanner_image_discovery_cursors FROM PUBLIC;
+
 SET check_function_bodies = true;

@@ -29,7 +29,7 @@ import (
 // an existing line: a shipped migration's bytes are immutable once applied to
 // any real database. Widen it through a new guarded migration instead.
 var migrationShippedChecksums = map[string]string{
-	"001_baseline.sql":                                 "21ea71786848f2ff0163d5d35164c91c58c6cfbd9a6c04eebe1285d3358347db",
+	"001_baseline.sql":                                 "8b5f8e6de348a9717ed9f1987624060f85cab897c455d080bc76893e95d2a949",
 	"002_baseline_public_only.sql":                     "489c9573b64f96ac9ca7c12becd1f019a49e6f84eba54b837bb119627dc6b0ba",
 	"003_kubernetes_live_object_ownership_current.sql": "b992ddec0c3868ab3cc357a3f86bee4784036de2b29003f79b5dbb3447861938",
 }

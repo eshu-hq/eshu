@@ -74,7 +74,7 @@ ANALYZE shared_projection_intents;
 		t.Fatalf("seed populated intents: %v", err)
 	}
 
-	definition := Definition{Name: "shared_projection_generation_pending_index", SQL: baselineSQLForTest()}
+	definition := baselineIndexDefinitionForTest(t, "shared_projection_intents_generation_pending_idx")
 	for pass := 1; pass <= 2; pass++ {
 		if err := ApplyDefinitions(ctx, SQLDB{DB: db}, []Definition{definition}); err != nil {
 			t.Fatalf("apply migration pass %d: %v", pass, err)

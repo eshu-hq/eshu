@@ -4,11 +4,8 @@
 package inventory_test
 
 import (
-	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
@@ -70,7 +67,6 @@ VALUES ('repo-old', now() - interval '2 minutes'), ('repo-new', now())`); err !=
 	t.Run("migration_540_fences_unbackfilled_infra_repos", func(t *testing.T) {
 		sqlDB, ctx := isolatedDB(t)
 		database := postgres.SQLDB{DB: sqlDB}
-		migSQL := baselineSQLForTest()
 
 		// Simulate pre-109 data: content_entities rows written without creating
 		// infra_resource_entities rows or dirty marks (derive-aware session skips
@@ -78,7 +74,7 @@ VALUES ('repo-old', now() - interval '2 minutes'), ('repo-new', now())`); err !=
 		putContent(t, ctx, sqlDB, "repo-unbackfilled", contentRow{"e-tf", "main.tf", "TerraformResource", "aws_s3_bucket.logs", `{"provider":"aws"}`})
 		putContent(t, ctx, sqlDB, "repo-code-only", contentRow{"e-go", "main.go", "Function", "main", `{}`})
 
-		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
+		if _, err := sqlDB.ExecContext(ctx, infraResourceEntitiesFence540SQL); err != nil {
 			t.Fatalf("run migration 540 (skipped-hop): %v", err)
 		}
 		ready, err := inventory.ReadModelReady(ctx, database)
@@ -116,7 +112,7 @@ VALUES ('infra_resource_entities_v1', now())`); err != nil {
 			t.Fatalf("seed v1 marker: %v", err)
 		}
 		putContent(t, ctx, sqlDB, "repo-unbackfilled", contentRow{"e-tf-mod", "mod.tf", "TerraformModule", "vpc", `{}`})
-		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
+		if _, err := sqlDB.ExecContext(ctx, infraResourceEntitiesFence540SQL); err != nil {
 			t.Fatalf("run migration 540 (v1-only marker): %v", err)
 		}
 		if !isDirty(t, ctx, sqlDB, "repo-unbackfilled") {
@@ -134,7 +130,7 @@ VALUES ('infra_resource_entities_v2', now())`); err != nil {
 			t.Fatalf("seed v2 marker: %v", err)
 		}
 		putContent(t, ctx, sqlDB, "repo-marked-skip", contentRow{"e-k8s", "deploy.yaml", "K8sResource", "web", `{}`})
-		if _, err := sqlDB.ExecContext(ctx, migSQL); err != nil {
+		if _, err := sqlDB.ExecContext(ctx, infraResourceEntitiesFence540SQL); err != nil {
 			t.Fatalf("run migration 540 (v2 marker present): %v", err)
 		}
 		if isDirty(t, ctx, sqlDB, "repo-marked-skip") {
@@ -143,18 +139,51 @@ VALUES ('infra_resource_entities_v2', now())`); err != nil {
 	})
 }
 
-// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
-// Wave 2A squash: tests that asserted on a single pre-squash migration
-// file now assert on the final baseline shape instead.
-func baselineSQLForTest() string {
-	var sb strings.Builder
-	for _, def := range migrations.BootstrapDefinitions() {
-		sb.WriteString(def.SQL)
-		sb.WriteByte('\n')
-	}
-	return sb.String()
-}
-
-// baselineStatementsForTest returns the non-PublicOnly baseline
-// statements for exec fixtures that used to stitch minimal schemas from
-// individual pre-squash migration files.
+// infraResourceEntitiesFence540SQL is the frozen pre-squash 540
+// upgrade-safety fence, replayed verbatim below (Wave 2A folded 540
+// into 001_baseline.sql, whose clean-baseline rows are already
+// backfilled, so applying the baseline never fences unbackfilled
+// pre-109 rows). The label array must equal inventory.Labels.
+const infraResourceEntitiesFence540SQL = `
+INSERT INTO infra_resource_entity_dirty_repos (repo_id, marked_at)
+SELECT DISTINCT ce.repo_id, now()
+FROM content_entities AS ce
+WHERE ce.entity_type = ANY (ARRAY[
+    'K8sResource',
+    'KustomizeOverlay',
+    'TerraformResource',
+    'TerraformModule',
+    'TerraformVariable',
+    'TerraformOutput',
+    'TerraformDataSource',
+    'TerraformProvider',
+    'TerraformLocal',
+    'TerraformBackend',
+    'TerraformImport',
+    'TerraformMovedBlock',
+    'TerraformRemovedBlock',
+    'TerraformCheck',
+    'TerraformLockProvider',
+    'TerraformBlock',
+    'TerragruntConfig',
+    'TerragruntDependency',
+    'CloudFormationResource',
+    'ArgoCDApplication',
+    'ArgoCDApplicationSet',
+    'CrossplaneXRD',
+    'CrossplaneComposition',
+    'HelmChart',
+    'HelmValues'
+]::text[])
+  AND NOT EXISTS (
+      SELECT 1
+      FROM infra_resource_entity_backfill_markers
+      WHERE marker_name = 'infra_resource_entities_v2'
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM infra_resource_entities AS ire
+      WHERE ire.entity_id = ce.entity_id
+  )
+ON CONFLICT (repo_id) DO NOTHING;
+`
