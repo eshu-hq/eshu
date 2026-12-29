@@ -20,12 +20,8 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
-// TestRetirementRetractPlanClassifiesEveryDomain is the closed-table
-// firewall: it iterates the reducer domain registry in both directions,
-// so a domain added later fails here until someone classifies its 2c
-// retraction. It is the same shape as
-// TestWholeScopeRetractDomainsCoversFencedSet: the silent direction (a
-// domain the runner would skip) is the one worth a test.
+// TestRetirementRetractPlanClassifiesEveryDomain iterates the domain
+// registries in both directions so any new domain fails until classified.
 func TestRetirementRetractPlanClassifiesEveryDomain(t *testing.T) {
 	t.Parallel()
 
@@ -36,12 +32,8 @@ func TestRetirementRetractPlanClassifiesEveryDomain(t *testing.T) {
 	for _, domain := range reducercontract.ProjectionDomains() {
 		union[domain] = struct{}{}
 	}
-	// DomainSearchVectorBuild is a real projection-work domain with its own
-	// runner (searchvector/) that neither registry lists: KnownDomains
-	// omits it and ProjectionDomains omits it despite the "complete set"
-	// contract. The retirement table classifies it anyway; adding it to a
-	// registry is a capability-surface change left for a follow-up (P2
-	// candidate), not this lane.
+	// DomainSearchVectorBuild is classified in the retirement table even though
+	// neither KnownDomains nor ProjectionDomains lists it yet.
 	union[reducercontract.DomainSearchVectorBuild] = struct{}{}
 	if len(union) == 0 {
 		t.Fatal("domain union is empty; the comparison below would pass having checked nothing")
@@ -278,9 +270,8 @@ var contractConstsOnce sync.Once
 // package, keyed by Go identifier.
 var contractConstsCache map[string]string
 
-// contractStringConsts returns the reducer contract package's string
-// constants, parsed once. Test failures here name the parse error; the
-// lease-domain assertions never run on a half-read table.
+// contractStringConsts parses string constants from reducer/contract and
+// contract/domain once for selector and alias resolution.
 func contractStringConsts() map[string]string {
 	contractConstsOnce.Do(func() {
 		contractConstsCache = make(map[string]string)
@@ -288,36 +279,39 @@ func contractStringConsts() map[string]string {
 		if !ok {
 			return
 		}
-		dir := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "contract"))
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-		for _, entry := range entries {
-			name := entry.Name()
-			if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-				continue
-			}
-			fset := token.NewFileSet()
-			parsed, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		base := filepath.Dir(file)
+		dirs := []string{filepath.Join(base, "..", "contract"), filepath.Join(base, "..", "..", "contract", "domain")}
+		for _, dir := range dirs {
+			entries, err := os.ReadDir(filepath.Clean(dir))
 			if err != nil {
 				continue
 			}
-			for _, decl := range parsed.Decls {
-				generic, ok := decl.(*ast.GenDecl)
-				if !ok || generic.Tok != token.CONST {
+			for _, entry := range entries {
+				name := entry.Name()
+				if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 					continue
 				}
-				for _, spec := range generic.Specs {
-					value, ok := spec.(*ast.ValueSpec)
-					if !ok || len(value.Names) != 1 || len(value.Values) != 1 {
+				fset := token.NewFileSet()
+				parsed, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+				if err != nil {
+					continue
+				}
+				for _, decl := range parsed.Decls {
+					generic, ok := decl.(*ast.GenDecl)
+					if !ok || generic.Tok != token.CONST {
 						continue
 					}
-					literal, ok := value.Values[0].(*ast.BasicLit)
-					if !ok || literal.Kind != token.STRING {
-						continue
+					for _, spec := range generic.Specs {
+						value, ok := spec.(*ast.ValueSpec)
+						if !ok || len(value.Names) != 1 || len(value.Values) != 1 {
+							continue
+						}
+						literal, ok := value.Values[0].(*ast.BasicLit)
+						if !ok || literal.Kind != token.STRING {
+							continue
+						}
+						contractConstsCache[value.Names[0].Name] = strings.Trim(literal.Value, `"`)
 					}
-					contractConstsCache[value.Names[0].Name] = strings.Trim(literal.Value, `"`)
 				}
 			}
 		}
