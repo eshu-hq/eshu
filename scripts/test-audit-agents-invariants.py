@@ -18,7 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "lib"))
 
-from agents_audit import classify, corpus, graph, ledger, shared, validate  # noqa: E402
+from agents_audit import classify, corpus, exceptions, graph, ledger, shared, validate  # noqa: E402
 from agents_audit.testkit import (  # noqa: E402
     BAN_PARENT, BAN_SIBLING, EXCEPTIONS, FAILURES, GRAPH, IMPORTS, LEDGER, REPEATED, TIER,
     check, cluster, drop_first, fixture, git, mutate, prefix_first, read, rows, run, set_disposition, write,
@@ -292,6 +292,19 @@ def shared_cases(root: str, rev: str) -> None:
            members=(("go/internal/store/zeta", agents, "Do not register tools"),))
 
 
+def move_cases() -> None:
+    same = exceptions._same_package_dir
+    check("evidence dir equals importer", same("go/cmd/ifa", "go/cmd/ifa"))
+    check("evidence accepts the go/tools move (pre-move evidence)",
+          same("go/cmd/ifa", "go/tools/cmd/ifa"))
+    check("evidence accepts the go/tools move (post-move evidence)",
+          same("go/tools/cmd/ifa", "go/cmd/ifa"))
+    check("evidence rejects an unrelated directory",
+          not same("go/cmd/other", "go/tools/cmd/ifa"))
+    check("evidence rejects a tools-suffix lookalike",
+          not same("go/tools/cmd/ifa", "go/tools/cmd/ifaa"))
+
+
 def committed_cases() -> None:
     """The four import rules named on #12036 at 17:57Z must stay in the ledger."""
     path = os.path.join(os.path.dirname(HERE), LEDGER)
@@ -342,6 +355,7 @@ def main() -> int:
     reason_cases()
     member_cases()
     scope_cases()
+    move_cases()
     committed_cases()
     root, rev = fixture()
 

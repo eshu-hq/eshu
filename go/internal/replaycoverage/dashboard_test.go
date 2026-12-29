@@ -185,3 +185,17 @@ func TestRenderDashboardOmitsEmptyLanguageScoreboard(t *testing.T) {
 		t.Error("empty language scoreboard must be omitted, not rendered")
 	}
 }
+
+// TestDashboardGeneratedMarkerNamesToolsCommand pins the refresh command in
+// the generated-dashboard marker: replay-coverage-gate lives in the nested
+// go/tools module (#13507), so the marker must not send contributors to
+// the vacated go/cmd path.
+func TestDashboardGeneratedMarkerNamesToolsCommand(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(DashboardGeneratedMarker, "cd go/tools && go test ./cmd/replay-coverage-gate/ -update-dashboard") {
+		t.Fatalf("DashboardGeneratedMarker = %q, want the go/tools refresh command", DashboardGeneratedMarker)
+	}
+	if strings.Contains(DashboardGeneratedMarker, "cd go &&") {
+		t.Fatalf("DashboardGeneratedMarker still names the vacated go/cmd path: %q", DashboardGeneratedMarker)
+	}
+}
