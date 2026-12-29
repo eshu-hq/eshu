@@ -33,15 +33,18 @@ const (
 	LaneQueueRetry    = faultscript.LaneQueueRetry
 )
 
-// Fault-script schema types owned by go/internal/storage/cypher/fault/script
-// and aliased here so faultreplay callers share the exact same types without
-// duplicating schema definitions.
-type (
-	Script  = faultscript.Script
-	FaultOp = faultscript.FaultOp
-	Trigger = faultscript.Trigger
-	Target  = faultscript.Target
-)
+// Script aliases faultscript.Script so faultreplay callers share the core
+// fault-script schema owned by go/internal/storage/cypher/fault/script.
+type Script = faultscript.Script
+
+// FaultOp aliases faultscript.FaultOp from go/internal/storage/cypher/fault/script.
+type FaultOp = faultscript.FaultOp
+
+// Trigger aliases faultscript.Trigger from go/internal/storage/cypher/fault/script.
+type Trigger = faultscript.Trigger
+
+// Target aliases faultscript.Target from go/internal/storage/cypher/fault/script.
+type Target = faultscript.Target
 
 // Parse decodes fault-script JSON bytes into a validated Script.
 func Parse(data []byte) (Script, error) {
@@ -52,7 +55,7 @@ func Parse(data []byte) (Script, error) {
 	return s, nil
 }
 
-// Load reads a fault script from path and parses it with Parse.
+// Load reads a fault script from path and delegates decoding to faultscript.Load.
 func Load(path string) (Script, error) {
 	s, err := faultscript.Load(path)
 	if err != nil {
