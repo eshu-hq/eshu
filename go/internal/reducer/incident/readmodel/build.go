@@ -180,11 +180,14 @@ func scheduleReferenceTime(env facts.Envelope, v incidentv1.ObservedPagerDutySch
 	return time.Time{}
 }
 
-// normalizeCurrentOnCalls drops expired shifts and collapses identical
-// responder entries, preserving first-occurrence order (#13513). The
-// dedupe key covers every OnCallEntry identity field (the schedule is the
-// shared entity context). An entry whose End is empty or unparseable is
-// kept: only a parsed End strictly before ref proves expiry.
+// normalizeCurrentOnCalls drops shifts already expired at ref and collapses
+// duplicate responder entries on (user, escalation_level, start, end) within
+// the schedule, preserving first-occurrence order (#13513). EscalationPolicyID
+// is deliberately excluded from the dedupe key: PagerDuty /oncalls emits one
+// entry per escalation policy referencing the same schedule, so the same
+// responder, level, and window would otherwise duplicate. An entry whose End is
+// empty or unparseable is kept: only a parsed End strictly before ref proves
+// expiry.
 func normalizeCurrentOnCalls(entries []incidentv1.OnCallEntry, ref time.Time) []incidentv1.OnCallEntry {
 	if len(entries) == 0 {
 		return nil
@@ -201,9 +204,11 @@ func normalizeCurrentOnCalls(entries []incidentv1.OnCallEntry, ref time.Time) []
 		if e.EscalationLevel != nil {
 			level = strconv.Itoa(*e.EscalationLevel)
 		}
+		userKey := firstNonBlank(deref(e.UserID), deref(e.DisplayName))
 		key := strings.Join([]string{
-			deref(e.UserID), deref(e.DisplayName), level,
-			deref(e.EscalationPolicyID), deref(e.Start), deref(e.End),
+			userKey, level,
+			canonicalOnCallTime(deref(e.Start)),
+			canonicalOnCallTime(deref(e.End)),
 		}, "\x00")
 		if _, dup := seen[key]; dup {
 			continue
@@ -215,6 +220,13 @@ func normalizeCurrentOnCalls(entries []incidentv1.OnCallEntry, ref time.Time) []
 		return nil
 	}
 	return out
+}
+
+func canonicalOnCallTime(raw string) string {
+	if parsed := parseRFC3339(raw); parsed != nil {
+		return parsed.UTC().Format(time.RFC3339Nano)
+	}
+	return raw
 }
 
 func buildObservedServiceDependency(env facts.Envelope, v incidentv1.ObservedPagerDutyServiceDependency) pgpd.Entity {

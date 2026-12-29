@@ -24,6 +24,9 @@ See `doc.go` for the package contract.
 
 - Emits handler execution metrics, structured logs, and GCP materialization
   counters/histograms via `internal/telemetry` and `pkg/log`.
+- Normalizes `region` on AWS, GCP, and Azure `:CloudResource` node rows with
+  lowercase + trim (`normalizeToken`) so region facets collapse case variants
+  while keeping empty regions blank.
 - Publishes `canonical_nodes_committed` and endpoint-presence milestones so
   downstream relationship and secrets/IAM domains wait safely on committed
   cloud nodes.

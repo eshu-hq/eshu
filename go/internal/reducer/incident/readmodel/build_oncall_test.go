@@ -92,3 +92,60 @@ func TestBuildObservedSchedulePreservesDistinctOnCalls(t *testing.T) {
 		t.Fatalf("distinct entries len = %d, want 4 preserved", len(got))
 	}
 }
+
+func TestBuildObservedScheduleDedupesAcrossPoliciesAndTimestampOffsets(t *testing.T) {
+	t.Parallel()
+	ref := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	env := facts.Envelope{FencingToken: 9, ObservedAt: ref}
+	pol1 := onCall("PU1", "Alice", 1, "2026-12-01T08:00:00Z", "2026-12-01T16:00:00Z")
+	pol2 := incidentv1.OnCallEntry{
+		UserID: ptr("PU1"), DisplayName: ptr("Alice"),
+		EscalationLevel: ptr(1), EscalationPolicyID: ptr("PPOL2"),
+		Start: ptr("2026-12-01T08:00:00+00:00"), End: ptr("2026-12-01T11:00:00-05:00"),
+	}
+	entity, _ := buildObservedSchedule(env, incidentv1.ObservedPagerDutySchedule{
+		Provider: "pagerduty", ScheduleID: "PSCH4",
+		CurrentOnCalls: []incidentv1.OnCallEntry{pol1, pol2},
+	})
+	got := currentOnCalls(t, entity.MetadataSummary)
+	if len(got) != 1 {
+		t.Fatalf("multi-policy duplicate len = %d (%+v), want 1", len(got), got)
+	}
+	if got[0].EscalationPolicyID == nil || *got[0].EscalationPolicyID != "PPOL1" {
+		t.Fatalf("kept policy = %v, want first occurrence PPOL1", got[0].EscalationPolicyID)
+	}
+}
+
+func TestBuildObservedScheduleReferenceTimeFallbackAndZeroRef(t *testing.T) {
+	t.Parallel()
+	t.Run("falls back to schedule observed_at", func(t *testing.T) {
+		t.Parallel()
+		entity, _ := buildObservedSchedule(facts.Envelope{FencingToken: 9}, incidentv1.ObservedPagerDutySchedule{
+			Provider:   "pagerduty",
+			ScheduleID: "PSCH5",
+			ObservedAt: ptr("2026-12-01T10:00:00Z"),
+			CurrentOnCalls: []incidentv1.OnCallEntry{
+				onCall("PU1", "Alice", 1, "2026-12-01T08:00:00Z", "2026-12-01T16:00:00Z"),
+				onCall("PU2", "Bob", 1, "2026-11-30T08:00:00Z", "2026-12-01T09:00:00Z"),
+			},
+		})
+		got := currentOnCalls(t, entity.MetadataSummary)
+		if len(got) != 1 || got[0].UserID == nil || *got[0].UserID != "PU1" {
+			t.Fatalf("fallback observed_at got %+v, want only PU1", got)
+		}
+	})
+
+	t.Run("zero reference skips expiry but still dedupes", func(t *testing.T) {
+		t.Parallel()
+		old := onCall("PU2", "Bob", 1, "2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z")
+		entity, _ := buildObservedSchedule(facts.Envelope{FencingToken: 9}, incidentv1.ObservedPagerDutySchedule{
+			Provider:       "pagerduty",
+			ScheduleID:     "PSCH6",
+			CurrentOnCalls: []incidentv1.OnCallEntry{old, old},
+		})
+		got := currentOnCalls(t, entity.MetadataSummary)
+		if len(got) != 1 {
+			t.Fatalf("zero-ref dedupe len = %d (%+v), want 1", len(got), got)
+		}
+	})
+}
