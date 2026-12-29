@@ -167,6 +167,11 @@ type Service struct {
 	Committer    Committer
 	DeadLetters  GenerationDeadLetterSink // optional durable quarantine for commit failures
 	PollInterval time.Duration
+	// MaxConsecutiveQuarantines caps how many generations in a row may be
+	// quarantined (QuarantinableError, dead-lettered) before Run stops with
+	// ErrQuarantineCircuitOpen. Zero or negative means
+	// DefaultMaxConsecutiveQuarantines.
+	MaxConsecutiveQuarantines int
 	// AfterBatchDrained runs once after the current source batch is exhausted,
 	// via a real commit or the AfterEmptyBatchDrained escape (see shouldDrain
 	// in Run). Its bool arg, hasCommitted, is true when a real commit landed
@@ -235,6 +240,9 @@ func (s Service) Run(ctx context.Context) error {
 	// the documented idle-shard stall: an idle shard joins an epoch a peer
 	// opened instead of stranding it.
 	startupMaintenanceEscapeUsed := false
+	// consecutiveQuarantines counts back-to-back quarantined generations; any
+	// non-refused commit resets it (see service_quarantine.go).
+	consecutiveQuarantines := 0
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -329,6 +337,18 @@ func (s Service) Run(ctx context.Context) error {
 				}
 				continue
 			}
+			// A quarantinable failure belongs to this repository alone:
+			// dead-letter it and move straight to the next generation, up to
+			// the consecutive cap. IsQuarantinable is false whenever any
+			// infrastructure error rides along, so those stay fatal.
+			if !retryable && IsQuarantinable(commitErr) && s.DeadLetters != nil && storeErr == nil {
+				consecutiveQuarantines++
+				s.recordQuarantine(observation.Context, collected, commitErr, consecutiveQuarantines)
+				if consecutiveQuarantines > s.maxConsecutiveQuarantines() {
+					return s.quarantineTrip(observation.Context, commitErr, consecutiveQuarantines)
+				}
+				continue
+			}
 			return terminal
 		}
 		// A refused generation was rolled back: it replays nothing, counts no
@@ -339,6 +359,7 @@ func (s Service) Run(ctx context.Context) error {
 				return err
 			}
 			committedSinceDrain = true
+			consecutiveQuarantines = 0
 		}
 		s.endCollectorObserve(observation, nil)
 	}

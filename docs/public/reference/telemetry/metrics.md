@@ -183,6 +183,11 @@ failure counts in both). The counter
 `acknowledged`, `duplicate`, `refused`) counts acknowledgement requests on the
 API.
 
+`eshu_dp_collector_generation_quarantined_total` (labels `collector_kind`, closed
+`failure_class`: `terminal_failure`, `missing_terminal`, `frame_too_large`,
+`invalid_frame`, `process_exit`, `other`) counts generations dead-lettered and
+skipped because one repository failed; over 10 in a row stops the collector.
+
 The workflow coordinator repairs the typed `collector_instances` projection the
 satellite collector-failure reader uses in place of `configuration`.
 `eshu_dp_collector_instance_projection_repair_passes_total` (label `outcome`:

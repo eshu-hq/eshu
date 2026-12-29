@@ -47,7 +47,11 @@ pure-Go (`CGO_ENABLED=0`) with zero `internal/parser`, `tree-sitter`, or
   needed by the satellite. Callers that request satellite-managed remote clones
   pass `CollectRequest.Credentials` exclusively via stdin JSON (never argv,
   never env, never logged), and captured satellite stderr passes through
-  `SanitizeStderr` to redact URL userinfo and token-like patterns before
+  `SanitizeStderr` to redact URL userinfo and token-like patterns (the whole
+  text is redacted first, then cut to a head plus a larger tail joined by a
+  `… [N bytes truncated] …` marker; error details use a 1024-byte budget; the
+  capture keeps about 4 KiB of head and 12 KiB of rolling tail, stored as
+  whole redacted lines) before
   inclusion in errors.
 
 ## Telemetry

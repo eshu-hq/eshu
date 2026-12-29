@@ -55,6 +55,19 @@ and the generation bookkeeping each run depends on — lives in `LIFECYCLE.md`.
   `PollInterval`, and optionally `DeadLetters`, `AfterBatchDrained`,
   `AfterEmptyBatchDrained`, `Tracer`, `Instruments`, `Logger`. `DeadLetters`
   records commit failures and clears replay state after later successful commits
+- `QuarantinableError` / `IsQuarantinable` / `QuarantineFailureClass` — opt-in
+  contract (separate from `RetryableError`) for a failure that belongs to one
+  repository. When `Service.Run` gets a quarantinable commit error, has a
+  `DeadLetters` sink, and the dead-letter write succeeds, it dead-letters the
+  generation, counts `eshu_dp_collector_generation_quarantined_total`
+  (`collector_kind`, closed `failure_class`), logs a WARN with
+  `failure_class=collector_generation_quarantined`, and polls the next
+  generation without waiting. `IsQuarantinable` walks the whole error tree and
+  is false when any branch is not quarantinable, so a database, commit, or
+  cancellation error joined to a stream error stays fatal. After
+  `MaxConsecutiveQuarantines` (default `DefaultMaxConsecutiveQuarantines` =
+  10) quarantines in a row, `Run` returns `ErrQuarantineCircuitOpen` wrapping
+  the cause; any non-refused commit resets the count.
 - `Source` — interface: `Next(context.Context) (CollectedGeneration, bool, error)`
 - `CycleSkipper` / `CycleSkip` — optional interface on a `RetryableError` a
   source returns from `Next` when a discovery cycle failed in a way the
