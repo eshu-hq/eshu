@@ -22,6 +22,7 @@ gates:
       - "go/cmd/bootstrap-index/**"
       - "go/cmd/ingester/**"
       - "go/cmd/reducer/**"
+      - "go/internal/app/reducer/**"
       - "go/cmd/collector-*/**"
       - "go/cmd/golden-corpus-gate/**"
       - "go/cmd/mock-prometheus-mimir/**"

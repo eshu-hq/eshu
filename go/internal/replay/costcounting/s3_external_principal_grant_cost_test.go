@@ -60,11 +60,11 @@ func s3ExternalPrincipalGrantFixtureRows() []map[string]any {
 
 // newInstrumentedS3ExternalPrincipalGrantWriter builds the production
 // s3.S3ExternalPrincipalGrantWriter (constructed unwrapped at
-// go/cmd/reducer/canonical_graph_writers.go:76 — no owner-ledger/lock-only
+// go/internal/app/reducer/graph/canonical_writers.go:76 — no owner-ledger/lock-only
 // gate wraps this writer, unlike EC2/RDS/S3-internet-exposure), wired over a
 // groupCountingExecutor wrapped by the production
 // cypher.InstrumentedExecutor — the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor before threading it into buildReducerService as
 // neo4jExec, which canonical_graph_writers.go then uses to construct
 // S3ExternalPrincipalGrantWriter. InstrumentedExecutor records

@@ -156,4 +156,20 @@ expect_rc "retired go/internal/storage/neo4j path does not trigger hot-path gate
   env ESHU_PERFORMANCE_EVIDENCE_REPO_ROOT="${neo4j_dir}" ESHU_PERFORMANCE_EVIDENCE_BASE=HEAD~1 \
   bash "${verifier}" --pr-body "${empty_body}"
 
+# 12. Moved reducer wiring under go/internal/app/reducer/** triggers hot-path gate (RED without markers, GREEN with markers).
+app_reducer_dir="$(init_repo app-reducer-hot)"
+mkdir -p "${app_reducer_dir}/go/internal/app/reducer/handlers"
+cat >"${app_reducer_dir}/go/internal/app/reducer/handlers/read_models_wiring.go" <<'GO'
+package handlers
+
+func WireReadModels() int { return 1 }
+GO
+git -C "${app_reducer_dir}" add . && git -C "${app_reducer_dir}" commit -q -m "add app/reducer handler wiring"
+expect_rc "go/internal/app/reducer subpackage fails without performance/observability markers" 1 \
+  env ESHU_PERFORMANCE_EVIDENCE_REPO_ROOT="${app_reducer_dir}" ESHU_PERFORMANCE_EVIDENCE_BASE=HEAD~1 \
+  bash "${verifier}" --pr-body "${empty_body}"
+expect_rc "go/internal/app/reducer subpackage passes with performance and observability markers" 0 \
+  env ESHU_PERFORMANCE_EVIDENCE_REPO_ROOT="${app_reducer_dir}" ESHU_PERFORMANCE_EVIDENCE_BASE=HEAD~1 \
+  bash "${verifier}" --pr-body "${good_body}"
+
 printf 'test-verify-performance-evidence: all cases passed\n'

@@ -304,7 +304,7 @@ EOF
 # the live Neo4j PROFILE and HTTP proof for cloud resource relationships traversal and cloud relationship verbs; Neo4j-only)
 # (#13078: +1 neo4j ledger row for internal/storage/cypher/cloud/security/finding/delegated_admin_live_test.go,
 # the live Neo4j contention and before/after scaled PROFILE proof for contributing-scope finding retraction; Neo4j-only)
-# (#10822: +1 neo4j ledger row for cmd/reducer/repository_retirement_graph_live_test.go,
+# (#10822: +1 neo4j ledger row for internal/app/reducer/graph/repository_retirement_live_test.go,
 # the live Neo4j proof for staged repository retirement graph retraction and 2z residue census; Neo4j-only)
 # (#13261: -60 runs [20 nornicdb + 40 neo4j] after retiring go/internal/query/ live tests;
 # the NornicDB purge then retired the 14-run nornicdb leg: only the neo4j plan remains)
@@ -318,7 +318,7 @@ ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb >/dev/null 2>
 	fail "retired nornicdb backend produced a plan"
 ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both >/dev/null 2>&1 &&
 	fail "retired both shorthand produced a plan"
-printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_retirement_graph_live_test' ||
+printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_retirement_live_test' ||
 	fail "repository retirement graph regression missing from neo4j plan"
 printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*delete_effectiveness_live_test' ||
 	fail "relationship delete-effectiveness regression missing from neo4j plan"

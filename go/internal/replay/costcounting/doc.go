@@ -32,12 +32,12 @@
 //   - semantic_entity_materialization (semantic_entity_cost_test.go) drives
 //     [storage/cypher/semantic/entity.SemanticEntityWriter.WriteSemanticEntities] over two
 //     in-package fixture rows through a [storage/cypher.InstrumentedExecutor] —
-//     the same wrapper go/cmd/reducer/observed_service_wiring.go applies to
+//     the same wrapper go/internal/app/reducer/observed_service_wiring.go applies to
 //     the real Neo4j/NornicDB executor.
 //   - documentation_materialization (documentation_edges_cost_test.go) drives
 //     [storage/cypher/edge/writer.EdgeWriter.WriteEdges] over two in-package fixture rows
 //     with EdgeWriter.Instruments set — the same field
-//     go/cmd/reducer/endpoint_presence_wiring.go newHandlerEdgeWriter sets on
+//     go/internal/app/reducer/graph/endpoint_presence_wiring.go newHandlerEdgeWriter sets on
 //     the production edge writer.
 //   - aws_cloud_runtime_drift (aws_cloud_runtime_drift_cost_test.go) drives
 //     [awscloud.PostgresAWSCloudRuntimeDriftWriter.WriteAWSCloudRuntimeDriftFindings]

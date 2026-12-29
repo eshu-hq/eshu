@@ -79,7 +79,7 @@ func codeownersOwnershipEdgeFixtureRows() []sharedintent.Row {
 // go/internal/reducer/code/owners/handler.go), wired over a
 // groupCountingExecutor that implements GroupExecutor so WriteEdges takes its
 // atomic-transaction path. EdgeWriter.Instruments is the same field
-// go/cmd/reducer/endpoint_presence_wiring.go newHandlerEdgeWriter sets from
+// go/internal/app/reducer/graph/endpoint_presence_wiring.go newHandlerEdgeWriter sets from
 // the real telemetry.Instruments registry, and EdgeWriter.recordGroupedWrite
 // increments eshu_dp_shared_edge_write_groups_total on every grouped
 // WriteEdges call -- the PRIMARY instrument this scenario asserts, not a

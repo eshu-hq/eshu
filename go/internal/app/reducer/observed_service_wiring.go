@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package reducer
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync/atomic"
+
+	"github.com/eshu-hq/eshu/go/internal/app/reducer/handlers"
+	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
+	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
+	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
+	"github.com/eshu-hq/eshu/go/internal/reducer"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+)
+
+// requireAtomicParkDatabase fails reducer startup when the work-queue
+// database cannot open transactions. A parking Fail commits its retry UPDATE
+// and wait-row INSERTs in one db.Beginner transaction, and failIntent can only
+// discover a non-Beginner database at the first deferral; this check moves
+// that discovery to service construction. It lives on the reducer service's
+// startup path, not in postgres.NewReducerQueue, because the enqueue-only
+// constructors in cmd/ifa, cmd/projector, cmd/bootstrap-index, and the waiting
+// auditor share NewReducerQueue and never park.
+func requireAtomicParkDatabase(database pgdb.ExecQueryer) error {
+	if _, ok := database.(pgdb.Beginner); !ok {
+		return fmt.Errorf("reducer work queue database %T does not implement db.Beginner: waiting deferrals must park atomically in a single transaction", database)
+	}
+	return nil
+}
+
+func buildObservedReducerService(
+	ctx context.Context,
+	db *sql.DB,
+	neo4jExecutor sourcecypher.Executor,
+	cypherExecutor contractwrite.Executor,
+	neo4jReader node.CypherReader,
+	graphReader readport.GraphQuery,
+	getenv func(string) string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	meter metric.Meter,
+	logger *slog.Logger,
+	gate *maintgate.Gate,
+) (reducer.Service, *snapshot.Refresher, *snapshot.Refresher, *maintenance.WinnersStaleAccessDeferred, error) {
+	activeWorkers := new(atomic.Int64)
+	instrumentedDB := &postgres.InstrumentedDB{
+		Inner:       postgres.SQLDB{DB: db},
+		Tracer:      tracer,
+		Instruments: instruments,
+		StoreName:   "reducer",
+	}
+	if err := requireAtomicParkDatabase(instrumentedDB); err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	instrumentedNeo4j := &sourcecypher.InstrumentedExecutor{
+		Inner:       neo4jExecutor,
+		Tracer:      tracer,
+		Instruments: instruments,
+	}
+	intentStore := postgres.NewSharedIntentStore(instrumentedDB)
+	identityCache, err := postgres.NewIdentityEpochCache(
+		instruments,
+		identityCacheMaxBytes(getenv),
+		postgres.WithHeartbeatInterval(reducerHeartbeatInterval),
+	)
+	if err != nil {
+		return reducer.Service{}, nil, nil, nil, fmt.Errorf("identity epoch cache: %w", err)
+	}
+	lsnFencedEnabled := lsnFencedRoutingAdmitted(getenv)
+	var lsnSlot *lsnFencedReaderSlot
+	var lsnReader pgdb.LSNFencedReader
+	if lsnFencedEnabled {
+		lsnSlot = newLSNFencedReaderSlot(instrumentedDB)
+		lsnReader = lsnSlot
+	}
+	serviceRunner, err := buildReducerServiceWithLSNReader(
+		ctx,
+		instrumentedDB,
+		instrumentedNeo4j,
+		cypherExecutor,
+		intentStore,
+		neo4jReader,
+		graphReader,
+		getenv,
+		tracer,
+		instruments,
+		logger,
+		identityCache,
+		lsnReader,
+		gate,
+	)
+	if err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	// LSN-fenced standby routing (#11938) opens a standby reader access only
+	// when routing admits it — and runs the open after the status server starts
+	// (see run.go and winners_wiring.go), so a reader that is not yet reachable
+	// reports not-ready instead of exiting before the status server listens
+	// (#11306).
+	if err := maintenance.WinnersStaleAccessRoutingError(getenv); err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	staleGate := maintenance.NewWinnersStaleAccessDeferred(
+		lsnFencedEnabled,
+		func(openCtx context.Context) (*pgaccess.Access, func(), error) {
+			return openLSNFencedAccessIfEnabled(openCtx, getenv, meter, tracer, logger)
+		},
+		func(standbyAccess *pgaccess.Access) error {
+			// Attach LSN-fenced standby routing to FactStore, authorized
+			// impact loader, and fan-out holder reads only (#11938). Multi-
+			// minute maintenance sweeps stay on primary.
+			lsnSlot.Set(standbyAccess)
+			return nil
+		},
+	)
+	maintenanceEnabled, err := maintenance.LoadReducerMaintenanceEnabled(getenv)
+	if err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	serviceRunner, err = handlers.WithStatusSummaryWriter(serviceRunner, maintenanceEnabled, getenv, instrumentedDB, tracer, instruments, logger)
+	if err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	graphRefresher, postgresRefresher, err := registerReducerObservableGauges(ctx, instruments, meter, db, activeWorkers, graphOrphanObserver(serviceRunner), graphReader, getenv, logger)
+	if err != nil {
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	if err := apptelemetry.RegisterBatchClaimFunnelSampler(postgresRefresher, apptelemetry.BatchClaimFunnelSamplerFrom(serviceRunner.WorkSource)); err != nil {
+		apptelemetry.ClosePostgresGaugeResources(postgresRefresher)
+		return reducer.Service{}, nil, nil, nil, err
+	}
+	// Size the batch-claim occupancy tracker before the run copies the
+	// Service, so the gauge observer and the worker loop share one tracker
+	// (#10480). Telemetry only: no claim, lock, or scheduling change.
+	serviceRunner.InitBatchWorkerOccupancy()
+	if err := telemetry.RegisterReducerBatchWorkerOccupancyGauge(instruments, meter, serviceRunner); err != nil {
+		apptelemetry.ClosePostgresGaugeResources(postgresRefresher)
+		return reducer.Service{}, nil, nil, nil, fmt.Errorf("register batch worker occupancy gauge: %w", err)
+	}
+	// Export the configured per-domain handler bounds (0 = unbounded) so the
+	// hosted alert can compare live execution age against the bound that
+	// applies to it (#10866). The snapshot is taken by value: the bounds are
+	// operator configuration fixed at startup.
+	if err := telemetry.RegisterReducerHandlerTimeoutGauge(instruments, meter, reducerHandlerTimeoutBounds{service: serviceRunner}); err != nil {
+		apptelemetry.ClosePostgresGaugeResources(postgresRefresher)
+		return reducer.Service{}, nil, nil, nil, fmt.Errorf("register handler timeout gauge: %w", err)
+	}
+	serviceRunner.Executor = apptelemetry.NewActiveWorkerExecutor(serviceRunner.Executor, activeWorkers)
+	return serviceRunner, graphRefresher, postgresRefresher, staleGate, nil
+}
+
+// reducerHandlerTimeoutBounds adapts a built reducer.Service to
+// telemetry.HandlerTimeoutBounds for the timeout gauge (#10866). It holds
+// the Service by value: the bounds are operator configuration fixed at
+// startup, so the gauge snapshots the same values the run enforces.
+type reducerHandlerTimeoutBounds struct {
+	service reducer.Service
+}
+
+func (b reducerHandlerTimeoutBounds) HandlerTimeoutBounds(_ context.Context) (map[string]float64, error) {
+	domains := reducercontract.KnownDomains()
+	configured := make(map[string]float64, len(domains))
+	for _, domain := range domains {
+		configured[string(domain)] = b.service.HandlerTimeoutFor(domain).Seconds()
+	}
+	return configured, nil
+}
+
+// lsnFencedRoutingAdmitted reports whether ESHU_POSTGRES_READ_ROUTING enables
+// LSN-fenced standby routing for bounded heavy supply-chain reads (#11938).
+func lsnFencedRoutingAdmitted(getenv func(string) string) bool {
+	if getenv == nil {
+		return false
+	}
+	return strings.TrimSpace(getenv(maintenance.SupplyChainImpactWinnersReadRoutingEnv)) == string(pgaccess.ReadRoutingLSNFenced)
+}
+
+// openLSNFencedAccessIfEnabled opens the Postgres reader access and wires the
+// OTel observer and pool metrics when ESHU_POSTGRES_READ_ROUTING=lsn-fenced (#11938).
+func openLSNFencedAccessIfEnabled(
+	ctx context.Context,
+	getenv func(string) string,
+	meter metric.Meter,
+	tracer trace.Tracer,
+	logger *slog.Logger,
+) (access *pgaccess.Access, cleanup func(), err error) {
+	noop := func() {}
+	if !lsnFencedRoutingAdmitted(getenv) {
+		return nil, noop, nil
+	}
+	poolCfg, err := pgaccess.LoadConfig(getenv)
+	if err != nil {
+		return nil, nil, fmt.Errorf("supply chain impact lsn-fenced access: %w", err)
+	}
+	poolCfg.Logger = logger
+	observer, err := pgaccess.NewObserver(meter, tracer)
+	if err != nil {
+		return nil, nil, fmt.Errorf("supply chain impact lsn-fenced access: %w", err)
+	}
+	access, err = maintenance.OpenWinnersStaleAccessWithRetry(ctx, poolCfg, observer, pgaccess.Open, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	var poolMetricsReg metric.Registration
+	if meter != nil {
+		poolMetricsReg, err = pgaccess.RegisterPoolMetrics(meter, access)
+		if err != nil {
+			_ = access.Close()
+			return nil, nil, fmt.Errorf("supply chain impact lsn-fenced access pool metrics: %w", err)
+		}
+	}
+	return access, func() {
+		if poolMetricsReg != nil {
+			if unregErr := poolMetricsReg.Unregister(); unregErr != nil && logger != nil {
+				logger.Warn("lsn-fenced access pool metrics unregister failed", "error", unregErr)
+			}
+		}
+		if closeErr := access.Close(); closeErr != nil && logger != nil {
+			logger.Warn("lsn-fenced access close failed", "error", closeErr)
+		}
+	}, nil
+}
+
+// lsnFencedReaderSlot publishes the deferred standby Access into value-copied
+// stores (FactStore, AuthorizedSupplyChainImpactEvidenceLoader, and
+// SupplyChainImpactFanOutStore) before worker loops start (#11938).
+type lsnFencedReaderSlot struct {
+	reader   atomic.Pointer[pgdb.LSNFencedReader]
+	fallback pgdb.ExecQueryer
+}
+
+func newLSNFencedReaderSlot(fallback pgdb.ExecQueryer) *lsnFencedReaderSlot {
+	return &lsnFencedReaderSlot{fallback: fallback}
+}
+
+func (s *lsnFencedReaderSlot) Set(reader pgdb.LSNFencedReader) {
+	if s == nil {
+		return
+	}
+	if reader == nil {
+		s.reader.Store(nil)
+		return
+	}
+	r := reader
+	s.reader.Store(&r)
+}
+
+func (s *lsnFencedReaderSlot) ReadAtOrAfterLSN(
+	ctx context.Context,
+	minLSN string,
+	fn func(context.Context, pgdb.Queryer) error,
+) error {
+	if s == nil {
+		return errors.New("LSN-fenced reader slot is nil")
+	}
+	if ptr := s.reader.Load(); ptr != nil && *ptr != nil {
+		return (*ptr).ReadAtOrAfterLSN(ctx, minLSN, fn)
+	}
+	beginner, ok := s.fallback.(pgdb.ReadOnlyRepeatableReadBeginner)
+	if !ok {
+		return errors.New("primary fallback does not support read-only repeatable-read transactions")
+	}
+	tx, err := beginner.BeginReadOnlyRepeatableRead(ctx)
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if err := fn(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
+}

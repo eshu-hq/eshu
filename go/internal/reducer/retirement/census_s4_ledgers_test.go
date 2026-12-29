@@ -184,7 +184,7 @@ func TestProjectedSourceEdgeWritersStayNonRepositoryScoped(t *testing.T) {
 	// equality on ProjectedSourceEdgeBackfiller.EvidenceSources so a raw
 	// string literal or 6th evidence source cannot sneak past a substring
 	// count.
-	wiringPath := filepath.Join(goRoot, "cmd", "reducer", "canonical_graph_writers.go")
+	wiringPath := filepath.Join(goRoot, "internal", "app", "reducer", "graph", "canonical_writers.go")
 	fset := token.NewFileSet()
 	parsed, err := parser.ParseFile(fset, wiringPath, nil, 0)
 	if err != nil {

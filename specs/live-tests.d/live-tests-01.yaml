@@ -55,72 +55,72 @@ tests:
     reason: "Daily/manual and scoped PR exact two-test union proof on disposable PostgreSQL 18.6 and Neo4j"
     runner: delta-union-scheduled
     backends: neo4j
-  - file: go/cmd/reducer/counted_write_live_test.go
+  - file: go/internal/app/reducer/graph/counted_write_live_test.go
     tag: ~
     class: scheduled
     reason: "untagged live proof gated by env Skip (#10938); deterministic seeded fixture with run-unique uids and cleanup; proves RunCypherCountedWrite(Group) collects the MatchedCountColumn RETURN row (2 present, 0 absent, group [1 0]); measured 0.33s locally against Neo4j; NornicDB RETURN-count semantics unproven so Neo4j-only until that proof lands"
     backends: neo4j
-  - file: go/cmd/reducer/container_image_identity_retirement_postgres_live_test.go
+  - file: go/internal/app/reducer/container_image_identity_retirement_postgres_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/reducer/id_anchor_census_live_test.go
+  - file: go/internal/app/reducer/id_anchor_census_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded proof of the reducer id-anchor census startup pass (#7212) through the raw session runner, a real OTel reader, and the log line, with one planted id-only node; Neo4j-only, so the test itself self-skips on NornicDB; runs on Neo4j in the live-backend CI job
     backends: neo4j
-  - file: go/cmd/reducer/ifa_group_retry_live_test.go
+  - file: go/internal/app/reducer/ifa/group_retry_live_test.go
     tag: ifafaultinjection
     class: verified_scheduled
     reason: linuxdynasty owns this exact tagged daily Ifá live proof on Neo4j and PostgreSQL; eight named tests passed locally with race detection
     runner: ifa-scheduled
     backends: neo4j
-  - file: go/cmd/reducer/neo4j_write_timeout_live_test.go
+  - file: go/internal/app/reducer/graph/neo4j_write_timeout_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; asserts Neo4j-only termination codes (LockClientStopped from a timeout and from TERMINATE TRANSACTIONS requeues, TransactionTimedOutClientConfiguration stays terminal); one local run on neo4j:2026-community took 7.40s — promote to blocking with repeated timing evidence
     backends: neo4j
-  - file: go/cmd/reducer/workload_instance_retraction_lookup_live_test.go
+  - file: go/internal/app/reducer/graph/workload_instance_retraction_lookup_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
-  - file: go/cmd/reducer/package_manifest_backfill_cancel_live_test.go
+  - file: go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12525 postgres-scheduled reducer_lock_session group; real pgx proof on the production advisory lock pool that a leader pass cancelled between two statements keeps its session, releases its advisory lock, and commits nothing after the cancel; disposable template0 database per test"
     runner: postgres-scheduled
-  - file: go/cmd/reducer/repo_dependency_commit_response_loss_prove_theory_live_test.go
+  - file: go/internal/app/reducer/graph/repo_dependency_commit_response_loss_prove_theory_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/reducer/repo_dependency_group_cancel_prove_theory_live_test.go
+  - file: go/internal/app/reducer/graph/repo_dependency_group_cancel_prove_theory_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/reducer/repo_dependency_mid_commit_quiescence_prove_theory_live_test.go
+  - file: go/internal/app/reducer/graph/repo_dependency_mid_commit_quiescence_prove_theory_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/reducer/repository_retirement_graph_live_test.go
+  - file: go/internal/app/reducer/graph/repository_retirement_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "#10822 S3 deterministic seeded proof (unique tag prefix, cleanup on pass and fail); GraphRetractStage + CensusStage through the production wiring adapter empty a retired repository (canonical File/Directory/Function, Parameter, Workload/WorkloadInstance/Endpoint/CIRun/CIDeployment/SecurityAlert, DocumentationDocument, taint evidence), demote the Repository preserving a live incoming edge, leave live and nested peers intact, skip G5p on a shared root with the census still advancing, and fail closed graph_residue_remaining on seeded residue; Neo4j-only, so the test self-skips unless the resolved database is neo4j; local run on ci-neo4j-community took 6.1s"
     backends: neo4j
-  - file: go/cmd/reducer/runs_on_concurrent_writers_live_test.go
+  - file: go/internal/app/reducer/graph/runs_on_concurrent_writers_live_test.go
     tag: ~
     class: scheduled
     reason: "untagged #6671 barrier proof gated by env Skip (ESHU_NEO4J_URI); on neo4j:2026-community 300 barrier plus 300 sequential trials take ~86s for TestRunsOnConcurrentWritersOneEdgePerPairLive and ~47s for TestRunsOnConcurrentWritersCrossRepoTupleWinsLive, both green — promote to ci with timing evidence at the 60-trial default"
     backends: neo4j
-  - file: go/cmd/reducer/runs_on_pair_isolation_live_test.go
+  - file: go/internal/app/reducer/graph/runs_on_pair_isolation_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/cmd/reducer/semantic_canonical_owner_live_test.go
+  - file: go/internal/app/reducer/graph/semantic_canonical_owner_live_test.go
     tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic seeded #10110 canonical-ownership regression (delta move + full-regeneration re-key through the production canonical and Neo4j-wired semantic writers, unique repo prefix, cleanup on pass and fail); Neo4j-only, so the test self-skips unless the resolved database is neo4j; local run on neo4j:2026-community took 0.93s; runs on Neo4j in the live-backend CI job"
     backends: neo4j
-  - file: go/cmd/reducer/workload_dependency_lookup_live_test.go
+  - file: go/internal/app/reducer/graph/workload_dependency_lookup_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence

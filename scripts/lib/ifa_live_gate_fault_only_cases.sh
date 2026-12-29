@@ -73,7 +73,7 @@ ifa_live_gate_fault_only_seams=(
 	'go/internal/projector/cloud/gcp/resource_materialization_intents.go|go/internal/projector/cloud/gcp/resource_materialization_intents.go'
 	'go/internal/projector/cloud/gcp/relationship_materialization_intents.go|go/internal/projector/cloud/gcp/relationship_materialization_intents.go'
 	'go/internal/projector/security/group_reachability_intents.go|go/internal/projector/security/group_reachability_intents.go'
-	'go/cmd/reducer/canonical_graph_writers.go|go/cmd/reducer/canonical_graph_writers.go'
+	'go/internal/app/reducer/graph/canonical_writers.go|go/internal/app/reducer/graph/canonical_writers.go'
 	'go/internal/graph/owner/family_writers.go|go/internal/graph/owner/family_writers.go'
 	'go/internal/graph/owner/gated_writer.go|go/internal/graph/owner/gated_writer.go'
 	'go/internal/storage/postgres/graph/owner/store.go|go/internal/storage/postgres/graph/owner/store.go'

@@ -21,7 +21,7 @@ than there are entries here.
    eshu-reducer process after a row is genuinely claimed, then start a
    fresh reducer process and let the fixed 1-minute lease
    (postgres.NewReducerQueue's hardcoded time.Minute,
-   go/cmd/reducer/main_helpers.go) expire and get reclaimed.
+   go/internal/app/reducer/main_helpers.go) expire and get reclaimed.
 3. expire-lease-mid-handler                -- the tagged reducer holds exactly
    one direct GCP handler after a successful graph write, outside graph permits
    and transactions. The shell expires that recorded work item's exact claim

@@ -28,7 +28,7 @@ var executeProbeReceiverPattern = regexp.MustCompile(`(?m)^func \((?:[A-Za-z_][A
 // welcome; removing one to silence a real regression is not what this map
 // is for.
 var executeGroupProbeAllowlist = map[string]string{
-	"ifaLeaseExpiryGraphGroupExecutor": "cmd/reducer: intentional group-only arm of " +
+	"ifaLeaseExpiryGraphGroupExecutor": "internal/app/reducer/ifa: intentional group-only arm of " +
 		"ifaLeaseExpiryBarrier.wrapGraph, selected only when the inner supports Group but " +
 		"not Probe. Advertising Probe here would invent an unsupported capability. " +
 		"Probe-capable grouped inputs use ifaLeaseExpiryGraphGroupProbeExecutor, which " +

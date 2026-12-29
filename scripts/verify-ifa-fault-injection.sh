@@ -127,7 +127,7 @@ export NEO4J_HTTP_PORT="${NEO4J_HTTP_PORT:-7688}"
 : "${ESHU_POSTGRES_PASSWORD:=change-me}"
 : "${ESHU_NEO4J_PASSWORD:=change-me}"
 # Headroom over this gate's two slowest natural recovery mechanics: the fixed 1-minute reducer lease and the
-# default 30s (+jitter) queue-retry lane below (cells 4/12/13/14/15/18/21/24/27/30/33/36/39/42/45/48/51/54/57/60/63/66/69/72/74/75/76's queue-retry lane -- see go/cmd/reducer/main_helpers.go and go/internal/runtime/retry_policy.go).
+# default 30s (+jitter) queue-retry lane below (cells 4/12/13/14/15/18/21/24/27/30/33/36/39/42/45/48/51/54/57/60/63/66/69/72/74/75/76's queue-retry lane -- see go/internal/app/reducer/main_helpers.go and go/internal/runtime/retry_policy.go).
 : "${GATE_DRAIN_TIMEOUT:=4m}"
 # 120s general CI margin; lock-vs-projector ordering fixed the CI codeowners failure, not this budget.
 : "${CLAIMED_ROW_WAIT_TIMEOUT:=120}"

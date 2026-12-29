@@ -387,7 +387,7 @@ cell_failgraphwrite_uses_vault_policy() {
 # (go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go,
 # writeBatched/dispatch) takes the GroupExecutor path whenever inner supports
 # it, and go/cmd/reducer's reducerNeo4jExecutor always does
-# (go/cmd/reducer/executor_adapters.go) -- so the live reducer wiring takes
+# (go/internal/app/reducer/graph/executor_adapters.go) -- so the live reducer wiring takes
 # ExecuteGroup for this family's edge writes, not single-statement Execute.
 # The Go unit proof covers both seams regardless.
 cell_kill_uses_vault_policy() {

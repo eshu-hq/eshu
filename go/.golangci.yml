@@ -126,6 +126,7 @@ linters:
           files:
             - "!$test"
             - "**/cmd/reducer/**"
+            - "**/internal/app/reducer/**"
             - "**/cmd/core-api/**"
             - "**/cmd/derived-planner/**"
             - "**/cmd/webhook-intake/**"
@@ -374,9 +375,6 @@ linters:
         linters:
           - funlen
       - path: 'cmd/bootstrap-index/bootstrap_pipeline\.go'
-        linters:
-          - funlen
-      - path: 'cmd/reducer/main\.go'
         linters:
           - funlen
       # scopedHTTPRouteSupportsTenantFilter moved out of the query root

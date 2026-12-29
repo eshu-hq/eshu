@@ -141,11 +141,11 @@ workflows:
   - go/internal/storage/cypher/retryable_error.go
   - go/internal/storage/cypher/timeout_executor.go
   - go/internal/graph/pressure/**
-  - go/cmd/reducer/observed_service_wiring.go
-  - go/cmd/reducer/neo4j_wiring.go
-  - go/cmd/reducer/executor_adapters.go
-  - go/cmd/reducer/graph_write_backpressure_wiring.go
-  - go/cmd/reducer/worker_gauge.go
+  - go/internal/app/reducer/observed_service_wiring.go
+  - go/internal/app/reducer/graph/neo4j_wiring.go
+  - go/internal/app/reducer/graph/executor_adapters.go
+  - go/internal/app/reducer/graph/write_backpressure_wiring.go
+  - go/internal/app/reducer/telemetry/worker_gauge.go
   - go/internal/storage/postgres/reducer_queue.go
   - go/internal/storage/postgres/reducer_queue_batch.go
   - go/internal/storage/postgres/reducer_queue_batch_query.go
@@ -158,14 +158,14 @@ workflows:
   - go/internal/ifa/materializededges/**
   - go/cmd/bootstrap-data-plane/main.go
   - go/cmd/reducer/main.go
-  - go/cmd/reducer/canonical_graph_writers.go
+  - go/internal/app/reducer/graph/canonical_writers.go
   - go/internal/graph/owner/family_writers.go
   - go/internal/graph/owner/gated_writer.go
   - go/internal/storage/postgres/graph/owner/store.go
-  - go/cmd/reducer/run.go
-  - go/cmd/reducer/config.go
-  - go/cmd/reducer/config_projection.go
-  - go/cmd/reducer/main_helpers.go
+  - go/internal/app/reducer/run.go
+  - go/internal/app/reducer/config.go
+  - go/internal/app/reducer/config_projection.go
+  - go/internal/app/reducer/main_helpers.go
   - go/internal/storage/cypher/*code_call*.go
   - go/internal/storage/cypher/payload_accessors.go
   - go/internal/storage/cypher/canonical/node/instantiates_edges.go
@@ -224,10 +224,10 @@ workflows:
   - scripts/lib/ifa_graph_backend.sh
   - go/internal/storage/cypher/fault/executor/*.go
   - go/internal/replay/faultreplay/**
-  - go/cmd/reducer/ifa_lease_expiry*.go
+  - go/internal/app/reducer/ifa/lease_expiry*.go
   - scripts/test-ifa-fault-lease-expiry-barrier.sh
-  - go/cmd/reducer/ifa_fault_wiring.go
-  - go/cmd/reducer/ifa_fault_wiring_off.go
+  - go/internal/app/reducer/ifa/fault_wiring.go
+  - go/internal/app/reducer/ifa/fault_wiring_off.go
   - scripts/verify-ifa-fault-injection.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/ci/go-mod-download-retry.sh

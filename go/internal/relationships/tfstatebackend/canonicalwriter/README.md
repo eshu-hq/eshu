@@ -53,7 +53,7 @@ transitively through a DIFFERENT, PRE-EXISTING, unrelated path this package
 did not create: `edge_writer.go` (in `internal/storage/cypher`) imports
 `internal/reducer`, and `internal/reducer` imports `tfstatebackend` directly
 (for example `terraform_config_state_drift.go`, wiring the drift-correlation
-resolver `cmd/reducer/wiring_handlers.go` already uses) — confirmed by `go
+resolver `internal/app/reducer/handlers/wiring.go` already uses) — confirmed by `go
 list -deps ./internal/storage/cypher` showing
 `github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend` in the
 output. That edge predates this branch entirely and has nothing to do with

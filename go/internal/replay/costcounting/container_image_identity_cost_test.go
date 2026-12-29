@@ -88,7 +88,7 @@ func containerImageIdentityFixtureDecisions() []containerimage.ContainerImageIde
 // newInstrumentedContainerImageIdentityWriter builds the PRODUCTION Postgres
 // write dispatch for this domain: containerimage.PostgresContainerImageIdentityWriter
 // over a postgres.InstrumentedDB (StoreName "reducer", the exact shape
-// go/cmd/reducer/observed_service_wiring.go wires) wrapping a
+// go/internal/app/reducer/observed_service_wiring.go wires) wrapping a
 // countingExecQueryer. The fixture models the steady-state completed-cutover
 // path: the cutover marker and zero-legacy proof are already cached, and the
 // claimed executor verifies the exact positive claim epoch in the same

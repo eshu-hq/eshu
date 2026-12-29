@@ -67,13 +67,13 @@ func rdsPostureFixtureRows() []map[string]any {
 
 // newInstrumentedRDSPostureNodeWriter builds the production
 // rds.RDSPostureNodeWriter (the writer graphowner.NewRDSPostureLockedWriter
-// wraps at go/cmd/reducer/canonical_graph_writers.go:53/77-79 — the #5062
+// wraps at go/internal/app/reducer/graph/canonical_writers.go:53/77-79 — the #5062
 // lock-only gate serializes the SAME inner WriteRDSPostureNodes call under a
 // Postgres advisory lock and does not change the Cypher statement shape, so
 // driving the raw writer directly reproduces the identical statement/
 // instrument shape production emits), wired over a groupCountingExecutor
 // wrapped by the production cypher.InstrumentedExecutor — the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor before threading it into buildReducerService as
 // neo4jExec, which canonical_graph_writers.go then uses to construct
 // RDSPostureNodeWriter. InstrumentedExecutor records

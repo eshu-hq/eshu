@@ -233,7 +233,7 @@ func TestHostedWorkerCommandsStartPprofServer(t *testing.T) {
 		"go/cmd/bootstrap-index/main.go",
 		"go/cmd/collector-component-extension/main.go",
 		"go/cmd/ingester/main.go",
-		"go/cmd/reducer/run.go",
+		"go/internal/app/reducer/run.go",
 	} {
 		content := readRepositoryFile(t, "../../..", sourcePath)
 		for _, want := range []string{

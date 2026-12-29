@@ -108,7 +108,7 @@
       ]
     },
     "go/internal/replay/offlinetier/delta_tier_reducer_secrets_iam_edge_retract_live_test.go": {
-      "sha256": "a61016680508e0d111fdb7f387a490a91caa6a8cd52e75ad42b978cf12220e47",
+      "sha256": "a7c14e9a5b99cae476603775f3a7e8c270a8efde72617f8038de7abb9ab63c64",
       "tests": [
         "TestReducerSecretsIAMEdgeRetractGraphTruth"
       ]

@@ -1,7 +1,7 @@
 # Reducer background maintenance
 
 The resolution engine starts background maintenance loops beside its hosted queue drain in
-`go/cmd/reducer/run.go`. They use the signal context and stop before the
+`go/internal/app/reducer/run.go`. They use the signal context and stop before the
 Postgres pool closes. Setting `ESHU_REDUCER_MAINTENANCE_ENABLED=false` on a
 domain-restricted lane skips the general startup loops (`package_manifest_backfill`,
 `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `iac_reachability`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`,

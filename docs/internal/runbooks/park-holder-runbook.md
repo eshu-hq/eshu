@@ -12,7 +12,7 @@ landing: false
 The park is an operator-held session advisory lock, key `(5318, 7088)`, that
 keeps the reducer's package-manifest backfill from running passes. Each pass
 starts by trying that lock
-(`go/cmd/reducer/package_manifest_backfill.go`); while the park is held the
+(`go/internal/app/reducer/maintenance/package_manifest_backfill.go`); while the park is held the
 pass reports `contended` and retries on the next poll. Operators parked the
 backfill because, before #7663, a pass held one transaction for a whole scope:
 more than an hour on a large one, with the scope row locked and reducer

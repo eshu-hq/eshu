@@ -68,10 +68,10 @@ func observabilityCoverageEdgeFixtureRows() []map[string]any {
 // newInstrumentedObservabilityCoverageEdgeWriter builds the PRODUCTION
 // observability-coverage write dispatch: the raw
 // edgewriter.ObservabilityCoverageEdgeWriter (constructed unwrapped at
-// go/cmd/reducer/canonical_graph_writers.go:70 — no graphowner gate wraps
+// go/internal/app/reducer/graph/canonical_writers.go:70 — no graphowner gate wraps
 // this edge writer) over a groupCountingExecutor wrapped by the production
 // cypher.InstrumentedExecutor, the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor before threading it into buildReducerService as
 // neo4jExec. InstrumentedExecutor records eshu_dp_neo4j_batches_executed_total
 // on every UNWIND-shaped statement — the PRIMARY instrument this scenario

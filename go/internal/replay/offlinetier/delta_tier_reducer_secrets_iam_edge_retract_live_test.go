@@ -8,7 +8,7 @@
 // OFF by default via ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED, and
 // the B-12 golden-corpus snapshot asserts zero secrets/IAM counts for that
 // reason. That flag gates only cmd/reducer's own wiring
-// (go/cmd/reducer/secrets_iam_graph_wiring.go:
+// (go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go:
 // secretsIAMGraphProjectionWriter returns a nil writer, so
 // DomainSecretsIAMGraphProjection never registers, unless the flag is set) --
 // it does not gate the iam.SecretsIAMGraphWriter type itself, which has no

@@ -40,7 +40,7 @@ PACKAGES = {
     "gcp_iam_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel",
     "vault_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
     "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
-    "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
+    "reducer_lock_session": "github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -238,7 +238,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py",
     "go/cmd/golden-corpus-gate/testdata/**",
     # #12525: the reducer advisory lock session its cancel proof runs.
-    "go/cmd/reducer/package_manifest_backfill.go",
+    "go/internal/app/reducer/maintenance/package_manifest_backfill.go",
     "go/go.mod",
     "go/go.sum",
     "go/internal/storage/postgres/schema*.go",
@@ -264,7 +264,7 @@ PR_PATHS = {
     "go/internal/reducer/crossrepo/*.go",
     "go/internal/reducer/factload/candidate_probe.go",
     "go/internal/reducer/maintenance/backstop/*.go",
-    "go/cmd/reducer/graph_orphan_sweep_wiring.go",
+    "go/internal/app/reducer/graph/orphan_sweep_wiring.go",
     "go/internal/reducer/retirement/graphadapter/*.go",
     "go/internal/reducer/retirement/plan.go",
     "go/internal/reducer/retirement/runner/*.go",

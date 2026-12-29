@@ -53,11 +53,11 @@ func secretsIAMServiceAccountFixtureRows() []map[string]any {
 // newInstrumentedSecretsIAMGraphWriter builds the production
 // iam.SecretsIAMGraphWriter using the SAME unwrapped constructor
 // production wiring calls
-// (go/cmd/reducer/secrets_iam_graph_wiring.go:63
+// (go/internal/app/reducer/handlers/secrets_iam_graph_wiring.go:63
 // secretsIAMGraphProjectionWriter -> sourceiam.NewSecretsIAMGraphWriter(executor,
 // batchSize)), wired over a groupCountingExecutor wrapped by the production
 // cypher.InstrumentedExecutor — the same wrapper
-// go/cmd/reducer/observed_service_wiring.go buildObservedReducerService
+// go/internal/app/reducer/observed_service_wiring.go buildObservedReducerService
 // applies to neo4jExecutor before threading it into buildReducerService as
 // neo4jExec, which secrets_iam_graph_wiring.go then receives as its executor
 // parameter. Driving iam.SecretsIAMGraphWriter directly at the writer

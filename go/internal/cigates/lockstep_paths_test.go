@@ -81,7 +81,7 @@ var allowedUnresolvedReads = map[string]string{
 	"go/cmd/bootstrap-index/wiring_tfstate_resolvers_scan_test.go|path":                                                                   "own-package .go source via readOwnPackageSource (code)",
 	"go/cmd/ingester/wiring_canonical_writer_tfstate_resolvers_scan_test.go|path":                                                         "own-package .go source via readOwnPackageSource (code)",
 	"go/cmd/projector/runtime_wiring_tfstate_resolvers_scan_test.go|path":                                                                 "own-package .go source via readOwnPackageSource (code)",
-	"go/cmd/reducer/neo4j_wiring_test.go|sourcePath":                                                                                      "sibling .go source read (code)",
+	"go/internal/app/reducer/graph/neo4j_wiring_test.go|sourcePath":                                                                       "sibling .go source read (code)",
 	"go/cmd/replay-coverage-gate/report_lockstep_test.go|specs/replay-coverage-report.json":                                               "committed C-7 JSON report under specs/, joined under repoRootFromTest; the bare filename cannot resolve caller-relative, and the file itself is a lockstep manifest entry",
 	"go/internal/cigates/queue_selection_workflow_test.go|path":                                                                           ".github/workflows file (code, not docs-set)",
 	"go/internal/collector/extensionhost/awscarry/ssm_host_test.go|path":                                                                  "pinned eshu-sdk/factschema schema/<kind>.v1.schema.json resolved via go list -m (code, not docs-set)",

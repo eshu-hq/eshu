@@ -261,9 +261,9 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
 
     def test_reducer_lock_session_group_and_contract_entries(self) -> None:
-        group, source = "reducer_lock_session", "go/cmd/reducer/package_manifest_backfill.go"
-        proof = "go/cmd/reducer/package_manifest_backfill_cancel_live_test.go"
-        self.assertEqual(CONTRACT.PACKAGES[group], "github.com/eshu-hq/eshu/go/cmd/reducer")
+        group, source = "reducer_lock_session", "go/internal/app/reducer/maintenance/package_manifest_backfill.go"
+        proof = "go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go"
+        self.assertEqual(CONTRACT.PACKAGES[group], "github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance")
         self.assertEqual(CONTRACT.ADMIN_ENVS[group], ("ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES",))
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS[group], (1, 1))
         fragment = ROOT / f"scripts/lib/postgres_scheduled_inventory.d/{group}.json"

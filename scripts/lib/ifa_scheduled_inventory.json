@@ -1,6 +1,6 @@
 {
-  "go/cmd/reducer/ifa_group_retry_live_test.go": {
-    "package": "github.com/eshu-hq/eshu/go/cmd/reducer",
+  "go/internal/app/reducer/ifa/group_retry_live_test.go": {
+    "package": "github.com/eshu-hq/eshu/go/internal/app/reducer/ifa",
     "tag": "ifafaultinjection",
     "tests": [
       "TestReducerGroupedRetrySeamLive"
