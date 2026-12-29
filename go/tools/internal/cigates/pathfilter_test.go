@@ -144,7 +144,7 @@ func TestDriftCheck_PathFilterCoverage_UnresolvedKeySkipped(t *testing.T) {
 		"        with:\n"+
 		"          filters: |\n"+
 		"            telemetry:\n"+
-		"              - 'scripts/*verify-telemetry-coverage*.sh'\n"+
+		"              - 'go/tools/internal/devcmd/ci-gates/telemetrycov/*.go'\n"+
 		"  gate:\n    name: ${{ matrix.display }}\n    needs: changes\n    runs-on: ubuntu-latest\n    steps:\n"+
 		"      - run: |\n"+
 		"          append_gate \"${{ steps.filter.outputs.telemetry }}\" \"telemetry\" \"Verify telemetry coverage gate\" \"cmd\" \"cmd\"\n"+
@@ -152,13 +152,13 @@ func TestDriftCheck_PathFilterCoverage_UnresolvedKeySkipped(t *testing.T) {
 
 	g := gateWith("my-gate", "my-gate", "matrix.yml")
 	g.CI.Job = "A Plain Non-Matrix Check"
-	g.Triggers = []string{"scripts/lib/telemetry-coverage-bucket-check.sh"}
+	g.Triggers = []string{"go/tools/internal/devcmd/ci-gates/telemetrycov/checks.go"}
 	// The dispatch job is a workflow job like any other, so a row must own its
 	// append_gate display (job ownership); this owner row's trigger is one the
 	// telemetry filter selects, so it is clean under path-filter coverage.
 	dispatch := gateWith("telemetry-dispatch", "", "matrix.yml")
 	dispatch.CI.Job = "Verify telemetry coverage gate"
-	dispatch.Triggers = []string{"scripts/verify-telemetry-coverage.sh"}
+	dispatch.Triggers = []string{"go/tools/internal/devcmd/ci-gates/telemetrycov/run.go"}
 	reg := minimalReg([]cigates.Gate{g, dispatch}, nil, nil)
 
 	if errs := cigates.DriftCheck(root, reg); len(errs) != 0 {

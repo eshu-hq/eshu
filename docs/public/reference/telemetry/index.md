@@ -68,10 +68,11 @@ Pipeline flow: `source event or scheduled scan -> collector/runtime claim -> fac
 | Projector | `projector.run`, `canonical.projection`, `canonical.write`, projector stage duration, and queue age. |
 | Webhook Listener and Intake Host | `eshu_dp_webhook_requests_total`, `eshu_dp_webhook_trigger_decisions_total`, webhook duration metrics, `webhook.handle`, and `webhook.store`. The intake host also emits `eshu_dp_aws_freshness_events_total` and `eshu_dp_gcp_freshness_events_total` actions `intake_stored`, `intake_coalesced`, and `intake_failed`. |
 | Workflow Coordinator | `eshu_runtime_coordinator_*` status gauges plus `eshu_dp_workflow_coordinator_*` reconcile and reap metrics. |
-| AWS Cloud Collector | AWS API, throttle, budget, checkpoint, freshness, emitted-resource, and `aws.service.pagination.page` signals. |
-| Package Registry Collector | Request, rate-limit, parse-failure, emitted-fact, observation-lag, and failure-class signals. |
-| SBOM Attestation Collector | Claim status, fetch failure class, parse warnings, emitted fact counts, redacted source URI, and reducer attachment status. |
-| Confluence Collector | Request, fetch-duration, permission-denied, document, section, link, and sync-failure metrics. |
+| Extension Host | `eshu_dp_component_extension_*` (results, status records, reported facts/warnings, source latency, retry-after), `eshu_dp_extension_execution_aborts_total`, `eshu_dp_component_producer_grant_decisions_total`, `eshu_dp_workflow_claim_*`, and replayed `sdk.Result.Telemetry` metrics/spans from extracted collector satellites. |
+| AWS, Azure, And GCP Cloud Collectors | Extension-host `eshu_dp_component_extension_*` and replayed `sdk.Result.Telemetry`, host-side `eshu_dp_aws_carry_forward_*`, `eshu_dp_aws_freshness_events_total`, and `eshu_dp_gcp_freshness_events_total`; see each cloud satellite telemetry reference below. |
+| Document Import And Media Import Collectors | Extension-host `eshu_dp_component_extension_*` and replayed `sdk.Result.Telemetry` (in-tree Tesseract OCR and whisper.cpp emitters were retired on extraction to `eshu-collector-document-import` and `eshu-collector-media-import`). |
+| Vault Live Collector | Extension-host `eshu_dp_component_extension_*`, `eshu_dp_workflow_claim_*`, and replayed `sdk.Result.Telemetry`; see `eshu-collector-vault-live` telemetry reference below. |
+| Extracted Satellites (Package Registry, SBOM, Confluence, Observability, Alerts, CI/CD, Ticketing) | Extension-host `eshu_dp_component_extension_*`, `eshu_dp_workflow_claim_*`, replayed `sdk.Result.Telemetry`, and host-side state/webhook/cursor metrics ([Ingestion And Collector Metrics](metrics-ingestion-collectors.md#component-extension-host-and-satellite-telemetry)); legacy in-tree per-fetch emitters were retired on extraction. |
 | Semantic Extraction | `semantic_extraction.queue.*` spans, semantic queue depth/age gauges, semantic queue event counters, budget token/cost counters, and redacted `/api/v0/status/semantic-extraction` queue/budget/audit readbacks. |
 | Resolution Engine | Reducer queue wait, run duration, shared projection wait, shared processing, graph/storage spans, and `/admin/status` conflict-domain state. |
 
@@ -91,25 +92,43 @@ Most work moves asynchronously through Postgres facts, queues, shared projection
 
 ### Service Names
 
-Go entrypoints call `telemetry.NewBootstrap(...)` with `service.namespace=eshu` and these `service.name` values:
+Go entrypoints call `telemetry.NewBootstrap(...)` with `service.namespace=eshu` and these `service.name` values. Extracted runtimes and collectors document their own satellite signals in their repository's `docs/reference/telemetry.md`:
 
-| Runtime | `service.name` |
-| --- | --- |
-| API | `eshu-api` |
-| MCP Server | `mcp-server` |
-| Ingester | `ingester` |
-| Projector | `projector` |
-| Reducer | `reducer` |
-| Bootstrap Index | `bootstrap-index` |
-| Bootstrap Data Plane | `eshu-bootstrap-data-plane` |
-| Webhook intake (ingester-hosted) | `ingester` (webhook intake routes) |
-| Git Collector | `collector-git` |
-| AWS Cloud Collector | `collector-aws-cloud` |
-| Confluence Collector | `collector-confluence` |
-| OCI Registry Collector | `collector-oci-registry` |
-| Package Registry Collector | `collector-package-registry` |
-| Terraform-State Collector | `collector-terraform-state` |
-| Workflow Coordinator | `workflow-coordinator` |
+| Runtime | `service.name` | Telemetry reference |
+| --- | --- | --- |
+| API | `eshu-api` | [eshu-api](https://github.com/eshu-hq/eshu-api/blob/main/docs/reference/telemetry.md) |
+| MCP Server | `mcp-server` | [eshu-mcp](https://github.com/eshu-hq/eshu-mcp/blob/main/docs/reference/telemetry.md) |
+| Ingester | `ingester` | Core (`eshu`) |
+| Projector | `projector` | Core (`eshu`) |
+| Reducer | `reducer` | Core (`eshu`) |
+| Bootstrap Index | `bootstrap-index` | Core (`eshu`) |
+| Bootstrap Data Plane | `eshu-bootstrap-data-plane` | Core (`eshu`) |
+| Webhook intake (ingester-hosted) | `ingester` (webhook intake routes) | Core (`eshu`) and [eshu-webhook](https://github.com/eshu-hq/eshu-webhook/blob/main/docs/reference/telemetry.md) |
+| Workflow Coordinator | `workflow-coordinator` | [eshu-workflow](https://github.com/eshu-hq/eshu-workflow/blob/main/docs/reference/telemetry.md) |
+| Extension Host | `collector-component-extension` (`extension-host`) | Core host + [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host/blob/main/docs/reference/telemetry.md) |
+| AWS Cloud Collector | `collector-aws-cloud` | [eshu-collector-aws-cloud](https://github.com/eshu-hq/eshu-collector-aws-cloud/blob/main/docs/reference/telemetry.md) |
+| Azure Cloud Collector | `collector-azure-cloud` | [eshu-collector-azure-cloud](https://github.com/eshu-hq/eshu-collector-azure-cloud/blob/main/docs/reference/telemetry.md) |
+| CI/CD Run Collector | `collector-cicd-run` | [eshu-collector-cicd-run](https://github.com/eshu-hq/eshu-collector-cicd-run/blob/main/docs/reference/telemetry.md) |
+| Cloudflare Collector | `collector-cloudflare` | [eshu-collector-cloudflare](https://github.com/eshu-hq/eshu-collector-cloudflare/blob/main/docs/reference/telemetry.md) |
+| Confluence Collector | `collector-confluence` | [eshu-collector-confluence](https://github.com/eshu-hq/eshu-collector-confluence/blob/main/docs/reference/telemetry.md) |
+| Document Import Collector | `collector-document-import` | [eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import/blob/main/docs/reference/telemetry.md) |
+| GCP Cloud Collector | `collector-gcp-cloud` | [eshu-collector-gcp-cloud](https://github.com/eshu-hq/eshu-collector-gcp-cloud/blob/main/docs/reference/telemetry.md) |
+| Git Collector | `collector-git` | [eshu-collector-git](https://github.com/eshu-hq/eshu-collector-git/blob/main/docs/reference/telemetry.md) |
+| Grafana Collector | `collector-grafana` | [eshu-collector-grafana](https://github.com/eshu-hq/eshu-collector-grafana/blob/main/docs/reference/telemetry.md) |
+| Jira Collector | `collector-jira` | [eshu-collector-jira](https://github.com/eshu-hq/eshu-collector-jira/blob/main/docs/reference/telemetry.md) |
+| Kubernetes Live Collector | `collector-kubernetes-live` | [eshu-collector-kubernetes-live](https://github.com/eshu-hq/eshu-collector-kubernetes-live/blob/main/docs/reference/telemetry.md) |
+| Loki Collector | `collector-loki` | [eshu-collector-loki](https://github.com/eshu-hq/eshu-collector-loki/blob/main/docs/reference/telemetry.md) |
+| Media Import Collector | `collector-media-import` | [eshu-collector-media-import](https://github.com/eshu-hq/eshu-collector-media-import/blob/main/docs/reference/telemetry.md) |
+| OCI Registry Collector | `collector-oci-registry` | [eshu-collector-oci-registry](https://github.com/eshu-hq/eshu-collector-oci-registry/blob/main/docs/reference/telemetry.md) |
+| Package Registry Collector | `collector-package-registry` | [eshu-collector-package-registry](https://github.com/eshu-hq/eshu-collector-package-registry/blob/main/docs/reference/telemetry.md) |
+| PagerDuty Collector | `collector-pagerduty` | [eshu-collector-pagerduty](https://github.com/eshu-hq/eshu-collector-pagerduty/blob/main/docs/reference/telemetry.md) |
+| Prometheus/Mimir Collector | `collector-prometheus-mimir` | [eshu-collector-prometheus-mimir](https://github.com/eshu-hq/eshu-collector-prometheus-mimir/blob/main/docs/reference/telemetry.md) |
+| SBOM Attestation Collector | `collector-sbom-attestation` | [eshu-collector-sbom-attestation](https://github.com/eshu-hq/eshu-collector-sbom-attestation/blob/main/docs/reference/telemetry.md) |
+| Security Alerts Collector | `collector-security-alerts` | [eshu-collector-security-alerts](https://github.com/eshu-hq/eshu-collector-security-alerts/blob/main/docs/reference/telemetry.md) |
+| Tempo Collector | `collector-tempo` | [eshu-collector-tempo](https://github.com/eshu-hq/eshu-collector-tempo/blob/main/docs/reference/telemetry.md) |
+| Terraform-State Collector | `collector-terraform-state` | [eshu-collector-terraform-state](https://github.com/eshu-hq/eshu-collector-terraform-state/blob/main/docs/reference/telemetry.md) |
+| Vault Live Collector | `collector-vault-live` | [eshu-collector-vault-live](https://github.com/eshu-hq/eshu-collector-vault-live/blob/main/docs/reference/telemetry.md) |
+| Vulnerability Intelligence Collector | `collector-vulnerability-intelligence` | [eshu-collector-vulnerability-intelligence](https://github.com/eshu-hq/eshu-collector-vulnerability-intelligence/blob/main/docs/reference/telemetry.md) |
 
 ### Correlation Keys And Playbooks
 
@@ -190,4 +209,4 @@ On a panic: the browser receives `401`, governance audit records `identity_authe
 
 - Docker Compose exposes `/metrics` directly (add the telemetry Compose overlay for local OTEL Collector and Jaeger); Kubernetes uses Helm service ports and optional `ServiceMonitor` resources. `bootstrap-index` is a one-shot run, not a steady-state `ServiceMonitor` target.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` enables OTLP gRPC trace and metric export; when empty, the Go data plane uses noop OTLP exporters while keeping Prometheus `/metrics` active.
-- For the machine-enforced stage-to-signal mapping, see the internal Telemetry Coverage Contract. Record runtime PR performance/no-regression and observability evidence in the PR description, and update both `go/internal/telemetry` and the owning telemetry reference page when changing signals.
+- For the machine-enforced stage-to-signal mapping, see the internal Telemetry Coverage Contract and the generated `specs/telemetry-registry.v1.json` metric inventory (regenerated and drift-checked via `ci-gates telemetry-registry`). Record runtime PR performance/no-regression and observability evidence in the PR description, and update both `go/internal/telemetry` and the owning telemetry reference page when changing signals.

@@ -2,6 +2,11 @@
 
 This page covers unscoped and scoped content-search telemetry, relevance walks (`rank_cursor`), MCP response budgets, MCP router signals, and MCP tool-call counts. No span attribute, metric label, or log line carries raw search patterns, cursor values, or caller query strings.
 
+Ownership across binaries:
+
+- **Standalone [`eshu-api`](https://github.com/eshu-hq/eshu-api/blob/main/docs/reference/telemetry.md)** emits the HTTP read-plane search and relevance-walk metrics (`eshu_dp_content_search_unscoped_*`, `eshu_dp_content_search_scoped_*`, `eshu_dp_query_rank_cursor_total`) as well as `eshu_api_requests_total` and `eshu_api_request_duration_seconds`; core `eshu` data-plane binaries retain the background index-finalizer metrics (`eshu_dp_content_search_index_finalize_*` in `eshu-reducer`).
+- **Standalone [`eshu-mcp`](https://github.com/eshu-hq/eshu-mcp/blob/main/docs/reference/telemetry.md)** emits the MCP response-budget, router, and tool-call metrics (`eshu_dp_mcp_response_*`, `eshu_dp_mcp_router_*`, `eshu_dp_mcp_tool_calls_total`, with `eshu-api` also recording `eshu_dp_mcp_tool_calls_total` for Ask Eshu read-only tool invocations).
+
 ## Unscoped File Search
 
 Unscoped file-content and entity-content substring searches run inside `ESHU_CONTENT_SEARCH_BUDGET_MS` (see [Unscoped file search](../http-api/iac-content-infra.md#unscoped-file-and-entity-search) and [Unscoped entity search](../http-api/iac-content-infra.md#unscoped-file-and-entity-search)). Every metric carries `table` (`content_files` or `content_entities`); always split by `table`:

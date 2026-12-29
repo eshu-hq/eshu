@@ -57,7 +57,7 @@ owner.
 | --- | --- |
 | `eshu` | Default Git collector; repository discovery; parser; reducer/resolution; canonical admission, projection, storage, recovery, bootstrap, and repair implementation. |
 | `eshu-sdk` | Public collector protocol and public fact-schema contracts, published as independently versioned Go modules. |
-| `eshu-ingester` | Intake orchestration that is not part of the default Git collector or parser implementation. |
+| `eshu-ingester` | Archived (per `eshu-ingester` ADR-0002). Default Git intake stays in core `eshu` (`eshu-ingester` binary in the core image); non-default source intake runs through `eshu-extension-host` and dedicated collector satellites (including `eshu-collector-document-import` and `eshu-collector-media-import`). |
 | `eshu-api` | HTTP query, search, semantic retrieval, answer construction, read-model contracts, and supported admin or policy mutation endpoints. Canonical mutation persists through core-owned admission contracts. |
 | `eshu-mcp` | MCP protocol handling, tool registration, dispatch, and adaptation to supported read contracts. |
 | `eshu-cli` | User-facing CLI commands and their supported API/MCP clients. |
@@ -130,9 +130,9 @@ production callers and package contracts establish these destinations:
 | `collector/servicecatalog` | Retained `eshu` Git/parser core. It normalizes repository-hosted manifests selected by Git; a future hosted catalog API collector is a different producer. |
 | `preflight/archive`, `preflight/diagram`, and `preflight/ooxml` | Retained `eshu` parser core because Git document parsing uses them. |
 | `preflight/pdf` | Retired from `eshu` core (dormant format-safety classifier with zero production callers). |
-| `document/export` and `preflight/manifest` | Retired from `eshu` core (dormant document-import packages with zero production callers; future intake belongs in `eshu-ingester`). |
-| `document/media` and `preflight/media` | `eshu-ingester` document-import capability. Hosted activation remains disabled until sandbox and runtime proof pass. |
-| `document/ocr` and `preflight/picture` | `eshu-ingester` document-import capability. Engine execution and limits move with that intake runtime. |
+| `document/export` and `preflight/manifest` | Retired from `eshu` core (dormant document-import packages with zero production callers; `eshu-ingester` is archived per ADR-0002, and document-import intake belongs in `eshu-collector-document-import`). |
+| `document/media` and `preflight/media` | `eshu-collector-media-import` satellite (media import and whisper.cpp speech-to-text transcription; hosted activation remains gated on sandbox and runtime proof). |
+| `document/ocr` and `preflight/picture` | `eshu-collector-document-import` satellite (document import and Tesseract OCR engine execution and limits moved with that collector satellite; `eshu-ingester` is archived per ADR-0002). |
 | `sbomdocument` | `eshu-collector-sbom-attestation`; the production SBOM runtime calls it. |
 | `ospackagevulnerability` and `osruntime` | `eshu-scanner-worker`; scanner-worker image and root-filesystem analysis call them. |
 | `secretsiam` public source-fact shapes | `eshu-sdk` fact-schema support. Provider acquisition moves with each collector; effective-access interpretation stays in Eshu core. |
@@ -143,9 +143,12 @@ production callers and package contracts establish these destinations:
 | `entrypoints` reusable generator | `eshu-sdk` tooling after its templates stop importing core Postgres, workflow, and runtime implementation. |
 | Provider entrypoint manifests and generated commands | Their owning collector repositories. |
 
-The remaining dormant document-import assignments (`document/media`,
-`preflight/media`, `document/ocr`, `preflight/picture`) name future ownership;
-they do not claim those packages are deployed or production-ready.
+The document-import and media-import assignments (`document/media`,
+`preflight/media` in `eshu-collector-media-import`; `document/ocr`,
+`preflight/picture` in `eshu-collector-document-import`) name their satellite
+repository owners (superseding earlier references to archived `eshu-ingester`,
+per `eshu-ingester` ADR-0002); they do not claim hosted activation is enabled by
+default.
 
 ## Public contracts in `eshu-sdk`
 

@@ -23,10 +23,14 @@
 //     referenced in at least one tracked non-test file outside instruments.go.
 //   - Histogram bucket boundary sets agree bidirectionally between the X1 doc's
 //     histogram-buckets sections and instruments.go.
+//   - The machine-readable metric registry (specs/telemetry-registry.v1.json)
+//     agrees byte-for-byte with every registered eshu_dp_* and eshu_runtime_*
+//     metric across the repository.
 //
-// Callers invoke Run with CLI flags (--repo-root, --base) or environment
-// overrides (ESHU_TELEMETRY_COVERAGE_REPO_ROOT, ESHU_TELEMETRY_COVERAGE_BASE,
-// GITHUB_EVENT_NAME, GITHUB_BASE_REF). Run returns nil on clean verification
-// (or when no base commit exists in a fresh repository) and a non-nil error
-// after writing a per-finding drift report and FIX: hint to stderr.
+// Callers invoke Run for the telemetry-coverage gate (--repo-root, --base, or
+// ESHU_TELEMETRY_COVERAGE_* / GITHUB_* environment overrides), and RunRegistry
+// for `ci-gates telemetry-registry` (--repo-root, --output, --write | --check)
+// to regenerate or drift-check specs/telemetry-registry.v1.json. Both return
+// nil on clean verification and ErrDrift (or another non-nil error) after
+// writing per-finding diagnostics and a FIX: hint to stderr.
 package telemetrycov

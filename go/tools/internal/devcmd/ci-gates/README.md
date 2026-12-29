@@ -414,8 +414,12 @@ ci-gates compare --left specs/ci-gates.v1.yaml --right /tmp/ci-gates-flat.yaml
 
 ### telemetry-coverage
 
-Runs the X2 telemetry-coverage static-analysis gate; see
+Runs the X2 telemetry-coverage static-analysis gate (including `specs/telemetry-registry.v1.json` parity); see
 [`telemetrycov/README.md`](telemetrycov/README.md) for flags, env vars, and checks.
+
+### telemetry-registry
+
+Generates (`--write`) or drift-checks (`--check`, default) `specs/telemetry-registry.v1.json` from all registered `eshu_dp_*` and `eshu_runtime_*` metrics across the Go codebase; see [`telemetrycov/README.md`](telemetrycov/README.md).
 
 ### pre-enqueue-check
 
