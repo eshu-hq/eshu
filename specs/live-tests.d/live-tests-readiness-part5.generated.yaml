@@ -84,16 +84,6 @@ tests:
     class: postgres_ci
     reason: "#7961 disposable PostgreSQL 18 proof that tracked migration 169 never blocks a content_files read past 1 s: migrations 001-168 applied through the tracked migrator (all nine content_files indexes and both secret-lines triggers asserted), 8,000 seeded rows, a 100 ms reader loop and pg_locks sampler (no AccessExclusiveLock during the backfill), receipt skip and a receipt-free replay that rewrites no tuple, a backend terminated mid-backfill that keeps the ALTER, writes no tag or receipt, and reruns to exactly one receipt, and a one-message control that must block a reader past the bound so the proof is not vacuous. Enrolled in the live-postgres-readiness runner; about 25s of test time (22.3s to 29.7s over three local PostgreSQL 18.6 runs on 2026-10-11, host load varied); wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/nvd_baseline_plan_admission_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10828 disposable PostgreSQL proof that the NVD baseline per-year plan row commits or rolls back with the work items and slot progress of one guarded admission, is written only for a chunk the insert accepted (never one the terminal-run skip, the open-target guard, or a primary-key conflict dropped), is stamped from the database clock after the planning-lock wait, and is not written by the plain or slot-progress entry points; isolated bootstrap schema with migration 312"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/nvd_baseline_plan_locking_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10828 disposable PostgreSQL proof of the NVD baseline plan row's locking: two coordinators of different instances that share one baseline run and name the same years in opposite order neither deadlock nor retry, because the writer takes row locks in one order, and an admission that records plan rows holds the same single advisory lock as one that does not plus only RowExclusiveLock on the plan table and its primary key; isolated bootstrap schema with migration 312"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/nvd_baseline_r6_convergence_live_test.go
     tag: ~
     class: postgres_ci
@@ -158,16 +148,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9776 PostgreSQL 18.6 full-bootstrap proof that least-recently-planned owned-package slot selection plans every target within one rotation even when a bucket is never read (the clock statement misses that bucket's slot), reproduces the same plan on a repeat reconcile, picks a missing progress row first, survives a P flip, advances empty and failed slots so they cannot pin the head, falls back to the clock slot with no progress write when P exceeds V, advances an oversize head slot but not a partial later slot, and lets exactly one of two concurrent coordinators move a slot while a stale bucket moves nothing; isolated bootstrap schema"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/pacing_latch_interleave_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10882 latch write interleaving on real PostgreSQL: engagements and releases of one latch row race from independent pools, each winning statement is a real flip of the row, the wins alternate, and the fleet counter and every process's gauge land on the row's final state"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/pacing_latch_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10882 latch transition accounting on real PostgreSQL: N independent pools consult an over-threshold source (and an over-threshold depth domain) at once and exactly one statement moves the shared latch row, one engagement is counted fleet-wide, engaged_at is the winner's, a steady-state consult writes nothing, and after release every process's active gauge reads 0"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/package_manifest_central_pin_live_test.go
     tag: ~

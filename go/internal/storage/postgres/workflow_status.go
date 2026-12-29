@@ -247,16 +247,16 @@ func listCoordinatorCollectorInstances(ctx context.Context, queryer db.Queryer) 
 		// bounded flag reaches the status layer (#8951). The derivation is the
 		// one the coordinator stores as the #11715 projection.
 		projection := deriveCollectorInstanceProjection(configuration, scanInterval)
-		instance.ExtensionHosted = projection.extensionHosted
+		instance.ExtensionHosted = projection.ExtensionHosted
 		if deactivatedAt.Valid {
 			instance.DeactivatedAt = deactivatedAt.Time.UTC()
 		}
 		// The coordinator rejects a malformed value at startup; here it only
 		// sizes a status window, so it falls back to the floor.
-		if projection.scanIntervalMalformed {
+		if projection.ScanIntervalMalformed {
 			malformedScanIntervals = append(malformedScanIntervals, instance.InstanceID)
 		}
-		instance.ScanInterval = projection.scanInterval
+		instance.ScanInterval = projection.ScanInterval
 		instances = append(instances, instance)
 	}
 	if err := rows.Err(); err != nil {

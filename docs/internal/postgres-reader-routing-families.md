@@ -36,10 +36,10 @@ Claims, leases, fences, and pins:
 `go/internal/storage/postgres/projector_queue_claim_sql.go` (scope-claim fence and `claimProjectorWorkQuery`),
 `go/internal/storage/postgres/projector_queue_claim_pool_sql.go` (`claimProjectorWorkPoolSQL`),
 `go/internal/storage/postgres/reducer_queue_batch_query.go` (`claimReducerWorkBatchQuery`),
-`go/internal/storage/postgres/workflow_control_sql.go` (`heartbeatWorkflowClaimQuery`),
-`go/internal/storage/postgres/workflow_claim_pacing.go` (`CheckClaimPacing`),
-`go/internal/storage/postgres/control_scanner_claim_guard_sql.go` (`scannerDerivedClaimAuthority`),
-`go/internal/storage/postgres/control_scanner_heartbeat.go` (`heartbeatDerivedScannerClaim`),
+`go/internal/storage/postgres/workflow/control/sql.go` (`heartbeatWorkflowClaimQuery`),
+`go/internal/storage/postgres/workflow/control/claim_pacing.go` (`CheckClaimPacing`),
+`go/internal/storage/postgres/workflow/control/scanner_heartbeat.go` (`scannerDerivedClaimAuthority`),
+`go/internal/storage/postgres/workflow/control/scanner_heartbeat.go` (`heartbeatDerivedScannerClaim`),
 `go/internal/storage/postgres/ingestion_claim_fence.go` (`ClaimPlaneFence`), and
 `go/internal/storage/postgres/coordination/coordination.go` (`Locker`). These run
 inside writer transactions or row locks; a lagging copy could approve a
@@ -83,7 +83,7 @@ unchanged-skip, the uncovered-writers probe feeding full-versus-delta
 choice
 (`go/internal/storage/postgres/generation_projected_commit.go`: `UncoveredProjectionWriters`),
 scanner discovery and liveness reads feeding advance and admission
-(`go/internal/storage/postgres/control_scanner_discovery.go`: `ListAuthorizedRunningImageObservationsPage`,
+(`go/internal/storage/postgres/workflow/control/scanner_discovery.go`: `ListAuthorizedRunningImageObservationsPage`,
 `go/internal/storage/postgres/cloud_resource_liveness.go`: `undrainedCloudAdmissionWhere`), and
 content reads inside writer transactions.
 

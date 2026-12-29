@@ -22,7 +22,7 @@ writer could commit facts after it lost the claim.
 
 | Fact | Source |
 | --- | --- |
-| Fencing tokens are per work item, not per scope or global: claim sets `current_fencing_token = item.current_fencing_token + 1`. | `workflow_control_fair_claim_sql.go:141`, `workflow_control_quota_sql.go:147`; satellite tokens also start at 1 per item (ruling R2). |
+| Fencing tokens are per work item, not per scope or global: claim sets `current_fencing_token = item.current_fencing_token + 1`. | `go/internal/storage/postgres/workflow/control/fair_claim_sql.go`, `go/internal/storage/postgres/workflow/control/quota_sql.go`; satellite tokens also start at 1 per item (ruling R2). |
 | A work item names one `(scope_id, source_run_id, generation_id)`; the satellite pin matches all three plus `claim_id` and the live token, under `FOR UPDATE OF item, claim`. | `eshu-workflow` store/pacing_quota_pin.go `pinClaimQuery` (`af3311e`). |
 | The pin stores `commit_id = "commit-<claim>-<token>"` (stable across replays) and `commit_pinned_until = GREATEST(old, deadline)`. The reaper must not expire a claim whose pin still covers the reap clock. The caller chooses the deadline. | same file; the 004_commit_pin.sql header (in the `eshu-workflow` repository). |
 | A pin miss is `stale_fence` (claim exists, not live at that token) or `not_found`. | `classifyPinMiss`. |

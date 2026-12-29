@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package postgres
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	control "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
+)
+
+// TestWorkflowControlBootstrapDefinitionRegistered proves the workflow
+// control plane definitions stay registered in bootstrap order after the
+// store moved to workflow/control.
+func TestWorkflowControlBootstrapDefinitionRegistered(t *testing.T) {
+	t.Parallel()
+
+	definitions := BootstrapDefinitions()
+	for _, definition := range definitions {
+		if definition.Name != "workflow_control_plane" {
+			continue
+		}
+		if !utf8.ValidString(definition.SQL) {
+			t.Fatal("workflow_control_plane definition SQL is not valid UTF-8")
+		}
+		for _, want := range []string{
+			"CREATE TABLE IF NOT EXISTS workflow_runs",
+			"CREATE TABLE IF NOT EXISTS workflow_work_items",
+			"CREATE TABLE IF NOT EXISTS workflow_claims",
+		} {
+			if !strings.Contains(definition.SQL, want) {
+				t.Fatalf("workflow_control_plane definition SQL missing %q", want)
+			}
+		}
+		for _, banned := range []string{"storage/postgres/workflow_control", "goose", "migrate"} {
+			if strings.Contains(definition.SQL, banned) {
+				t.Fatalf("workflow_control_plane definition SQL contains banned surface %q", banned)
+			}
+		}
+
+		return
+	}
+
+	t.Fatal("workflow_control_plane definition is not registered")
+}
+
+// TestWorkflowCoordinatorStateBootstrapDefinitionRegistered proves the
+// coordinator state definition stays registered after the move.
+func TestWorkflowCoordinatorStateBootstrapDefinitionRegistered(t *testing.T) {
+	t.Parallel()
+
+	definitions := BootstrapDefinitions()
+	for _, definition := range definitions {
+		if definition.Name != "workflow_coordinator_state" {
+			continue
+		}
+		if !strings.Contains(definition.SQL, "collector_instances") {
+			t.Fatal("workflow_coordinator_state definition SQL missing collector_instances")
+		}
+		return
+	}
+
+	t.Fatal("workflow_coordinator_state definition is not registered")
+}
+
+func stripLeadingSQLComments(raw string) string {
+	var lines []string
+	for _, line := range strings.Split(raw, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if len(lines) == 0 && (trimmed == "" || strings.HasPrefix(trimmed, "--")) {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// TestCollectorInstanceProjectionMigrationMatchesSchemaMirror guards that
+// migration 367 matches pgshared.CollectorInstanceProjectionSchemaSQL and is
+// carried by control.WorkflowCoordinatorStateSchemaSQL.
+func TestCollectorInstanceProjectionMigrationMatchesSchemaMirror(t *testing.T) {
+	t.Parallel()
+
+	migration := collectorInstanceProjectionMigration(t)
+	if got, want := stripLeadingSQLComments(migration.SQL), strings.TrimSpace(pgshared.CollectorInstanceProjectionSchemaSQL); got != want {
+		t.Fatalf("migration 367 body and CollectorInstanceProjectionSchemaSQL differ:\nmigration:\n%s\nconstant:\n%s", got, want)
+	}
+	if !strings.Contains(control.WorkflowCoordinatorStateSchemaSQL(), strings.TrimSpace(pgshared.CollectorInstanceProjectionSchemaSQL)) {
+		t.Fatal("WorkflowCoordinatorStateSchemaSQL does not carry the projection DDL, so EnsureSchema tables would miss the columns")
+	}
+}
+
+// TestCollectorInstanceProjectionVersionMatchesMigrationLiteral guards that
+// pgshared.CollectorInstanceProjectionVersion matches migration 367's literal.
+func TestCollectorInstanceProjectionVersionMatchesMigrationLiteral(t *testing.T) {
+	t.Parallel()
+
+	match := regexp.MustCompile(`projection_version IS NOT DISTINCT FROM (\d+)`).FindStringSubmatch(collectorInstanceProjectionMigration(t).SQL)
+	if match == nil {
+		t.Fatal("migration 367 does not pin a projection_version literal in projection_current")
+	}
+	literal, err := strconv.Atoi(match[1])
+	if err != nil {
+		t.Fatalf("parse version literal %q: %v", match[1], err)
+	}
+	if literal != pgshared.CollectorInstanceProjectionVersion {
+		t.Fatalf("migration projection_version literal = %d, CollectorInstanceProjectionVersion = %d; bump both together", literal, pgshared.CollectorInstanceProjectionVersion)
+	}
+}

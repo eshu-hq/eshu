@@ -27,7 +27,7 @@ const (
 // migration coordinator runs such a file in autocommit without the bootstrap
 // lock_timeout (#7004), and PostgreSQL rejects a concurrent build inside a
 // transaction block. It is migration-only, like migration 156: a twin in
-// workflowControlSchemaSQL would either lock the hot queue table at
+// WorkflowControlSchemaSQL() would either lock the hot queue table at
 // coordinator start or fail inside the bootstrap transaction.
 func TestWorkflowTerminalFailureIndexMigration(t *testing.T) {
 	t.Parallel()
@@ -53,7 +53,7 @@ func TestWorkflowTerminalFailureIndexMigration(t *testing.T) {
 	if !coordination.IsSoleConcurrentIndexStatement(migration) {
 		t.Fatalf("terminal failure index migration is not one isolated concurrent-index statement")
 	}
-	if strings.Contains(workflowControlSchemaSQL, workflowTerminalFailureIndexName) {
-		t.Fatalf("workflowControlSchemaSQL carries %s; it must stay migration-only", workflowTerminalFailureIndexName)
+	if strings.Contains(WorkflowControlSchemaSQL(), workflowTerminalFailureIndexName) {
+		t.Fatalf("WorkflowControlSchemaSQL() carries %s; it must stay migration-only", workflowTerminalFailureIndexName)
 	}
 }

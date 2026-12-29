@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package control
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
+)
+
+const workflowControlIntegrationDSNEnv = "ESHU_POSTGRES_DSN"
+
+// openWorkflowControlIntegrationStore opens a WorkflowControlStore over a
+// database of its own, with the full bootstrap applied, and skips when no
+// DSN is set.
+//
+// These proofs create runs, work items and scope generations under fixed ids and
+// read reducer rows back. On a shared database a rerun hit the previous run's
+// generation ("generation already published or terminal") and only passed
+// because the dead-letter bridge tests, which sort earlier, emptied the shared
+// reducer tables first, which also wiped the eshu:global anchor migrations 115
+// and 116 seed (#7489). A database per proof has no stale fixture rows and leaves
+// shared databases alone.
+func openWorkflowControlIntegrationStore(t *testing.T) (*sql.DB, *WorkflowControlStore) {
+	t.Helper()
+
+	db, ctx := openIsolatedLiveDB(t, "workflow_control",
+		workflowControlIntegrationDSNEnv+" is not set; skipping Postgres integration test")
+	store := NewWorkflowControlStore(sqlDB{DB: db})
+	if err := store.EnsureSchema(ctx); err != nil {
+		t.Fatalf("EnsureSchema() error = %v, want nil", err)
+	}
+	return db, store
+}
+
+func mustCreateRun(t *testing.T, store *WorkflowControlStore, ctx context.Context, run workflow.Run) {
+	t.Helper()
+	if err := store.CreateRun(ctx, run); err != nil {
+		t.Fatalf("CreateRun() error = %v, want nil", err)
+	}
+}
+
+func mustEnqueueWorkItem(t *testing.T, store *WorkflowControlStore, ctx context.Context, item workflow.WorkItem) {
+	t.Helper()
+	if item.SourceSystem == "" {
+		item.SourceSystem = string(item.CollectorKind)
+	}
+	if item.GenerationID == "" {
+		item.GenerationID = item.WorkItemID + "-generation"
+	}
+	if item.SourceRunID == "" {
+		item.SourceRunID = item.GenerationID
+	}
+	if item.AcceptanceUnitID == "" {
+		item.AcceptanceUnitID = item.ScopeID
+	}
+	if err := store.EnqueueWorkItems(ctx, []workflow.WorkItem{item}); err != nil {
+		t.Fatalf("EnqueueWorkItems() error = %v, want nil", err)
+	}
+}
+
+func mustClaimState(t *testing.T, db *sql.DB, claimID string, wantStatus workflow.ClaimStatus, wantFence int64) {
+	t.Helper()
+
+	var gotStatus string
+	var gotFence int64
+	if err := db.QueryRowContext(context.Background(), `
+SELECT status, fencing_token
+FROM workflow_claims
+WHERE claim_id = $1
+`, claimID).Scan(&gotStatus, &gotFence); err != nil {
+		t.Fatalf("query claim %q error = %v, want nil", claimID, err)
+	}
+	if gotStatus != string(wantStatus) {
+		t.Fatalf("claim %q status = %q, want %q", claimID, gotStatus, wantStatus)
+	}
+	if gotFence != wantFence {
+		t.Fatalf("claim %q fencing_token = %d, want %d", claimID, gotFence, wantFence)
+	}
+}
+
+func mustWorkflowRunStatus(t *testing.T, db *sql.DB, runID string, wantStatus workflow.RunStatus) {
+	t.Helper()
+	var gotStatus string
+	if err := db.QueryRowContext(context.Background(), `
+SELECT status
+FROM workflow_runs
+WHERE run_id = $1
+`, runID).Scan(&gotStatus); err != nil {
+		t.Fatalf("query workflow run %q error = %v, want nil", runID, err)
+	}
+	if gotStatus != string(wantStatus) {
+		t.Fatalf("workflow run %q status = %q, want %q", runID, gotStatus, wantStatus)
+	}
+}
+
+func mustCompletenessStatus(
+	t *testing.T,
+	db *sql.DB,
+	runID string,
+	collectorKind string,
+	keyspace string,
+	phaseName string,
+	wantStatus string,
+) {
+	t.Helper()
+	var gotStatus string
+	if err := db.QueryRowContext(context.Background(), `
+SELECT status
+FROM workflow_run_completeness
+WHERE run_id = $1
+  AND collector_kind = $2
+  AND keyspace = $3
+  AND phase_name = $4
+`, runID, collectorKind, keyspace, phaseName).Scan(&gotStatus); err != nil {
+		t.Fatalf("query workflow completeness %q/%q/%q error = %v, want nil", collectorKind, keyspace, phaseName, err)
+	}
+	if gotStatus != wantStatus {
+		t.Fatalf("workflow completeness %q/%q/%q status = %q, want %q", collectorKind, keyspace, phaseName, gotStatus, wantStatus)
+	}
+}
+
+func mustWorkItemState(t *testing.T, db *sql.DB, workItemID string, wantStatus workflow.WorkItemStatus, wantClaimID string, wantFence int64) {
+	t.Helper()
+
+	var gotStatus, gotClaimID string
+	var gotFence int64
+	if err := db.QueryRowContext(context.Background(), `
+SELECT status, COALESCE(current_claim_id, ''), current_fencing_token
+FROM workflow_work_items
+WHERE work_item_id = $1
+`, workItemID).Scan(&gotStatus, &gotClaimID, &gotFence); err != nil {
+		t.Fatalf("query work item %q error = %v, want nil", workItemID, err)
+	}
+	if gotStatus != string(wantStatus) {
+		t.Fatalf("work item %q status = %q, want %q", workItemID, gotStatus, wantStatus)
+	}
+	if gotClaimID != wantClaimID {
+		t.Fatalf("work item %q current_claim_id = %q, want %q", workItemID, gotClaimID, wantClaimID)
+	}
+	if gotFence != wantFence {
+		t.Fatalf("work item %q current_fencing_token = %d, want %d", workItemID, gotFence, wantFence)
+	}
+}
+
+func markClaimExpired(t *testing.T, db *sql.DB, claimID, workItemID, ownerID string, fencingToken int64, expiredAt time.Time) {
+	t.Helper()
+
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `
+UPDATE workflow_claims
+SET lease_expires_at = $1,
+    updated_at = $1
+WHERE claim_id = $2
+  AND work_item_id = $3
+  AND owner_id = $4
+  AND fencing_token = $5
+`, expiredAt, claimID, workItemID, ownerID, fencingToken); err != nil {
+		t.Fatalf("expire claim %q error = %v, want nil", claimID, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+UPDATE workflow_work_items
+SET lease_expires_at = $1,
+    updated_at = $1
+WHERE work_item_id = $2
+  AND current_claim_id = $3
+  AND current_owner_id = $4
+  AND current_fencing_token = $5
+`, expiredAt, workItemID, claimID, ownerID, fencingToken); err != nil {
+		t.Fatalf("expire work item %q error = %v, want nil", workItemID, err)
+	}
+}

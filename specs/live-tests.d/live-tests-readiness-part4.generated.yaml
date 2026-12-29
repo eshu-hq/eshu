@@ -54,51 +54,6 @@ tests:
     class: postgres_ci
     reason: "#9964 disposable PostgreSQL proof that the reducer content_search_index_finalize background loop publishes deferred substring indexes ready and converges without deadlock alongside EnsureContentSearchIndexes and a second replica"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_claim_stats_concurrency_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9871 concurrency proof on real PostgreSQL: six claimers poll a cold workflow_work_items table while ANALYZE (SKIP_LOCKED) runs; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_claim_stats_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9871 claim-plan proof on real PostgreSQL: the fair-claim candidate on a freshly bulk-loaded never-analyzed workflow_work_items table, then after ANALYZE; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_expire_stale_runs_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10791 run-age bound proofs on real PostgreSQL: stale open runs terminal-fail pending and claimed items with run_age_bound_exceeded, idempotent re-run, claim-versus-expire race with exactly-once and no deadlock, reconcile closes the run, and the guard re-admits the target; isolated disposable databases"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_expire_stale_runs_plan_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10802 real PostgreSQL plan proof for the run-age bound expiry statement: the per-tick candidate walk over a backlog-shaped fixture (many fresh-run pending items plus stale runs) serves the work-item backlog from the open-items updated index with no sequential scan of that table; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_retire_unclaimed_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_scanner_admission_atomicity_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9299 disposable PostgreSQL proof that conflicting same-observation source bindings fail admission atomically with no partial plan"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_scanner_discovery_scale_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9299 disposable PostgreSQL proof that re-measures the shipped derivation statements at QA-scale cardinality (300k observations, 40 scopes) with plan shapes and wall times logged at this head"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_scanner_targets_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9299 disposable PostgreSQL proof for scanner target admission and completion, concurrent cross-instance admission, temp-shadow rejection, and the 241 public-schema guard refusal"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/control_scanner_targets_tenant_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9299 disposable PostgreSQL proof for hosted tenant boundaries and grant-revocation target suppression"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/corpus_fence_observer_live_test.go
     tag: ~
     class: postgres_ci

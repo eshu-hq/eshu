@@ -64,43 +64,43 @@ func validateReducerClaimReadinessSpecs(specs []reducerClaimReadinessSpec) []str
 	var violations []string
 	seen := make(map[reducercontract.Domain]bool, len(specs))
 	for _, spec := range specs {
-		if strings.TrimSpace(string(spec.domain)) == "" {
+		if strings.TrimSpace(string(spec.Domain)) == "" {
 			violations = append(violations, "spec has empty domain")
 			continue
 		}
-		if !isSafeReadinessSQLLiteral(string(spec.domain)) {
-			violations = append(violations, fmt.Sprintf("domain %q contains disallowed SQL literal characters", spec.domain))
+		if !isSafeReadinessSQLLiteral(string(spec.Domain)) {
+			violations = append(violations, fmt.Sprintf("domain %q contains disallowed SQL literal characters", spec.Domain))
 		}
-		if seen[spec.domain] {
-			violations = append(violations, fmt.Sprintf("duplicate domain %q", spec.domain))
+		if seen[spec.Domain] {
+			violations = append(violations, fmt.Sprintf("duplicate domain %q", spec.Domain))
 		}
-		seen[spec.domain] = true
-		if len(spec.requirements) == 0 {
-			violations = append(violations, fmt.Sprintf("domain %q has zero requirements", spec.domain))
+		seen[spec.Domain] = true
+		if len(spec.Requirements) == 0 {
+			violations = append(violations, fmt.Sprintf("domain %q has zero requirements", spec.Domain))
 		}
-		if !validGateClasses[spec.gateClass] {
-			violations = append(violations, fmt.Sprintf("domain %q has unknown gateClass %q", spec.domain, spec.gateClass))
+		if !validGateClasses[spec.GateClass] {
+			violations = append(violations, fmt.Sprintf("domain %q has unknown gateClass %q", spec.Domain, spec.GateClass))
 		}
-		if spec.acceptanceUnitSource != readinessAcceptancePayloadEntityKey &&
-			spec.acceptanceUnitSource != readinessAcceptanceScopePrefix {
-			violations = append(violations, fmt.Sprintf("domain %q has unknown acceptanceUnitSource %q", spec.domain, spec.acceptanceUnitSource))
+		if spec.AcceptanceUnitSource != readinessAcceptancePayloadEntityKey &&
+			spec.AcceptanceUnitSource != readinessAcceptanceScopePrefix {
+			violations = append(violations, fmt.Sprintf("domain %q has unknown acceptanceUnitSource %q", spec.Domain, spec.AcceptanceUnitSource))
 		}
-		for i, req := range spec.requirements {
-			if strings.TrimSpace(string(req.keyspace)) == "" || strings.TrimSpace(string(req.phase)) == "" {
-				violations = append(violations, fmt.Sprintf("domain %q requirement %d has blank keyspace/phase", spec.domain, i))
+		for i, req := range spec.Requirements {
+			if strings.TrimSpace(string(req.Keyspace)) == "" || strings.TrimSpace(string(req.Phase)) == "" {
+				violations = append(violations, fmt.Sprintf("domain %q requirement %d has blank keyspace/phase", spec.Domain, i))
 			}
-			if !isSafeReadinessSQLLiteral(string(req.keyspace)) || !isSafeReadinessSQLLiteral(string(req.phase)) {
-				violations = append(violations, fmt.Sprintf("domain %q requirement %d has disallowed SQL literal characters", spec.domain, i))
+			if !isSafeReadinessSQLLiteral(string(req.Keyspace)) || !isSafeReadinessSQLLiteral(string(req.Phase)) {
+				violations = append(violations, fmt.Sprintf("domain %q requirement %d has disallowed SQL literal characters", spec.Domain, i))
 			}
-			hasPrefix := req.acceptanceUnitPrefix != ""
-			if hasPrefix && !isSafeReadinessSQLLiteral(req.acceptanceUnitPrefix) {
-				violations = append(violations, fmt.Sprintf("domain %q requirement %d acceptanceUnitPrefix %q contains disallowed SQL literal characters", spec.domain, i, req.acceptanceUnitPrefix))
+			hasPrefix := req.AcceptanceUnitPrefix != ""
+			if hasPrefix && !isSafeReadinessSQLLiteral(req.AcceptanceUnitPrefix) {
+				violations = append(violations, fmt.Sprintf("domain %q requirement %d acceptanceUnitPrefix %q contains disallowed SQL literal characters", spec.Domain, i, req.AcceptanceUnitPrefix))
 			}
-			if spec.acceptanceUnitSource == readinessAcceptanceScopePrefix && !hasPrefix {
-				violations = append(violations, fmt.Sprintf("domain %q scope_prefix requirement %d has empty acceptanceUnitPrefix", spec.domain, i))
+			if spec.AcceptanceUnitSource == readinessAcceptanceScopePrefix && !hasPrefix {
+				violations = append(violations, fmt.Sprintf("domain %q scope_prefix requirement %d has empty acceptanceUnitPrefix", spec.Domain, i))
 			}
-			if spec.acceptanceUnitSource == readinessAcceptancePayloadEntityKey && hasPrefix {
-				violations = append(violations, fmt.Sprintf("domain %q payload_entity_key requirement %d has non-empty acceptanceUnitPrefix %q", spec.domain, i, req.acceptanceUnitPrefix))
+			if spec.AcceptanceUnitSource == readinessAcceptancePayloadEntityKey && hasPrefix {
+				violations = append(violations, fmt.Sprintf("domain %q payload_entity_key requirement %d has non-empty acceptanceUnitPrefix %q", spec.Domain, i, req.AcceptanceUnitPrefix))
 			}
 		}
 	}
@@ -149,7 +149,7 @@ func TestClaimReadinessSpecsSingleSourceInvariants(t *testing.T) {
 	}
 	specSet := make(map[string]bool, len(reducerClaimReadinessSpecs))
 	for _, spec := range reducerClaimReadinessSpecs {
-		specSet[string(spec.domain)] = true
+		specSet[string(spec.Domain)] = true
 	}
 	if fmt.Sprint(specSet) != fmt.Sprint(domainSet) {
 		t.Fatalf("spec domain set (%v) differs from rendered SQL (%v)", specSet, domainSet)
@@ -164,24 +164,24 @@ func TestClaimReadinessSpecsSingleSourceInvariants(t *testing.T) {
 	})
 	t.Run("rejects_zero_requirements", func(t *testing.T) {
 		mutated := slices.Clone(reducerClaimReadinessSpecs)
-		mutated[0].requirements = nil
+		mutated[0].Requirements = nil
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
 			t.Fatal("zero requirements mutation passed validator")
 		}
 	})
 	t.Run("rejects_unknown_gate_class", func(t *testing.T) {
 		mutated := slices.Clone(reducerClaimReadinessSpecs)
-		mutated[0].gateClass = "unregistered_gate_class"
+		mutated[0].GateClass = "unregistered_gate_class"
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
 			t.Fatal("unknown gateClass mutation passed validator")
 		}
 	})
 	t.Run("rejects_scope_prefix_without_prefix", func(t *testing.T) {
 		mutated := []reducerClaimReadinessSpec{{
-			domain:               reducercontract.DomainEC2UsesProfileMaterialization,
-			gateClass:            readinessGateClassEC2ScopePrefix,
-			acceptanceUnitSource: readinessAcceptanceScopePrefix,
-			requirements:         []reducerClaimReadinessRequirement{{keyspace: gpphase.KeyspaceCloudResourceUID, phase: gpphase.PhaseCanonicalNodesCommitted}},
+			Domain:               reducercontract.DomainEC2UsesProfileMaterialization,
+			GateClass:            readinessGateClassEC2ScopePrefix,
+			AcceptanceUnitSource: readinessAcceptanceScopePrefix,
+			Requirements:         []reducerClaimReadinessRequirement{{Keyspace: gpphase.KeyspaceCloudResourceUID, Phase: gpphase.PhaseCanonicalNodesCommitted}},
 		}}
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
 			t.Fatal("scope_prefix with empty acceptanceUnitPrefix passed validator")
@@ -189,13 +189,13 @@ func TestClaimReadinessSpecsSingleSourceInvariants(t *testing.T) {
 	})
 	t.Run("rejects_payload_entity_key_with_prefix", func(t *testing.T) {
 		mutated := []reducerClaimReadinessSpec{{
-			domain:               reducercontract.DomainAWSRelationshipMaterialization,
-			gateClass:            readinessGateClassCloudResourceUID,
-			acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
-			requirements: []reducerClaimReadinessRequirement{{
-				keyspace:             gpphase.KeyspaceCloudResourceUID,
-				phase:                gpphase.PhaseCanonicalNodesCommitted,
-				acceptanceUnitPrefix: ec2InstanceNodeAcceptanceUnitPrefix,
+			Domain:               reducercontract.DomainAWSRelationshipMaterialization,
+			GateClass:            readinessGateClassCloudResourceUID,
+			AcceptanceUnitSource: readinessAcceptancePayloadEntityKey,
+			Requirements: []reducerClaimReadinessRequirement{{
+				Keyspace:             gpphase.KeyspaceCloudResourceUID,
+				Phase:                gpphase.PhaseCanonicalNodesCommitted,
+				AcceptanceUnitPrefix: ec2InstanceNodeAcceptanceUnitPrefix,
 			}},
 		}}
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
@@ -204,19 +204,19 @@ func TestClaimReadinessSpecsSingleSourceInvariants(t *testing.T) {
 	})
 	t.Run("rejects_unknown_acceptance_source", func(t *testing.T) {
 		mutated := slices.Clone(reducerClaimReadinessSpecs)
-		mutated[0].acceptanceUnitSource = "unknown_source"
+		mutated[0].AcceptanceUnitSource = "unknown_source"
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
 			t.Fatal("unknown acceptanceUnitSource passed validator")
 		}
 	})
 	t.Run("rejects_unsafe_sql_literal_chars", func(t *testing.T) {
 		mutated := []reducerClaimReadinessSpec{{
-			domain:               reducercontract.Domain("bad'domain"),
-			gateClass:            readinessGateClassCloudResourceUID,
-			acceptanceUnitSource: readinessAcceptancePayloadEntityKey,
-			requirements: []reducerClaimReadinessRequirement{{
-				keyspace: gpphase.KeyspaceCloudResourceUID,
-				phase:    gpphase.PhaseCanonicalNodesCommitted,
+			Domain:               reducercontract.Domain("bad'domain"),
+			GateClass:            readinessGateClassCloudResourceUID,
+			AcceptanceUnitSource: readinessAcceptancePayloadEntityKey,
+			Requirements: []reducerClaimReadinessRequirement{{
+				Keyspace: gpphase.KeyspaceCloudResourceUID,
+				Phase:    gpphase.PhaseCanonicalNodesCommitted,
 			}},
 		}}
 		if v := validateReducerClaimReadinessSpecs(mutated); len(v) == 0 {
