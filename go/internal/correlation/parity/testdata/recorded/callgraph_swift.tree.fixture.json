@@ -4,7 +4,7 @@
   "source_sha256": "1cd1ec8cf269619970212ff05aead294bc80f1692a7fd9fd3ad6c009c6eb7f79",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "a29a64e9923f4afebc425b42f4fa5a714e1da8664d3a2790a85f46c2cb145812",
+  "payload_sha256": "415b7721b846fbd97874f1a415dfe0bbecd5c23dc02d51ea266c2e5bbe4464b1",
   "imports_map": {
     "Caller": [
       "{{REPO_ROOT}}/main.swift"

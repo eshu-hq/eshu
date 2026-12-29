@@ -4,7 +4,7 @@
   "source_sha256": "f765d200e7c1c2f68902cc47074bd248598f6004a761f7ba434f1b59c96643c8",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "4082ea03b6f51e8980095a437424c06d92881916b5b85c0a393bc6aa7835fc6b",
+  "payload_sha256": "259460e4ff611d91be35cc6f882b85baf3a2f07e2407ed2cd1d52ea8a81c8027",
   "imports_map": {
     "Service": [
       "{{REPO_ROOT}}/main.php"

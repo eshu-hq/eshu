@@ -66,11 +66,19 @@ type TreeScope struct {
 
 // TreeFact is one recorded fact inside TreeScope.Facts.
 type TreeFact struct {
-	CollectorKind string         `json:"collector_kind"`
-	FactKind      string         `json:"fact_kind"`
-	StableFactKey string         `json:"stable_fact_key"`
-	SourceURI     string         `json:"source_uri"`
-	Payload       map[string]any `json:"payload"`
+	CollectorKind string `json:"collector_kind"`
+	FactKind      string `json:"fact_kind"`
+	StableFactKey string `json:"stable_fact_key"`
+	SourceURI     string `json:"source_uri"`
+	// SourceConfidence is the satellite-emitted fact envelope confidence
+	// (for example "observed" from eshu-collector-git v0.3.3). It stays
+	// optional at load time (omitempty) until #13540 re-records the
+	// remaining 32 legacy tree fixtures (after #13507 lifts), so fixtures
+	// omitting it keep their legacy payload digest byte-stable; whenever
+	// present it is bound into payload_sha256 via TreeScope, so tampering
+	// fails closed.
+	SourceConfidence string         `json:"source_confidence,omitempty"`
+	Payload          map[string]any `json:"payload"`
 }
 
 type treePayloadDigestEnvelope struct {

@@ -4,7 +4,7 @@
   "source_sha256": "128cb86e28a67576a9064a21cd1d84b920ab9e811e38cebf314b3845207895ed",
   "satellite_version": "0.3.3",
   "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
-  "payload_sha256": "90e893fd53c2866eb46822d8ed0754f43034c78d9a78173fd5339e3a1e999eee",
+  "payload_sha256": "e1fec7af169e8d8a5c2ec68cd03cfd97b1dd5661e0bb57c973dbfdf14ad27d76",
   "imports_map": {
     "caller": [
       "{{REPO_ROOT}}/main.cpp"
