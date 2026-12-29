@@ -84,7 +84,7 @@ Every Go package directory under `go/internal/` carries two files:
 - `README.md` — architectural and operational lens for human readers,
   including pipeline-position and internal-flow mermaid diagrams.
 
-Container directories without Go source (this directory, `auth/`, `contract/`,
+Container directories without Go source (this directory, `contract/`,
 `devcmd/`, `discovery/`, `env/`, `search/`, `semantic/`, `storage/`) keep
 `README.md` only.
 

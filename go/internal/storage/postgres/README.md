@@ -131,11 +131,10 @@ High-signal invariants for this package:
   hosted tenant/workspace grant stores use fencing, coalescing, or idempotent
   conflict keys so stale workers or replayed deliveries cannot overwrite newer
   durable truth; authorization catalog reconciliation is insert-only during bootstrap/startup, preserves custom/inactive rows, and only active `owner` mappings are `AllScopes`.
-- `GovernanceAuditStore`, tenant/workspace grants, scoped API tokens, hash-only
-  browser sessions (with OIDC staleness and policy-revision rechecks), local
-  identity bootstrap/invites/MFA/break-glass, and hash-only SAML SSO never store
-  raw secrets, cookies, tokens, or IdP XML; active reads enforce status,
-  tombstone, expiry, and policy revision in SQL. `IdentitySubjectStore.EnsureExternalIdentityUser` makes a GitHub or OIDC SSO subject durable for personal tokens under a per-subject advisory lock: it never writes a credential row, refuses a disabled, tombstoned, future-dated, expired, or local-password identity (`ErrExternalIdentityInactive`), syncs only roles that exist as active durable roles, and returns `ErrExternalIdentityNoDurableRoles` after committing revocations when none remain; `IdentityAPITokenResolution.AllScopes` is true only for a personal token whose user holds `owner`; proof is `identity_external_provision_live_test.go`.
+- `GovernanceAuditStore`, tenant/workspace grants, and `IdentitySubjectStore`
+  (local identity bootstrap, bootstrap credentials, and setup-seal resets) never
+  store raw secrets, cookies, or tokens; active reads enforce status, tombstone,
+  expiry, and policy revision in SQL.
 - Repository refs (`repository_refs`) stay bounded by `(repo_id, ref_kind, name)`
   and replace only fresh ref sets. Documentation finding reads retain three
   partial indexes (migrations 065, 066, and 003 for ACL-filtered aggregates).
@@ -324,9 +323,8 @@ Primary groups:
   from `scope_generations` inside the guard and filled by the next applied
   write. Batches are written in primary-key order so overlapping writers
   cannot deadlock.
-- Hosted isolation and dashboard auth stores, including tenant/workspace
-  grants, scoped API tokens, browser sessions, OIDC login state and group-role
-  mappings, and dormant identity subject tables.
+- Hosted isolation and identity stores, including tenant/workspace grants and
+  identity subject and local bootstrap credential tables.
 - Projection and admission decision stores for reducer-owned write decisions
   and scope/generation/domain-bounded correlation admission explanations.
 - Fact indexes for reducer-owned package and service-catalog correlations,
