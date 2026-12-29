@@ -437,6 +437,20 @@ func TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	// These adoption proofs share the DSN database with sibling proofs;
+	// start from a clean ledger so leftover legacy rows from an earlier
+	// proof in the same run cannot route the fresh apply into adoption.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS eshu_schema_migrations (
+		path TEXT NOT NULL, variant TEXT NOT NULL, checksum_sha256 TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp())`); err != nil {
+		t.Fatalf("ensure ledger table: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
+		t.Fatalf("clear leftover ledger rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS aws_freshness_triggers, gcp_freshness_triggers, incident_freshness_triggers, cicd_actions_deliveries"); err != nil {
+		t.Fatalf("drop leftover retired tables: %v", err)
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply fresh baseline: %v", err)
 	}
@@ -516,6 +530,20 @@ func TestBootstrapAdoptsDeferredBaselineOnDeferred004Live(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	// These adoption proofs share the DSN database with sibling proofs;
+	// start from a clean ledger so leftover legacy rows from an earlier
+	// proof in the same run cannot route the fresh apply into adoption.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS eshu_schema_migrations (
+		path TEXT NOT NULL, variant TEXT NOT NULL, checksum_sha256 TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp())`); err != nil {
+		t.Fatalf("ensure ledger table: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
+		t.Fatalf("clear leftover ledger rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS aws_freshness_triggers, gcp_freshness_triggers, incident_freshness_triggers, cicd_actions_deliveries"); err != nil {
+		t.Fatalf("drop leftover retired tables: %v", err)
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply fresh baseline: %v", err)
 	}
@@ -590,6 +618,20 @@ func TestBootstrapAdoptionFailsClosedOnInvalidIndexLive(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	// These adoption proofs share the DSN database with sibling proofs;
+	// start from a clean ledger so leftover legacy rows from an earlier
+	// proof in the same run cannot route the fresh apply into adoption.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS eshu_schema_migrations (
+		path TEXT NOT NULL, variant TEXT NOT NULL, checksum_sha256 TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp())`); err != nil {
+		t.Fatalf("ensure ledger table: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
+		t.Fatalf("clear leftover ledger rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS aws_freshness_triggers, gcp_freshness_triggers, incident_freshness_triggers, cicd_actions_deliveries"); err != nil {
+		t.Fatalf("drop leftover retired tables: %v", err)
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply fresh baseline: %v", err)
 	}
@@ -626,6 +668,20 @@ func TestBootstrapAdoptionFailsClosedWithout559Live(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	// These adoption proofs share the DSN database with sibling proofs;
+	// start from a clean ledger so leftover legacy rows from an earlier
+	// proof in the same run cannot route the fresh apply into adoption.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS eshu_schema_migrations (
+		path TEXT NOT NULL, variant TEXT NOT NULL, checksum_sha256 TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp())`); err != nil {
+		t.Fatalf("ensure ledger table: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
+		t.Fatalf("clear leftover ledger rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS aws_freshness_triggers, gcp_freshness_triggers, incident_freshness_triggers, cicd_actions_deliveries"); err != nil {
+		t.Fatalf("drop leftover retired tables: %v", err)
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply fresh baseline: %v", err)
 	}
@@ -666,6 +722,20 @@ func TestBootstrapAdoptionFailsClosedOnUnknownDeferred004Live(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	// These adoption proofs share the DSN database with sibling proofs;
+	// start from a clean ledger so leftover legacy rows from an earlier
+	// proof in the same run cannot route the fresh apply into adoption.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS eshu_schema_migrations (
+		path TEXT NOT NULL, variant TEXT NOT NULL, checksum_sha256 TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp())`); err != nil {
+		t.Fatalf("ensure ledger table: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations"); err != nil {
+		t.Fatalf("clear leftover ledger rows: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS aws_freshness_triggers, gcp_freshness_triggers, incident_freshness_triggers, cicd_actions_deliveries"); err != nil {
+		t.Fatalf("drop leftover retired tables: %v", err)
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply fresh baseline: %v", err)
 	}
