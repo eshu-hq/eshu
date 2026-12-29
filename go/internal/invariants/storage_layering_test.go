@@ -4,7 +4,9 @@
 package invariants
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -13,14 +15,13 @@ import (
 )
 
 const (
-	storageLayeringAllowlistPath = "go/internal/invariants/testdata/storage_upward_imports_allowlist.tsv"
+	retiredStorageLayeringAllowlistPath = "go/internal/invariants/testdata/storage_upward_imports_allowlist.tsv"
 
-	// Shrink-only ceiling on pre-existing upward production imports from
+	// Permanent zero ceiling on upward production imports from
 	// go/internal/storage/** into upper architecture layers. Wave 1 inverted
 	// every movable symbol onto go/internal/contract/** ports, the
-	// go/internal/facts supply-impact snapshot DTOs, and leaf-tuple seams; no
-	// pairs remain. Never raise this ceiling: a new upward import needs a
-	// fresh design, not a wider allowlist.
+	// go/internal/facts supply-impact snapshot DTOs, and leaf-tuple seams, and
+	// retired the temporary allowlist permanently.
 	maxStorageUpwardImportPairs = 0
 )
 
@@ -47,26 +48,6 @@ func isForbiddenStorageImport(imp string) bool {
 		}
 	}
 	return false
-}
-
-func parseStorageLayeringAllowlist(data []byte) (map[storageImportPair]bool, error) {
-	allowed := map[storageImportPair]bool{}
-	for idx, raw := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		cols := strings.Split(line, "\t")
-		if len(cols) != 2 {
-			return nil, fmt.Errorf("allowlist line %d: got %d columns, want 2", idx+1, len(cols))
-		}
-		pair := storageImportPair{importer: cols[0], imported: cols[1]}
-		if allowed[pair] {
-			return nil, fmt.Errorf("allowlist line %d: duplicate pair %s -> %s", idx+1, pair.importer, pair.imported)
-		}
-		allowed[pair] = true
-	}
-	return allowed, nil
 }
 
 func storageLayeringProblems(root string, allowed map[storageImportPair]bool, maxPairs int) ([]string, error) {
@@ -100,8 +81,8 @@ func storageLayeringProblems(root string, allowed map[storageImportPair]bool, ma
 	}
 	for pair := range allowed {
 		if !used[pair] {
-			problems = append(problems, fmt.Sprintf("stale allowlist entry %s -> %s no longer imported; remove it from %s and lower maxStorageUpwardImportPairs",
-				pair.importer, pair.imported, storageLayeringAllowlistPath))
+			problems = append(problems, fmt.Sprintf("stale allowlist entry %s -> %s no longer imported; remove it and lower maxStorageUpwardImportPairs",
+				pair.importer, pair.imported))
 		}
 	}
 	if len(allowed) > maxPairs {
@@ -114,15 +95,15 @@ func storageLayeringProblems(root string, allowed map[storageImportPair]bool, ma
 // TestStorageHasNoUpwardImports enforces the 4-layer DAG boundary between
 // Layer 1 storage (go/internal/storage/**) and upper layers
 // (reducer, projector, collector, coordinator, runtime, testutil,
-// relationships, correlation). No violations remain: the allowlist is empty
-// and the ceiling is zero (see the allowlist header).
+// relationships, correlation). The temporary migration allowlist has been
+// permanently retired and deleted; zero upward imports are permitted.
 func TestStorageHasNoUpwardImports(t *testing.T) {
 	t.Parallel()
-	allowed, err := parseStorageLayeringAllowlist(readRepoFile(t, storageLayeringAllowlistPath))
-	if err != nil {
-		t.Fatal(err)
+	retiredPath := filepath.Join(repoRoot, filepath.FromSlash(retiredStorageLayeringAllowlistPath))
+	if _, err := os.Stat(retiredPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("retired storage upward-imports allowlist %s must remain deleted (stat err=%v)", retiredStorageLayeringAllowlistPath, err)
 	}
-	problems, err := storageLayeringProblems(repoRoot, allowed, maxStorageUpwardImportPairs)
+	problems, err := storageLayeringProblems(repoRoot, nil, maxStorageUpwardImportPairs)
 	if err != nil {
 		t.Fatal(err)
 	}
