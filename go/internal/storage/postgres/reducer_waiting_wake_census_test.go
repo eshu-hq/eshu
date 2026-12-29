@@ -380,7 +380,7 @@ var waitingItemsMutationAllowlist = map[string]string{
 	"internal/storage/postgres/reducer_waiting_winners_wake.go":      "wakeWinnersWatermark",
 	"internal/storage/postgres/reducer_waiting_producer_terminal.go": "wakeProducerTerminalCrossScope",
 	"internal/storage/postgres/reducer_waiting_audit.go":             "reconcileWaitingRow (deleteWaitingRowQuery)",
-	"internal/storage/postgres/repository_retirements_purge_sql.go":  "scope retirement purge",
+	"internal/storage/postgres/retirement/store/purge_sql.go":        "scope retirement purge",
 	"internal/storage/postgres/standalone_retirements_purge.go":      "standalone scope retirement purge",
 }
 

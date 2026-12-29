@@ -110,7 +110,7 @@ func testFingerprintReapMatchesAntiJoin(t *testing.T, analyzed bool) {
 		oracleFP, oracleBand := legacyStaleFingerprintRows(ctx, t, database, tc.repoID)
 		beforeFP, beforeBand := allFingerprintRowKeys(ctx, t, database)
 
-		reap, err := writer.reapStaleFingerprints(ctx, tc.repoID)
+		reap, err := writer.ReapStaleFingerprints(ctx, tc.repoID)
 		if err != nil {
 			t.Fatalf("%s: reapStaleFingerprints: %v", tc.name, err)
 		}
@@ -124,11 +124,11 @@ func testFingerprintReapMatchesAntiJoin(t *testing.T, analyzed bool) {
 			t.Fatalf("%s: band rows after reap = %d, want %d (before %d, oracle %d)",
 				tc.name, len(afterBand), len(want), len(beforeBand), len(oracleBand))
 		}
-		if reap.fingerprintRowsDeleted != int64(len(oracleFP)) || reap.bandRowsDeleted != int64(len(oracleBand)) {
+		if reap.FingerprintRowsDeleted != int64(len(oracleFP)) || reap.BandRowsDeleted != int64(len(oracleBand)) {
 			t.Fatalf("%s: deleted fp=%d band=%d, want fp=%d band=%d",
-				tc.name, reap.fingerprintRowsDeleted, reap.bandRowsDeleted, len(oracleFP), len(oracleBand))
+				tc.name, reap.FingerprintRowsDeleted, reap.BandRowsDeleted, len(oracleFP), len(oracleBand))
 		}
-		if got, want := reap.changed(), len(oracleFP)+len(oracleBand) > 0; got != want {
+		if got, want := reap.Changed(), len(oracleFP)+len(oracleBand) > 0; got != want {
 			t.Fatalf("%s: changed = %v, want %v", tc.name, got, want)
 		}
 		t.Logf("%s: reaped %d fp and %d band rows", tc.name, len(oracleFP), len(oracleBand))

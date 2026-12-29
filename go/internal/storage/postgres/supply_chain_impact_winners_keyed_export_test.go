@@ -102,7 +102,11 @@ var ActivationPointerMoveSQLForTest = updateProjectorScopeGenerationQuery
 // FenceNullActivePointerSQLForTest exposes the retirement fence statement that
 // nulls the active pointers of retired partitions and captures their prior
 // generations.
-var FenceNullActivePointerSQLForTest = fenceNullActivePointerQuery
+// The retirement fence statement moved to the retirement store subpackage;
+// this pinned copy keeps the supply winners trigger proof on the same SQL
+// until the supply lane repoints the bridge at the store export.
+var FenceNullActivePointerSQLForTest = `UPDATE ingestion_scopes AS s SET active_generation_id = NULL
+		WHERE (s.partition_key = ANY($1) OR s.scope_id = ANY(ARRAY(SELECT 'go-reachability://' || derived.repo_id FROM unnest($1::text[]) AS derived(repo_id))))`
 
 // FailProjectorWorkSQLForTest exposes the projector Fail statement that fails a
 // generation and nulls the pointer it held (the reconcile path).

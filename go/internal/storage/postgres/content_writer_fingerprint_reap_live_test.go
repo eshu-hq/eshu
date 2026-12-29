@@ -277,7 +277,7 @@ DELETE FROM content_entities WHERE entity_id IN (
 
 	recorder := &reapPlanRecorder{database: database}
 	writer := NewContentWriter(recorder)
-	if _, err := writer.reapStaleFingerprints(ctx, repoID); err != nil {
+	if _, err := writer.ReapStaleFingerprints(ctx, repoID); err != nil {
 		t.Fatalf("reapStaleFingerprints: %v", err)
 	}
 	if recorder.statements == 0 {

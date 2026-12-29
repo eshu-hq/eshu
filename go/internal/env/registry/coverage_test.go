@@ -37,7 +37,7 @@ var coreScanFiles = []string{
 	"internal/storage/postgres/wake/channels.go",
 	"internal/workflow/component/provenance.go",
 	"internal/content/writer_config.go",
-	"internal/storage/postgres/content_writer_batch.go",
+	"internal/storage/postgres/content/batch.go",
 	"internal/storage/postgres/backfill/pool.go",
 	"cmd/ingester/webhook_intake_config.go",
 	"internal/collector/githost/webhook_handoff_config.go",

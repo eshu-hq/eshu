@@ -165,27 +165,6 @@ TABLE = {
             "TestContainerImageIdentityFirstGenerationServiceDispatchLive",
             "TestContainerImageIdentityFirstGenerationSupersededWhileNullLive",
         ),
-        "go/internal/storage/postgres/content_file_upsert_guard_bench_live_test.go": (
-            "TestContentFileUpsertGuardReplayBenchLive",
-            "TestContentFileUpsertGuardChangedBatchBenchLive",
-        ),
-        "go/internal/storage/postgres/content_file_upsert_guard_columns_live_test.go": (
-            "TestContentFileUpsertGuardColumnsLive",
-            "TestContentFileUpsertGuardUnchangedReplayWritesNoRowWALLive",
-        ),
-        "go/internal/storage/postgres/content_file_upsert_guard_concurrency_live_test.go": (
-            "TestContentFileUpsertGuardConcurrentWritersLive",
-            "TestContentFileUpsertGuardRechecksAgainstCommittedRowLive",
-        ),
-        "go/internal/storage/postgres/content_file_upsert_guard_contract_live_test.go": (
-            "TestContentWriterRejectsDuplicatePathInBatchLive",
-            "TestContentFileUpsertBatchAcceptsSamePathInDifferentReposLive",
-            "TestContentFileUpsertGuardSkippedStatementFiresStatementTriggersLive",
-        ),
-        "go/internal/storage/postgres/content_file_upsert_guard_live_test.go": (
-            "TestContentFileUpsertGuardUnchangedReplayLeavesRowsUntouchedLive",
-            "TestContentFileUpsertGuardChangedFileStillUpdatesLive",
-        ),
         "go/internal/storage/postgres/content_files_generation_tag_live_test.go": (
             "TestReducerContentionGateContentGenerationTagAheadWriteReadsDirty",
             "TestReducerContentionGateContentGenerationTagActivatedTagReadsClean",
@@ -202,38 +181,8 @@ TABLE = {
         "go/internal/storage/postgres/content_policy_findings_live_test.go": (
             "TestContentPolicyKeepsEveryRawFindingLive",
         ),
-        "go/internal/storage/postgres/content_policy_raw_rows_live_test.go": (
-            "TestContentPolicyRawRowsHealsAfterTheNextGeneration",
-            "TestContentPolicyRawRowsIsZeroWithoutAPolicy",
-        ),
-        "go/internal/storage/postgres/content_store_metadata_only_live_test.go": (
-            "TestContentStoreSingleRowMetadataOnlyPreservesIndexedAtLive",
-        ),
         "go/internal/storage/postgres/content_store_policy_upgrade_live_test.go": (
             "TestContentStorePolicyHealsStoredRowsOnTheNextGeneration",
-        ),
-        "go/internal/storage/postgres/content_writer_metadata_only_hot_live_test.go": (
-            "TestContentWriterMetadataOnlyRewriteIsHOTLive",
-            "TestContentWriterUnobservedRewriteIsHOTLive",
-            "TestContentWriterUnchangedReplayStaysHOTLive",
-            "TestContentWriterObservedAndUnobservedRewriteAlikeLive",
-            "TestContentWriterMetadataOnlyConcurrentNoTornRowsLive",
-        ),
-        "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go": (
-            "TestContentWriterMetadataOnlyIndexedAtMoveIsNotHOTLive",
-        ),
-        "go/internal/storage/postgres/content_writer_upsert_outcome_bench_live_test.go": (
-            "TestContentFileUpsertOutcomePreReadCostLive",
-        ),
-        "go/internal/storage/postgres/content_writer_upsert_outcome_live_test.go": (
-            "TestContentFileUpsertOutcomeMatchesRowVersionsLive",
-            "TestContentFileUpsertOutcomeProxyLimitLive",
-            "TestContentFileOutcomePreReadTakesNoLockLive",
-            "TestContentFileUpsertObserversDoNotChangeRowsLive",
-            "TestContentFileUpsertOutcomeConcurrentWritersLive",
-        ),
-        "go/internal/storage/postgres/content_writer_upsert_outcome_write_bench_live_test.go": (
-            "TestContentFileUpsertOutcomeWriteCostLive",
         ),
         "go/internal/storage/postgres/control_claim_stats_concurrency_live_test.go": (
             "TestWorkflowStatsAnalyzeDuringClaims",

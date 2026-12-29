@@ -28,6 +28,38 @@ var executionTimePattern = regexp.MustCompile(`Execution Time: ([0-9.]+) ms`)
 // fact_records representative: a table holding only the target's rows makes
 // a sequential scan the correct plan, which is not the shape this proof
 // measures (#10054 heavy run).
+// Pinned copies of fence/purge statements that moved to the retirement
+// store subpackage; keep in sync with the store SQL until the store
+// exports are repointed here.
+const (
+	retirementScopesOfReposSQLPin = `(s.partition_key = ANY($1) OR s.scope_id = ANY(ARRAY(SELECT 'go-reachability://' || derived.repo_id FROM unnest($1::text[]) AS derived(repo_id))))`
+	retirementScopesOfRepoSQLPin  = `(s.partition_key = $1 OR s.scope_id = 'go-reachability://' || $1::text)`
+	retirementScopeRepoIDSQLPin   = `CASE WHEN starts_with(s.scope_id, 'go-reachability://') THEN substr(s.scope_id, length('go-reachability://') + 1) ELSE s.partition_key END`
+
+	fenceResolveScopesQuery = `SELECT s.scope_id, s.partition_key FROM ingestion_scopes AS s
+		WHERE ` + retirementScopesOfReposSQLPin + ` ORDER BY s.scope_id`
+	fencePrecheckGenerationsQuery = `SELECT ` + retirementScopeRepoIDSQLPin + `, count(g.generation_id)
+		FROM ingestion_scopes AS s
+		LEFT JOIN scope_generations AS g ON g.scope_id = s.scope_id
+			AND g.status IN ('pending', 'active', 'failed')
+		WHERE ` + retirementScopesOfReposSQLPin + ` GROUP BY 1`
+	fencePrecheckReducerRowsQuery = `SELECT ` + retirementScopeRepoIDSQLPin + `, count(w.work_item_id)
+		FROM ingestion_scopes AS s
+		LEFT JOIN fact_work_items AS w ON w.scope_id = s.scope_id
+			AND w.stage = 'reducer'
+			AND (w.status IN ('pending', 'retrying', 'failed', 'dead_letter')
+				OR (w.status IN ('claimed', 'running') AND w.claim_until <= clock_timestamp()))
+		WHERE ` + retirementScopesOfReposSQLPin + ` GROUP BY 1`
+	fenceLockScopesQuery = `SELECT s.scope_id FROM ingestion_scopes AS s
+		WHERE ` + retirementScopesOfReposSQLPin + ` ORDER BY s.scope_id FOR NO KEY UPDATE`
+	fenceNullActivePointerQuery = `UPDATE ingestion_scopes AS s SET active_generation_id = NULL
+		WHERE ` + retirementScopesOfReposSQLPin
+	purgeLockScopesQuery = `SELECT s.scope_id FROM ingestion_scopes AS s
+		WHERE ` + retirementScopesOfRepoSQLPin + ` ORDER BY s.scope_id FOR NO KEY UPDATE NOWAIT`
+	retirementCaptureScopesSQL = `SELECT s.scope_id FROM ingestion_scopes AS s
+	WHERE ` + retirementScopesOfRepoSQLPin + ` ORDER BY s.scope_id`
+)
+
 func retirementPlanSeedStatements(target string) []string {
 	return []string{
 		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,

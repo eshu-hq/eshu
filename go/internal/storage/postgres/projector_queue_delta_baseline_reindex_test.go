@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
@@ -176,3 +177,36 @@ func TestProjectorQueueDeltaBaseMissingReindexNilInstrumentsIsSafe(t *testing.T)
 		t.Fatalf("query count = %d, want %d", got, want)
 	}
 }
+
+// sumPoints sums one counter's data points matching want attributes.
+// Copied from the content writer outcome tests, which moved with the
+// content writer; this projector proof shares the metric-reading helper.
+func sumPoints(t *testing.T, rm metricdata.ResourceMetrics, name string, want map[string]string) int64 {
+	t.Helper()
+	var total int64
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != name {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				t.Fatalf("metric %s data = %T, want Sum[int64]", name, m.Data)
+			}
+			for _, dp := range sum.DataPoints {
+				match := true
+				for k, v := range want {
+					if got, _ := dp.Attributes.Value(attrKey(k)); got.AsString() != v {
+						match = false
+					}
+				}
+				if match {
+					total += dp.Value
+				}
+			}
+		}
+	}
+	return total
+}
+
+func attrKey(k string) attribute.Key { return attribute.Key(k) }

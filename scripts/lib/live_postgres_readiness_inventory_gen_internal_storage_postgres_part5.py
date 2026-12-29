@@ -90,13 +90,6 @@ TABLE = {
             "TestProjectorFailFencesActiveGoEvidenceAndReopensHolderLive",
             "TestGoEvidenceCrashSafetyBetweenFenceAndRetirementOrFailLive",
         ),
-        "go/internal/storage/postgres/repository_retirements_purge_lockbusy_live_test.go": (
-            "TestRetirementPurgeDeriveLockBusyLive",
-            "TestPurgeDeriveLockBudgetRestoresLockTimeoutLive",
-        ),
-        "go/internal/storage/postgres/repository_retirements_purge_requestbudget_live_test.go": (
-            "TestRetirementPurgeRequestDeriveLockBudgetLive",
-        ),
         "go/internal/storage/postgres/requeue_reason_live_test.go": (
             "TestRequeueReasonWritersStampReasonLive",
         ),

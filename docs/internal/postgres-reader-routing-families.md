@@ -62,14 +62,14 @@ dead-letter and replay handling
 Commits and projections: ingestion commits
 (`go/internal/storage/postgres/ingestion.go`: `NewIngestionStore`, `CommitScopeGeneration`, `CommitClaimedScopeGeneration`), fact upserts
 (`go/internal/storage/postgres/facts.go`: `UpsertFacts`), content upsert, delete, and
-reap (`go/internal/storage/postgres/content_writer.go`: `NewContentWriter`,
-`go/internal/storage/postgres/content_writer_delete_batch.go` (entity/file/reference chunk deleters),
-`go/internal/storage/postgres/content_writer_reap.go`: `reapStaleContentEntities`,
-`go/internal/storage/postgres/content_writer_sql.go`: `deleteContentFileQuery`, fingerprint-band consts), retention
+reap (`go/internal/storage/postgres/content/writer.go`: `NewContentWriter`,
+`go/internal/storage/postgres/content/delete_batch.go` (entity/file/reference chunk deleters),
+`go/internal/storage/postgres/content/reap.go`: `reapStaleContentEntities`,
+`go/internal/storage/postgres/content/sql.go`: `deleteContentFileQuery`, fingerprint-band consts), retention
 prunes
 (`go/internal/storage/postgres/generation_retention_sql.go`: `generationRetentionCandidateQuery`, shared-intent and scope-generation delete consts),
 retirement purges
-(`go/internal/storage/postgres/repository_retirements_purge_sql.go`: purge const block),
+(`go/internal/storage/postgres/retirement/store/purge_sql.go`: purge const block),
 winners rebuilds
 (`go/internal/storage/postgres/supply_chain_impact_winners_keyed_sql.go`: `consumeWinnersDirtyLogSQL`),
 image

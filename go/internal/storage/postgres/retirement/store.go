@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package retirement
+package retirement //nolint:dirgate // pre-existing claim-store front door; the sibling store/ leaf is the single-transaction retirement store (#13538)
 
 import (
 	"context"

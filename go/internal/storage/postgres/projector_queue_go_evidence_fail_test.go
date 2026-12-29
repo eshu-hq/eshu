@@ -192,3 +192,134 @@ func TestProjectorQueueUnwiredGoFailWarning(t *testing.T) {
 		})
 	}
 }
+
+// Go fence test fakes copied from the retirement store tests, which
+// moved with the fence; this projector proof drives the same fakes
+// through the root compat surface.
+
+type stubGoEvidenceFencer struct {
+	calls   [][]scannercomponent.StaleEvidenceFence
+	results []scannercomponent.StaleEvidenceFenceResult
+	errs    []error
+}
+
+func (s *stubGoEvidenceFencer) FenceStaleGoEvidence(
+	_ context.Context,
+	fences []scannercomponent.StaleEvidenceFence,
+	_ time.Time,
+) (scannercomponent.StaleEvidenceFenceResult, error) {
+	idx := len(s.calls)
+	s.calls = append(s.calls, append([]scannercomponent.StaleEvidenceFence(nil), fences...))
+	var res scannercomponent.StaleEvidenceFenceResult
+	if idx < len(s.results) {
+		res = s.results[idx]
+	}
+	var err error
+	if idx < len(s.errs) {
+		err = s.errs[idx]
+	}
+	return res, err
+}
+
+type goFenceTestRows struct {
+	data    [][]any
+	idx     int
+	scanErr error
+	rowsErr error
+}
+
+func (r *goFenceTestRows) Next() bool {
+	if r.idx >= len(r.data) {
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *goFenceTestRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
+	row := r.data[r.idx-1]
+	for i := range dest {
+		switch d := dest[i].(type) {
+		case *string:
+			*d = row[i].(string)
+		case *bool:
+			*d = row[i].(bool)
+		case *int64:
+			*d = row[i].(int64)
+		}
+	}
+	return nil
+}
+
+func (r *goFenceTestRows) Err() error   { return r.rowsErr }
+func (r *goFenceTestRows) Close() error { return nil }
+
+type goFenceTestResult struct{ rows int64 }
+
+func (r goFenceTestResult) LastInsertId() (int64, error) { return 0, nil }
+func (r goFenceTestResult) RowsAffected() (int64, error) { return r.rows, nil }
+
+type goFenceTestDB struct {
+	queryFn func(query string, args ...any) (db.Rows, error)
+	execFn  func(query string, args ...any) (sql.Result, error)
+}
+
+func (s *goFenceTestDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	if s.queryFn != nil {
+		return s.queryFn(query, args...)
+	}
+	return &goFenceTestRows{}, nil
+}
+
+func (s *goFenceTestDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	if s.execFn != nil {
+		return s.execFn(query, args...)
+	}
+	return goFenceTestResult{rows: 1}, nil
+}
+
+type goFenceTestTxDB struct {
+	goFenceTestDB
+	beginErr  error
+	commitErr error
+	txQueryFn func(query string, args ...any) (db.Rows, error)
+	txExecFn  func(query string, args ...any) (sql.Result, error)
+	commits   int
+	rollbacks int
+}
+
+func (s *goFenceTestTxDB) Begin(_ context.Context) (db.Transaction, error) {
+	if s.beginErr != nil {
+		return nil, s.beginErr
+	}
+	return &goFenceTestTx{parent: s}, nil
+}
+
+type goFenceTestTx struct{ parent *goFenceTestTxDB }
+
+func (t *goFenceTestTx) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	if t.parent.txQueryFn != nil {
+		return t.parent.txQueryFn(query, args...)
+	}
+	return &goFenceTestRows{}, nil
+}
+
+func (t *goFenceTestTx) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	if t.parent.txExecFn != nil {
+		return t.parent.txExecFn(query, args...)
+	}
+	return goFenceTestResult{rows: 1}, nil
+}
+
+func (t *goFenceTestTx) Commit() error {
+	t.parent.commits++
+	return t.parent.commitErr
+}
+
+func (t *goFenceTestTx) Rollback() error {
+	t.parent.rollbacks++
+	return nil
+}

@@ -343,3 +343,8 @@ func TestStoreTakeoverHeartbeatValidationAndErrorWrapping(t *testing.T) {
 		t.Fatalf("CAS probe rowsErr: %v", err)
 	}
 }
+
+func TestNewStoreConstructsOverFakeDB(t *testing.T) {
+	t.Parallel()
+	_ = retirement.NewStore(&fakeDB{})
+}

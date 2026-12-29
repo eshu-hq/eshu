@@ -221,7 +221,7 @@ func TestRetirementMarkerConcurrentSameKeyInTransactionLive(t *testing.T) {
 			if err != nil {
 				return RetirementRecord{}, err
 			}
-			rec, err := insertRetirementMarker(ctx, tx, markRaceRequest(repo, i, "sha256:race-key"))
+			rec, err := NewRetirementStore(tx).InsertPending(ctx, markRaceRequest(repo, i, "sha256:race-key"))
 			if err != nil {
 				_ = tx.Rollback()
 				return RetirementRecord{}, err
@@ -341,7 +341,7 @@ func TestRetirementMarkerRepeatableReadLoserFailsSerializationLive(t *testing.T)
 	if _, err := NewRetirementStore(SQLDB{DB: database}).InsertPending(ctx, markRaceRequest(repo, 0, "sha256:race-key")); err != nil {
 		t.Fatalf("winning mark: %v", err)
 	}
-	_, err = insertRetirementMarker(ctx, SQLTx{Tx: tx}, markRaceRequest(repo, 1, "sha256:race-key"))
+	_, err = NewRetirementStore(SQLTx{Tx: tx}).InsertPending(ctx, markRaceRequest(repo, 1, "sha256:race-key"))
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "40001" {
 		t.Fatalf("repeatable read loser err = %v, want SQLSTATE 40001", err)

@@ -28,6 +28,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
 )
 
+// Pinned copies of fence statements that moved to the retirement store
+// subpackage (retirement/store/fence_sql.go); keep in sync with the store
+// SQL until the store export is repointed here.
+const fenceLockWorkItemsQuery = `SELECT count(*) FROM (
+		SELECT 1 FROM fact_work_items
+		WHERE scope_id = ANY($1)
+			AND status NOT IN ('succeeded', 'superseded')
+		ORDER BY work_item_id COLLATE "C"
+		FOR NO KEY UPDATE
+	) AS locked`
+
+const fenceReducerRowCountQuery = `SELECT count(*) FROM fact_work_items
+		WHERE scope_id = ANY($1) AND stage = 'reducer'
+			AND (status IN ('pending', 'retrying', 'failed', 'dead_letter')
+				OR (status IN ('claimed', 'running') AND claim_until <= clock_timestamp()))`
+
 func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.T) {
 	for _, form := range []string{"retirement", "refinalize"} {
 		t.Run(form, func(t *testing.T) {

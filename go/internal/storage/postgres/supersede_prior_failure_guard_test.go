@@ -118,7 +118,11 @@ func supersedeWriterViolations(t *testing.T, filename, src string) (violations [
 				alias = text[loc[2]:loc[3]]
 			}
 			want := priorFailureConstFor(alias)
-			if want == "" || !foldOnFailureDetails(setList, want) {
+			qualified := ""
+			if want != "" {
+				qualified = "pgshared." + strings.ToUpper(want[:1]) + want[1:]
+			}
+			if want == "" || (!foldOnFailureDetails(setList, want) && !foldOnFailureDetails(setList, qualified)) {
 				violations = append(violations, fmt.Sprintf("%s: a fact_work_items UPDATE aliased %q", filename, alias)+
 					" sets status = 'superseded' without "+want+" in its failure_details assignment (#7320)")
 			}

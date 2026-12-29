@@ -127,7 +127,7 @@ not readable JSON emits nothing.
       line shift would have left the old counter-keyed row and the new
       real-line row both present. This change closes that gap with an anti-join
       reap (`reapStaleContentEntities`,
-      `go/internal/storage/postgres/content_writer_reap.go`): after upserting a
+      `go/internal/storage/postgres/content/reap.go`): after upserting a
       file's complete fresh entity set, it deletes that file's rows whose id is
       not in the fresh set, on every reprocess (live-verified: a re-ingest that
       shifted every dependency line kept the row count correct — 15→14 with a

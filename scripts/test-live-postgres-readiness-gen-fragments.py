@@ -38,27 +38,27 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
 
     def test_part5_boundary_tracks_finalizer_enrollment(self) -> None:
         cut = "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go"
-        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[3], cut)
-        self.assertEqual(FRAGMENTS.fragment_index(cut), 4)
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[4], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 5)
         for path, want in (
             ("go/internal/storage/postgres/contentsearch/finalizer_live_test.go", 3),
-            ("go/internal/storage/postgres/ingestion_unchanged_state_live_test.go", 4),
-            ("go/internal/storage/postgres/kev_first_explain_live_test.go", 4),
-            ("go/internal/storage/postgres/known_exploited_fill_live_test.go", 4),
-            ("go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go", 4),
-            ("go/internal/storage/postgres/maintenance/requests_live_test.go", 4),
+            ("go/internal/storage/postgres/ingestion_unchanged_state_live_test.go", 5),
+            ("go/internal/storage/postgres/kev_first_explain_live_test.go", 5),
+            ("go/internal/storage/postgres/known_exploited_fill_live_test.go", 5),
+            ("go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go", 5),
+            ("go/internal/storage/postgres/maintenance/requests_live_test.go", 5),
         ):
             self.assertEqual(FRAGMENTS.fragment_index(path), want, path)
 
     def test_part6_boundary_tracks_postcommit_rewake_enrollments(self) -> None:
         cut = "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go"
-        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[5], cut)
-        self.assertEqual(FRAGMENTS.fragment_index(cut), 6)
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[6], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 7)
         self.assertEqual(
             FRAGMENTS.fragment_index(
                 "go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go"
             ),
-            5,
+            6,
         )
 
     def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:
@@ -83,6 +83,13 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
                 (ROOT / boundary).is_file(),
                 f"FRAGMENT_BOUNDARIES path missing on disk: {boundary}",
             )
+
+    def test_content_and_retirement_store_boundaries_exist(self) -> None:
+        for rel in (
+            "go/internal/storage/postgres/content/guard_live_test.go",
+            "go/internal/storage/postgres/retirement/store/purge_lockbusy_live_test.go",
+        ):
+            self.assertTrue((ROOT / rel).is_file(), f"missing readiness live test: {rel}")
 
 
 if __name__ == "__main__":

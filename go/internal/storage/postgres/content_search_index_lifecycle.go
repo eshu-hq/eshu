@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package postgres //nolint:dirgate // search-index lifecycle stays with the schema lane in root; the content/ leaf is the writer store, a different concern (#13538)
 
 const contentSearchIndexFinalizerLockSQL = `
 SELECT pg_advisory_xact_lock(

@@ -39,6 +39,6 @@
 //
 // ExecQueryer, Rows, and Result are safe for concurrent use, matching the
 // concurrency contract of the storage adapters they stand in for (see
-// go/internal/storage/postgres/content_writer_batch.go, whose parallel
+// go/internal/storage/postgres/content/batch.go, whose parallel
 // upsert batches issue concurrent ExecContext calls against the same fake).
 package fake

@@ -297,3 +297,16 @@ func TestUpsertFactBatchSuffixUsesCompositePartitionConflictTarget(t *testing.T)
 		t.Fatal("upsertFactBatchSuffix still references legacy ON CONFLICT (fact_id)")
 	}
 }
+
+// splitColumns copied from the content writer SQL guard tests, which
+// moved with the content writer.
+
+func splitColumns(list string) []string {
+	var out []string
+	for _, item := range strings.Split(list, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
