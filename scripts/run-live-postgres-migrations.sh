@@ -113,5 +113,5 @@ if [[ "${test_status}" -ne 0 ]]; then
   die "go test exited ${test_status}"
 fi
 [[ "${event_status}" -eq 0 ]] || die 'migration proof events were incomplete'
-printf 'live-postgres-migrations: suite_elapsed=%ss fixture=PostgreSQL-18.6 tests=7\n' \
+printf 'live-postgres-migrations: suite_elapsed=%ss fixture=PostgreSQL-18.6 tests=5\n' \
   "$((SECONDS - start_seconds))"

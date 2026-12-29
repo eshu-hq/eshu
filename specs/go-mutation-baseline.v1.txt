@@ -117,3 +117,14 @@ internal/storage/postgres/facts/carry/store.go:172:22:errwrap
 # Audited equivalent mutant (#13538 move from repository_retirements_fence.go):
 # exact deadline-equality boundary (< vs <=) in bounded drain-poll loop.
 internal/storage/postgres/retirement/store/fence.go:447:71:cond
+# Audited equivalent mutant (wave2a-migration-squash, PR #13537 close-out):
+# the C6 deferred-baseline plan literal sets recorded:true on a plan whose
+# apply stays false (recorded skips never rebuild), and plan.recorded is
+# read only inside applyTrackedMigration (schema.go: the recovery DELETE
+# gate plus the recorded telemetry attrs), which runs solely for
+# apply:true plans. The true -> false flip therefore changes no log line,
+# no statement, no receipt, and no return value on any reachable path, so
+# no test can kill it. Production keeps recorded:true as the marker that
+# the deferred receipt exists; if the skip ever gains an apply path, the
+# flag is already correct.
+internal/storage/postgres/schema_bootstrap_lock.go:344:112:bool

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // TestRefDeltaGuardCatchesPlantedCanonicalWrite is the seeded-violation RED
@@ -157,4 +159,104 @@ func firstLine(statement string) string {
 		return strings.TrimSpace(statement[:idx])
 	}
 	return strings.TrimSpace(statement)
+}
+
+// TestRefDeltaStatementsNeverWriteCanonical is the GREEN half of the #5393
+// Phase 1 key-invariant guard: a delta row must never shadow canonical
+// content_files, and canonical content stays default-branch-only
+// byte-identical. It runs the guard over every SQL statement the overlay
+// store can emit plus the overlay DDL extracted from the v1 baseline
+// (001_baseline.sql), so the guard asserts on the real write surface
+// instead of a copy.
+func TestRefDeltaStatementsNeverWriteCanonical(t *testing.T) {
+	t.Parallel()
+
+	statements := append(refDeltaOverlayDDLFromBaseline(t), refDeltaStatementInventory()...)
+	if len(statements) == 0 {
+		t.Fatal("ref-delta statement inventory is empty; the guard would pass vacuously")
+	}
+	if err := assertRefDeltaStatementsNeverWriteCanonical(statements); err != nil {
+		t.Fatalf("ref-delta SQL writes canonical content: %v", err)
+	}
+}
+
+// refDeltaStatementInventory returns every SQL statement this store can
+// emit, so the isolation guard test asserts over the real write surface
+// instead of a copy.
+func refDeltaStatementInventory() []string {
+	return []string{
+		refDeltaSchemaSQL,
+		upsertRefDeltaQuery,
+		deleteRefDeltaQuery,
+		deleteRefDeltasQuery,
+		upsertRefDeltaBaseQuery,
+		selectRefDeltaBaseQuery,
+		deleteRefDeltaBaseQuery,
+	}
+}
+
+// refDeltaOverlayDDLFromBaseline extracts the content overlay DDL from the
+// embedded v1 baseline (001_baseline.sql): both overlay tables' CREATE TABLE
+// statements plus their idempotent primary-key DO blocks and the overlay
+// trigram index, the same way GraphNodeOwnerSchemaSQL extracts its table.
+// The test fails closed when any marker is missing or truncated, so a
+// baseline reshape that moves the overlay DDL breaks loudly instead of
+// passing the guard over an empty slice.
+func refDeltaOverlayDDLFromBaseline(t *testing.T) []string {
+	t.Helper()
+
+	var baseline string
+	for _, def := range migrations.BootstrapDefinitions() {
+		if def.Path == migrations.BaselinePath {
+			baseline = def.SQL
+		}
+	}
+	if baseline == "" {
+		t.Fatal("001 baseline not found in bootstrap definitions")
+	}
+
+	extractTable := func(marker, pkName string) string {
+		t.Helper()
+
+		createStart := strings.Index(baseline, marker)
+		if createStart < 0 {
+			t.Fatalf("overlay table definition %q not found in 001 baseline", marker)
+		}
+		createEnd := strings.Index(baseline[createStart:], "\n);\n")
+		if createEnd < 0 {
+			t.Fatalf("overlay table definition %q unterminated in 001 baseline", marker)
+		}
+		createStmt := baseline[createStart : createStart+createEnd+len("\n);")]
+
+		pkHead := "DO $baseline_guard$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint " +
+			"WHERE conname = '" + pkName + "' AND conrelid = '" + strings.TrimSuffix(strings.TrimPrefix(marker, "CREATE TABLE IF NOT EXISTS "), " (") + "'::regclass)"
+		pkStart := strings.Index(baseline, pkHead)
+		if pkStart < 0 {
+			t.Fatalf("overlay primary key block %q not found in 001 baseline", pkName)
+		}
+		pkEnd := strings.Index(baseline[pkStart:], "$baseline_guard$;")
+		if pkEnd < 0 {
+			t.Fatalf("overlay primary key block %q unterminated in 001 baseline", pkName)
+		}
+		return createStmt + "\n" + baseline[pkStart:pkStart+pkEnd+len("$baseline_guard$;")] + "\n"
+	}
+
+	deltas := extractTable("CREATE TABLE IF NOT EXISTS content_file_ref_deltas (", "content_file_ref_deltas_pkey")
+	if !strings.Contains(deltas, "content_file_ref_deltas_check") {
+		t.Fatalf("overlay table extraction dropped the CHECK constraint:\n%s", deltas)
+	}
+	bases := extractTable("CREATE TABLE IF NOT EXISTS content_file_ref_delta_bases (", "content_file_ref_delta_bases_pkey")
+
+	const idxMarker = "CREATE INDEX IF NOT EXISTS content_file_ref_deltas_content_trgm_idx "
+	idxStart := strings.Index(baseline, idxMarker)
+	if idxStart < 0 {
+		t.Fatal("overlay trigram index not found in 001 baseline")
+	}
+	idxEnd := strings.Index(baseline[idxStart:], ";\n")
+	if idxEnd < 0 {
+		t.Fatal("overlay trigram index unterminated in 001 baseline")
+	}
+	index := baseline[idxStart : idxStart+idxEnd+1]
+
+	return []string{deltas, bases, index}
 }

@@ -5,8 +5,13 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 func TestBootstrapDefinitionsAreOrderedAndComplete(t *testing.T) {
@@ -120,5 +125,125 @@ func TestContentStoreSearchIndexSchemaSQLKeepsExactTrigramGINs(t *testing.T) {
 	}
 	if !containsSQLForTest(sql, "content_files_relative_path_trgm_idx") || !containsSQLForTest(sql, "gin (relative_path gin_trgm_ops)") {
 		t.Fatalf("contentStoreSearchIndexSchemaSQL missing relative-path GIN: %s", dropDisproven)
+	}
+}
+
+// mutationLockTimeoutExec is a schemaLockTimeoutExecutor that fails every
+// lock-timeout execution with a staged sentinel, so the apply path's error
+// wrap can be proven to carry the cause.
+type mutationLockTimeoutExec struct {
+	err   error
+	calls int
+}
+
+func (f *mutationLockTimeoutExec) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
+	return result{}, errors.New("plain execution must not run when lock-timeout execution is supported")
+}
+
+func (f *mutationLockTimeoutExec) execContextWithLockTimeout(_ context.Context, _ string, _ time.Duration) (sql.Result, error) {
+	f.calls++
+	return result{}, f.err
+}
+
+// mutationPlainExec fails every plain execution with a staged sentinel.
+type mutationPlainExec struct {
+	err   error
+	calls int
+}
+
+func (f *mutationPlainExec) ExecContext(_ context.Context, _ string, _ ...any) (sql.Result, error) {
+	f.calls++
+	return result{}, f.err
+}
+
+// TestApplyDefinitionsWithLockTimeoutWrapsLockExecCause proves the
+// lock-timeout apply path wraps the executor's failure, so operators see
+// which definition failed and why (errors.Is over the cause).
+func TestApplyDefinitionsWithLockTimeoutWrapsLockExecCause(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("lock exec boom")
+	exec := &mutationLockTimeoutExec{err: sentinel}
+	defs := []Definition{{Name: "alpha", Path: "001_alpha.sql", SQL: "SELECT 1;"}}
+
+	err := ApplyDefinitionsWithLockTimeout(context.Background(), exec, defs, 5*time.Second)
+	if err == nil {
+		t.Fatal("ApplyDefinitionsWithLockTimeout() error = nil, want the lock-exec failure")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("ApplyDefinitionsWithLockTimeout() error = %v, want it to wrap %v", err, sentinel)
+	}
+	if !strings.Contains(err.Error(), "alpha") {
+		t.Fatalf("ApplyDefinitionsWithLockTimeout() error = %v, want it to name the definition", err)
+	}
+	if exec.calls != 1 {
+		t.Fatalf("lock-timeout executions = %d, want 1", exec.calls)
+	}
+}
+
+// TestApplyDefinitionsWithLockTimeoutWrapsPlainExecCause proves the plain
+// apply path (an executor without lock-timeout support) wraps the
+// executor's failure the same way.
+func TestApplyDefinitionsWithLockTimeoutWrapsPlainExecCause(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("plain exec boom")
+	exec := &mutationPlainExec{err: sentinel}
+	defs := []Definition{{Name: "beta", Path: "002_beta.sql", SQL: "SELECT 1;"}}
+
+	err := ApplyDefinitionsWithLockTimeout(context.Background(), exec, defs, 5*time.Second)
+	if err == nil {
+		t.Fatal("ApplyDefinitionsWithLockTimeout() error = nil, want the plain-exec failure")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("ApplyDefinitionsWithLockTimeout() error = %v, want it to wrap %v", err, sentinel)
+	}
+	if !strings.Contains(err.Error(), "beta") {
+		t.Fatalf("ApplyDefinitionsWithLockTimeout() error = %v, want it to name the definition", err)
+	}
+	if exec.calls != 1 {
+		t.Fatalf("plain executions = %d, want 1", exec.calls)
+	}
+}
+
+// TestBootstrapDefinitionsWithoutContentSearchIndexesDefersBaseline proves
+// the deferred variant rewrites exactly the 001 baseline definition (full
+// checksum pinned before the SQL swap, deferred variant marker, deferred
+// SQL body) and leaves every other definition untouched.
+func TestBootstrapDefinitionsWithoutContentSearchIndexesDefersBaseline(t *testing.T) {
+	t.Parallel()
+
+	defs := BootstrapDefinitionsWithoutContentSearchIndexes()
+
+	var baseline Definition
+	for _, def := range defs {
+		if def.Path == migrations.BaselinePath {
+			baseline = def
+			continue
+		}
+		if def.Variant != "" {
+			t.Fatalf("definition %q variant = %q, want empty", def.Path, def.Variant)
+		}
+		if def.FullChecksum != "" {
+			t.Fatalf("definition %q carries FullChecksum %q, want empty", def.Path, def.FullChecksum)
+		}
+	}
+	if baseline.Path == "" {
+		t.Fatal("001 baseline missing from deferred bootstrap definitions")
+	}
+	if baseline.Variant != "deferred" {
+		t.Fatalf("baseline variant = %q, want deferred", baseline.Variant)
+	}
+	if baseline.SQL != migrations.DeferredBaselineSQL() {
+		t.Fatal("baseline SQL is not the deferred baseline body")
+	}
+	var fullSQL string
+	for _, def := range BootstrapDefinitions() {
+		if def.Path == migrations.BaselinePath {
+			fullSQL = def.SQL
+		}
+	}
+	if want := migrationChecksum(fullSQL); baseline.FullChecksum != want {
+		t.Fatalf("baseline FullChecksum = %q, want the full-body checksum %q", baseline.FullChecksum, want)
 	}
 }
