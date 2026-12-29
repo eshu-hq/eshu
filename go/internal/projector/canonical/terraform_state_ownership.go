@@ -28,8 +28,12 @@ import contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical
 type TerraformStateOwnershipOutcome = contractcanonical.TerraformStateOwnershipOutcome
 
 const (
+	// TerraformStateOwnershipTransientFailure preserves existing edges after a transient resolution failure.
 	TerraformStateOwnershipTransientFailure = contractcanonical.TerraformStateOwnershipTransientFailure
-	TerraformStateOwnershipResolved         = contractcanonical.TerraformStateOwnershipResolved
-	TerraformStateOwnershipNoOwner          = contractcanonical.TerraformStateOwnershipNoOwner
-	TerraformStateOwnershipAmbiguousOwner   = contractcanonical.TerraformStateOwnershipAmbiguousOwner
+	// TerraformStateOwnershipResolved marks a state resource with a uniquely resolved owning repo.
+	TerraformStateOwnershipResolved = contractcanonical.TerraformStateOwnershipResolved
+	// TerraformStateOwnershipNoOwner marks a state resource with no owning config repo.
+	TerraformStateOwnershipNoOwner = contractcanonical.TerraformStateOwnershipNoOwner
+	// TerraformStateOwnershipAmbiguousOwner marks a state resource claimed by more than one repo.
+	TerraformStateOwnershipAmbiguousOwner = contractcanonical.TerraformStateOwnershipAmbiguousOwner
 )

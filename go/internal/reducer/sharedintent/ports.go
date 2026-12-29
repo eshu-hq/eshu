@@ -18,8 +18,10 @@ type AcceptedGenerationLookup = contractintent.AcceptedGenerationLookup
 type AcceptedGenerationPrefetch = contractintent.AcceptedGenerationPrefetch
 
 const (
+	// UnroutableReasonMissingRequiredField marks rows missing a required endpoint field.
 	UnroutableReasonMissingRequiredField = contractintent.UnroutableReasonMissingRequiredField
-	UnroutableReasonNoStatementForType   = contractintent.UnroutableReasonNoStatementForType
+	// UnroutableReasonNoStatementForType marks rows with no statement for their type.
+	UnroutableReasonNoStatementForType = contractintent.UnroutableReasonNoStatementForType
 )
 
 // UnroutableRow aliases the Layer 0 contract.

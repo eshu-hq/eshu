@@ -7,7 +7,9 @@ package kube
 type WorkloadInstanceVia string
 
 const (
-	WorkloadInstanceViaRepoID           WorkloadInstanceVia = "repo_id"
+	// WorkloadInstanceViaRepoID resolves a workload instance through its GitOps repo ID.
+	WorkloadInstanceViaRepoID WorkloadInstanceVia = "repo_id"
+	// WorkloadInstanceViaDeploymentSource resolves a workload instance through its deployment source.
 	WorkloadInstanceViaDeploymentSource WorkloadInstanceVia = "deployment_source"
 )
 

@@ -8,10 +8,13 @@ import (
 	"strings"
 )
 
+// EntityKeyPrefix is the graph entity-key prefix for advisory groups.
 const EntityKeyPrefix = "advisory_group:"
 
+// EntityKey returns the graph entity key for an advisory group ID.
 func EntityKey(groupID string) string { return EntityKeyPrefix + groupID }
 
+// GroupIDFromEntityKey parses an advisory group ID back out of an entity key.
 func GroupIDFromEntityKey(key string) (string, bool) {
 	if !strings.HasPrefix(key, EntityKeyPrefix) {
 		return "", false
@@ -23,6 +26,7 @@ func GroupIDFromEntityKey(key string) (string, bool) {
 	return id, true
 }
 
+// Edge is one advisory-group membership edge between a repository and a package.
 type Edge struct {
 	RepositoryID string
 	PackageID    string
@@ -30,6 +34,7 @@ type Edge struct {
 	PURL         string
 }
 
+// Group is one reconciled advisory group with its member edges.
 type Group struct {
 	ID           string
 	CVEIDs       []string
@@ -39,6 +44,7 @@ type Group struct {
 	WorkloadIDs  []string
 }
 
+// WriteStats counts the graph mutations one advisory-group reconcile performed.
 type WriteStats struct {
 	NodesCreated  int
 	NodesDeleted  int
@@ -47,6 +53,7 @@ type WriteStats struct {
 	PropertiesSet int
 }
 
+// WinnerRow is one winning advisory candidate row selected for projection.
 type WinnerRow struct {
 	RepositoryID  string
 	PackageID     string
@@ -59,6 +66,7 @@ type WinnerRow struct {
 	WorkloadIDs   []string
 }
 
+// ExactImageDigest reports whether digest is a fully pinned sha256 image digest.
 func ExactImageDigest(digest string) bool {
 	const prefix = "sha256:"
 	if len(digest) != len(prefix)+64 || !strings.HasPrefix(digest, prefix) {
@@ -72,10 +80,12 @@ func ExactImageDigest(digest string) bool {
 	return true
 }
 
+// Writer reconciles advisory-group nodes and membership edges.
 type Writer interface {
 	ReconcileAdvisoryGroup(ctx context.Context, group Group) (WriteStats, error)
 }
 
+// ImpactWriter reconciles advisory-group impact edges to workloads.
 type ImpactWriter interface {
 	ReconcileAdvisoryGroupImpactEdges(ctx context.Context, group Group) (WriteStats, error)
 }

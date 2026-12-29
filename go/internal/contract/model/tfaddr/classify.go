@@ -3,6 +3,7 @@
 
 package tfaddr
 
+// ResourceRow is one classified Terraform resource row joined across config and state.
 type ResourceRow struct {
 	// Address is the canonical Terraform resource address — e.g.
 	// "module.app.aws_instance.web" — used as the join key across config,

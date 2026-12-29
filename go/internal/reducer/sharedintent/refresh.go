@@ -8,9 +8,12 @@ import (
 )
 
 const (
+	// RepoRefreshIntentType identifies per-repo refresh intents.
 	RepoRefreshIntentType = contractintent.RepoRefreshIntentType
-	RepoRefreshAction     = contractintent.RepoRefreshAction
-	RetractViaRefreshKey  = contractintent.RetractViaRefreshKey
+	// RepoRefreshAction is the refresh action for per-repo refresh intents.
+	RepoRefreshAction = contractintent.RepoRefreshAction
+	// RetractViaRefreshKey marks per-edge rows fenced behind their paired refresh intent.
+	RetractViaRefreshKey = contractintent.RetractViaRefreshKey
 )
 
 // RepoWideRetractRefreshPartitionKey is the whole-scope partition key the

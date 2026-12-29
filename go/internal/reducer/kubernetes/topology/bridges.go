@@ -49,7 +49,9 @@ type CrossScopeLookup interface {
 type WorkloadInstanceVia = contractkube.WorkloadInstanceVia
 
 const (
-	WorkloadInstanceViaRepoID           = contractkube.WorkloadInstanceViaRepoID
+	// WorkloadInstanceViaRepoID resolves a workload instance through its GitOps repo ID.
+	WorkloadInstanceViaRepoID = contractkube.WorkloadInstanceViaRepoID
+	// WorkloadInstanceViaDeploymentSource resolves a workload instance through its deployment source.
 	WorkloadInstanceViaDeploymentSource = contractkube.WorkloadInstanceViaDeploymentSource
 )
 

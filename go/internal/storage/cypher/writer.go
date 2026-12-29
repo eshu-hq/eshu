@@ -22,6 +22,7 @@ import (
 )
 
 const (
+	// DefaultBatchSize is the default UNWIND batch size for source-local writes.
 	DefaultBatchSize = contractwrite.DefaultBatchSize
 
 	upsertNodeCypher = `MERGE (n:SourceLocalRecord {scope_id: $scope_id, generation_id: $generation_id, record_id: $record_id})

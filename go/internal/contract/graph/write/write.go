@@ -9,12 +9,19 @@ import "context"
 type Operation string
 
 const (
-	DefaultBatchSize                       = 500
-	OperationUpsertNode          Operation = "upsert_node"
-	OperationDeleteNode          Operation = "delete_node"
-	OperationCanonicalUpsert     Operation = "canonical_upsert"
-	OperationCanonicalRetract    Operation = "canonical_retract"
-	OperationCanonicalProbe      Operation = "canonical_probe"
+	// DefaultBatchSize is the default UNWIND batch size for source-local writes.
+	DefaultBatchSize = 500
+	// OperationUpsertNode writes or refreshes one source-local node.
+	OperationUpsertNode Operation = "upsert_node"
+	// OperationDeleteNode removes one source-local node tombstoned by the source.
+	OperationDeleteNode Operation = "delete_node"
+	// OperationCanonicalUpsert upserts one canonical graph node or edge.
+	OperationCanonicalUpsert Operation = "canonical_upsert"
+	// OperationCanonicalRetract retracts one canonical graph node or edge.
+	OperationCanonicalRetract Operation = "canonical_retract"
+	// OperationCanonicalProbe probes whether a canonical read would match.
+	OperationCanonicalProbe Operation = "canonical_probe"
+	// OperationCanonicalCountProbe counts canonical rows without mutating the graph.
 	OperationCanonicalCountProbe Operation = "canonical_count_probe"
 )
 
