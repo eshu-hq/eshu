@@ -3064,7 +3064,7 @@ type Instruments struct {
 	// CollectorGenerationQuarantined counts generations Service.Run
 	// dead-lettered and skipped because the failure belonged to one repository
 	// (collector.QuarantinableError), by collector_kind and a closed
-	// failure_class. See instruments_collector_generation_quarantine.go.
+	// failure_class. See instruments_collector_terminal_failure_ack.go.
 	CollectorGenerationQuarantined metric.Int64Counter
 
 	// AdminReplayLedgerOutcomes counts admin replay-ledger outcomes across
