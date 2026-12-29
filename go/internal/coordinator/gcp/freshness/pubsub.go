@@ -178,7 +178,7 @@ func gcpChangeMarker(windowStart time.Time, assetUpdate time.Time, messageID str
 
 func boundMetadataValue(raw string, maxBytes int) string {
 	cleaned := strings.TrimSpace(raw)
-	if cleaned == "" || len(cleaned) > maxBytes || containsDisallowedControlByte(cleaned) {
+	if cleaned == "" || len(cleaned) > maxBytes || strings.ContainsAny(cleaned, "\x00\r\n") {
 		return ""
 	}
 	return cleaned

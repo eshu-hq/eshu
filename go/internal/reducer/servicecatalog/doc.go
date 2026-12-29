@@ -94,7 +94,8 @@
 // against every WorkloadInstance and RUNS_ON writer in source by
 // TestRuntimeProducerSetCoversEveryRuntimeWriter. The repo_dependency shared
 // projection's RUNS_ON writer is fenced through its pending
-// shared_projection_intents rows (RuntimeSharedIntentProducerDomains,
+// shared_projection_intents rows (the Layer 0 shared-intent producer
+// domains, readiness.RuntimeSharedIntentProducerDomainNames,
 // RuntimeProducerState.RunsOnIntentsPending), bounded from the intent's
 // created_at (#8169). A generation the fence let commit with an incomplete
 // family (no_producer, bound_exceeded) is repaired by the

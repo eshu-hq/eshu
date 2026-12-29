@@ -827,7 +827,7 @@ internal/redact/uri/query.go:145:6: unreachable func: sensitiveNamedPairSeparato
 internal/redact/uri/query.go:167:6: unreachable func: sensitivePairSeparator
 internal/redact/uri/query.go:184:6: unreachable func: opensSurfaceCredential
 internal/redact/uri/query.go:72:6: unreachable func: Query
-internal/reducer/advisory/group/first_underlying_data.go:49:6: unreachable func: firstUnderlyingDataAt
+internal/reducer/advisory/group/first_underlying_data.go:48:6: unreachable func: firstUnderlyingDataAt
 internal/reducer/aws_relationship_join.go:127:6: unreachable func: ExtractAWSRelationshipEdgeRows
 internal/reducer/awscloud/aws_evidence_cache.go:69:6: unreachable func: WithAWSDriftEvidenceCacheTTL
 internal/reducer/cicdrun/ci_cd_run_correlation.go:318:6: unreachable func: BuildCICDRunCorrelationDecisions
@@ -856,8 +856,8 @@ internal/reducer/code/semantic/materialization.go:370:6: unreachable func: Extra
 internal/reducer/code/shell/handler.go:128:6: unreachable func: MaterializationFactKinds
 internal/reducer/code/value/fixpoint_cache.go:256:6: unreachable func: valueFlowComponentKey
 internal/reducer/code/value/fixpoint_cache.go:307:6: unreachable func: valueFlowComponentFunctionIDs
-internal/reducer/code/value/fixpoint_cache.go:462:6: unreachable func: sortedSanitizers
-internal/reducer/code/value/fixpoint_cache.go:496:6: unreachable func: sortedStrings
+internal/reducer/code/value/fixpoint_cache.go:467:6: unreachable func: sortedSanitizers
+internal/reducer/code/value/fixpoint_cache.go:501:6: unreachable func: sortedStrings
 internal/reducer/code/value/fixpoint_cache.go:56:6: unreachable func: SolveProgramIncremental
 internal/reducer/code/value/fixpoint_cache.go:71:6: unreachable func: SolveProgramIncrementalDurable
 internal/contract/code/value/assembly.go:110:6: unreachable func: filterEffects
@@ -865,7 +865,7 @@ internal/contract/code/value/assembly.go:137:6: unreachable func: sortedFunction
 internal/contract/code/value/assembly.go:59:6: unreachable func: BuildProgram
 internal/reducer/code/value/program_assembly_runner.go:48:32: unreachable func: ProgramAssemblyRunner.ProcessOnce
 internal/reducer/code/value/program_assembly_runner.go:91:32: unreachable func: ProgramAssemblyRunner.batchLimit
-internal/reducer/codedivergence/verify.go:72:6: unreachable func: Admitted
+internal/reducer/codedivergence/verify.go:62:6: unreachable func: Admitted
 internal/contract/code/intel/reachability.go:155:6: unreachable func: BuildCodeReachabilityRows
 internal/reducer/codeintel/ruby/controller.go:158:6: unreachable func: IsRailsController
 internal/reducer/containerimage/container_image_identity_decisions.go:33:6: unreachable func: BuildContainerImageIdentityDecisions
@@ -905,7 +905,7 @@ internal/reducer/factwrite/owner_guard.go:175:6: unreachable func: CanProbeOwner
 internal/contract/phase/phasestate.go:43:23: unreachable func: IntentAnchor.AcceptanceUnitID
 internal/reducer/iamcan/iam_can_perform.go:117:6: unreachable func: ExtractIAMCanPerformEdges
 internal/reducer/iamcan/iam_can_perform.go:146:6: unreachable func: extractIAMCanPerformEdges
-internal/reducer/iamcan/iam_can_perform_materialization.go:436:6: unreachable func: SplitIAMCanPerformEnvelopes
+internal/reducer/iamcan/iam_can_perform_materialization.go:437:6: unreachable func: SplitIAMCanPerformEnvelopes
 internal/reducer/iamcan/iam_can_perform_resource_policy.go:33:6: unreachable func: flattenResourcePolicyEnvelopeSets
 internal/reducer/incident/routing_evidence_decode.go:50:6: unreachable func: BuildIncidentRoutingEvidenceInputs
 internal/reducer/inheritance/delta_scope.go:211:6: unreachable func: BuildRetractRows
@@ -915,7 +915,7 @@ internal/reducer/internetexposure/indirect_materialization.go:115:6: unreachable
 internal/reducer/kubernetescorrelation/kubernetes_correlation.go:246:6: unreachable func: BuildKubernetesCorrelationDecisions
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:113:37: unreachable func: SourceImageDigestJoinIndex.ResolveDigest
 internal/reducer/kubernetescorrelation/kubernetes_workload_source_image_join.go:131:37: unreachable func: SourceImageDigestJoinIndex.Len
-internal/reducer/maintenance/backstop/runner.go:379:18: unreachable func: Runner.CursorSnapshot
+internal/reducer/maintenance/backstop/runner.go:308:18: unreachable func: Runner.CursorSnapshot
 internal/reducer/materialized_edge_families.go:315:6: unreachable func: SharedProjectionEdgeWritePort
 internal/reducer/materialized_edge_families.go:334:6: unreachable func: DirectMaterializedEdgeFamilies
 internal/reducer/materialized_edge_families.go:352:6: unreachable func: DirectMaterializedEdgeWritePorts
@@ -1080,11 +1080,11 @@ internal/runtime/profile/profile.go:50:6: unreachable func: NormalizeQueryProfil
 internal/runtime/readiness.go:124:6: unreachable func: PostgresReadinessProbe
 internal/runtime/readiness.go:142:6: unreachable func: ReadinessProbesForDependencies
 internal/runtime/readiness.go:157:6: unreachable func: GraphReadinessProbe
-internal/runtime/status_requests.go:104:32: unreachable func: StatusRequestHandler.RequestScan
-internal/runtime/status_requests.go:112:32: unreachable func: StatusRequestHandler.ClaimScan
-internal/runtime/status_requests.go:120:32: unreachable func: StatusRequestHandler.CompleteScan
-internal/runtime/status_requests.go:129:32: unreachable func: StatusRequestHandler.RequestReindex
-internal/runtime/status_requests.go:96:6: unreachable func: NewStatusRequestHandler
+internal/runtime/status_requests.go:55:32: unreachable func: StatusRequestHandler.RequestScan
+internal/runtime/status_requests.go:63:32: unreachable func: StatusRequestHandler.ClaimScan
+internal/runtime/status_requests.go:71:32: unreachable func: StatusRequestHandler.CompleteScan
+internal/runtime/status_requests.go:80:32: unreachable func: StatusRequestHandler.RequestReindex
+internal/runtime/status_requests.go:47:6: unreachable func: NewStatusRequestHandler
 internal/searchdocs/semantic_context.go:25:6: unreachable func: ProjectSemanticContext
 internal/searchdocs/semantic_context.go:65:6: unreachable func: semanticContextTitle
 internal/searchdocs/semantic_context.go:73:6: unreachable func: semanticContextSourceIDs
@@ -1357,7 +1357,7 @@ internal/storage/postgres/facts/ssmhost/sql.go:257:6: unreachable func: validate
 internal/storage/postgres/facts/ssmhost/sql.go:45:6: unreachable func: BuildActiveHostFactsSQL
 internal/storage/postgres/facts_streaming.go:62:6: unreachable func: upsertFactBatchReturningAccepted
 internal/storage/postgres/freshness/aws/store.go:30:6: unreachable func: AWSFreshnessSchemaSQL
-internal/storage/postgres/freshness/gcp/store.go:31:6: unreachable func: GCPFreshnessSchemaSQL
+internal/storage/postgres/freshness/gcp/store.go:30:6: unreachable func: GCPFreshnessSchemaSQL
 internal/storage/postgres/freshness/incident/store.go:31:6: unreachable func: IncidentFreshnessSchemaSQL
 internal/storage/postgres/freshness/links/read.go:18:6: unreachable func: ReadEnabled
 internal/storage/postgres/freshness/links/read.go:75:6: unreachable func: ReadFallbackReasons

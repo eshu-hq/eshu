@@ -13,7 +13,6 @@ import (
 var (
 	_ = BuildServiceCatalogCorrelationDecisions
 	_ = RuntimeProducerDomains
-	_ = RuntimeSharedIntentProducerDomains
 	_ = ResolveServiceCatalogWorkloadIDs
 	_ = ServiceOwnershipEvidenceKey
 	_ = ServiceEvidencePayloadHash

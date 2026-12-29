@@ -3,11 +3,7 @@
 
 package freshness
 
-import (
-	"strings"
-
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/contract/freshness/aws"
-)
+import awsfreshness "github.com/eshu-hq/eshu/go/internal/contract/freshness/aws"
 
 // EventKind aliases the Layer 0 contract definition.
 type EventKind = awsfreshness.EventKind
@@ -49,7 +45,3 @@ const (
 
 // NewStoredTrigger aliases the Layer 0 contract constructor.
 var NewStoredTrigger = awsfreshness.NewStoredTrigger
-
-func containsDisallowedControlByte(value string) bool {
-	return strings.ContainsAny(value, "\x00\r\n")
-}

@@ -10,8 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
-
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -89,27 +87,13 @@ func RuntimeProducerDomains() []reducercontract.Domain {
 	return slices.Clone(runtimeProducerDomains)
 }
 
-// runtimeSharedIntentProducerDomains is the shared_projection_intents
-// projection domain set whose pending RUNS_ON intents also hold the fence
-// (#8169). The repo_dependency runner writes RUNS_ON onto an existing
-// WorkloadInstance from a shared intent, not a fact_work_items row, and
-// RuntimePlatformKind is part of the runtime identity, so a catalog read while
-// that intent is pending can miss a platform row.
-// TestRuntimeProducerSetCoversEveryRuntimeWriter pins it against source.
-var runtimeSharedIntentProducerDomains = func() []reducercontract.Domain {
-	names := readiness.RuntimeSharedIntentProducerDomainNames()
-	domains := make([]reducercontract.Domain, len(names))
-	for i, name := range names {
-		domains[i] = reducercontract.Domain(name)
-	}
-	return domains
-}()
-
-// RuntimeSharedIntentProducerDomains returns a copy of the shared-intent
-// projection domains whose pending RUNS_ON intents the runtime fence waits on.
-func RuntimeSharedIntentProducerDomains() []reducercontract.Domain {
-	return slices.Clone(runtimeSharedIntentProducerDomains)
-}
+// The shared_projection_intents projection domains whose pending RUNS_ON
+// intents also hold the fence (#8169) live in Layer 0:
+// readiness.RuntimeSharedIntentProducerDomainNames. The repo_dependency
+// runner writes RUNS_ON onto an existing WorkloadInstance from a shared
+// intent, not a fact_work_items row, and RuntimePlatformKind is part of the
+// runtime identity, so a catalog read while that intent is pending can miss
+// a platform row.
 
 // Producer kinds named on the fence log lines (producer_kind).
 const (

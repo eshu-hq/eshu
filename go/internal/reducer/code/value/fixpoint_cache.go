@@ -324,7 +324,12 @@ func valueFlowComponentFunctionIDs(program interproc.Program) []summary.Function
 	for _, sanitizer := range program.Sanitizers {
 		add(sanitizer.Port.Func)
 	}
-	return sortedFunctionIDs(seen)
+	out := make([]summary.FunctionID, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 func sortedEdges(edges []interproc.Edge) []interproc.Edge {

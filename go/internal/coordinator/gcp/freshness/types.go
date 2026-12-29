@@ -3,11 +3,7 @@
 
 package freshness
 
-import (
-	"strings"
-
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/contract/freshness/gcp"
-)
+import gcpfreshness "github.com/eshu-hq/eshu/go/internal/contract/freshness/gcp"
 
 // EventKind aliases the Layer 0 contract definition.
 type EventKind = gcpfreshness.EventKind
@@ -49,7 +45,3 @@ const (
 
 // NewStoredTrigger aliases the Layer 0 contract constructor.
 var NewStoredTrigger = gcpfreshness.NewStoredTrigger
-
-func containsDisallowedControlByte(value string) bool {
-	return strings.ContainsAny(value, "\x00\r\n")
-}

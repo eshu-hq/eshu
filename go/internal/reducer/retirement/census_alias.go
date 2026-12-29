@@ -40,20 +40,3 @@ var StandaloneScopeTableDispositions = retirementcontract.StandaloneScopeTableDi
 
 // StandaloneExplicitDeleteTables aliases the Layer 0 derivation.
 var StandaloneExplicitDeleteTables = retirementcontract.StandaloneExplicitDeleteTables
-
-// mapBaseDispositionToStandalone is retained for the census tests in this
-// package; the Layer 0 derivation keeps its own copy.
-func mapBaseDispositionToStandalone(base string) StandaloneDisposition {
-	switch base {
-	case "2d", "3", "3+count":
-		return StandaloneDispositionCascade
-	case "reaped":
-		return StandaloneDispositionReaped
-	case "kept":
-		return StandaloneDispositionKept
-	case "not_a_key":
-		return StandaloneDispositionNotAKey
-	default:
-		return StandaloneDispositionUnknown
-	}
-}

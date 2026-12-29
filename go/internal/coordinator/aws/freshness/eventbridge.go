@@ -185,7 +185,7 @@ func cloudTrailResourceARN(resourceID string, resources []string) string {
 func firstBoundedValue(maxBytes int, values ...string) string {
 	for _, raw := range values {
 		cleaned := strings.TrimSpace(raw)
-		if cleaned == "" || len(cleaned) > maxBytes || containsDisallowedControlByte(cleaned) {
+		if cleaned == "" || len(cleaned) > maxBytes || strings.ContainsAny(cleaned, "\x00\r\n") {
 			continue
 		}
 		return cleaned
