@@ -17,9 +17,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"gopkg.in/yaml.v3"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 const (

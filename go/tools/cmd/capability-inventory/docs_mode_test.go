@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 )
 
 // repoDocsDir resolves the repository docs/public directory from this test file.
@@ -46,7 +46,7 @@ func TestCheckDocsIncludesProductClaimLedger(t *testing.T) {
 	specsDir := filepath.Join(root, "specs")
 	writeTestFile(t, filepath.Join(docsDir, "reference", "capability-catalog.md"),
 		"The capability catalog is one auditable source.\n")
-	writeTestFile(t, filepath.Join(specsDir, "product-claims.v1.yaml"), "version: v1\nclaims:\n  - id: docs.bad-capability\n    source:\n      path: docs/public/reference/capability-catalog.md\n      line: 1\n      quote: The capability catalog is one auditable source.\n    claim_text: The capability catalog is one auditable source.\n    capabilities:\n      - id: missing.capability\n        claimed_maturity: general_availability\n    truth_level: exact\n    owner_packages: [internal/capabilitycatalog]\n    implementation_paths: [go/internal/capabilitycatalog]\n    mcp_surfaces: [get_capability_catalog]\n    deterministic_evidence_source: capability catalog generated artifact and verify gate\n    semantic_output: not_used\n    proof:\n      command: cd go && go run ./cmd/capability-inventory -mode verify\n")
+	writeTestFile(t, filepath.Join(specsDir, "product-claims.v1.yaml"), "version: v1\nclaims:\n  - id: docs.bad-capability\n    source:\n      path: docs/public/reference/capability-catalog.md\n      line: 1\n      quote: The capability catalog is one auditable source.\n    claim_text: The capability catalog is one auditable source.\n    capabilities:\n      - id: missing.capability\n        claimed_maturity: general_availability\n    truth_level: exact\n    owner_packages: [internal/conformance/catalog]\n    implementation_paths: [go/internal/conformance/catalog]\n    mcp_surfaces: [get_capability_catalog]\n    deterministic_evidence_source: capability catalog generated artifact and verify gate\n    semantic_output: not_used\n    proof:\n      command: cd go && go run ./cmd/capability-inventory -mode verify\n")
 
 	var stdout bytes.Buffer
 	err := checkDocs(&stdout, capabilitycatalog.Catalog{}, docsDir, filepath.Join(specsDir, "product-claims.v1.yaml"), root)
@@ -79,7 +79,7 @@ func TestProductClaimsModeCatchesSameBadClaimAsDocsMode(t *testing.T) {
 	writeTestFile(t, filepath.Join(docsDir, "reference", "capability-catalog.md"),
 		"The capability catalog is one auditable source.\n")
 	ledgerPath := filepath.Join(specsDir, "product-claims.v1.yaml")
-	writeTestFile(t, ledgerPath, "version: v1\nclaims:\n  - id: docs.bad-capability\n    source:\n      path: docs/public/reference/capability-catalog.md\n      line: 1\n      quote: The capability catalog is one auditable source.\n    claim_text: The capability catalog is one auditable source.\n    capabilities:\n      - id: missing.capability\n        claimed_maturity: general_availability\n    truth_level: exact\n    owner_packages: [internal/capabilitycatalog]\n    implementation_paths: [go/internal/capabilitycatalog]\n    mcp_surfaces: [get_capability_catalog]\n    deterministic_evidence_source: capability catalog generated artifact and verify gate\n    semantic_output: not_used\n    proof:\n      command: cd go && go run ./cmd/capability-inventory -mode verify\n")
+	writeTestFile(t, ledgerPath, "version: v1\nclaims:\n  - id: docs.bad-capability\n    source:\n      path: docs/public/reference/capability-catalog.md\n      line: 1\n      quote: The capability catalog is one auditable source.\n    claim_text: The capability catalog is one auditable source.\n    capabilities:\n      - id: missing.capability\n        claimed_maturity: general_availability\n    truth_level: exact\n    owner_packages: [internal/conformance/catalog]\n    implementation_paths: [go/internal/conformance/catalog]\n    mcp_surfaces: [get_capability_catalog]\n    deterministic_evidence_source: capability catalog generated artifact and verify gate\n    semantic_output: not_used\n    proof:\n      command: cd go && go run ./cmd/capability-inventory -mode verify\n")
 
 	// Baseline: -mode docs (checkDocs) fails closed on this fixture today.
 	var docsStdout bytes.Buffer
@@ -130,7 +130,7 @@ func TestCheckDocsScansProductClaimMarkersFromDocsFlag(t *testing.T) {
 	docsDir := filepath.Join(root, "docs-copy", "public")
 	specsDir := filepath.Join(root, "specs")
 	writeTestFile(t, filepath.Join(root, "docs", "public", ".keep"), "")
-	writeTestFile(t, filepath.Join(root, "go", "internal", "capabilitycatalog", "doc.go"), "package capabilitycatalog\n")
+	writeTestFile(t, filepath.Join(root, "go", "internal", "conformance", "catalog", "doc.go"), "package capabilitycatalog\n")
 	writeTestFile(t, filepath.Join(docsDir, "reference", "capability-catalog.md"),
 		"The copied docs tree carries the guarded claim. <!-- product-claim: id=docs.copy.claim -->\n")
 	writeTestFile(t, filepath.Join(specsDir, "product-claims.v1.yaml"), `version: v1
@@ -145,8 +145,8 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/capabilitycatalog]
-    implementation_paths: [go/internal/capabilitycatalog]
+    owner_packages: [internal/conformance/catalog]
+    implementation_paths: [go/internal/conformance/catalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "capability catalog generated artifact and verify gate"
     semantic_output: not_used
@@ -160,7 +160,7 @@ claims:
 	catalog := capabilitycatalog.Catalog{Entries: []capabilitycatalog.Entry{
 		{
 			Capability:      "capability_catalog.list",
-			OwnerPackage:    "internal/capabilitycatalog",
+			OwnerPackage:    "internal/conformance/catalog",
 			Maturity:        capabilitycatalog.MaturityGeneralAvailability,
 			DerivedMaturity: capabilitycatalog.MaturityGeneralAvailability,
 			Surfaces: []capabilitycatalog.Surface{

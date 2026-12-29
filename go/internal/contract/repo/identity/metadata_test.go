@@ -6,6 +6,8 @@ package identity
 import (
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 )
 
 func TestNormalizedRemoteKey(t *testing.T) {
@@ -264,8 +266,9 @@ func TestCanonicalRepositoryIDMalformedCanonicalRemoteFiresTripwire(t *testing.T
 					return
 				}
 				msg, ok := r.(string)
-				if !ok || !strings.Contains(msg, "repositoryidentity.canonical_remote_key_valid") {
-					t.Errorf("CanonicalRepositoryID(%q) panic = %v, want repositoryidentity.canonical_remote_key_valid", remote, r)
+				wantName := invariant.NameRepositoryIdentityCanonicalRemoteKeyValid.String()
+				if !ok || !strings.Contains(msg, wantName) {
+					t.Errorf("CanonicalRepositoryID(%q) panic = %v, want %s", remote, r, wantName)
 				}
 			}()
 			_, _ = CanonicalRepositoryID(remote, "")

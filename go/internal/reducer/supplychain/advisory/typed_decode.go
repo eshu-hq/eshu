@@ -10,8 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	vulnerabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/vulnerability/v1"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"

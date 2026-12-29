@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	eshucomponent "github.com/eshu-hq/eshu/go/internal/component"
+	eshucomponent "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // pinnedSeedImage returns the digest-pinned artifact image ManifestFor

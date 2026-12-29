@@ -36,7 +36,7 @@ func TestIsDocsSetPath(t *testing.T) {
 	}
 	code := []string{
 		"go/cmd/collector-git/main.go",
-		"go/internal/capabilitycatalog/data/catalog.generated.json",
+		"go/internal/conformance/catalog/data/catalog.generated.json",
 		"sdk/go/collector/fixture.json",
 		"specs/ci-images.v1.json",
 		"tests/fixtures/x.json",
@@ -86,7 +86,7 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"go/**/*.json",
 		"Dockerfile",
 		"specs/ci-images.v1.json",
-		"go/internal/capabilitycatalog/data/surface-inventory.generated.json",
+		"go/internal/conformance/catalog/data/surface-inventory.generated.json",
 		"go/internal/query/main.go",
 	}
 	for _, trigger := range notSelecting {

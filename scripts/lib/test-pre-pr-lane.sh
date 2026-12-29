@@ -455,7 +455,7 @@ assert_contains "banner_fast_names_the_lane" "FAST (documentation/specs-only)" \
 	"$(pre_pr_print_lane_banner origin/main docs/page.md)"
 assert_contains "banner_fast_warns_when_a_path_is_under_go" \
 	"1 changed path(s) live under go/" \
-	"$(pre_pr_print_lane_banner origin/main go/internal/capabilitycatalog/data/catalog.generated.json)"
+	"$(pre_pr_print_lane_banner origin/main go/internal/conformance/catalog/data/catalog.generated.json)"
 
 # ─── Layer 6: the FAST-lane skip list must never include go test ──────────
 # eshu-hq/eshu#5935 review: a root AGENTS.md/CLAUDE.md-only diff classifies FAST

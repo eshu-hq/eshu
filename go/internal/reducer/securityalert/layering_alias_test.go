@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 )
 
 func TestSecurityAlertFilterAlias(t *testing.T) {

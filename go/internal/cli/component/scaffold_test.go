@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // TestNewCollectorSpecDerivesTemplateValues pins the derivation every

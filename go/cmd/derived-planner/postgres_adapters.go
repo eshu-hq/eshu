@@ -13,16 +13,16 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
-	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
-	coordvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerabilityintel"
+	"github.com/eshu-hq/eshu/go/internal/contract/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	derivedreach "github.com/eshu-hq/eshu/go/internal/workflow/planner/reachability"
+	derivedvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerability"
+	coordvuln "github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel"
 )
 
 func buildReachabilityAdapters(

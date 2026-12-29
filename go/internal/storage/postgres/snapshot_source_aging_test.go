@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/vulnsource"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
-	"github.com/eshu-hq/eshu/go/internal/vulnsource"
 )
 
 // vulnerabilitySourcesQueryer answers the status snapshot's vulnerability

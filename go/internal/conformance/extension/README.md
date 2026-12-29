@@ -18,7 +18,7 @@ file I/O. The conformance verdict, report contract, and proof-metadata rules
 are owned by the public `sdk/go/collector/conformance` package. It does not
 manage installed component state, claim workflow work, write durable facts,
 project graph truth, or run remote proof environments. Those responsibilities
-stay with `internal/component`, the workflow coordinator, storage/reducer
+stay with `internal/workflow/component`, the workflow coordinator, storage/reducer
 packages, and external proof harnesses.
 
 ## Exported surface
@@ -41,7 +41,7 @@ finding code, because file I/O is the host's responsibility.
 
 ## Dependencies
 
-- `go/internal/component` loads and validates component manifests from disk.
+- `go/internal/workflow/component` loads and validates component manifests from disk.
 - `sdk/go/collector/conformance` owns the conformance verdict and report.
 - `sdk/go/collector` decodes and validates collector SDK result fixtures.
 

@@ -20,9 +20,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/eshu-hq/eshu/go/internal/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 )
 
 const collectorInstanceProjectionLiveSkip = "set ESHU_POSTGRES_DSN to run the #11715 collector instance projection live proofs"

@@ -118,7 +118,7 @@ design: >
 non_dsn_proofs:
   - file: go/tools/internal/devcmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
-  - file: go/internal/capabilitycatalog/budget_proof_test.go
+  - file: go/internal/conformance/catalog/budget_proof_test.go
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend
   - file: go/internal/content/dependency_identity_sbt_proof_test.go
     reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend

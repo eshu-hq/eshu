@@ -11,8 +11,8 @@ import (
 	"time"
 
 	remoteclaim "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // Concurrency mix shaping for the cutover multi-claim differential.

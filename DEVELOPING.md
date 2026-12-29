@@ -59,7 +59,7 @@ Keep changes inside the package that owns the behavior:
 - `go/internal/storage/cypher/` owns backend-neutral graph write contracts.
 - `go/internal/reducer/` owns cross-domain materialization and shared
   projection.
-- `go/internal/apicontract/` owns shared HTTP/MCP tool-catalog and read-model
+- `go/internal/runtime/apicontract/` owns shared HTTP/MCP tool-catalog and read-model
   contracts (HTTP query and OpenAPI serving ship from `eshu-api`).
 - `go/internal/runtime/`, `go/internal/status/`, and `go/internal/telemetry/`
   own probes, status, retry policy, metrics, spans, and logs.
@@ -138,7 +138,7 @@ Go package or command slice:
 
 ```bash
 cd go
-go test ./cmd/eshu ./cmd/core-api ./internal/apicontract/... -count=1
+go test ./cmd/eshu ./cmd/core-api ./internal/runtime/apicontract/... -count=1
 (cd tools && go test ./internal/doctruth -count=1)
 ```
 

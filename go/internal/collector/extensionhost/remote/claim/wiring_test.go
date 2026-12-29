@@ -52,7 +52,7 @@ import (
 
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 func disabledCutover() *Cutover {

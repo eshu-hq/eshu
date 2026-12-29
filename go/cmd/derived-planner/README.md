@@ -62,19 +62,19 @@ Executable entrypoint (`package main`) supporting `--version` (`eshu-derived-pla
 
 ## Dependencies
 
-- `internal/derivedplanner`, `internal/derivedplanner/vulnerability`,
-  `internal/derivedplanner/reachability`,
-  `internal/derivedplanner/scannerimage`,
-  `internal/derivedplanner/packageregistry`,
-  `internal/derivedplanner/tfstate`,
-  `internal/derivedplanner/componentextension`, and
-  `internal/derivedplanner/securityalert`.
+- `internal/workflow/planner`, `internal/workflow/planner/vulnerability`,
+  `internal/workflow/planner/reachability`,
+  `internal/workflow/planner/scannerimage`,
+  `internal/workflow/planner/packageregistry`,
+  `internal/workflow/planner/tfstate`,
+  `internal/workflow/planner/componentextension`, and
+  `internal/workflow/planner/securityalert`.
 - `internal/storage/postgres`, `internal/storage/postgres/vulnerability`,
   `internal/storage/postgres/gomodules`,
   `internal/storage/postgres/scannerimage`, and
   `internal/storage/postgres/security/alerts/retirement`.
 - `internal/workflow` (`ClaimPlaneClient`).
-- `internal/app`, `internal/runtime`, `internal/telemetry`, `internal/invariant`.
+- `internal/app`, `internal/runtime`, `internal/telemetry`, `internal/contract/invariant`.
 
 ## Telemetry
 
@@ -82,8 +82,8 @@ Executable entrypoint (`package main`) supporting `--version` (`eshu-derived-pla
   `internal/app.NewHostedWithStatusServer`.
 - Binds `ClaimPlaneClient.Observe` to `eshu_dp_workflow_claim_plane_requests_total`
   and `eshu_dp_workflow_claim_plane_request_duration_seconds`.
-- Emits derived-planner engine metrics (`internal/derivedplanner`),
-  vulnerability adapter metrics (`internal/derivedplanner/vulnerability`),
+- Emits derived-planner engine metrics (`internal/workflow/planner`),
+  vulnerability adapter metrics (`internal/workflow/planner/vulnerability`),
   and canonical NVD baseline instruments (`internal/telemetry`).
 - Wires `invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))`.
 
@@ -109,7 +109,7 @@ Executable entrypoint (`package main`) supporting `--version` (`eshu-derived-pla
 
 ## Related docs
 
-- `go/internal/derivedplanner/README.md`
-- `go/internal/derivedplanner/vulnerability/README.md`
-- `go/internal/derivedplanner/reachability/README.md`
+- `go/internal/workflow/planner/README.md`
+- `go/internal/workflow/planner/vulnerability/README.md`
+- `go/internal/workflow/planner/reachability/README.md`
 - `go/cmd/README.md`

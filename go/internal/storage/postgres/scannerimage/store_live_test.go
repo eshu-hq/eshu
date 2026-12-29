@@ -22,12 +22,12 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
 )
 
 const (

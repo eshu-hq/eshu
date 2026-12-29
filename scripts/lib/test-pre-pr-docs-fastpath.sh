@@ -93,11 +93,11 @@ make_fixture \
 	.agents/other/README.md \
 	specs/capability-matrix.v1.yaml \
 	specs/capability-matrix/ask.v1.yaml \
-	go/internal/capabilitycatalog/data/catalog.generated.json \
-	go/internal/capabilitycatalog/data/surface-inventory.generated.json \
-	go/internal/capabilitycatalog/data/loader-config.json \
-	go/internal/capabilitycatalog/data/loader.go \
-	go/internal/capabilitycatalog/data/nested/deep.generated.json \
+	go/internal/conformance/catalog/data/catalog.generated.json \
+	go/internal/conformance/catalog/data/surface-inventory.generated.json \
+	go/internal/conformance/catalog/data/loader-config.json \
+	go/internal/conformance/catalog/data/loader.go \
+	go/internal/conformance/catalog/data/nested/deep.generated.json \
 	docsEVIL/manifest.yaml \
 	docsEVIL/main.go \
 	docs/examples/main.go \
@@ -180,7 +180,7 @@ assert_lane "skill_and_root_canon_are_fast" fast ".agents/skills/example/SKILL.m
 assert_lane "capability_matrix_root_is_fast" fast "specs/capability-matrix.v1.yaml"
 assert_lane "capability_matrix_row_is_fast" fast "specs/capability-matrix/ask.v1.yaml"
 assert_lane "capabilitycatalog_generated_json_is_fast" fast \
-	"go/internal/capabilitycatalog/data/catalog.generated.json"
+	"go/internal/conformance/catalog/data/catalog.generated.json"
 assert_lane "multiple_docs_and_root_md_is_fast" fast \
 	"docs/public/architecture.md" "README.md" "specs/capability-matrix.v1.yaml"
 
@@ -225,11 +225,11 @@ assert_lane_untrusted "untrusted_skill_diff_is_full" "git-diff-failed" ".agents/
 
 # Deletion and rename. `git diff --name-only` prints a removed path exactly like
 # a modified one, and the go:embed directives in
-# go/internal/capabilitycatalog/{load,surfaces_load}.go name the generated JSON
+# go/internal/conformance/catalog/{load,surfaces_load}.go name the generated JSON
 # by pattern -- deleting it fails `go build` with "no matching files found"
 # while its CONTENT genuinely cannot. Allowlisted-but-absent must be full.
 assert_lane "deleted_generated_json_is_full" full \
-	"go/internal/capabilitycatalog/data/removed-catalog.generated.json"
+	"go/internal/conformance/catalog/data/removed-catalog.generated.json"
 assert_lane "deleted_docs_page_is_full" full "docs/public/reference/removed-page.md"
 assert_lane "deleted_root_md_is_full" full "MOVED.md"
 
@@ -237,11 +237,11 @@ assert_lane "deleted_root_md_is_full" full "MOVED.md"
 # allowlisted pattern, and each file below EXISTS in the fixture tree, so a
 # widened pattern would classify it fast rather than being saved by absence.
 assert_lane "capabilitycatalog_data_non_generated_is_full" full \
-	"go/internal/capabilitycatalog/data/loader-config.json"
+	"go/internal/conformance/catalog/data/loader-config.json"
 assert_lane "capabilitycatalog_data_go_file_is_full" full \
-	"go/internal/capabilitycatalog/data/loader.go"
+	"go/internal/conformance/catalog/data/loader.go"
 assert_lane "capabilitycatalog_data_nested_generated_is_full" full \
-	"go/internal/capabilitycatalog/data/nested/deep.generated.json"
+	"go/internal/conformance/catalog/data/nested/deep.generated.json"
 assert_lane "docs_prefixed_sibling_dir_is_full" full "docsEVIL/manifest.yaml"
 assert_lane "docs_prefixed_sibling_go_is_full" full "docsEVIL/main.go"
 assert_lane "capability_matrix_prefixed_sibling_is_full" full \

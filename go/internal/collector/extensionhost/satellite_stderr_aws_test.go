@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/runtime/freshness/aws"
 )
 
 const (

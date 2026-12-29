@@ -18,7 +18,7 @@ import (
 // FileReachabilityFold stands in for. It never reaches Postgres or a writer:
 // the pass builds it after the active-evidence load and the index builders
 // consume it in place of the parser file envelopes it replaced.
-const FileReachabilityDigestFactKind = "reducer_file_reachability_digest"
+const FileReachabilityDigestFactKind = contractsupply.FactKindFileReachabilityDigest
 
 const fileReachabilityDigestPayloadKey = "fold"
 

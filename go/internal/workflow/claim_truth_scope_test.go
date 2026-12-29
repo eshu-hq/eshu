@@ -72,9 +72,32 @@ func truthScopeGoFiles(t *testing.T, root, relDir string) []string {
 	return files
 }
 
-// TestClaimPathEmitsNoFacts guards the scoping verdict: the moving leaf
-// emits no facts. Any production import of a fact-definition, decode, or
-// fact-persistence package from go/internal/workflow fails this test.
+// truthScopeDirectGoFiles lists non-test .go files directly inside relDir
+// (non-recursive, repo-relative).
+func truthScopeDirectGoFiles(t *testing.T, root, relDir string) []string {
+	t.Helper()
+
+	entries, err := os.ReadDir(filepath.Join(root, relDir))
+	if err != nil {
+		t.Fatalf("read %s: %v", relDir, err)
+	}
+	var files []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		files = append(files, filepath.ToSlash(filepath.Join(relDir, name)))
+	}
+	sort.Strings(files)
+	return files
+}
+
+// TestClaimPathEmitsNoFacts guards the scoping verdict: the moving claim-path
+// leaf package (go/internal/workflow root; nested planner/webhook/component/cicd
+// subpackages are governed separately below) emits no facts. Any production
+// import of a fact-definition, decode, or fact-persistence package from the
+// go/internal/workflow root package fails this test.
 func TestClaimPathEmitsNoFacts(t *testing.T) {
 	t.Parallel()
 
@@ -88,7 +111,7 @@ func TestClaimPathEmitsNoFacts(t *testing.T) {
 	fset := token.NewFileSet()
 	var violations []string
 	for _, dir := range []string{"go/internal/workflow"} {
-		for _, rel := range truthScopeGoFiles(t, root, dir) {
+		for _, rel := range truthScopeDirectGoFiles(t, root, dir) {
 			f, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.ImportsOnly)
 			if err != nil {
 				t.Fatalf("parse %s: %v", rel, err)
@@ -113,15 +136,15 @@ func TestClaimPathEmitsNoFacts(t *testing.T) {
 // that namespace. The truth-scope census keeps scanning exactly those trees
 // at their new homes.
 var formerCoordinatorRoots = []string{
-	"go/internal/cicd",
-	"go/internal/component/activation",
-	"go/internal/component/extension",
-	"go/internal/derivedplanner/alertplanner",
-	"go/internal/derivedplanner/contract",
-	"go/internal/derivedplanner/vulnerabilityintel",
-	"go/internal/freshness",
-	"go/internal/reachability",
-	"go/internal/schedule",
+	"go/internal/workflow/cicd",
+	"go/internal/workflow/component/activation",
+	"go/internal/workflow/component/extension",
+	"go/internal/workflow/planner/alert",
+	"go/internal/workflow/planner/contract",
+	"go/internal/workflow/planner/vulnerabilityintel",
+	"go/internal/runtime/freshness",
+	"go/internal/correlation/reachability",
+	"go/internal/runtime/schedule",
 }
 
 func formerCoordinatorGoFiles(t *testing.T, root string) []string {
@@ -292,7 +315,7 @@ func TestTruthSurfacesReadNoWorkflowState(t *testing.T) {
 	dirs := []string{
 		"go/internal/reducer",
 		"go/internal/graph",
-		"go/internal/apicontract",
+		"go/internal/runtime/apicontract",
 	}
 	markers := []string{
 		"go/internal/workflow\"",

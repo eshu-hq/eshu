@@ -19,7 +19,7 @@ import (
 
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
 // TestWebhookTriggerStoreRunsOnBootstrapSchemaLive proves a schema built by

@@ -6,7 +6,7 @@
 # and the exemption/surface lists that record intentional reconciliation gaps.
 #
 # The reconciled, generated artifact is
-# go/internal/capabilitycatalog/data/catalog.generated.json. Regenerate it with:
+# go/internal/conformance/catalog/data/catalog.generated.json. Regenerate it with:
 #   cd go/tools && go run ./cmd/capability-inventory -mode generate
 # Verify drift with:
 #   cd go/tools && go run ./cmd/capability-inventory -mode verify
@@ -23,7 +23,7 @@ owners:
 capabilities:
   - capability: ask.natural_language_answer
     display_name: Ask Eshu Natural-Language Answer
-    owner_package: internal/apicontract
+    owner_package: internal/runtime/apicontract
     maturity: gated
     maturity_reason: "Ask is default-off and requires ESHU_ASK_ENABLED plus an agent_reasoning provider profile; without both, the HTTP and MCP surfaces return unavailable instead of running the engine."
     docs:
@@ -32,7 +32,7 @@ capabilities:
       - "Scoped-token support, SSE streaming, and Tier-2 sandbox wiring are planned follow-ups."
     console: false
   - capability: query.playbooks
-    owner_package: internal/apicontract
+    owner_package: internal/runtime/apicontract
     console: true
   - capability: query.investigation_workflows
     display_name: Investigation Workflows
@@ -55,7 +55,7 @@ capabilities:
       - reference/http-api/iac-content-infra.md
     console: false
   - capability: capability_catalog.list
-    owner_package: internal/capabilitycatalog
+    owner_package: internal/conformance/catalog
     docs:
       - reference/capability-catalog.md
     console: true

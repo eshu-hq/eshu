@@ -10,7 +10,7 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

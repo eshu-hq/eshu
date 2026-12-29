@@ -39,7 +39,7 @@ main() {
     mkdir -p "$INSTALL_DIR"
 
     VERSION="${ESHU_VERSION:-dev}"
-    LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}"
+    LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/contract/build.Version=${VERSION}"
     ESHU_BUILD_TAGS="${ESHU_LOCAL_OWNER_BUILD_TAGS-nolocalllm}"
     ESHU_BUILD_TAG_ARGS=()
     if [[ -n "$ESHU_BUILD_TAGS" ]]; then

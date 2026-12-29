@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/jackc/pgx/v5/pgxpool"

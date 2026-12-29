@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // TestLoadRuntimeConfigDefaultsClaimLeaseToNVDEnvelope pins the lane-B code

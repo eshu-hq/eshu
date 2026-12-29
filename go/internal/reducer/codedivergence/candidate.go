@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	querycodedivergence "github.com/eshu-hq/eshu/go/internal/codedivergence"
+	querycodedivergence "github.com/eshu-hq/eshu/go/internal/contract/code/divergence/suppress"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 )
 

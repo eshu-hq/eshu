@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/derivedplanner/alertplanner"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
@@ -25,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/planner/alert"
 )
 
 // shardE2EAlert is one open alert of the fake provider endpoint: the org

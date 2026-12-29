@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
+	"github.com/eshu-hq/eshu/go/internal/security/cipher/detect"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

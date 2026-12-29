@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
 // QueuedTriggerProbe reports whether an accepted webhook trigger is

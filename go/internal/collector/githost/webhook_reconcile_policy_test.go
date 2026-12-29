@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 )
 
 type githostGitFixture struct {

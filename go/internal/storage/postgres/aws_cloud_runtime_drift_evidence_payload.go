@@ -10,7 +10,7 @@ import (
 
 	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
 	tfconfigstate "github.com/eshu-hq/eshu/go/internal/contract/drift/tf"
-	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/security/redact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )

@@ -7,7 +7,7 @@
 // It loads the capability matrix and the editorial overlay from the specs
 // directory, reconciles them against the live MCP tool registry, and writes the
 // deterministic catalog artifact embedded by
-// github.com/eshu-hq/eshu/go/internal/capabilitycatalog.
+// github.com/eshu-hq/eshu/go/internal/conformance/catalog.
 //
 // It also generates and verifies the surface inventory: every platform surface
 // across five categories (command binaries, collector families, reducer domains,

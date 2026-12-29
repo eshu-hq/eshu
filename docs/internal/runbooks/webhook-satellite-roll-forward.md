@@ -41,7 +41,7 @@ the satellite while the listener kept authority (`#8876` delete-path
 rehearsal, 10 minutes 54 seconds) — no longer applies; the only supported
 recovery is to rebuild forward below.
 
-The shared intake wire contract in `go/internal/webhook/intake/` stays in
+The shared intake wire contract in `go/internal/workflow/webhook/intake/` stays in
 tree. The intake host reuses it unchanged, so removing the listener must not
 remove it.
 
@@ -122,8 +122,8 @@ Do not insert rows or POST to the intake API by hand.
    removed with the listener in #8876), c8 Actions exact
    replay 202 twice and a conflicting identity 409 with one row. The pass bar
    was 16/16 with cleanup residue 0/0. The hermetic equivalents that live in
-   the repo are `go/internal/webhook/intake/api_test.go` (auth, duplicates,
-   cancel-safety) and the normalizer tests under `go/internal/webhook/`; the
+   the repo are `go/internal/workflow/webhook/intake/api_test.go` (auth, duplicates,
+   cancel-safety) and the normalizer tests under `go/internal/workflow/webhook/`; the
    listener's intake_parity_cases_test.go was removed with it in #8876.
    NOT_MEASURED: a run after the provider endpoint moves, because the live
    script also compared against an in-tree listener baseline that no longer

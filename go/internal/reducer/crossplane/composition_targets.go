@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
+	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"

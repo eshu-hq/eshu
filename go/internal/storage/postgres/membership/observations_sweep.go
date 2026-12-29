@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 )
 
 // Bounds of one DeleteExpiredObservations call: at most

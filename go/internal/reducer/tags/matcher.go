@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/security/redact"
 )
 
 const (

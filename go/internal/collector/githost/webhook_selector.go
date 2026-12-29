@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/preparse"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
 	"go.opentelemetry.io/otel/metric"
 )
 

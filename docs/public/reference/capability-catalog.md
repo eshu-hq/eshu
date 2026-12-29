@@ -18,7 +18,7 @@ preflight and the docs freshness guard.
 | Live MCP registry | `eshu-mcp` (`ReadOnlyTools`) | the tool names exposed to MCP clients |
 | Surface inventory overlay | `specs/surface-inventory.v1.yaml` | surface readiness lanes plus collector fact-kind provenance contracts |
 
-The matrix and Go contract (`go/internal/apicontract`, served by `eshu-api`) remain the source
+The matrix and Go contract (`go/internal/runtime/apicontract`, served by `eshu-api`) remain the source
 of truth for runtime behavior. The catalog adds the editorial and reconciliation
 layer; it never changes runtime truth. See
 Capability Conformance Spec.
@@ -26,7 +26,7 @@ Capability Conformance Spec.
 ## Generated artifact
 
 The reconciled catalog is generated to
-`go/internal/capabilitycatalog/data/catalog.generated.json` and embedded for the
+`go/internal/conformance/catalog/data/catalog.generated.json` and embedded for the
 API, MCP, and console to read. Each entry carries:
 
 - `capability`, `display_name`, `owner_package`
@@ -97,7 +97,7 @@ compare against the same embedded capability catalog artifact.
 ## Surface Inventory
 
 The companion surface inventory is generated to
-`go/internal/capabilitycatalog/data/surface-inventory.generated.json` and exposed
+`go/internal/conformance/catalog/data/surface-inventory.generated.json` and exposed
 through `GET /api/v0/surface-inventory` and `get_surface_inventory`. It enumerates
 command binaries, collector families, reducer domains, API routes, and MCP tools
 from live code. Console pages belong to `eshu-hq/eshu-console` and are not core
@@ -267,7 +267,7 @@ enforced (background measurements remain in progress).
 
 The authorization catalog is Eshu's v1 role, grant, and data-class inventory,
 source-controlled at `specs/authorization-catalog.v1.yaml` and embedded into
-`go/internal/capabilitycatalog/data/catalog.generated.json`. It defines `roles`,
+`go/internal/conformance/catalog/data/catalog.generated.json`. It defines `roles`,
 `data_classes` (closed sensitivity names), `permission_families` (capability-id
 prefixes mapped to action, data classes, scope levels, and default roles),
 `bootstrap_owner` (admin + sensitive-data grants, delegable after setup), and
@@ -308,7 +308,7 @@ Sensitive-data visibility is separate from tenant administration: granting
 
 Families with live capability prefixes must match at least one capability row;
 planned families may exist without live rows. Real-spec tests
-(`cd go/tools && go test ./cmd/capability-inventory -count=1` and `cd go && go test ./internal/capabilitycatalog -count=1`)
+(`cd go/tools && go test ./cmd/capability-inventory -count=1` and `cd go && go test ./internal/conformance/catalog -count=1`)
 fail if any capability lacks authorization metadata, references an unknown data
 class, drops bootstrap-owner grants, or grants `tenant_admin` sensitive-data
 visibility by default.
@@ -320,4 +320,4 @@ visibility by default.
 - [Hosted Governance Posture](../operate/hosted-governance.md)
 - [First-Run Setup and SSO](../operate/first-run-setup-and-sso.md)
 - `specs/README.md`
-- `go/internal/capabilitycatalog/README.md`
+- `go/internal/conformance/catalog/README.md`

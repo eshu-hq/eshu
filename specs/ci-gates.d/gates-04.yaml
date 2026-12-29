@@ -8,7 +8,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/apicontract/toolcatalog/**"
+      - "go/internal/runtime/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/surface-inventory.v1.yaml"
@@ -58,7 +58,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
-      command: "cd go && go test ./internal/apicontract/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
+      command: "cd go && go test ./internal/runtime/apicontract/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -79,7 +79,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
-      command: "cd go && go test ./internal/apicontract/toolcatalog/... ./internal/apicontract/resultshape/... -count=1 -timeout 120s"
+      command: "cd go && go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -98,8 +98,8 @@ gates:
     blocking: true
     triggers:
       - "go/tools/cmd/capability-inventory/**"
-      - "go/internal/capabilitycatalog/**"
-      - "go/internal/apicontract/toolcatalog/**"
+      - "go/internal/conformance/catalog/**"
+      - "go/internal/runtime/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
@@ -127,7 +127,7 @@ gates:
     blocking: true
     triggers:
       - "go/tools/cmd/capability-inventory/**"
-      - "go/internal/capabilitycatalog/**"
+      - "go/internal/conformance/catalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
@@ -288,7 +288,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/apicontract/toolcatalog/**"
+      - "go/internal/runtime/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-budget-proof.v1.yaml"
       - "scripts/test-verify-capability-budget-proof.sh"
@@ -347,9 +347,9 @@ gates:
     triggers:
       - "go/cmd/**"
       - "go/tools/cmd/**"
-      - "go/internal/apicontract/toolcatalog/**"
-      - "go/internal/apicontract/openapispec/**"
-      - "go/internal/capabilitycatalog/data/surface-inventory.generated.json"
+      - "go/internal/runtime/apicontract/toolcatalog/**"
+      - "go/internal/runtime/apicontract/openapispec/**"
+      - "go/internal/conformance/catalog/data/surface-inventory.generated.json"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
       - "go/internal/scope/**"
@@ -380,18 +380,18 @@ gates:
     # RequireAuth, fetched with the admin/all-scope bearer; GET /health rides
     # explicitly beside it because the satellite serves liveness outside the
     # assembled document). Where no live satellite is configured the gates
-    # serve the same OpenAPI snapshot from go/internal/apicontract/openapispec
+    # serve the same OpenAPI snapshot from go/internal/runtime/apicontract/openapispec
     # behind the RequireAuth-shaped stub in go/tools/cmd/capability-inventory/stub_satellite.go,
-    # so go/internal/apicontract/openapispec/** stays a generator input through the double;
+    # so go/internal/runtime/apicontract/openapispec/** stays a generator input through the double;
     # collector fact kinds from go/internal/facts (an unmapped kind fails
     # verify); the overlay/spec shaping from the two spec rows. Reconciler-
-    # logic changes inside go/internal/capabilitycatalog rely on CI: the
+    # logic changes inside go/internal/conformance/catalog rely on CI: the
     # mcp-schema-drift fragment names no path filter, so full mode always runs
     # this gate's CI job.
     generator_inputs:
       - "go/cmd/**"
-      - "go/internal/apicontract/toolcatalog/**"
-      - "go/internal/apicontract/openapispec/**"
+      - "go/internal/runtime/apicontract/toolcatalog/**"
+      - "go/internal/runtime/apicontract/openapispec/**"
       - "go/internal/scope/**"
       - "go/internal/reducer/**"
       - "go/internal/facts/**"

@@ -12,9 +12,9 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
+	"github.com/eshu-hq/eshu/go/internal/contract/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/vulnsource"
 )
 
 // The NVD baseline trip line's drain tally (eshu-hq/eshu#10767). The

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 )
 
 // checkRemoteValidation runs the remote_validation deployed-evidence gate

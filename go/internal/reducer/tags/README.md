@@ -47,7 +47,7 @@ The godoc contract is in `doc.go`.
 
 ## Dependencies
 
-- `go/internal/redact` — redacted-value detection so placeholder markers never
+- `go/internal/security/redact` — redacted-value detection so placeholder markers never
   act as correlation keys.
 
 ## Telemetry

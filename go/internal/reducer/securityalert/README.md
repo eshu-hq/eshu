@@ -68,7 +68,7 @@ See `doc.go` for the full godoc contract.
 
 - `internal/facts` — the fact envelope and fact-kind types the decode and
   extraction seams read
-- `internal/packageidentity` — package-identity normalization used by triage
+- `internal/contract/pkg/identity` — package-identity normalization used by triage
   and observed-version resolution
 - `internal/reducer/contract` (aliased `reducercontract`) — the
   `Intent`/`Result`/`Domain` shapes `SecurityAlertReconciliationHandler.Handle`

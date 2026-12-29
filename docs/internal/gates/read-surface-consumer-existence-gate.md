@@ -63,7 +63,7 @@ side matches positionally regardless of its name (so
 TestFactKindRegistryReadSurfacesResolveToLiveRoutes (above) only proves a
 fact-kind read_surface literal is *documented* — it matches
 `capabilitycatalog.LoadSurfaceInventory`, the OpenAPI-derived inventory
-generated from the served spec (`go/internal/apicontract/openapispec` and
+generated from the served spec (`go/internal/runtime/apicontract/openapispec` and
 `eshu-api`'s OpenAPI builder). `eshu-api`'s verify-openapi.sh keeps that spec in parity
 with declared OpenAPI path fragments, not with what production wiring actually
 mounts on the API router's `*http.ServeMux` — a route can be declared (and so

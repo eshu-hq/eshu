@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"

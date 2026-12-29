@@ -12,8 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
@@ -22,10 +21,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/runtime/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
-const defaultSurfaceArtifactOut = "../internal/capabilitycatalog/data/surface-inventory.generated.json"
+const defaultSurfaceArtifactOut = "../internal/conformance/catalog/data/surface-inventory.generated.json"
 
 // liveSurfaces enumerates every platform surface from live code, specs, and the
 // source tree rooted at root (the repository root). The collector, reducer

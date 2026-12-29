@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
+	"github.com/eshu-hq/eshu/go/internal/runtime/apicontract/toolcatalog"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

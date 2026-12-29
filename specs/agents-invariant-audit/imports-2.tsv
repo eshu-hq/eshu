@@ -11,7 +11,7 @@ ffe3c2ff1e	ban	internal/... !self/...
 c011c1ec8f	not-a-ban	Do not register a stub exporter that returns empty bytes — callers depend on the explicit error to surface `unsupported_capability`.
 e9604b168e	ban	internal/storage/... internal/query/...
 27000bb5ab	not-a-ban	- **Using `fmt.Sprintf` for floats.** Use `strconv.FormatFloat` (or the JSON encoder) to avoid locale-dependent output.
-18dc644ff4	ban	nonstd
+18dc644ff4	ban	from:internal/correlation/exposure nonstd
 a4137148e8	ban	repo !self/...
 46cdd43e04	ban	internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver internal/storage/... internal/reducer/... internal/projector/... internal/mcp/... internal/runtime/... internal/query/...
 cf9956f504	ban	from:@children self
@@ -45,7 +45,7 @@ f6c9419392	not-a-ban	A timing-dependent read whose digest disagrees across legs 
 ce98454f87	ban	nonstd !internal/contract/workload/id
 6453000f08	ban	from:internal/storage/cypher from:internal/telemetry from:internal/runtime internal/graph/pressure
 dbd30c8f74	not-a-ban	It keys on the constructor's first argument, not on the package the constructor is imported from — a package-keyed search misses the two materializers in `go/internal/reducer`, which is how they went
-d397262468	ban	nonstd !ext:gopkg.in/yaml.v3
+d397262468	ban	from:internal/contract/iac/reachability nonstd !ext:gopkg.in/yaml.v3
 e8eb49a82b	not-a-ban	- **Producing rows without sorting** — callers depend on deterministic row order for diff stability.
 8ed77feda2	ban	from:go/tools/internal/ifa internal/collector/... internal/parser/...
 8a09595e42	not-a-ban	`doc.go` - godoc contract and the no-parent-import boundary.

@@ -18,7 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
-	"github.com/eshu-hq/eshu/go/internal/github/app"
+	"github.com/eshu-hq/eshu/go/internal/collector/github/app"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/component/activation"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 )
 
 func writeExportTestManifest(t *testing.T, dir, id, kind string) string {

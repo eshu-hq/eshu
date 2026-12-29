@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/invariant"
+	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 

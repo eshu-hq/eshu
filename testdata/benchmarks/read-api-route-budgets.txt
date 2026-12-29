@@ -15,7 +15,7 @@
 # error — a later row must never silently override an earlier one.
 #
 # budget.go additionally consults the capability catalog
-# (go/internal/capabilitycatalog): for a route RouteCapability maps to a
+# (go/internal/conformance/catalog): for a route RouteCapability maps to a
 # capability with a declared production p95_latency_ms, the effective budget
 # is min(catalog_p95 * 1.5, this table's value) — the catalog value only ever
 # TIGHTENS the row below, never loosens it silently. See budget.go's

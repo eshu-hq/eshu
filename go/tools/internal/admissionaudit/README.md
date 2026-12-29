@@ -76,4 +76,4 @@ state disagreement.
 - `tests/fixtures/product_truth/README.md`
 - `docs/public/contributing.md`
 - `go/internal/reducer/README.md`
-- `go/internal/apicontract/README.md` (HTTP query handlers moved to `eshu-api`)
+- `go/internal/runtime/apicontract/README.md` (HTTP query handlers moved to `eshu-api`)

@@ -3,7 +3,7 @@
 Use this page for the AWS `service_kind` values backed by production scanner
 adapters in the `eshu-hq/eshu-collector-aws-cloud` satellite. The core host
 maintains the canonical scheduling vocabulary in
-`go/internal/freshness/aws/servicekinds.go` and the query-side
+`go/internal/runtime/freshness/aws/servicekinds.go` and the query-side
 resource-type catalog in `eshu-api`.
 
 The collector is metadata-only. It emits reported facts for reducer admission.
@@ -166,7 +166,7 @@ CloudFront web ACLs.
 
 As of `main`, the collector ships **124 service scanners** (the exact list is
 owned by `eshu-hq/eshu-collector-aws-cloud` and matched against
-`go/internal/freshness/aws/servicekinds.go`). A service earns a
+`go/internal/runtime/freshness/aws/servicekinds.go`). A service earns a
 scanner when it owns infrastructure resources that form edges in the
 code-to-cloud graph (network placement, encryption keys, IAM trust, data-source
 wiring, deployment targets).
@@ -325,7 +325,7 @@ Runtime spans include `aws.collector.claim.process`,
 
 When adding or widening a scanner, keep it metadata-only unless an active
 design record says otherwise. Update the supported table here and the
-host vocabulary in `go/internal/freshness/aws/servicekinds.go`, add
+host vocabulary in `go/internal/runtime/freshness/aws/servicekinds.go`, add
 scanner, SDK-adapter, and target validation tests, register through
 `awsruntime.SupportedServiceKinds`, and run the performance evidence gate when
 changing pagination fanout, concurrency, batch sizing, or downstream reducer

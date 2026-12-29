@@ -260,7 +260,7 @@ func (p goPackageDir) describe() string {
 //
 //   - an ordinary Go source name, the common case;
 //   - a NON-Go file, because a package's compiled output depends on more than
-//     its .go files. `go/internal/capabilitycatalog/*.go` looks like package
+//     its .go files. `go/internal/conformance/catalog/*.go` looks like package
 //     coverage but misses data/catalog.generated.json, which is embedded into
 //     the package — editing it changes what the gate tests while selecting
 //     nothing. Demanding this shape means a package trigger has to be

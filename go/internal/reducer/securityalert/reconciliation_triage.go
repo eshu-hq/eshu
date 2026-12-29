@@ -6,7 +6,7 @@ package securityalert
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 )
 
 const (

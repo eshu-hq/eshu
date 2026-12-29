@@ -1796,7 +1796,7 @@ type Instruments struct {
 	AdvisoryGroupProjectionWatermarkMarkerLoss  metric.Int64Counter
 	AdvisoryGroupProjectionWatermarkSweepHolds  metric.Int64Counter
 	// InvariantViolations counts core data-platform invariant violations
-	// caught by go/internal/invariant Always/Never assertions, labeled by
+	// caught by go/internal/contract/invariant Always/Never assertions, labeled by
 	// the closed assertion name (MetricDimensionInvariant). Registered by
 	// registerRuntimeInvariantInstruments; recorded by
 	// RecordInvariantViolation, usually through InvariantReporter wired

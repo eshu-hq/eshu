@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	ghactionsref "github.com/eshu-hq/eshu/go/internal/contract/actions/ref"
-	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
+	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eshu-hq/eshu/go/internal/packageidentity"
+	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 )
 
 // ownedResolverParts are the pieces of the production owned-package reader and

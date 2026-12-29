@@ -20,7 +20,7 @@
 // each one and records why it stays.
 //
 // The package is a leaf by design and must stay one. It mirrors
-// internal/repositoryidentity, which owns the canonical repository id for the
+// internal/contract/repo/identity, which owns the canonical repository id for the
 // same reason. Keeping identity construction in a dependency-free package means
 // any layer can build an id without taking on the reducer's dependency closure,
 // and it survives the reducer package split tracked under #6053.

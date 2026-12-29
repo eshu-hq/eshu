@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/webhook/intake"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook/intake"
 )
 
 // defaultMaxWebhookIntakeBodyBytes caps one intake request body at 1 MiB,

@@ -248,10 +248,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
             (ROOT / "scripts/lib/postgres_scheduled_inventory.d/coordinator.json").exists()
         )
         for pattern in (
-            "go/internal/freshness/aws/*.go",
-            "go/internal/component/activation/*.go",
-            "go/internal/component/extension/*.go",
-            "go/internal/schedule/*.go",
+            "go/internal/runtime/freshness/aws/*.go",
+            "go/internal/workflow/component/activation/*.go",
+            "go/internal/workflow/component/extension/*.go",
+            "go/internal/runtime/schedule/*.go",
             "go/internal/storage/postgres/inserted_scopes.go",
             "go/internal/storage/postgres/workflow_control.go",
             "go/internal/storage/postgres/workflow_control_open_targets.go",

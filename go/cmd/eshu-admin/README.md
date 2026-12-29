@@ -48,7 +48,7 @@ and cannot be imported.
 
 Persistent flag in `root.go`: `--database` sets `ESHU_RUNTIME_DB_TYPE` for
 the process. Root flags `--version` and `-v`, plus the `eshu-admin version`
-command, print the build-time application version from `internal/buildinfo`.
+command, print the build-time application version from `internal/contract/build`.
 Retained API clients (`admin`, `component inventory|diagnostics`) share
 `--service-url`, `--api-key`, and `--profile` via `client.go` and
 `internal/cli/config`.
@@ -60,7 +60,7 @@ the binary exits with `commandExitError.ExitCode()` when coded or 1 on any
 other Cobra error.
 
 `component extraction-readiness [collector-family]` is a local, offline reader
-over the static `internal/extraction` policy catalog. It calls no API and opens
+over the static `internal/correlation/extraction` policy catalog. It calls no API and opens
 no datastore.
 
 ## Gotchas / invariants

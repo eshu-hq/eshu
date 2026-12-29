@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
-	"github.com/eshu-hq/eshu/go/internal/exposure"
+	"github.com/eshu-hq/eshu/go/internal/correlation/exposure"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 )
 

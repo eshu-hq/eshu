@@ -14,13 +14,13 @@ import (
 // MetricDimensionInvariant labels
 // eshu_dp_runtime_invariant_violations_total with the closed assertion name
 // that failed (issue #12388). The value space is the typed Name constants in
-// go/internal/invariant/names.go, never row data: no ID, path, token, or
+// go/internal/contract/invariant/names.go, never row data: no ID, path, token, or
 // count reaches this label.
 const MetricDimensionInvariant = "invariant"
 
 // AttrInvariant returns an invariant attribute naming the failed assertion.
 // v must be one of the closed Name constants in
-// go/internal/invariant/names.go, in string form.
+// go/internal/contract/invariant/names.go, in string form.
 func AttrInvariant(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionInvariant, v)
 }
@@ -38,7 +38,7 @@ func registerRuntimeInvariantInstruments(meter metric.Meter, inst *Instruments) 
 	var err error
 	if inst.InvariantViolations, err = meter.Int64Counter(
 		"eshu_dp_runtime_invariant_violations_total",
-		metric.WithDescription("Core data-platform invariant violations caught by go/internal/invariant Always/Never assertions, by assertion name; registered under the frozen eshu_dp_ prefix required by the telemetry contract."),
+		metric.WithDescription("Core data-platform invariant violations caught by go/internal/contract/invariant Always/Never assertions, by assertion name; registered under the frozen eshu_dp_ prefix required by the telemetry contract."),
 	); err != nil {
 		return fmt.Errorf("register InvariantViolations counter: %w", err)
 	}

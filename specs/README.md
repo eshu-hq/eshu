@@ -9,7 +9,7 @@ documentation.
   catalog: display names, owner packages, maturity overrides, known gaps, linked
   issues, docs, and the exemption/non-MCP-surface lists. It is reconciled with
   the matrix and the live MCP registry by `go/tools/cmd/capability-inventory` into
-  `go/internal/capabilitycatalog/data/catalog.generated.json`. See
+  `go/internal/conformance/catalog/data/catalog.generated.json`. See
   `docs/public/reference/capability-catalog.md`.
 - `evidence-continuity.v1.yaml` maps the roster of GA and gated
   evidence-centric public capabilities to source fact, projection/read-model,

@@ -16,9 +16,9 @@ import (
 
 	"go.opentelemetry.io/otel/trace/noop"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/github/app"
+	"github.com/eshu-hq/eshu/go/internal/collector/github/app"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // hostTokenTestKey generates an ephemeral RSA key for provider tests. It is

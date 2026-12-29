@@ -78,7 +78,7 @@ func emitBenchExemptions() []emitBenchExemption {
 			Kind: scope.CollectorWebhook,
 			Reason: "webhook is a refresh-trigger collector, not a fact-emitting " +
 				"source: it normalizes provider deliveries into refresh triggers " +
-				"(see go/internal/webhook) and emits no facts.Envelope generation " +
+				"(see go/internal/workflow/webhook) and emits no facts.Envelope generation " +
 				"through collector.Service, so there is no emit cycle to benchmark.",
 		},
 		{

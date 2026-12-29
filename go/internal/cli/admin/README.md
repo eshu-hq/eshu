@@ -145,7 +145,7 @@ See `doc.go` for the godoc-rendered contract.
 - `internal/storage/postgres` — `ExecQueryer`, `IdentitySubjectStore`, the
   bootstrap tenant/workspace constants, and `ErrBootstrapCredentialNotFound`
 - `internal/storage/postgres/governance/audit` — `GovernanceAuditStore`
-- `internal/secretcrypto` — `Keyring.Seal`/`Open`, `EnvelopeKeyID`,
+- `internal/security/cipher` — `Keyring.Seal`/`Open`, `EnvelopeKeyID`,
   `ErrDecrypt`
 - `internal/query` — `IdentityHash` and the `GovernanceAuditAppender`
   interface

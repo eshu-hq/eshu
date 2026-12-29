@@ -16,8 +16,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
-	querycodedivergence "github.com/eshu-hq/eshu/go/internal/codedivergence"
 	reducercodedivergence "github.com/eshu-hq/eshu/go/internal/contract/code/divergence"
+	querycodedivergence "github.com/eshu-hq/eshu/go/internal/contract/code/divergence/suppress"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 

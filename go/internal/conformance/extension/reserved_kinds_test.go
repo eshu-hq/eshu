@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // TestTrustedCoreFactsKeepsExactGrantTuples proves authorization cannot be

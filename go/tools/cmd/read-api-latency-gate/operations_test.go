@@ -19,7 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/latencygate"
 
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 )
 
 func TestSweepOperationsUsesMethodPathAndBody(t *testing.T) {

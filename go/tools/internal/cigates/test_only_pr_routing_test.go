@@ -203,8 +203,8 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if mcpSelected([]string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}) {
 		t.Error("mcp-schema-drift go_mcp unexpectedly selected unrelated _test.go-only PR")
 	}
-	if !mcpSelected([]string{"go/internal/apicontract/toolcatalog/catalog_test.go"}) {
-		t.Error("mcp-schema-drift go_mcp must still select go/internal/apicontract/toolcatalog/*_test.go")
+	if !mcpSelected([]string{"go/internal/runtime/apicontract/toolcatalog/catalog_test.go"}) {
+		t.Error("mcp-schema-drift go_mcp must still select go/internal/runtime/apicontract/toolcatalog/*_test.go")
 	}
 	if !mcpSelected([]string{"go/internal/query/store.go"}) {
 		t.Error("mcp-schema-drift go_mcp must still select production Go PR")

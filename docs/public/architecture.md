@@ -296,7 +296,7 @@ response `count`, `limit`, `truncated`, and cursor fields.
 
 Maintainer implementation details live in `go/cmd/ingester/README.md`,
 `go/internal/reducer/README.md`, `go/internal/workflow/README.md`, and
-`go/internal/apicontract/README.md`. The read/query implementation itself
+`go/internal/runtime/apicontract/README.md`. The read/query implementation itself
 lives in the `eshu-api` satellite.
 
 ## Go deeper by contract

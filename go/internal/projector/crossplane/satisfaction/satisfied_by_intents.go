@@ -4,7 +4,7 @@
 package satisfaction
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/crossplanepath"
+	crossplanepath "github.com/eshu-hq/eshu/go/internal/contract/crossplane/chain"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	"github.com/eshu-hq/eshu/go/internal/reducer"

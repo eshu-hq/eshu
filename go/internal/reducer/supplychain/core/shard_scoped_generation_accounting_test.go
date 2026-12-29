@@ -18,7 +18,7 @@ import (
 // upstream shard holds at most 1,000 records, and the cve_list envelope emits
 // one vulnerability.cve fact per record plus one vulnerability.reference fact
 // per distinct reference URL, so facts are records*1 + references (see
-// internal/vulnsource CVEListShardGenerations; eshu-hq/eshu#10718). The first
+// internal/contract/vulnsource CVEListShardGenerations; eshu-hq/eshu#10718). The first
 // test charges a shard-sized load as a hypothetical headroom bar against the
 // real per-intent evidence budget and truncation verdict; the second pins
 // that the reducer does not load reference facts; the last runs the real

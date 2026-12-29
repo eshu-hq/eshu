@@ -11,7 +11,7 @@ workflows:
   - specs/capability-catalog.v1.yaml
   - specs/capability-matrix.v1.yaml
   - specs/capability-matrix/**
-  - go/internal/capabilitycatalog/**
+  - go/internal/conformance/catalog/**
   - go/tools/go.mod
   - go/tools/go.sum
   - go/tools/cmd/capability-inventory/**

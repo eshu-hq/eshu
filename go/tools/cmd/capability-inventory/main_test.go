@@ -14,10 +14,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/tools/internal/reporoot"
 
-	openapi "github.com/eshu-hq/eshu/go/internal/apicontract/openapispec"
-	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
+	capabilitycatalog "github.com/eshu-hq/eshu/go/internal/conformance/catalog"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	openapi "github.com/eshu-hq/eshu/go/internal/runtime/apicontract/openapispec"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

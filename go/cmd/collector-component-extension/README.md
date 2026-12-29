@@ -28,7 +28,7 @@ through `collector.Service` for the golden-corpus gate.
 
 ## Dependencies
 
-- `internal/component` for registry readback, trust policy, manifests, and the
+- `internal/workflow/component` for registry readback, trust policy, manifests, and the
   shared activation config handle.
 - `internal/collector/extensionhost` for SDK request/result validation and
   process execution.

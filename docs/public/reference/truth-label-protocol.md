@@ -1,6 +1,6 @@
 # Truth Label Protocol and Deployment Truth Tiers
 
-Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI responses (`go/internal/apicontract/envelope.go`, `go/internal/contract/truth`). Deployment truth tiers classify the strongest class of deployment evidence available for a traced workload or finding (`go/internal/contract/truth/deployment_tiers.go`).
+Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI responses (`go/internal/runtime/apicontract/envelope.go`, `go/internal/contract/truth`). Deployment truth tiers classify the strongest class of deployment evidence available for a traced workload or finding (`go/internal/contract/truth/deployment_tiers.go`).
 
 ## Truth Levels and Canonical Envelope
 
@@ -27,7 +27,7 @@ High-authority capabilities (transitive call graphs, call-chain paths, dead-code
 
 ### Freshness Causality (`Stale is not wrong`)
 
-When an answer is not `fresh`, handlers holding proof may attach a closed `cause` and a bounded `next_check` (`go/internal/apicontract/freshness.go`) without guessing:
+When an answer is not `fresh`, handlers holding proof may attach a closed `cause` and a bounded `next_check` (`go/internal/runtime/apicontract/freshness.go`) without guessing:
 
 | Cause | Meaning |
 | --- | --- |

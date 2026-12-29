@@ -76,6 +76,13 @@ func TestReplaceFromGuards(t *testing.T) {
 	})
 }
 
+func TestFileReachabilityDigestFactKindMatchesContract(t *testing.T) {
+	t.Parallel()
+	if FileReachabilityDigestFactKind != contractsupply.FactKindFileReachabilityDigest {
+		t.Fatalf("FileReachabilityDigestFactKind = %q, want %q", FileReachabilityDigestFactKind, contractsupply.FactKindFileReachabilityDigest)
+	}
+}
+
 func mapKeys(set map[string]struct{}) []string {
 	out := make([]string, 0, len(set))
 	for k := range set {

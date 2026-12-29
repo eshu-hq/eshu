@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // TestLoadRuntimeConfigAdmitsGrantedCoreFactKind is the #6709 slice-2b TDD

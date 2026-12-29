@@ -31,7 +31,7 @@ Composition root and lifecycle orchestration for the `eshu-reducer` runtime.
 
 - Composes `internal/app/reducer/{graph,handlers,maintenance,telemetry,ifa}`,
   `internal/app`, `internal/reducer/**`, `internal/runtime/**`,
-  `internal/storage/**`, `internal/invariant`, and `internal/telemetry`.
+  `internal/storage/**`, `internal/contract/invariant`, and `internal/telemetry`.
 
 ## Telemetry and Operations
 

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/repomembership"
+	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
 

@@ -160,7 +160,7 @@ check_docs_cli_env_refs_trigger_parity() {
       fail "${input} does not select docs-cli-env-refs"
   done
 
-  for input in 'go/tools/cmd/docs-cli-env-refs/main.go' 'go/internal/capabilitycatalog/data/surface-inventory.generated.json'; do
+  for input in 'go/tools/cmd/docs-cli-env-refs/main.go' 'go/internal/conformance/catalog/data/surface-inventory.generated.json'; do
     selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go/tools" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+capability-surface-inventory[[:space:]]' >/dev/null ||

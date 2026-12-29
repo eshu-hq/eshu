@@ -284,7 +284,7 @@ export ESHU_METRICS_ADDR="127.0.0.1:0" # read by no gate process: each serves /m
 # live-gate incident: this route HardFailed on every run). An empty directory
 # is a legitimate, supported registry state: Registry.Readback/List/load all
 # treat a missing/empty registry file as zero installed components, not an
-# error (go/internal/component/registry.go), so this makes the route return a
+# error (go/internal/workflow/component/registry.go), so this makes the route return a
 # real empty-list 200 instead of a fabricated pass/fail signal.
 export ESHU_COMPONENT_HOME="${work_dir}/component-home"
 mkdir -p "${ESHU_COMPONENT_HOME}"

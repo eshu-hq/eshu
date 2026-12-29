@@ -49,7 +49,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary	11.91
 github.com/eshu-hq/eshu/go/cmd/eshu-admin	11.51
 github.com/eshu-hq/eshu/go/tools/cmd/payload-usage-manifest	10.41
 github.com/eshu-hq/eshu/go/tools/cmd/read-api-latency-gate	9.95
-github.com/eshu-hq/eshu/go/internal/capabilitycatalog	9.81
+github.com/eshu-hq/eshu/go/internal/conformance/catalog	9.81
 github.com/eshu-hq/eshu/go/internal/runtime	8.86
 github.com/eshu-hq/eshu/go/internal/parser/pythondep	7.90
 github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill	7.35

@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/freshness/aws"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/freshness/gcp/freshness"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
-	"github.com/eshu-hq/eshu/go/internal/webhook/intake"
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/runtime/freshness/aws"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/runtime/freshness/gcp/freshness"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook/intake"
 )
 
 // fakeIntakeRepositoryStore is a zero-SQL stand-in for the Postgres

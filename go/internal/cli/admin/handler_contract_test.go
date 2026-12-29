@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/apicontract/openapispec"
 	"github.com/eshu-hq/eshu/go/internal/cli/admin"
+	"github.com/eshu-hq/eshu/go/internal/runtime/apicontract/openapispec"
 )
 
 type bodyCall struct {

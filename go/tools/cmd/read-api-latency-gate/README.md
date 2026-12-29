@@ -22,7 +22,7 @@ not depend on runner CPU speed.
 Owns: the synthetic seed corpus (scope/generation/fact-work-item and infra
 graph node distribution), the route sweep, and the budget comparison. Does
 not own the routes themselves (`go/internal/query`), the surface inventory
-(`go/internal/capabilitycatalog`), or the reducer/status queries it exercises
+(`go/internal/conformance/catalog`), or the reducer/status queries it exercises
 (`go/internal/storage/postgres`).
 
 ## Exported surface
@@ -159,7 +159,7 @@ See `doc.go` for the full contract.
 
 - `internal/scope` — `AllCollectorKinds`, the seed distribution's source of
   truth for collector kinds
-- `internal/capabilitycatalog` — the generated surface inventory that drives
+- `internal/conformance/catalog` — the generated surface inventory that drives
   route selection
 - `internal/query` — the routes and queries this gate measures (exercised
   over HTTP against a running `eshu-api`, not imported directly)

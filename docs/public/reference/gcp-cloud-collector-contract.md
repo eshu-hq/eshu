@@ -117,7 +117,7 @@ facts feed only `dns_record_materialization`, and `gcp_collection_warning`
 facts only mark an IAM binding generation partial; none of them mint graph,
 service, or routing truth by themselves.
 
-Command Runtime Evidence: the satellite's own gates prove fixture mode, the live-client runner build without live Google Cloud credentials, claim binding, generation echo, and source-URI stamping; core proves the host side with `go test ./internal/freshness/gcp/... ./internal/synth/gcp -count=1`.
+Command Runtime Evidence: the satellite's own gates prove fixture mode, the live-client runner build without live Google Cloud credentials, claim binding, generation echo, and source-URI stamping; core proves the host side with `go test ./internal/runtime/freshness/gcp/... ./internal/synth/gcp -count=1`.
 
 Chart Deployment Evidence: `go test ./internal/runtime -run 'TestHelmGCPCloudCollectorDeployment' -count=1` proves the chart renders no GCP Deployment by default, and when enabled the Deployment runs the satellite-provided image at the same binary path with claimed-live args.
 

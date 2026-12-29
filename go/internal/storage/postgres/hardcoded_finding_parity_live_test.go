@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
+	"github.com/eshu-hq/eshu/go/internal/security/cipher/detect"
 )
 
 // secretParityCorpus is the engine-parity corpus: the #8813 gap table, the

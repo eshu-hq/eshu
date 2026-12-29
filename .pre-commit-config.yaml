@@ -233,7 +233,7 @@ repos:
         name: capability surface-inventory drift
         entry: scripts/dev/precommit-go.sh surface
         language: script
-        files: '^(go/internal/capabilitycatalog/|go/cmd/|go/tools/cmd/|specs/surface-inventory)'
+        files: '^(go/internal/conformance/catalog/|go/cmd/|go/tools/cmd/|specs/surface-inventory)'
         pass_filenames: false
         require_serial: true
 

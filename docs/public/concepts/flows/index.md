@@ -150,7 +150,7 @@ flowchart TB
   warnings on the answer, never as read-path blocking.
 - **Proof signals**: MCP tool call, response-byte, over-budget, fallback, and
   paged-response metrics; envelope `limit`, `truncated`, truth class, and
-  freshness fields. Code: `eshu-api`, `eshu-mcp`, and `go/internal/apicontract/`.
+  freshness fields. Code: `eshu-api`, `eshu-mcp`, and `go/internal/runtime/apicontract/`.
 
 ## Deployment topology
 

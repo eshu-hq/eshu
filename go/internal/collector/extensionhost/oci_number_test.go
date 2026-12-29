@@ -15,9 +15,9 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	factschema "github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/factenvelope"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 func TestOCINumberReachesClaimedTypedConsumer(t *testing.T) {

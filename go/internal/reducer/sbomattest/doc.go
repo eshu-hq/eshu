@@ -35,8 +35,8 @@
 //
 // Imports point strictly downward: this package reaches
 // [reducercontract], [factdecode], [factload], [factwrite], [payloadcore],
-// [schemadecode], internal/boundedset, internal/facts, internal/telemetry, and
-// internal/truth, and never the parent internal/reducer package. The reducer
+// [schemadecode], internal/facts, internal/telemetry, and
+// internal/contract/truth, and never the parent internal/reducer package. The reducer
 // root keeps compatibility aliases so its own callers compile unchanged; that
 // direction is root importing this family, never the reverse. See README.md in
 // this directory before adding an import.

@@ -100,7 +100,7 @@ jobs:
           mkdir -p "${BIN_DIR}"
           echo "${BIN_DIR}" >> "${GITHUB_PATH}"
           VERSION="${GITHUB_SHA::12}"
-          LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}"
+          LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/contract/build.Version=${VERSION}"
           CGO_ENABLED=0 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-bootstrap-index" ./cmd/bootstrap-index
           CGO_ENABLED=0 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-ingester" ./cmd/ingester
           # #13355 (Wave 3A): extract the digest-pinned static Git collector

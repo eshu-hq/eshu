@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	alertmatch "github.com/eshu-hq/eshu/go/internal/packageidentity/alert"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 )
 
 // matchSecurityAlertConsumptionOracle is the test-side linear oracle for

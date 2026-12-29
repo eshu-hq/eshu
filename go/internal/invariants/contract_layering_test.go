@@ -18,7 +18,6 @@ const eshuInternalImportPrefix = "github.com/eshu-hq/eshu/go/internal/"
 var contractAllowedInternalPrefixes = []string{
 	"github.com/eshu-hq/eshu/go/internal/contract",
 	"github.com/eshu-hq/eshu/go/internal/scope",
-	"github.com/eshu-hq/eshu/go/internal/invariant",
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype",
 }
 

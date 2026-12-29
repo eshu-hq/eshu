@@ -15,6 +15,9 @@ func TestSupplyPortsPinContractLiterals(t *testing.T) {
 	if PayloadKeyFanOutOwed != "fanout_owed" {
 		t.Fatalf("PayloadKeyFanOutOwed = %q, want %q", PayloadKeyFanOutOwed, "fanout_owed")
 	}
+	if FactKindFileReachabilityDigest != "reducer_file_reachability_digest" {
+		t.Fatalf("FactKindFileReachabilityDigest = %q, want %q", FactKindFileReachabilityDigest, "reducer_file_reachability_digest")
+	}
 	if PayloadKeyFileReachabilityDigestFileIDs != "folded_file_ids" {
 		t.Fatalf("PayloadKeyFileReachabilityDigestFileIDs = %q, want %q", PayloadKeyFileReachabilityDigestFileIDs, "folded_file_ids")
 	}

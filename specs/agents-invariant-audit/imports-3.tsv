@@ -447,7 +447,7 @@ a247fc5a0d	ban	from:repo,!self self
 f581a78b83	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/collector
 0f39b04271	ban	internal/runtime/... internal/storage/... internal/query/... internal/graph/... internal/collector/...
 36f1bd0876	not-a-ban	Keep this package dependency-light so collectors, storage, query, and status can share the same closed enums without import cycles.
-f55d686ccf	ban	internal/workflow ; repo !internal/packageidentity
+f55d686ccf	ban	from:internal/contract/vulnsource internal/workflow ; repo !internal/contract/pkg/identity
 6a14a6c525	none	bans provider SDK dependencies as a category without naming the modules
 4792379265	ban	repo
 5a73911bc0	not-a-ban	- **Constructors take `repoID` and scope the key by it.** Do not remove the parameter, and do not accept a caller that cannot supply a real repository: a blank `repoID` fails closed to the empty id, a

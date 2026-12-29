@@ -76,9 +76,9 @@ cd go
 
 go test ./internal/tfstate -count=1
 
-go test ./internal/oci/registry ./internal/coordinator/oci/registry -count=1 -v
+go test ./internal/collector/oci/registry ./internal/coordinator/oci/registry -count=1 -v
 
-go test ./internal/packageidentity ./internal/coordinator/registry/package -count=1 -v
+go test ./internal/contract/pkg/identity ./internal/coordinator/registry/package -count=1 -v
 ```
 
 The OCI-registry, package-registry, and security-alerts collectors moved to

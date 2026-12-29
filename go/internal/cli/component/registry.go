@@ -8,7 +8,7 @@ import (
 	"io"
 	"strings"
 
-	componentcore "github.com/eshu-hq/eshu/go/internal/component"
+	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // The Run functions in this file are the bodies of the `eshu component`

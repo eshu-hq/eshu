@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
-	"github.com/eshu-hq/eshu/go/internal/secretcrypto/detect"
+	"github.com/eshu-hq/eshu/go/internal/security/cipher/detect"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 

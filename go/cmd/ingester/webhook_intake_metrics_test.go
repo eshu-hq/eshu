@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
-	"github.com/eshu-hq/eshu/go/internal/webhook"
-	"github.com/eshu-hq/eshu/go/internal/webhook/intake"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook"
+	"github.com/eshu-hq/eshu/go/internal/workflow/webhook/intake"
 )
 
 // failingIntakeRepositoryStore forces the durable write to fail.

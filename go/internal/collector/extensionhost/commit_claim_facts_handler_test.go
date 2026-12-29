@@ -16,10 +16,10 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
-	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
 // commitHandlerTestBundle wires one handler from the test manifest with the

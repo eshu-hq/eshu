@@ -9,7 +9,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/extraction"
+	"github.com/eshu-hq/eshu/go/internal/correlation/extraction"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
