@@ -239,7 +239,7 @@ for moved_path in \
 	[[ -f "${repo_root}/${moved_path}" ]] \
 		|| fail "moved reducer path missing: ${moved_path}"
 	selection="$(printf '%s\n' "${moved_path}" | (
-		cd "${repo_root}/go" || exit
+		cd "${repo_root}/go/tools" || exit
 		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
 	))"
 	_ifa_det_text_matches "${selection}" --quiet '^SELECTED[[:space:]]+ifa-fault-injection[[:space:]]' \
