@@ -45,11 +45,11 @@ import (
 // producer spelling in prose does not count.
 //
 // Zero active in-tree producers are authorized. Two matches are exempt
-// because they do not enqueue work: go/internal/ifa/ is the conformance
-// cassette layer (imported by cmd/ifa and tests, never by the collector,
-// ingester, or reducer binaries), and the platformfam canonical writer
-// stamps reducer_domain on the platform_materialization fact the
-// deployment_mapping handler itself writes as output, not on a
+// because they do not enqueue work: go/internal/testutil/repodepfixture/ is
+// the extracted conformance fixture helper (imported by tests and go/tools,
+// never by the collector, ingester, or reducer binaries), and the platformfam
+// canonical writer stamps reducer_domain on the platform_materialization fact
+// the deployment_mapping handler itself writes as output, not on a
 // shared_followup fact that re-enters BuildReducerIntent. That exempt stamp
 // also serves as the live non-vacuity anchor proving the scanner and regexes
 // still match real tree sources. Zero legacy in-tree producers remain after
@@ -62,7 +62,7 @@ import (
 
 const (
 	deploymentMappingExemptOutputStamp = "go/internal/reducer/platformfam/platform_materialization_writer.go"
-	deploymentMappingExemptPrefix      = "go/internal/ifa/"
+	deploymentMappingExemptPrefix      = "go/internal/testutil/repodepfixture/"
 )
 
 var deploymentMappingProducerExemptions = []string{
@@ -276,10 +276,10 @@ func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 		t.Error("missing exempt anchor was not flagged (vacuous scan)")
 	}
 
-	// The exempt handler stamp and conformance cassettes stay clean.
+	// The exempt handler stamp and conformance fixture helper stay clean.
 	exempt := map[string]string{
-		deploymentMappingExemptOutputStamp: exemptStamp,
-		"go/internal/ifa/some_catalog.go":  "package ifa\nvar f = familyFollowupFact(\"deployment_mapping\", \"deployment:repo-1\")\n",
+		deploymentMappingExemptOutputStamp:                    exemptStamp,
+		"go/internal/testutil/repodepfixture/some_fixture.go": "package repodepfixture\nvar f = familyFollowupFact(\"deployment_mapping\", \"deployment:repo-1\")\n",
 	}
 	if got := scanDeploymentMappingProducers(exempt); len(got) != 0 {
 		t.Fatalf("exempt non-producers flagged: %v", got)
