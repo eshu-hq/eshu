@@ -20,6 +20,7 @@ on:
       - 'go/cmd/**'
       - 'go/go.mod'
       - 'go/go.sum'
+      - 'go/internal/app/reducer/**'
       - 'go/internal/collector/**'
       - 'go/internal/content/**'
       - 'go/internal/goldengate/**'

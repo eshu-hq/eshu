@@ -17,7 +17,7 @@ from reducer_contention_events import verify_events
 
 PACKAGES = (
     ("github.com/eshu-hq/eshu/go/internal/replay/offlinetier", "repo.jsonl"),
-    ("github.com/eshu-hq/eshu/go/cmd/reducer", "reducer.jsonl"),
+    ("github.com/eshu-hq/eshu/go/internal/app/reducer/ifa", "reducer.jsonl"),
 )
 ROOT = Path(__file__).resolve().parents[2]
 NEO4J_DIGEST = "sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f"
