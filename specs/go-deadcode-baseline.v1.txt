@@ -1042,8 +1042,8 @@ internal/reducer/workload_signal_confidence.go:165:44: unreachable func: Workloa
 internal/reducer/workload_signal_confidence.go:195:6: unreachable func: workloadTierForConfidence
 internal/reducer/workload_signal_confidence.go:211:6: unreachable func: sortedWorkloadOverrideKeys
 internal/reducer/workload_signal_confidence.go:75:29: unreachable func: WorkloadSignalTier.Floor
-internal/reducer/admission/admission.go:262:6: unreachable func: loadReducerAdmissionConfig
-internal/reducer/admission/depth.go:318:34: unreachable func: admissionSharedRead.waiting
+internal/reducer/admission/admission.go:263:6: unreachable func: loadReducerAdmissionConfig
+internal/reducer/admission/depth.go:319:34: unreachable func: admissionSharedRead.waiting
 internal/relationships/catalog_matcher.go:274:6: unreachable func: matchesEntry
 internal/relationships/confidence.go:332:30: unreachable func: ConfidenceRegistry.Lookup
 internal/relationships/confidence.go:368:30: unreachable func: ConfidenceRegistry.entries
