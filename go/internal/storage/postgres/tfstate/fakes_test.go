@@ -243,18 +243,45 @@ func (s tfstateSQLDB) QueryContext(ctx context.Context, query string, args ...an
 	return s.db.QueryContext(ctx, query, args...)
 }
 
-// tfstateMigrationSQL returns the shipped bootstrap SQL for a migration def
-// name, sourced from the migrations package's embedded definitions, without
-// importing the parent package.
-func tfstateMigrationSQL(tb testing.TB, name string) string {
+// applyTFStateBaselineForTest applies the non-PublicOnly v1 baseline
+// (001+003) once to an isolated-schema database. Wave 2A squash: the
+// per-file migration definitions these fixtures used to stitch minimal
+// schemas from no longer exist; the baseline is idempotent and applies
+// under any search_path.
+func applyTFStateBaselineForTest(tb testing.TB, ctx context.Context, db *sql.DB) {
 	tb.Helper()
-	for _, definition := range migrations.BootstrapDefinitions() {
-		if definition.Name == name {
-			return definition.SQL
+	// Install pg_trgm in public and widen the session search_path to reach
+	// it: the baseline's own CREATE EXTENSION would land in the first
+	// isolated schema and vanish on DROP, and schema-only search_paths
+	// cannot resolve gin_trgm_ops from public.
+	var currentSchema string
+	if err := db.QueryRowContext(ctx, "SELECT current_schema()").Scan(&currentSchema); err != nil {
+		tb.Fatalf("read current_schema: %v", err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		tb.Fatalf("begin pg_trgm install: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(7260006809)); err != nil {
+		tb.Fatalf("lock pg_trgm install: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		tb.Fatalf("install pg_trgm: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		tb.Fatalf("commit pg_trgm install: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+currentSchema+", public"); err != nil {
+		tb.Fatalf("widen search_path: %v", err)
+	}
+	for _, def := range migrations.BootstrapDefinitions() {
+		if def.PublicOnly {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, def.SQL); err != nil {
+			tb.Fatalf("apply baseline %s: %v", def.Name, err)
 		}
 	}
-	tb.Fatalf("migration not found: %q", name)
-	return ""
 }
 
 // baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).

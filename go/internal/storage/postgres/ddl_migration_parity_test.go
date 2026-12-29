@@ -81,6 +81,12 @@ var ddlParityDynamicDDL = map[string]string{
 	// pins the swap byte-for-byte.
 	"internal/storage/postgres/supply_chain_impact_winners_full_chunked.go|winnersFullChunkNarrowCreateHead|CREATE TEMP TABLE":      "head-swap derivation anchor for the chunked-full probe INSERTs",
 	"internal/storage/postgres/supply_chain_impact_winners_full_chunked.go|winnersFullChunkActiveFactsCreateHead|CREATE TEMP TABLE": "head-swap derivation anchor for the chunked-full active-facts INSERT",
+	// Wave 2A NF-01: GraphNodeOwnerSchemaSQL extracts the graph_node_owner
+	// CREATE TABLE (plus its PK guard block) from 001_baseline.sql at
+	// runtime, so the literal head is a search needle, not DDL the scanner
+	// can inventory. TestGraphNodeOwnerSchemaSQLMatchesMigration pins the
+	// extracted bytes against the baseline statement.
+	"internal/storage/postgres/graph/owner/store.go|GraphNodeOwnerSchemaSQL|CREATE TABLE IF NOT EXISTS graph_node_owner": "baseline extraction needle; extracted DDL pinned against 001_baseline.sql by TestGraphNodeOwnerSchemaSQLMatchesMigration",
 }
 
 // TestDDLMigrationParity checks Go DDL in non-test files under

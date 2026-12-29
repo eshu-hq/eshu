@@ -334,7 +334,7 @@ def setvals(db, qualified, only_names=None):
             guard = f"NOT ic OR lv < {lv}"
             flag = "true"
         else:
-            guard = f"lv < {lv} OR (lv = {lv} AND ic)"
+            guard = f"lv < {lv}"
             flag = "false"
         out.append(
             "DO $baseline_guard$ DECLARE lv bigint; ic boolean; BEGIN "

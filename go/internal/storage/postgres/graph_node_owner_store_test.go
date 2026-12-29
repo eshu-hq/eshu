@@ -209,6 +209,46 @@ func TestLockUIDsRejectsNilTx(t *testing.T) {
 	}
 }
 
+// TestGraphNodeOwnerSchemaSQLMatchesMigration proves GraphNodeOwnerSchemaSQL
+// resolves the graph_node_owner DDL (table plus primary key) from the v1
+// baseline after the Wave 2A squash retired the per-file graph_node_owner
+// migration definition it used to look up by name.
+func TestGraphNodeOwnerSchemaSQLMatchesMigration(t *testing.T) {
+	t.Parallel()
+
+	ddl, err := ownerstore.GraphNodeOwnerSchemaSQL()
+	if err != nil {
+		t.Fatalf("GraphNodeOwnerSchemaSQL() error = %v, want nil", err)
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS graph_node_owner (",
+		"uid text NOT NULL",
+		"source_order_key text NOT NULL",
+		"winning_row jsonb NOT NULL",
+		"updated_at timestamp with time zone NOT NULL",
+		"ADD CONSTRAINT graph_node_owner_pkey PRIMARY KEY (uid)",
+	} {
+		if !strings.Contains(ddl, want) {
+			t.Fatalf("GraphNodeOwnerSchemaSQL() missing %q:\n%s", want, ddl)
+		}
+	}
+	var baseline string
+	for _, def := range BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "001_baseline.sql") {
+			baseline = def.SQL
+		}
+	}
+	if baseline == "" {
+		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	}
+	createStart := strings.Index(baseline, "CREATE TABLE IF NOT EXISTS graph_node_owner (")
+	createEnd := strings.Index(baseline[createStart:], "\n);\n")
+	wantCreate := baseline[createStart : createStart+createEnd+len("\n);")]
+	if !strings.Contains(baseline, ddl[:len(wantCreate)]) || !strings.HasPrefix(ddl, wantCreate) {
+		t.Fatalf("GraphNodeOwnerSchemaSQL() CREATE TABLE differs from 001_baseline.sql:\n%s", ddl)
+	}
+}
+
 // TestGraphNodeOwnerEntryWinningRowIsJSON proves the entry carries JSON-encoded
 // rows (the Stage 2 foundation) without the store needing to interpret them.
 func TestGraphNodeOwnerEntryWinningRowIsJSON(t *testing.T) {

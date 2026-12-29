@@ -143,6 +143,21 @@ func baselineStatementsForTest() []string {
 }
 
 func execBaselineForTest(ctx context.Context, exec db.Executor) error {
+	// Install pg_trgm in public under the shared advisory lock and widen
+	// the session search_path to reach it: schema-only search_paths cannot
+	// resolve gin_trgm_ops, and a baseline CREATE EXTENSION would land in
+	// the first isolated schema and vanish on DROP.
+	if q, ok := exec.(interface {
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+	}); ok {
+		var currentSchema string
+		if err := q.QueryRowContext(ctx, "SELECT current_schema()").Scan(&currentSchema); err == nil && currentSchema != "" {
+			_, _ = exec.ExecContext(ctx, "SET search_path TO "+currentSchema+", public")
+		}
+	}
+	if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock(7260006809); CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;"); err != nil {
+		return err
+	}
 	for _, stmt := range baselineStatementsForTest() {
 		if _, err := exec.ExecContext(ctx, stmt); err != nil {
 			return err

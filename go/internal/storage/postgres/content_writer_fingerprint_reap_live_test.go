@@ -34,27 +34,8 @@ WHERE band.repo_id = $1
   )
 `
 
-// fingerprintReapLiveDefinitions are the bootstrap definitions the reap
-// touches: the content store with every content_entities index a planner
-// could pick, the fingerprint side tables, and the infra read model Write
-// maintains. Write also refreshes the per-repository coverage summary
-// (migration 473) whenever records or entities are present or the write is
-// a full snapshot, so every Write-driving test on this schema needs that
-// table too (#12601).
-var fingerprintReapLiveDefinitions = map[string]bool{
-	"content_store":                             true,
-	"content_entities_repo_entity_idx":          true,
-	"content_entities_k8s_select_partial_index": true,
-	"content_entities_language_type_idx":        true,
-	"content_entities_language_type_path_idx":   true,
-	"code_function_fingerprint":                 true,
-	"code_function_fingerprint_shingles":        true,
-	"infra_resource_entities":                   true,
-	"repository_content_coverage_summaries":     true,
-}
-
-// openFingerprintReapLiveDB opens an isolated schema carrying the real
-// definitions above. Statistics are per table, so this schema's ANALYZE state
+// openFingerprintReapLiveDB opens an isolated schema carrying the v1
+// baseline. Statistics are per table, so this schema's ANALYZE state
 // is private to the test; autovacuum is disabled on the three reap tables so
 // an autoanalyze cannot refresh the stale state a test builds.
 func openFingerprintReapLiveDB(t *testing.T) (context.Context, *sql.DB) {
@@ -97,23 +78,9 @@ func openFingerprintReapLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 
-	var definitions []Definition
-	for _, definition := range BootstrapDefinitions() {
-		if fingerprintReapLiveDefinitions[definition.Name] {
-			definitions = append(definitions, definition)
-		}
-	}
-	if len(definitions) != len(fingerprintReapLiveDefinitions) {
-		t.Fatalf("isolated schema definitions = %d, want %d", len(definitions), len(fingerprintReapLiveDefinitions))
-	}
-	if err := ApplyDefinitions(ctx, SQLDB{DB: database}, definitions); err != nil {
+	if err := execBaselineForTest(ctx, database); err != nil {
 		t.Fatalf("apply isolated Postgres schema: %v", err)
 	}
-	// #7760 tagged content_files rows with generation_id (migration 169);
-	// the subset above predates it. Align the test table with the
-	// definition: TEXT NULL, no default, no foreign key (the 169 backfill
-	// needs ingestion_scopes/scope_generations, which this schema omits;
-	// test schemas start empty, so there is nothing to backfill).
 	mustExecLive(ctx, t, database, "ALTER TABLE content_files ADD COLUMN IF NOT EXISTS generation_id TEXT NULL")
 	for _, table := range []string{"content_entities", "code_function_fingerprint", "code_fingerprint_band"} {
 		mustExecLive(ctx, t, database, "ALTER TABLE "+table+" SET (autovacuum_enabled = false)")

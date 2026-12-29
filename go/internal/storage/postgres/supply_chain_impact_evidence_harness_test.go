@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
@@ -431,31 +430,20 @@ func supplyChainImpactPlanSummary(t *testing.T, raw string) string {
 	return strings.Join(lines, "\n")
 }
 
-// supplyChainImpactDefinitionsWithAnchors returns the required bootstrap
-// definitions plus every definition that creates an index a #8880 branch
-// anchors on, in bootstrap order, so an isolated proof schema plans on the
-// shipped indexes.
-func supplyChainImpactDefinitionsWithAnchors(t *testing.T, required map[string]bool) []Definition {
+// supplyChainImpactDefinitionsWithAnchors returns the non-PublicOnly v1
+// baseline definitions, so an isolated proof schema carries every table,
+// function, and index a #8880 branch anchors on. Wave 2A squash: the
+// baseline is the only definition set left to hand-pick from.
+func supplyChainImpactDefinitionsWithAnchors(t *testing.T) []Definition {
 	t.Helper()
-	want := map[string]bool{}
-	for name := range required {
-		want[name] = true
-	}
-	for _, branch := range factimpact.Branches() {
-		for _, definition := range BootstrapDefinitions() {
-			if strings.Contains(definition.SQL, "IF NOT EXISTS "+branch.Anchor+"\n") {
-				want[definition.Name] = true
-			}
-		}
-	}
 	var definitions []Definition
 	for _, definition := range BootstrapDefinitions() {
-		if want[definition.Name] {
+		if !definition.PublicOnly {
 			definitions = append(definitions, definition)
 		}
 	}
-	if len(definitions) != len(want) {
-		t.Fatalf("isolated schema definitions = %d, want %d", len(definitions), len(want))
+	if len(definitions) == 0 {
+		t.Fatal("no baseline definitions found")
 	}
 	return definitions
 }

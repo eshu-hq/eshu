@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,10 +27,63 @@ import (
 // reopenWaitingWakeProofTablesSQL carries the waiting set-aside the
 // phase-commit wake reads: the wake runs inside the backfill fan-in and the
 // deferred maintenance pass, so the proof schemas carry the table (empty;
-// the wake then no-ops). Sourced from the shipped migration, never
-// hand-copied: a copy rots when the production DDL moves (it once mirrored
-// migration 313; the table lives in 316 now).
-var reopenWaitingWakeProofTablesSQL = baselineSQLForTest()
+// the wake then no-ops). Sourced from the shipped baseline DDL, never
+// hand-copied: a copy rots when the production DDL moves.
+var reopenWaitingWakeProofTablesSQL = reducerWaitingItemsSchemaSQLForTest()
+
+// reducerWaitingItemsSchemaSQLForTest extracts the reducer_waiting_items
+// CREATE TABLE, its constraint guard blocks, and its two wake indexes from
+// the v1 baseline. The full baseline cannot stand in here: these proof
+// schemas hand-roll fact_records as a plain table, and the baseline ATTACH
+// PARTITION guards then fail.
+func reducerWaitingItemsSchemaSQLForTest() string {
+	for _, def := range BootstrapDefinitions() {
+		if !strings.HasSuffix(def.Path, "001_baseline.sql") {
+			continue
+		}
+		var out strings.Builder
+		for _, head := range []string{
+			"CREATE TABLE IF NOT EXISTS reducer_waiting_items (",
+			"CREATE INDEX IF NOT EXISTS reducer_waiting_items_wake_idx",
+			"CREATE INDEX IF NOT EXISTS reducer_waiting_items_reason_idx",
+		} {
+			start := strings.Index(def.SQL, head)
+			if start < 0 {
+				panic("001 baseline is missing reducer_waiting_items DDL: " + head)
+			}
+			if strings.HasPrefix(head, "CREATE TABLE") {
+				end := strings.Index(def.SQL[start:], "\n);\n")
+				if end < 0 {
+					panic("reducer_waiting_items CREATE TABLE is unterminated in 001 baseline")
+				}
+				out.WriteString(def.SQL[start:start+end+len("\n);")] + ";\n")
+				needle := "AND conrelid = 'reducer_waiting_items'::regclass"
+				rest := def.SQL
+				for {
+					idx := strings.Index(rest, needle)
+					if idx < 0 {
+						break
+					}
+					blockStart := strings.LastIndex(rest[:idx], "DO $baseline_guard$")
+					relEnd := strings.Index(rest[idx:], "$baseline_guard$;")
+					if blockStart < 0 || relEnd < 0 {
+						panic("reducer_waiting_items constraint block is malformed in 001 baseline")
+					}
+					out.WriteString(rest[blockStart:idx+relEnd+len("$baseline_guard$;")] + "\n")
+					rest = rest[idx+len(needle):]
+				}
+				continue
+			}
+			semi := strings.Index(def.SQL[start:], ";\n")
+			if semi < 0 {
+				panic("reducer_waiting_items index is unterminated in 001 baseline")
+			}
+			out.WriteString(def.SQL[start:start+semi+1] + "\n")
+		}
+		return out.String()
+	}
+	panic("001 baseline missing from BootstrapDefinitions()")
+}
 
 var reopenPartitionMemoProofSchemaSQL = deferredPartitionMemoProofSchemaSQL +
 	reopenWaitingWakeProofTablesSQL + `
@@ -54,6 +108,20 @@ CREATE TABLE fact_work_items (
     payload         JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at      TIMESTAMPTZ NOT NULL,
     updated_at      TIMESTAMPTZ NOT NULL
+);
+
+-- CrossRepoRelationshipHandler.Resolve upserts the shared projection
+-- acceptance row on every resolve; the proof schema carries the shipped
+-- baseline shape so the real handler runs end to end.
+CREATE TABLE shared_projection_acceptance (
+    scope_id                TEXT NOT NULL,
+    acceptance_unit_id      TEXT NOT NULL,
+    source_run_id           TEXT NOT NULL,
+    generation_id           TEXT NOT NULL,
+    accepted_at             TIMESTAMPTZ NOT NULL,
+    updated_at              TIMESTAMPTZ NOT NULL,
+    generation_ingested_at  TIMESTAMPTZ NULL,
+    CONSTRAINT shared_projection_acceptance_pkey PRIMARY KEY (scope_id, acceptance_unit_id, source_run_id)
 );
 `
 
@@ -401,36 +469,30 @@ func provisionReopenPartitionMemoSchema(t *testing.T, db *sql.DB) string {
 	if _, err := db.ExecContext(ctx, RelationshipSchemaSQL()); err != nil {
 		t.Fatalf("apply shipped relationship schema: %v", err)
 	}
-	applyShippedMigration(t, ctx, db, "deployable_unit_reopen_fingerprints")
+	applyBaselineTableForTest(t, ctx, db, "deployable_unit_reopen_fingerprints")
 	// The narrowed gated listings (#10877) read the workload and
 	// service-catalog fingerprint tables: apply the shipped DDL for both,
 	// not copies.
-	applyShippedMigration(t, ctx, db, "corpus_narrow_fingerprints")
-	// The container_image_identity reopen listing (migration 318) reads its
-	// epoch table on every pass.
-	applyShippedMigration(t, ctx, db, "container_identity_reopen_epochs")
-	// The aws_cloud_runtime_drift reopen listing (migrations 317 and 320)
-	// reads the drift fingerprint table and its audit clock.
-	applyShippedMigration(t, ctx, db, "aws_drift_reopen_fingerprints")
-	applyShippedMigration(t, ctx, db, "aws_drift_reopen_fingerprints_audit_clock")
+	applyBaselineTableForTest(t, ctx, db, "workload_materialization_reopen_fingerprints")
+	applyBaselineTableForTest(t, ctx, db, "service_catalog_correlation_reopen_fingerprints")
+	// The container_image_identity reopen listing reads its epoch table on
+	// every pass.
+	applyBaselineTableForTest(t, ctx, db, "container_identity_reopen_epochs")
+	// The aws_cloud_runtime_drift reopen listing reads the drift
+	// fingerprint table (its audit-clock column rides the baseline shape).
+	applyBaselineTableForTest(t, ctx, db, "aws_drift_reopen_fingerprints")
 	// The bounded reopen wave (#11728) reads and writes the owed set on every
 	// pass, so the hand-rolled schema needs the shipped table too.
-	applyShippedMigration(t, ctx, db, "deferred_maintenance_reopen_owed")
+	applyBaselineTableForTest(t, ctx, db, "deferred_maintenance_reopen_owed")
 	return schemaName
 }
 
-// applyShippedMigration runs one shipped bootstrap definition, found by name,
-// against db.
-func applyShippedMigration(t *testing.T, ctx context.Context, db *sql.DB, name string) {
+// applyBaselineTableForTest installs one shipped baseline table (CREATE
+// TABLE plus its constraint guard blocks) against db.
+func applyBaselineTableForTest(t *testing.T, ctx context.Context, db *sql.DB, table string) {
 	t.Helper()
-	for _, def := range BootstrapDefinitions() {
-		if def.Name != name {
-			continue
-		}
-		if _, err := db.ExecContext(ctx, def.SQL); err != nil {
-			t.Fatalf("apply shipped migration %s: %v", name, err)
-		}
-		return
+	def := baselineTableDefinitionForTest(t, table)
+	if _, err := db.ExecContext(ctx, def.SQL); err != nil {
+		t.Fatalf("apply baseline table %s: %v", table, err)
 	}
-	t.Fatalf("shipped migration %s not found", name)
 }

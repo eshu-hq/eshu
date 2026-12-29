@@ -218,21 +218,11 @@ WHERE n.nspname = $1
 
 func cloudResourceOwnerPageIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-	wanted := map[string]struct{}{
-		"cloud_resource_owner_page_index":           {},
-		"cloud_resource_owner_provider_page_index":  {},
-		"cloud_resource_owner_region_page_index":    {},
-		"cloud_resource_owner_account_page_index":   {},
-		"cloud_resource_owner_runtime_digest_index": {},
+	return []Definition{
+		baselineIndexDefinitionForTest(t, "graph_node_owner_cloud_resource_page_idx"),
+		baselineIndexDefinitionForTest(t, "graph_node_owner_cloud_resource_provider_page_idx"),
+		baselineIndexDefinitionForTest(t, "graph_node_owner_cloud_resource_region_page_idx"),
+		baselineIndexDefinitionForTest(t, "graph_node_owner_cloud_resource_account_page_idx"),
+		baselineIndexDefinitionForTest(t, "graph_node_owner_cloud_resource_runtime_digest_idx"),
 	}
-	definitions := make([]Definition, 0, len(wanted))
-	for _, definition := range BootstrapDefinitions() {
-		if _, ok := wanted[definition.Name]; ok {
-			definitions = append(definitions, definition)
-		}
-	}
-	if len(definitions) != len(wanted) {
-		t.Fatalf("cloud resource page definitions = %d, want %d", len(definitions), len(wanted))
-	}
-	return definitions
 }

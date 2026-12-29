@@ -178,6 +178,14 @@ VALUES ('reverse-writer', $1, $2, 'content', fact_domain_family('content'), 'rev
 	if _, err := session.ExecContext(ctx, steps[3]); err != nil {
 		t.Fatalf("step 4 forget 188-190: %v", err)
 	}
+	// Post-squash roll-forward: the baseline carries no 188-190 drop
+	// definitions for the tracked bootstrap to re-run, so step 4's frozen
+	// drop blocks put the keys back down before the bootstrap replay.
+	for _, table := range factKeyForeignKeyTables {
+		if _, err := session.ExecContext(ctx, factKeyForeignKeyDropSQL(table)); err != nil {
+			t.Fatalf("roll forward drop for %s: %v", table, err)
+		}
+	}
 	if err := ApplyBootstrap(ctx, SQLDB{DB: database}); err != nil {
 		t.Fatalf("bootstrap after step 4: %v", err)
 	}
@@ -226,14 +234,13 @@ func TestFactKeyForeignKeyDropFailsLoudlyWhenKeyTableStaysBusyLive(t *testing.T)
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	database.SetMaxOpenConns(4)
 	drop := factKeyForeignKeyDrops[2]
-	var definition Definition
-	for _, candidate := range BootstrapDefinitions() {
-		if candidate.Name == drop.migration {
-			definition = candidate
-		}
-	}
-	if definition.Path == "" {
-		t.Fatalf("no bootstrap definition named %s", drop.migration)
+	// Frozen pre-squash 190 drop definition: the baseline carries no drop
+	// migration to look up, so the tracked-applier proof runs these bytes
+	// under the historical ledger path.
+	definition := Definition{
+		Name: drop.migration,
+		Path: "go/internal/storage/postgres/migrations/190_package_registry_identity_keys_drop_fact_fk.sql",
+		SQL:  factKeyForeignKeyDropSQL(drop.table),
 	}
 	restoreFactKeyForeignKey(t, ctx, database, drop.table)
 	if _, err := database.ExecContext(ctx, `DELETE FROM eshu_schema_migrations WHERE path = $1`, definition.Path); err != nil {

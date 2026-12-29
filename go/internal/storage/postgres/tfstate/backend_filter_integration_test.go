@@ -49,18 +49,7 @@ func openBackendFilter12902LiveSchema(t *testing.T, ctx context.Context) *sql.DB
 	if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, migrationName := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"fact_records_terraform_backends_active_idx",
-		"fact_records_terraform_backends_outer_leg_idx",
-	} {
-		if _, err := sqlDB.ExecContext(ctx, tfstateMigrationSQL(t, migrationName)); err != nil {
-			t.Fatalf("apply migration %q: %v", migrationName, err)
-		}
-	}
+	applyTFStateBaselineForTest(t, ctx, sqlDB)
 	return sqlDB
 }
 
@@ -153,8 +142,8 @@ FROM generate_series(1, 500) AS g`, now)
 		exec("insert "+factID, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
+     source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb, fact_domain_family($4))`,
 			factID, scopeID, genID, factKind, now, payload)
 	}
 

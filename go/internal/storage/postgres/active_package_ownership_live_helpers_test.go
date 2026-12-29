@@ -14,15 +14,25 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
+// ownershipIndexDefinitions returns the frozen pre-squash 327 index
+// statement. The baseline carries the per-partition children of this index
+// but no parent statement, and this proof's hand-rolled fact_records is not
+// partitioned, so it applies the shipped parent bytes.
 func ownershipIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "fact_records_package_ownership_active_idx" {
-			return []Definition{definition}
-		}
-	}
-	t.Fatal("fact_records_package_ownership_active_idx definition not found")
-	return nil
+	return []Definition{{
+		Name: "fact_records_package_ownership_active_idx",
+		Path: "test/327_fact_records_package_ownership_active_idx.sql",
+		SQL: `CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_package_ownership_active_idx
+    ON fact_records (observed_at, fact_id)
+    WHERE fact_kind IN (
+        'package_registry.package',
+        'reducer_package_ownership_correlation',
+        'reducer_package_publication_correlation'
+    )
+    AND is_tombstone = FALSE;
+`,
+	}}
 }
 
 // ownershipTupleKey renders the row identity the differential compares.

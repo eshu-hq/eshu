@@ -52,11 +52,6 @@ CREATE INDEX IF NOT EXISTS fact_records_identity_epoch_idx
     )
     AND is_tombstone = FALSE`
 
-// identityEpochIndexFamily is the shared name prefix of the live identity epoch
-// index and the legacy name it supersedes, which is how this proof finds every
-// migration acting on either without being told their names.
-const identityEpochIndexFamily = "fact_records_identity_epoch_idx"
-
 // TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive proves for the
 // container-image identity epoch index what no unit test can see: a second
 // bootstrap over a populated fact_records that already holds the intended index
@@ -104,6 +99,9 @@ func TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 180*time.Second)
 	defer cancel()
+	if _, err := adminDB.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
 	if _, err := adminDB.ExecContext(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
 		t.Fatalf("create isolated proof schema: %v", err)
 	}
@@ -120,7 +118,7 @@ func TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) {
 		t.Fatalf("parse Postgres DSN: %v", err)
 	}
 	query := parsedDSN.Query()
-	query.Set("search_path", schema)
+	query.Set("search_path", schema+",public")
 	parsedDSN.RawQuery = query.Encode()
 	db, err := sql.Open("pgx", parsedDSN.String())
 	if err != nil {
@@ -216,54 +214,72 @@ func TestIdentityEpochIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) {
 	}
 }
 
-// identityEpochReplayDefinitions returns the shipped bootstrap definitions this
-// proof needs, split into the tables it seeds and the index migrations it
-// replays. Reading them from BootstrapDefinitions is what stops the proof
-// passing against DDL no deployment applies.
+// identityEpochReplayDefinitions returns the shipped baseline this proof
+// needs, split into the tables it seeds and the index statements it
+// replays: the frozen pre-squash 105 create of the replacement index
+// (without CONCURRENTLY: partitioned fact_records rejects concurrent
+// index builds with SQLSTATE 0A000) and
+// the frozen 106 drop of the legacy name. The baseline carries only
+// per-partition children of the replacement, never the parent statement
+// or the legacy drop.
 func identityEpochReplayDefinitions(t *testing.T) (tables, indexes []Definition) {
 	t.Helper()
 
-	tableNames := []string{"ingestion_scopes", "scope_generations", "fact_records", "fact_records_domain_family_additive", "fact_domain_family_cloudtrail_activity_summary"}
-	isTable := map[string]bool{}
-	byName := map[string]Definition{}
 	for _, definition := range BootstrapDefinitions() {
-		byName[definition.Name] = definition
-	}
-	for _, name := range tableNames {
-		definition, ok := byName[name]
-		if !ok {
-			t.Fatalf("bootstrap definition %q is missing", name)
-		}
-		isTable[name] = true
-		tables = append(tables, definition)
-	}
-	// DISCOVERED, never listed. A fixed list of definition names would apply
-	// only the migrations this proof already knows about, so re-adding a create
-	// of the legacy name -- the exact defect this test exists for -- would leave
-	// the applied set unchanged and the proof green. Every definition naming the
-	// index family is applied instead, in bootstrap order, so a new one is
-	// picked up whether or not anybody updates this test. Definitions already
-	// applied as tables are skipped so nothing is applied twice.
-	for _, definition := range BootstrapDefinitions() {
-		if isTable[definition.Name] {
-			continue
-		}
-		// Strip `--` comments before matching. Definition.SQL is the raw embed
-		// bytes, so a migration that merely MENTIONS this family in a header
-		// comment would otherwise join the replay set: 081 and 099 both name it
-		// in prose only, and the unit side (migrationIndexCreateDropCounts)
-		// already strips first, so matching raw text here made the two
-		// discovery rules disagree.
-		if strings.Contains(stripSQLLineComments(definition.SQL), identityEpochIndexFamily) {
-			indexes = append(indexes, definition)
+		if !definition.PublicOnly {
+			tables = append(tables, definition)
 		}
 	}
-	// A rename that emptied the scan would make the whole proof vacuous. Two,
-	// because the family carries the replacement's create and the legacy name's
-	// drop.
-	if len(indexes) < 2 {
-		t.Fatalf("found %d definition(s) naming %q, want at least the replacement's create and the legacy name's drop",
-			len(indexes), identityEpochIndexFamily)
+	indexes = []Definition{
+		{
+			Name: "fact_records_identity_epoch_idx_v2",
+			Path: "test/105_fact_records_identity_epoch_idx_v2.sql",
+			SQL: `CREATE INDEX IF NOT EXISTS fact_records_identity_epoch_idx_v2
+    ON fact_records (observed_at, fact_id)
+    WHERE (
+        (
+            fact_kind IN ('oci_registry.image_tag_observation', 'oci_registry.image_manifest', 'oci_registry.image_index')
+            AND source_system = 'oci_registry'
+        )
+        OR (
+            fact_kind = 'aws_image_reference'
+            AND source_system = 'aws'
+        )
+        OR (
+            fact_kind = 'azure_image_reference'
+            AND source_system = 'azure'
+        )
+        OR (
+            fact_kind = 'gcp_image_reference'
+            AND source_system = 'gcp'
+        )
+        OR (
+            fact_kind = 'aws_relationship'
+            AND source_system = 'aws'
+            AND payload->>'target_type' = 'container_image'
+        )
+        OR (
+            fact_kind = 'content_entity'
+            AND source_system = 'git'
+            AND (
+                payload->'entity_metadata' ? 'container_images'
+                OR payload->'metadata' ? 'container_images'
+            )
+        )
+        OR (
+            fact_kind = 'file'
+            AND source_system = 'git'
+            AND payload->'parsed_file_data' ? 'dockerfile_stages'
+        )
+    )
+    AND is_tombstone = FALSE;
+`,
+		},
+		{
+			Name: "drop_fact_records_identity_epoch_idx_legacy",
+			Path: "test/106_drop_fact_records_identity_epoch_idx_legacy.sql",
+			SQL:  "DROP INDEX IF EXISTS fact_records_identity_epoch_idx;\n",
+		},
 	}
 	return tables, indexes
 }

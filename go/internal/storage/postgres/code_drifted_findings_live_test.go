@@ -75,31 +75,14 @@ func openDriftedLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	return ctx, db
 }
 
-// applyDriftedLiveSchema applies the hand-picked bootstrap definitions the
-// drifted live proofs need. It is shared by the scheduled findings proof
+// applyDriftedLiveSchema applies the v1 baseline the drifted live proofs
+// need. It is shared by the scheduled findings proof
 // (ESHU_POSTGRES_TEST_DSN isolated schema) and the readiness-runner bucket
 // proof (disposable database) so the two cannot drift apart.
 func applyDriftedLiveSchema(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 
-	required := map[string]bool{
-		"ingestion_scopes":                   true,
-		"scope_generations":                  true,
-		"fact_records":                       true,
-		"content_store":                      true,
-		"code_function_fingerprint":          true,
-		"code_function_fingerprint_shingles": true,
-	}
-	var definitions []Definition
-	for _, definition := range BootstrapDefinitions() {
-		if required[definition.Name] {
-			definitions = append(definitions, definition)
-		}
-	}
-	if len(definitions) != len(required) {
-		t.Fatalf("isolated schema definitions = %d, want %d", len(definitions), len(required))
-	}
-	if err := ApplyDefinitions(ctx, SQLDB{DB: db}, definitions); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("apply isolated Postgres schema: %v", err)
 	}
 }
@@ -134,8 +117,8 @@ func seedDriftedLiveFacts(t *testing.T, ctx context.Context, db *sql.DB) {
 	insert := func(factID, kind, gen, payload string, tombstone bool) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ($1, $2, $3, $4, $1, '1.0.0', 'eshu', $1, now(), now(), $5, $6::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, '1.0.0', 'eshu', $1, now(), now(), $5, $6::jsonb, fact_domain_family($4))`,
 			factID, scopeID, gen, kind, tombstone, payload); err != nil {
 			t.Fatalf("seed fact %s: %v", factID, err)
 		}
@@ -145,7 +128,7 @@ VALUES ($1, $2, $3, $4, $1, '1.0.0', 'eshu', $1, now(), now(), $5, $6::jsonb)`,
 	insert("fact-live-b", driftedKind, "gen-1", driftedFindingPayloadJSON(t, "find-live-b", 300, 300), false)
 	insert("fact-live-tomb", driftedKind, "gen-1", driftedFindingPayloadJSON(t, "find-live-tomb", 500, 500), true)
 	insert("fact-live-old", driftedKind, "gen-0", driftedFindingPayloadJSON(t, "find-live-old", 500, 500), false)
-	insert("fact-live-other", "code_exact_finding", "gen-1", `{"repo_id":"repo-1","finding_id":"other-1"}`, false)
+	insert("fact-live-other", "content", "gen-1", `{"repo_id":"repo-1","finding_id":"other-1"}`, false)
 }
 
 // TestDriftedFindingStatsNilWindowLive executes the shipped statement the

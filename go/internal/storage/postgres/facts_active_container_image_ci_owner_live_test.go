@@ -193,14 +193,3 @@ VALUES
 		t.Fatalf("post-rollback len = %d, want %d", got, want)
 	}
 }
-
-func filterDefinitionsByName(t *testing.T, name string) []Definition {
-	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == name {
-			return []Definition{definition}
-		}
-	}
-	t.Fatalf("definition %q not found", name)
-	return nil
-}

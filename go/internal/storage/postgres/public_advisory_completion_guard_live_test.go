@@ -49,27 +49,27 @@ const (
 )
 
 // completionGuardFunctionBody extracts the guard function body from the
-// v1 baseline (the shipped 260/372 function body, unchanged by the squash;
-// neither trigger migration touched the function).
+// 002 public-only baseline (the shipped 260/372 function body, unchanged by
+// the squash; neither trigger migration touched the function).
 func completionGuardFunctionBody(t *testing.T) string {
 	t.Helper()
 	for _, def := range BootstrapDefinitions() {
-		if !strings.HasSuffix(def.Path, "/001_baseline.sql") {
+		if !strings.HasSuffix(def.Path, "/002_baseline_public_only.sql") {
 			continue
 		}
 		fnStart := strings.Index(def.SQL, "FUNCTION eshu_security.guard_public_advisory_completion_v1()")
 		if fnStart < 0 {
-			t.Fatal("guard function missing from 001 baseline")
+			t.Fatal("guard function missing from 002 baseline")
 		}
 		bodyStart := strings.Index(def.SQL[fnStart:], "AS $$") + len("AS $$")
 		bodyStart += fnStart
 		end := strings.Index(def.SQL[bodyStart:], "$$;")
 		if end < 0 {
-			t.Fatal("guard function body unterminated in 001 baseline")
+			t.Fatal("guard function body unterminated in 002 baseline")
 		}
 		return def.SQL[bodyStart : bodyStart+end]
 	}
-	t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	t.Fatal("002 baseline missing from BootstrapDefinitions()")
 	return ""
 }
 

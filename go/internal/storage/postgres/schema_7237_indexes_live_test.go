@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"log/slog"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -40,20 +39,44 @@ func Test7237IndexMigrationsAllowConcurrentWritersLive(t *testing.T) {
 		}
 	}
 
-	matched := 0
-	for _, definition := range BootstrapDefinitions() {
-		var table, insert string
-		switch {
-		case strings.Contains(definition.Path, "131_fact_records_semantic_code_hint_order_idx"):
-			table = "fact_records"
-			insert = "INSERT INTO fact_records (fact_id, fact_kind, is_tombstone, observed_at) VALUES ('a', 'semantic.code_hint', FALSE, now())"
-		case strings.Contains(definition.Path, "132_content_entities_repo_path_start_idx"):
-			table = "content_entities"
-			insert = "INSERT INTO content_entities (entity_id, repo_id, relative_path, start_line) VALUES ('a', 'r', 'p', 1)"
-		default:
-			continue
-		}
-		matched++
+	cases := []struct {
+		table     string
+		insert    string
+		indexName string
+		def       Definition
+	}{
+		{
+			table:     "fact_records",
+			insert:    "INSERT INTO fact_records (fact_id, fact_kind, is_tombstone, observed_at) VALUES ('a', 'semantic.code_hint', FALSE, now())",
+			indexName: "fact_records_semantic_code_hint_order_idx",
+			def: Definition{
+				Name: "fact_records_semantic_code_hint_order_idx",
+				Path: "test/131_fact_records_semantic_code_hint_order_idx.sql",
+				SQL: `CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_semantic_code_hint_order_idx
+    ON fact_records (observed_at DESC, fact_id DESC)
+    WHERE fact_kind = 'semantic.code_hint'
+      AND is_tombstone = FALSE;
+`,
+			},
+		},
+		{
+			table:     "content_entities",
+			insert:    "INSERT INTO content_entities (entity_id, repo_id, relative_path, start_line) VALUES ('a', 'r', 'p', 1)",
+			indexName: "content_entities_repo_path_start_idx",
+			def: Definition{
+				Name: "content_entities_repo_path_start_idx",
+				Path: "test/132_content_entities_repo_path_start_idx.sql",
+				SQL: `CREATE INDEX CONCURRENTLY IF NOT EXISTS content_entities_repo_path_start_idx
+    ON content_entities (repo_id, relative_path, start_line, entity_id);
+`,
+			},
+		},
+	}
+	// Frozen pre-squash 131/132 statements: the baseline carries the
+	// fact_records index only as a per-partition child, and this proof's
+	// fixture tables are hand-rolled, so it applies the shipped bytes.
+	for _, tc := range cases {
+		table, insert, indexName, definition := tc.table, tc.insert, tc.indexName, tc.def
 		t.Run(table, func(t *testing.T) {
 			writer, err := database.BeginTx(ctx, nil)
 			if err != nil {
@@ -97,10 +120,6 @@ func Test7237IndexMigrationsAllowConcurrentWritersLive(t *testing.T) {
 				t.Fatalf("tracked migration: %v", err)
 			}
 			var valid, ready bool
-			indexName := "fact_records_semantic_code_hint_order_idx"
-			if table == "content_entities" {
-				indexName = "content_entities_repo_path_start_idx"
-			}
 			if err := database.QueryRowContext(ctx, `SELECT i.indisvalid, i.indisready
 			FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
 			WHERE c.relname = $1`, indexName).Scan(&valid, &ready); err != nil || !valid || !ready {
@@ -113,8 +132,5 @@ func Test7237IndexMigrationsAllowConcurrentWritersLive(t *testing.T) {
 				t.Fatalf("tracked checksum=%q err=%v", checksum, err)
 			}
 		})
-	}
-	if matched != 2 {
-		t.Fatalf("matched %d migrations, want 2", matched)
 	}
 }

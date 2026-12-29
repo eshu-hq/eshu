@@ -67,6 +67,9 @@ func TestCodeReachabilityIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) 
 
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
+	if _, err := adminDB.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
 	if _, err := adminDB.ExecContext(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
 		t.Fatalf("create isolated proof schema: %v", err)
 	}
@@ -83,7 +86,7 @@ func TestCodeReachabilityIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) 
 		t.Fatalf("parse Postgres DSN: %v", err)
 	}
 	query := parsedDSN.Query()
-	query.Set("search_path", schema)
+	query.Set("search_path", schema+",public")
 	parsedDSN.RawQuery = query.Encode()
 	db, err := sql.Open("pgx", parsedDSN.String())
 	if err != nil {
@@ -98,6 +101,17 @@ func TestCodeReachabilityIndexMigrationsReapplyWithoutRebuildLive(t *testing.T) 
 	tables, indexes := codeReachabilityReplayDefinitions(t)
 	if err := ApplyDefinitions(ctx, SQLDB{DB: db}, tables); err != nil {
 		t.Fatalf("apply reachability table definitions: %v", err)
+	}
+	// Stand where an earlier-release install stands: the baseline's walk
+	// and page-rank indexes dropped, only the two-column index present
+	// once it is built below.
+	for _, idx := range []string{
+		"code_reachability_entity_repository_scope_generation_idx",
+		"code_reachability_entity_confidence_rank_idx",
+	} {
+		if _, err := db.ExecContext(ctx, "DROP INDEX CONCURRENTLY IF EXISTS "+idx); err != nil {
+			t.Fatalf("reset %s to the earlier-release state: %v", idx, err)
+		}
 	}
 	seedCodeReachabilityReplayRows(ctx, t, db)
 	if _, err := db.ExecContext(ctx, codeReachabilityTwoColumnIndexDDL); err != nil {
@@ -154,67 +168,29 @@ func migrationIndexNamesLive(state map[string]int64) []string {
 	return names
 }
 
-// codeReachabilityReplayDefinitions returns the shipped bootstrap definitions
-// this proof needs, split into the tables it seeds and the index migrations it
-// replays. Reading them from BootstrapDefinitions is what stops the proof
-// passing against DDL no deployment applies.
+// codeReachabilityReplayDefinitions returns the shipped baseline this
+// proof needs, split into the tables it seeds and the index statements it
+// replays. The tables are the full non-PublicOnly baseline; the index set
+// is the two baseline creates plus the frozen pre-squash 102 drop of the
+// superseded two-column index.
 func codeReachabilityReplayDefinitions(t *testing.T) (tables, indexes []Definition) {
 	t.Helper()
 
-	tableNames := []string{"ingestion_scopes", "scope_generations", "code_reachability"}
-	byName := map[string]Definition{}
 	for _, definition := range BootstrapDefinitions() {
-		byName[definition.Name] = definition
-	}
-	for _, name := range tableNames {
-		definition, ok := byName[name]
-		if !ok {
-			t.Fatalf("bootstrap definition %q is missing", name)
-		}
-		tables = append(tables, definition)
-	}
-	// DISCOVERED, never listed. A fixed list of definition names would apply
-	// only the migrations this proof already knows about, so re-adding a create
-	// of the superseded index -- the exact defect this test exists for -- would
-	// leave the applied set unchanged and the proof green. Every definition
-	// naming one of the reachability index families is applied instead, in
-	// bootstrap order, so a new one is picked up whether or not anybody updates
-	// this test.
-	for _, definition := range BootstrapDefinitions() {
-		if slices.ContainsFunc(codeReachabilityIndexFamilies, func(family string) bool {
-			return strings.Contains(definition.SQL, family)
-		}) {
-			indexes = append(indexes, definition)
+		if !definition.PublicOnly {
+			tables = append(tables, definition)
 		}
 	}
-	// A rename that emptied the scan would make the whole proof vacuous. Three,
-	// because the walk family carries a create and a drop and the page-rank
-	// family carries a create.
-	if len(indexes) < 3 {
-		t.Fatalf("found %d definition(s) naming %v, want at least the walk index's create and drop plus the page-rank index's create",
-			len(indexes), codeReachabilityIndexFamilies)
+	indexes = []Definition{
+		baselineIndexDefinitionForTest(t, "code_reachability_entity_repository_scope_generation_idx"),
+		baselineIndexDefinitionForTest(t, "code_reachability_entity_confidence_rank_idx"),
+		{
+			Name: "drop_code_reachability_entity_repository_idx",
+			Path: "test/102_drop_code_reachability_entity_repository_idx.sql",
+			SQL:  "DROP INDEX CONCURRENTLY IF EXISTS code_reachability_entity_repository_idx;\n",
+		},
 	}
 	return tables, indexes
-}
-
-// codeReachabilityWalkIndexFamily is the shared name prefix of the walk index
-// and the two-column index it supersedes, which is how this proof finds every
-// migration that acts on either without being told their names.
-const codeReachabilityWalkIndexFamily = "code_reachability_entity_repository"
-
-// codeReachabilityPageRankIndexFamily is the name prefix of the index the
-// cross-repo consumer-evidence page reads in ORDER BY order (#6527). It is a
-// second family rather than a widened prefix because
-// code_reachability_entity_lookup_idx lives in the table definition this proof
-// applies as a TABLE, and pulling that definition into the index set would make
-// the replayed set include one the proof already applied.
-const codeReachabilityPageRankIndexFamily = "code_reachability_entity_confidence"
-
-// codeReachabilityIndexFamilies are the index-name prefixes whose migrations
-// this proof replays.
-var codeReachabilityIndexFamilies = []string{
-	codeReachabilityWalkIndexFamily,
-	codeReachabilityPageRankIndexFamily,
 }
 
 // seedCodeReachabilityReplayRows populates the store so a rebuild is real index
