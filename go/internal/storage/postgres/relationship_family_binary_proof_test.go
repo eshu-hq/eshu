@@ -94,6 +94,18 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 	// must carry both or the wake fails with SQLSTATE 42P01/42703 (#12593).
 	// The memo gate probes argocd_manifest_scope_index and the fact load
 	// the reference-key markers; the seed fills the first or no memo lands.
+	argoDDL, err := baselineTableAndPKSQLForTest("argocd_manifest_scope_index")
+	if err != nil {
+		t.Fatalf("extract argocd manifest scope index DDL: %v", err)
+	}
+	workQueueDDL, err := baselineTableAndPKSQLForTest("fact_work_items")
+	if err != nil {
+		t.Fatalf("extract fact_work_items DDL: %v", err)
+	}
+	waitingDDL, err := baselineTableAndPKSQLForTest("reducer_waiting_items")
+	if err != nil {
+		t.Fatalf("extract reducer_waiting_items DDL: %v", err)
+	}
 	for _, step := range []struct {
 		name string
 		ddl  string
@@ -101,12 +113,9 @@ func runRelationshipFamilyLocalBinaryProof(t *testing.T) {
 		{"relationship evidence", relationshipSchemaSQL},
 		{"phase state", graphProjectionPhaseStateSchemaSQL},
 		{"partition memo", backfill.DeferredBackfillPartitionMemoSchemaSQL()},
-		{"argocd manifest scope index", baselineSQLForTest()},
-		{"reference candidate key markers", baselineSQLForTest()},
-		{"empty work queue", baselineSQLForTest()},
-		{"work queue reopened_at", baselineSQLForTest()},
-		{"work queue requeue reason", baselineSQLForTest()},
-		{"waiting set-aside", baselineSQLForTest()},
+		{"argocd manifest scope index", argoDDL},
+		{"work queue", workQueueDDL},
+		{"waiting set-aside", waitingDDL},
 	} {
 		if _, err := proof.scoped.ExecContext(ctx, step.ddl); err != nil {
 			t.Fatalf("create local %s schema: %v", step.name, err)
