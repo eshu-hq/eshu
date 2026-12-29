@@ -242,6 +242,7 @@ workflows:
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
   - go/internal/storage/postgres/kubernetes/*.go
   - go/internal/storage/postgres/kubernetes/cross_scope_live_test.go
+  - go/internal/storage/postgres/kubernetes/ownership_live_test.go
   - go/internal/storage/postgres/kubernetes/store_live_test.go
   - go/internal/storage/postgres/migration_529_drop_leases_and_triggers_live_test.go
   - go/internal/storage/postgres/migration_532_drop_obsolete_fact_indexes_live_test.go

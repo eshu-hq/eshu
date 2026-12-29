@@ -20,5 +20,12 @@
       "TestCrossScopeStoreLiveReadsOnlyActiveGenerations",
       "TestLookupGitOpsApplicationsLivePopulatedUnforcedPlan"
     ]
+  },
+  "go/internal/storage/postgres/kubernetes/ownership_live_test.go": {
+    "group": "kubernetes_objects",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes",
+    "tests": [
+      "TestKubernetesOwnershipStoreLive"
+    ]
   }
 }
