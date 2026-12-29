@@ -17,7 +17,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
-const kubernetesCorrelationFactKind = "reducer_kubernetes_correlation"
+const kubernetesCorrelationFactKind = KubernetesCorrelationFactKind
+
+// KubernetesCorrelationFactKind is the reducer-owned fact kind
+// PostgresKubernetesCorrelationWriter persists, one row per decision. Readers
+// outside this package (supply-chain impact runtime context) name it through
+// this constant rather than repeating the string.
+const KubernetesCorrelationFactKind = "reducer_kubernetes_correlation"
 
 // PostgresKubernetesCorrelationWriter stores reducer-owned Kubernetes
 // correlation decisions in the shared fact store. It writes through the

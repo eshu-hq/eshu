@@ -11,7 +11,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // CheckProducerReadinessBeforeLoadWithLedger captures the pre-load readiness
@@ -48,9 +50,16 @@ func CheckProducerReadinessBeforeLoadWithLedger(
 // UnreadyProducers-plus-log-plus-error lines with this one call. A nil ledger
 // keeps the pre-ledger per-row behavior: the bound falls back to the claimed
 // row's own repair-cycle anchor.
+//
+// Every evaluation with a missing set is also counted on
+// eshu_dp_reducer_readiness_waits_total{domain, outcome} (deferred, abandoned,
+// settled_missing), the counter the commit-first readiness waits already
+// share, so a consumer stuck behind a producer shows on a dashboard and not
+// only in logs. A nil instruments records nothing.
 func ApplyProducerReadinessPostLoad(
 	ctx context.Context,
 	logger *slog.Logger,
+	instruments *telemetry.Instruments,
 	ledger ReadinessWaitLedger,
 	signal ProducerReadinessSignal,
 	resolvedByProducer map[reducercontract.Domain]int,
@@ -88,6 +97,7 @@ func ApplyProducerReadinessPostLoad(
 			return factload.ClassifyFactLoadError(err)
 		}
 		logProducerReadinessDefer(ctx, logger, intent, unready, decision.Elapsed)
+		recordProducerReadinessWait(ctx, instruments, intent.Domain, ReadinessWaitDeferred)
 		return NewProducerNotReadyError(intent.Domain, intent.ScopeID, intent.GenerationID, unready)
 	}
 	if err := ApplyWaitDecision(ctx, ledger, decision, intent.ScopeID, intent.Domain); err != nil {
@@ -96,10 +106,32 @@ func ApplyProducerReadinessPostLoad(
 	// Abandonment fires once per (scope, consumer, missing set): a later
 	// generation with the same settled set returns settled_missing, which
 	// proceeds silently instead of emitting another apparent abandonment.
-	if decision.Outcome == ReadinessWaitAbandoned {
+	switch decision.Outcome {
+	case ReadinessWaitAbandoned:
 		logProducerReadinessSettled(ctx, logger, intent, unready, decision.Elapsed)
+		recordProducerReadinessWait(ctx, instruments, intent.Domain, ReadinessWaitAbandoned)
+	case ReadinessWaitSettledMissing:
+		recordProducerReadinessWait(ctx, instruments, intent.Domain, ReadinessWaitSettledMissing)
 	}
 	return nil
+}
+
+// recordProducerReadinessWait adds one readiness-wait data point. Both labels
+// are bounded: domain is a registered reducer domain and outcome one of the
+// three ReadinessWait* values.
+func recordProducerReadinessWait(
+	ctx context.Context,
+	instruments *telemetry.Instruments,
+	domain reducercontract.Domain,
+	outcome string,
+) {
+	if instruments == nil || instruments.ReducerReadinessWaits == nil {
+		return
+	}
+	instruments.ReducerReadinessWaits.Add(ctx, 1, metric.WithAttributes(
+		telemetry.AttrDomain(string(domain)),
+		telemetry.AttrOutcome(outcome),
+	))
 }
 
 // producerDomainNames renders the unready producer set as ledger missing keys.

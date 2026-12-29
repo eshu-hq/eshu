@@ -397,7 +397,7 @@ func (h SupplyChainImpactHandler) crossScopeProducerDeferralAfterLoad(
 		resolved[producer] -= before
 	}
 	return crossscope.ApplyProducerReadinessPostLoad(
-		ctx, h.Logger, h.ReadinessWaits, floor.signal, resolved, intent, floor.sampledAt,
+		ctx, h.Logger, h.Instruments, h.ReadinessWaits, floor.signal, resolved, intent, floor.sampledAt,
 	)
 }
 

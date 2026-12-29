@@ -218,7 +218,7 @@ func (h CICDRunCorrelationHandler) Handle(ctx context.Context, intent reducercon
 	// it (#5709).
 	resolvedByProducer := crossscope.SingleProducerResolvedCounts(readinessSignal.ProducerDomains, len(active))
 	if err := crossscope.ApplyProducerReadinessPostLoad(
-		ctx, h.Logger, h.ReadinessWaits, readinessSignal, resolvedByProducer, intent, readinessSampledAt,
+		ctx, h.Logger, h.Instruments, h.ReadinessWaits, readinessSignal, resolvedByProducer, intent, readinessSampledAt,
 	); err != nil {
 		return reducercontract.Result{}, err
 	}

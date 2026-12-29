@@ -117,7 +117,7 @@ func runLedgerFloorWithLogger(
 		return err
 	}
 	return ApplyProducerReadinessPostLoad(
-		context.Background(), logger, ledger, signal,
+		context.Background(), logger, nil, ledger, signal,
 		SingleProducerResolvedCounts(signal.ProducerDomains, resolved),
 		intent, now,
 	)

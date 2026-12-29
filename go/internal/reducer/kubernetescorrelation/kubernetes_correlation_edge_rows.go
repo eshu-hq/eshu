@@ -200,3 +200,15 @@ func kubernetesCorrelationEdgeResolutionMode(joinMode string) (string, bool) {
 		return "", false
 	}
 }
+
+// IsPromotableImageJoinMode reports whether an exact image decision's
+// join_mode is one the RUNS_IMAGE edge slice promotes: a declared or direct
+// CRI digest ("digest") or an agreeing owned-Pod CRI digest
+// ("owned_pod_cri_digest"). A tag join ("repository_tag") never qualifies,
+// because a tag can move between digests. Consumers that read
+// reducer_kubernetes_correlation facts as runtime proof use this so their
+// admission rule cannot drift from the graph edge's.
+func IsPromotableImageJoinMode(joinMode string) bool {
+	_, ok := kubernetesCorrelationEdgeResolutionMode(joinMode)
+	return ok
+}

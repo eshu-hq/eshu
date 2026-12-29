@@ -9,7 +9,10 @@ extraction.
 - `active_filter.go`, `active_expansion.go`, `criteria_bound.go`,
   `wildcard_filter.go`, `package_bound.go`: active-evidence filter construction
   and two-hop provenance bounds on criteria, wildcard CPE products, and
-  package expansion.
+  package expansion. A `reducer_kubernetes_correlation` decision widens the
+  follow-up filter with its `source_digest` and `image_ref` only when it can
+  prove runtime (exact, not provenance-only, promotable join mode); other
+  decisions can never change a finding, so they do not spend load budget.
 - `loaders.go`, `loaded.go`, `truncation.go`, `rounds_cut_frontier.go`,
   `diagnostics.go`: `EvidenceLoader`, `SupplyChainImpactFactLoader` extension
   seams, envelope/byte budget tracking, headroom gauges, and round-cap frontier

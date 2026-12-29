@@ -167,8 +167,15 @@ level, with the same field names, as before the move: `log.Domain`,
 `telemetry.LogKeyDomain` / `LogKeyScopeID` / `LogKeyGenerationID` keys — those
 constants are untouched by this move), plus `producer_domains`, `max_wait`, and
 `elapsed_since_cycle_start`, on the message `"cross-scope consumer deferred:
-producer scopes have not activated"`. No metric instrument, counter, span, or
-Postgres operation is associated with this floor; `go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go`
+producer scopes have not activated"`. The ledger-anchored
+`ApplyProducerReadinessPostLoad` also records the shared
+`eshu_dp_reducer_readiness_waits_total{domain, outcome}` counter (registered in
+`internal/telemetry`, not here) for every evaluation with a missing set:
+`deferred`, `abandoned` (once per settled missing set), or `settled_missing`.
+Its callers pass their handler's `*telemetry.Instruments`; nil records nothing.
+A steady `abandoned` or `settled_missing` rate for `ci_cd_run_correlation` or
+`supply_chain_impact` names a producer scope that never activates. No span or
+Postgres operation belongs to this floor; `go/tools/cmd/golden-corpus-gate/drains_readiness_classes.go`
 matches the literal string `"cross_scope_producer_not_ready"`, and that string
 value (`ProducerNotReadyFailureClass`) is copied verbatim, unchanged.
 

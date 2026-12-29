@@ -66,15 +66,18 @@ type SupplyChainImpactIndex struct {
 	hosts map[string][]supplychainmodel.HostInstance
 	// cpeIndex materializes the CPE bridge rows once per pass
 	// (cpe_consumption_index.go).
-	cpeIndex                 cpeConsumptionRowIndex
-	components               []supplychainmodel.SBOMComponent
-	attachments              map[string]supplychainmodel.Attachment
-	attachmentConflicts      map[string]bool
-	Images                   map[string]advisory.SupplyChainImageIdentity
-	deployments              []supplychainmodel.DeploymentContext
-	deploymentLanes          []supplychainmodel.DeploymentLaneContext
-	workloads                []supplychainmodel.WorkloadContext
-	services                 []supplychainmodel.ServiceContext
+	cpeIndex            cpeConsumptionRowIndex
+	components          []supplychainmodel.SBOMComponent
+	attachments         map[string]supplychainmodel.Attachment
+	attachmentConflicts map[string]bool
+	Images              map[string]advisory.SupplyChainImageIdentity
+	deployments         []supplychainmodel.DeploymentContext
+	deploymentLanes     []supplychainmodel.DeploymentLaneContext
+	workloads           []supplychainmodel.WorkloadContext
+	services            []supplychainmodel.ServiceContext
+	// kubernetesRuntime holds reducer_kubernetes_correlation image decisions,
+	// the runtime proof that a digest is observed running (applyKubernetesRuntimeProof).
+	kubernetesRuntime        []kubernetesRuntimeContext
 	RiskSignals              map[string]supplychainmodel.RiskSignals
 	scannerAnalyses          map[string]supplychainmodel.ScannerAnalysis
 	scannerAnalysisConflicts map[string]bool
