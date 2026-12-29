@@ -247,5 +247,12 @@
       "TestAWSCarryForwardVerifyHoldsSourceRowAgainstUpdatesLive",
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
     ]
+  },
+  "go/internal/storage/postgres/status_active_generation_index_bench_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestStatusActiveFactWorkItemsCTEUsesGenerationIndex"
+    ]
   }
 }
