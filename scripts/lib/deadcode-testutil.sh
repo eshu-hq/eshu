@@ -227,16 +227,21 @@ run_testutil_pass() {
 }
 
 # run_tools_module_pass runs the go/tools deadcode pass (default scope
-# only) into ${tmp_root}/tools-raw.txt and sets tools_ran=1. Findings
-# print module-relative, the shape the baseline stores, so the caller
-# merges them into the one current set. Caller supplies the same state
+# only) and sets tools_ran=1. It runs with -filter= so unreachable
+# functions in the parent go/ module (a replace-linked dependency) are
+# reported too: a parent function is dead only when neither module's
+# commands can reach it, so the caller intersects the two modules'
+# parent findings. Output splits into ${tmp_root}/tools-raw.txt
+# (go/tools-module findings, tools-relative) and
+# ${tmp_root}/tools-parent-raw.txt (parent findings, go/-relative, the
+# shape Pass 1 and the baseline store). Caller supplies the same state
 # as run_testutil_pass plus repo_root, tools_pkgs, and run_deadcode.
 run_tools_module_pass() {
   module_dir="${repo_root}/go/tools"
   dc_rc=0
   # tools_pkgs is an intentional word-split list.
   # shellcheck disable=SC2086
-  run_deadcode "${gomemlimit}" ${tools_pkgs} >"${tmp_root}/tools-raw.txt" 2>"${tmp_root}/tools-stderr.txt" &
+  run_deadcode "${gomemlimit}" -filter= ${tools_pkgs} >"${tmp_root}/tools-all-raw.txt" 2>"${tmp_root}/tools-stderr.txt" &
   dc_pid=$!
   wait "${dc_pid}" || dc_rc=$?
   dc_pid=""
@@ -250,19 +255,91 @@ run_tools_module_pass() {
     sed 's/^/    | /' "${tmp_root}/tools-stderr.txt" >&2
     exit 2
   fi
+  # Parent-module findings print absolute (outside the tools cwd);
+  # tools-module findings print tools-relative or absolute under
+  # go/tools/. Everything else (toolchain, module cache) is dropped.
+  awk -v root="${repo_root}" '
+    index($0, root "/go/tools/") == 1 { print substr($0, length(root "/go/tools/") + 1); next }
+    index($0, root "/go/") == 1 { print "PARENT\t" substr($0, length(root "/go/") + 1); next }
+    /^(cmd|internal|pkg)\// { print }
+  ' "${tmp_root}/tools-all-raw.txt" >"${tmp_root}/tools-split.txt"
+  awk -F '\t' '$1 != "PARENT"' "${tmp_root}/tools-split.txt" >"${tmp_root}/tools-raw.txt"
+  awk -F '\t' '$1 == "PARENT" { print $2 }' "${tmp_root}/tools-split.txt" >"${tmp_root}/tools-parent-raw.txt"
+  # deadcode only reports on packages loaded into the tools program,
+  # so absence from tools-parent-raw proves tools-reachability only
+  # for loaded parent packages. Record the loaded parent package dirs
+  # (go/-relative) so the caller keeps Pass 1 findings for every
+  # parent package the tools roots never load.
+  # shellcheck disable=SC2086
+  if ! (cd "${module_dir}" && go list -test -deps -f '{{.ImportPath}}' ${tools_pkgs}) >"${tmp_root}/tools-imports.txt" 2>"${tmp_root}/tools-golist-stderr.txt"; then
+    trap - TERM HUP INT
+    stop_pdeath_watch
+    stop_memory_watch
+    report_memory
+    printf 'verify-go-deadcode: go list failed over %s %s\n' "${module_dir}" "${tools_pkgs}" >&2
+    sed 's/^/    | /' "${tmp_root}/tools-golist-stderr.txt" >&2
+    exit 2
+  fi
+  sed -n 's|^github\.com/eshu-hq/eshu/go/||p' "${tmp_root}/tools-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/tools-loaded-parent-dirs.txt"
   tools_ran=1
 }
 
 # assemble_current_findings merges Pass 1 (testutil-stripped when Pass 2
-# ran), Pass 2, and the go/tools pass outputs into ${current}, sorted.
+# ran) and Pass 2 into the parent-module current set, then, when the
+# go/tools pass ran, combines both modules' views of parent packages:
+# a Pass 1 finding drops only when its package is loaded by the tools
+# roots and the tools pass does not report it (reachable from tools
+# mains/tests), and a tools-pass parent finding joins when its
+# package is never loaded by the parent roots (Pass 1 could not see
+# it; internal/testutil stays Pass 2's sole authority when Pass 2
+# ran). Tools-module findings union in. Writes ${current}, sorted.
 assemble_current_findings() {
   local parts=("${raw_file}")
   if [ "${tu_ran}" -eq 1 ]; then
     strip_testutil_findings "${raw_file}" "${tmp_root}/pass1-filtered.txt"
     parts=("${tmp_root}/pass1-filtered.txt" "${tmp_root}/testutil-raw.txt")
   fi
-  if [ "${tools_ran:-0}" -eq 1 ]; then
-    parts+=("${tmp_root}/tools-raw.txt")
+  cat "${parts[@]}" | LC_ALL=C sort -u >"${tmp_root}/parent-current.txt"
+  if [ "${tools_ran:-0}" -eq 1 ] && [ -s "${tmp_root}/tools-loaded-parent-dirs.txt" ]; then
+    awk '
+      FNR == 1 { fileno++ }
+      fileno == 1 { loaded[$0] = 1; next }
+      fileno == 2 { toolsdead[$0] = 1; next }
+      {
+        path = $0
+        sub(/:.*/, "", path)
+        dir = path
+        sub(/\/[^\/]*$/, "", dir)
+        if ((dir in loaded) && !($0 in toolsdead)) next
+        print
+      }
+    ' "${tmp_root}/tools-loaded-parent-dirs.txt" "${tmp_root}/tools-parent-raw.txt" "${tmp_root}/parent-current.txt" >"${tmp_root}/parent-dead-both.txt"
+    if ! (cd "${repo_root}/go" && go list -test -deps -f '{{.ImportPath}}' ./cmd/...) >"${tmp_root}/parent-imports.txt" 2>"${tmp_root}/parent-golist-stderr.txt"; then
+      printf 'verify-go-deadcode: go list failed over %s ./cmd/...\n' "${repo_root}/go" >&2
+      sed 's/^/    | /' "${tmp_root}/parent-golist-stderr.txt" >&2
+      exit 2
+    fi
+    sed -n 's|^github\.com/eshu-hq/eshu/go/||p' "${tmp_root}/parent-imports.txt" | LC_ALL=C sort -u >"${tmp_root}/parent-loaded-dirs.txt"
+    awk -v tu="${tu_ran}" '
+      FNR == 1 { fileno++ }
+      fileno == 1 { loaded[$0] = 1; next }
+      {
+        path = $0
+        sub(/:.*/, "", path)
+        dir = path
+        sub(/\/[^\/]*$/, "", dir)
+        if (dir in loaded) next
+        if (tu == 1 && index(path, "internal/testutil/") == 1) next
+        print
+      }
+    ' "${tmp_root}/parent-loaded-dirs.txt" "${tmp_root}/tools-parent-raw.txt" >"${tmp_root}/tools-only-parent-dead.txt"
+  else
+    cp "${tmp_root}/parent-current.txt" "${tmp_root}/parent-dead-both.txt"
+    : >"${tmp_root}/tools-only-parent-dead.txt"
   fi
-  cat "${parts[@]}" | LC_ALL=C sort -u >"${current}"
+  if [ "${tools_ran:-0}" -eq 1 ]; then
+    cat "${tmp_root}/parent-dead-both.txt" "${tmp_root}/tools-only-parent-dead.txt" "${tmp_root}/tools-raw.txt" | LC_ALL=C sort -u >"${current}"
+  else
+    cp "${tmp_root}/parent-dead-both.txt" "${current}"
+  fi
 }
