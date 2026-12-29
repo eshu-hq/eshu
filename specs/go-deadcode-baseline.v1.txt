@@ -935,7 +935,6 @@ internal/reducer/contract/change_signal.go:238:38: unreachable func: SearchDocum
 internal/reducer/contract/change_signal.go:257:6: unreachable func: ComputeSearchRepoFingerprint
 internal/reducer/contract/registry.go:113:22: unreachable func: HandlerFunc.Handle
 internal/reducer/contract/retract_decision.go:42:6: unreachable func: RetractReasons
-internal/reducer/correlated_projection_inputs_pregate.go:213:6: unreachable func: ResetWorkloadCandidateProbeErrorLogForTesting
 internal/reducer/correlation/workload_materialization_repo_phase.go:92:6: unreachable func: publishRepoReadinessPhases
 internal/reducer/crossplane/satisfied_by_edge_rows.go:65:41: unreachable func: crossplaneSatisfiedByEdgeTally.totalMaterialized
 internal/reducer/crossrepo/cross_repo_intent_row.go:161:6: unreachable func: ExtractRepoDependencyIntentRows

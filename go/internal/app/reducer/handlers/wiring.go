@@ -102,7 +102,7 @@ func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.
 
 // buildReducerDriftHandlers assembles the provider config-vs-state and
 // cloud-runtime drift adapters (reducer.DriftHandlers; see
-// internal/reducer/defaults_handlers.go). All three terraform members must be
+// internal/reducer/registry/defaults_handlers.go). All three terraform members must be
 // non-nil for the registry to register DomainConfigStateDrift. The multi-cloud
 // runtime drift wiring is constructed here because it feeds only this group.
 func BuildDriftHandlers(
