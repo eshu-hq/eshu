@@ -169,3 +169,22 @@ func TestBuildCICDRunCorrelationDecisionsSkipsBlankDeclaredEnvironment(t *testin
 		t.Fatalf("EnvironmentEvidence = %q, want declared", got)
 	}
 }
+
+// The decoded and envelope slices are built in lockstep today. If they ever
+// diverge so the resolving observation has no envelope, the environment still
+// resolves but no empty evidence fact ID is recorded.
+func TestClassifyCICDRunEvidenceDeclaredWithoutEnvelopeRecordsNoEmptyFactID(t *testing.T) {
+	t.Parallel()
+
+	ev := declaredEnvironmentRun(nil, nil)
+	ev.environmentsDecoded = append(ev.environmentsDecoded, cicdrunv1.EnvironmentObservation{Environment: strPtr("production")})
+
+	decision := classifyCICDRunEvidence(ev, map[string][]cicdImageIdentity{})
+
+	if decision.Environment != "prod" || decision.EnvironmentEvidence != "declared" {
+		t.Fatalf("Environment, EnvironmentEvidence = %q, %q; want prod, declared", decision.Environment, decision.EnvironmentEvidence)
+	}
+	if slices.Contains(decision.EvidenceFactIDs, "") {
+		t.Fatalf("EvidenceFactIDs = %q, must not record an empty fact ID", decision.EvidenceFactIDs)
+	}
+}

@@ -106,11 +106,12 @@ func ApplyProducerReadinessPostLoad(
 	// Abandonment fires once per (scope, consumer, missing set): a later
 	// generation with the same settled set returns settled_missing, which
 	// proceeds silently instead of emitting another apparent abandonment.
-	if decision.Outcome == ReadinessWaitAbandoned {
+	switch decision.Outcome {
+	case ReadinessWaitAbandoned:
 		logProducerReadinessSettled(ctx, logger, intent, unready, decision.Elapsed)
-	}
-	if decision.Outcome == ReadinessWaitAbandoned || decision.Outcome == ReadinessWaitSettledMissing {
-		recordProducerReadinessWait(ctx, instruments, intent.Domain, decision.Outcome)
+		recordProducerReadinessWait(ctx, instruments, intent.Domain, ReadinessWaitAbandoned)
+	case ReadinessWaitSettledMissing:
+		recordProducerReadinessWait(ctx, instruments, intent.Domain, ReadinessWaitSettledMissing)
 	}
 	return nil
 }

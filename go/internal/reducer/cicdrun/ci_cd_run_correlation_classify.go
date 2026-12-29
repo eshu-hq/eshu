@@ -51,7 +51,9 @@ func classifyCICDRunEvidence(ev *cicdRunEvidence, imageIndex map[string][]cicdIm
 		decision.EvidenceFactIDs = append(decision.EvidenceFactIDs, factID)
 	} else if env, factID, ok := classifyCICDDeclaredEnvironment(ev); ok {
 		decision.Environment = env
-		decision.EvidenceFactIDs = append(decision.EvidenceFactIDs, factID)
+		if factID != "" {
+			decision.EvidenceFactIDs = append(decision.EvidenceFactIDs, factID)
+		}
 		decision.EnvironmentEvidence = reducercontract.CICDRunCorrelationEnvironmentEvidenceDeclared
 	}
 	for _, trigger := range ev.triggers {
