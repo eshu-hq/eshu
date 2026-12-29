@@ -70,7 +70,7 @@ run_maintenance_drain_cycles() {
 		# handler (a fact_work_items domain), which the fact_work_items residual=0
 		# drain assertion already gates on — so requiring platform_infra here can
 		# never be satisfied and the rc-26 graph assertion already proves the edge.
-		start_bg projector projector_pid "${bin_dir}/eshu-projector"
+		start_bg projector projector_pid "${bin_dir}/eshu-ingester" --role=project
 		start_bg reducer reducer_pid "${bin_dir}/eshu-reducer"
 		if ! "${bin_dir}/eshu-golden-corpus-gate" \
 			-phase=drains \

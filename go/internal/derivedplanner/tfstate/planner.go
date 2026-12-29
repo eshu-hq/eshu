@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
+	"github.com/eshu-hq/eshu/go/internal/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"

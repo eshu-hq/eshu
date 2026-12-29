@@ -60,7 +60,7 @@ cell_baseline_family() {
 	drive_all_cassettes "${cell}"
 	_ifa_generic_drive_family "${family}" "${cell}"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${cell}" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate "${cell}"
 	assert_no_dead_letters "${cell}"

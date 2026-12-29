@@ -456,7 +456,7 @@ func TestDefaultRegistryRetiresCoreAPIHTTPDisabled(t *testing.T) {
 	t.Parallel()
 	const name = "ESHU_CORE_API_HTTP_DISABLED"
 	if entry, ok := Default().Lookup(name); ok {
-		t.Fatalf("%s still registered (%+v); headless mode is core-api's sole behavior after #13260", name, entry)
+		t.Fatalf("%s still registered (%+v); the core-api binary was retired by the Wave 2 pure-Go excision", name, entry)
 	}
 }
 

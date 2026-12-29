@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 )
 
-// okAckBody is the exact mutation acknowledgement the pinned eshu-workflow
+// okAckBody is the exact mutation acknowledgement the workflow.v1
 // v0.1.0 server writes (server.answer encodes ack{OK: true} through
 // json.Encoder, which appends a newline).
 const okAckBody = "{\"ok\":true}\n"
@@ -30,7 +30,7 @@ type recordedRequest struct {
 }
 
 // fakeWorkflow is the test-double plane: a scripted stand-in for the
-// eshu-workflow service implementing the merged workflowv1 RouteTable. Each
+// workflow.v1 service implementing the merged workflowv1 RouteTable. Each
 // test programs per-operation responders and then replays hostile inputs
 // through the real Client against it.
 type fakeWorkflow struct {

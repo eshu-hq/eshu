@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )

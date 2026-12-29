@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
+	"github.com/eshu-hq/eshu/go/internal/schedule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

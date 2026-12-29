@@ -153,24 +153,6 @@ func AdmissionIntentWriter(
 	return reducerIntentWriterWithAdmission(database, inner, getenv, instruments, logger)
 }
 
-// ProjectorAdmissionIntentWriter is AdmissionIntentWriter for the standalone
-// projector, which has never run the global database-protection gate. The
-// global marks default to zero here, so the gate (a QueueDepths and a
-// graph-write-timeout depth read per enqueue) runs only when an operator sets
-// ESHU_REDUCER_ADMISSION_HIGH_WATER_MARK or the retrying marks for that
-// process; enabling the per-source leg does not turn it on (#10882). Making
-// the gate default-on for the projector is its own change with its own
-// before and after measurement.
-func ProjectorAdmissionIntentWriter(
-	database db.Queryer,
-	inner runtime.ReducerIntentWriter,
-	getenv func(string) string,
-	instruments *telemetry.Instruments,
-	logger *slog.Logger,
-) (runtime.ReducerIntentWriter, error) {
-	return reducerIntentWriterWithGlobalGate(database, inner, getenv, instruments, logger, false)
-}
-
 type reducerAdmissionWriter struct {
 	inner       runtime.ReducerIntentWriter
 	depthReader reducerAdmissionDepthReader

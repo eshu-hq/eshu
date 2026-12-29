@@ -72,8 +72,8 @@ lanes never exercise.
    `UNWIND range(0, $count - 1)` once seeded a single node per label on
    NornicDB without an error (a retired write-shape quirk: a parameter-bound
    range evaluated as a single element).
-4. Starts the in-tree `eshu-core-api` and the pinned standalone satellite
-   `eshu-api` (`-addr` only, serving HTTP reads directly against the seeded
+4. Starts the pinned standalone satellite `eshu-api` (`-addr` only, serving
+   HTTP reads directly against the seeded
    Postgres and Neo4j backends), then starts the satellite MCP server against
    `eshu-api`, with `pg_stat_statements` loaded into Postgres by `eshu-deploy`
    compose/docker-compose.read-api-latency-gate.yaml. The gate
@@ -82,8 +82,8 @@ lanes never exercise.
    understood, not absorbed into the budgets). It sweeps the legacy leg, labels
    that leg's findings page measured or vacuous in the log (the legacy page is
    vacuous by contract since the #10880 PR-C2 write-stop: it reads
-   `fact_records`, which holds no finding facts), then restarts `eshu-core-api`
-   and standalone `eshu-api` with `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true`
+   `fact_records`, which holds no finding facts), then restarts standalone
+   `eshu-api` with `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true`
    and — after proving the winners leg serves the seeded truth through a
    supports-table oracle independent of
    the read API (`-verify-winners-oracle`: supports rows and canonical groups

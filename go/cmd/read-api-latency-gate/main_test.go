@@ -198,3 +198,26 @@ func TestPrintReportMarksNamedNotExercisedRouteAsBreach(t *testing.T) {
 		t.Errorf("unbudgeted not-exercised route line = %q, want NOT_EXERCISED(400) without BREACH", unbudgeted)
 	}
 }
+
+// The api-base-url flag default is resolved through envOr: a configured
+// READ_API_LATENCY_GATE_BASE_URL wins over the built-in satellite
+// default, and an unset or empty value keeps the default. Pinning this
+// precedence keeps a sweep from silently targeting the wrong stack.
+func TestEnvOrResolvesAPIBaseURLPrecedence(t *testing.T) {
+	const key = "READ_API_LATENCY_GATE_BASE_URL"
+	const fallback = "http://localhost:18080"
+
+	t.Setenv(key, "http://127.0.0.1:19091")
+	if got := envOr(key, fallback); got != "http://127.0.0.1:19091" {
+		t.Fatalf("envOr(set) = %q, want the configured base URL", got)
+	}
+
+	t.Setenv(key, "")
+	if got := envOr(key, fallback); got != fallback {
+		t.Fatalf("envOr(empty) = %q, want fallback %q", got, fallback)
+	}
+
+	if got := envOr("ESHU_LATENCY_GATE_UNSET_KEY_FOR_TEST", fallback); got != fallback {
+		t.Fatalf("envOr(unset) = %q, want fallback %q", got, fallback)
+	}
+}

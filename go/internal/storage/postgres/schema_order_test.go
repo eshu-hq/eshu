@@ -553,6 +553,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// the reducer-derived owning-repository side table for live Kubernetes
 	// objects.
 	"kubernetes_live_object_ownership_current",
+	// Migration 559 drops the four retired webhook trigger tables
+	// (aws/gcp/incident freshness + cicd actions deliveries) after the
+	// ingester-hosted intake replaced the retired webhook-intake drain.
+	"drop_retired_webhook_trigger_tables",
 }
 
 var orderedBootstrapDefinitionNames = append(

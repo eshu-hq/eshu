@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/scope"

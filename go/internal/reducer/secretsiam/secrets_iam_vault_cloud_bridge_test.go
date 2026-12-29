@@ -6,7 +6,6 @@ package secretsiam
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/access/posture"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
@@ -222,14 +221,19 @@ func TestVaultGCPAuthRoleBridgeAmbiguousAndWildcard(t *testing.T) {
 	}
 }
 
-// TestGCPServiceAccountEmailDigestMatchesCollector pins the reducer's digest to
-// the collector's, so a bound email joins the trust policy the collector built
-// from the same ServiceAccount asset.
+// TestGCPServiceAccountEmailDigestMatchesCollector pins the reducer's digest
+// to the retired collector emitter's golden values, so a bound email still
+// joins the trust policy built from the same ServiceAccount asset by the
+// satellite emitter that now owns the posture surface.
 func TestGCPServiceAccountEmailDigestMatchesCollector(t *testing.T) {
 	t.Parallel()
-	for _, email := range []string{"a@proj.iam.gserviceaccount.com", "  MiXed@Proj.iam.gserviceaccount.com ", ""} {
-		if got, want := GCPServiceAccountEmailDigest(email), posture.GCPServiceAccountEmailDigest(email); got != want {
-			t.Fatalf("digest(%q) = %q, collector = %q", email, got, want)
+	for email, want := range map[string]string{
+		"a@proj.iam.gserviceaccount.com":        "sha256:d5a2f4ccd495ec630e48c7fe46ce60e4d0e62dc266162e3439c5c13a953ca69a",
+		"  MiXed@Proj.iam.gserviceaccount.com ": "sha256:3e7234e81fcd455f297ea4d54e1d2e1100021246c50f8ffaa41edb688bcdd8d6",
+		"":                                      "",
+	} {
+		if got := GCPServiceAccountEmailDigest(email); got != want {
+			t.Fatalf("digest(%q) = %q, collector golden = %q", email, got, want)
 		}
 	}
 }

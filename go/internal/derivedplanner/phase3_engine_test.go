@@ -189,3 +189,24 @@ func TestResolveScanIntervalAndScheduledPlanKey(t *testing.T) {
 		t.Fatalf("scheduled plan key = %q, want scheduled- prefix", got)
 	}
 }
+
+// A non-positive reconcile interval falls back to the shared schedule
+// default (30s) instead of dividing by zero or accepting every value:
+// unset resolves to the default, a multiple of it is accepted, and a
+// non-multiple is still rejected against the default.
+func TestResolveScanIntervalDefaultsReconcileInterval(t *testing.T) {
+	t.Parallel()
+
+	if got, err := ResolveScanInterval(`{}`, 0); err != nil || got != 30*time.Second {
+		t.Fatalf("ResolveScanInterval(unset, 0) = (%s, %v), want (30s, nil)", got, err)
+	}
+	if got, err := ResolveScanInterval(`{"scan_interval":"1m"}`, -1); err != nil || got != time.Minute {
+		t.Fatalf("ResolveScanInterval(1m, -1) = (%s, %v), want (1m, nil)", got, err)
+	}
+	if _, err := ResolveScanInterval(`{"scan_interval":"45s"}`, 0); err == nil {
+		t.Fatal("ResolveScanInterval(45s, 0) succeeded, want non-multiple-of-default error")
+	}
+	if _, err := ResolveScanInterval(`{"scan_interval":"10s"}`, 0); err == nil {
+		t.Fatal("ResolveScanInterval(10s, 0) succeeded, want shorter-than-default error")
+	}
+}

@@ -35,15 +35,15 @@
 // scale against a real backend.
 //
 // scripts/verify-read-api-latency-gate.sh is the orchestrator: it brings up
-// the Docker Compose Postgres+Neo4j stack, builds the in-tree eshu-core-api,
+// the Docker Compose Postgres+Neo4j stack, builds the satellite eshu-api,
 // the pinned standalone satellite eshu-api, eshu-mcp-server, and this binary,
 // seeds the backends (including supply chain impact finding facts rebuilt into
 // the winners read model through the maintainer's own full resweep and infra
 // read model reconciliation over seeded dirty repositories via
-// inventory.MirrorRepo), starts eshu-core-api, standalone eshu-api (with -addr
+// inventory.MirrorRepo), starts standalone eshu-api (with -addr
 // only, serving HTTP reads directly against Postgres and Neo4j), and the MCP
 // server against eshu-api, runs this binary to sweep the legacy leg, restarts
-// eshu-core-api and standalone eshu-api with
+// standalone eshu-api with
 // ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ set, proves the winners leg serves the
 // seeded supports truth through the supports-table oracle
 // (-verify-winners-oracle; the legacy findings page is intentionally empty by

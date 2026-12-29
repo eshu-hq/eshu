@@ -1,80 +1,26 @@
 #!/usr/bin/env bash
 #
-# read-api-latency-core.sh — eshu-core-api leg helpers for the read-API
+# read-api-latency-core.sh — satellite leg helpers for the read-API
 # latency gate (scripts/verify-read-api-latency-gate.sh, issue #11170).
+# The eshu-core-api leg retired with go/cmd/core-api (Wave 2 excision).
 # Extracted into a lib chunk so the orchestrator stays under the 500-line cap.
 #
 # Requires (set by the orchestrator before any of these are called): bin_dir,
 # log_dir, work_dir, start_bg (golden-corpus-host-helpers.sh), the die()/log()
-# functions, GATE_CORE_PORT, GATE_API_PORT, GATE_API_KEY, GATE_WINNERS_FACT_COUNT,
+# functions, GATE_API_PORT, GATE_API_KEY, GATE_WINNERS_FACT_COUNT,
 # and the exported backend env (ESHU_GRAPH_BACKEND, NEO4J_*, ESHU_POSTGRES_DSN,
 # ESHU_CONTENT_STORE_DSN, ESHU_API_KEY, ESHU_COMPONENT_HOME,
 # ESHU_AUTH_SECRET_ENC_KEY). Bodies resolve these lazily at call time, so
 # sourcing this file before those globals are set is safe as long as they
 # exist by the time a given helper actually runs.
 #
-# core_pid is assigned by start_core_api and cleared by stop_core_api. The
-# cleanup trap owns final teardown via bg_pids; stop_core_api exists for the
-# deliberate legacy -> winners restart between sweep legs.
-core_pid=""
 
 # leg_failures collects "<leg> (exit N)" for each sweep leg that failed; see
 # run_sweep_leg and fail_if_any_leg_failed.
 leg_failures=()
 
-# require_neo4j_backend_for_core fails the gate before any expensive Compose
-# work when the backend cannot host eshu-core-api. The core binary fails
-# startup on anything but the pinned Neo4j backend (go/cmd/core-api README,
-# coreRuntimeConfig), so proceeding on nornicdb would only move the failure
-# into a 240s /readyz timeout with a misleading message.
-require_neo4j_backend_for_core() {
-	[[ "${ESHU_GRAPH_BACKEND}" == "neo4j" ]] || die "eshu-core-api requires ESHU_GRAPH_BACKEND=neo4j (got ${ESHU_GRAPH_BACKEND:-unset}); the satellite cannot serve without a core on any other backend (issue #11170)"
-}
 
-# start_core_api <winners> launches the in-tree eshu-core-api on
-# GATE_CORE_PORT, waits for its backend-gated /readyz to answer 200, and
-# verifies the spawned process is still the one alive. winners is "true" or
-# "false" for ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ; the flag is read once at
-# mux build, so each leg needs its own process (the orchestrator restarts
-# between legs via stop_core_api).
-start_core_api() {
-	local winners="$1"
-	# One log per leg: the winners-leg restart must not truncate the legacy
-	# core's log, which is evidence for the legacy sweep.
-	local leg="legacy"
-	[[ "${winners}" == "true" ]] && leg="winners"
-	log "start eshu-core-api (winners-read=${winners})"
-	start_bg "core-${leg}" core_pid env "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=${winners}" \
-		"${bin_dir}/eshu-core-api" --addr="127.0.0.1:${GATE_CORE_PORT}"
-	local ready=false
-	for _ in $(seq 1 240); do
-		if curl -fsS "http://127.0.0.1:${GATE_CORE_PORT}/readyz" >/dev/null 2>&1; then
-			ready=true
-			break
-		fi
-		sleep 1
-	done
-	[[ "${ready}" == "true" ]] || { tail -40 "${log_dir}/core-${leg}.log" >&2 || true; die "eshu-core-api /readyz never returned on port ${GATE_CORE_PORT}"; }
-	kill -0 "${core_pid}" 2>/dev/null || die "eshu-core-api (pid ${core_pid}) is not running even though /readyz answered — a different process is likely bound to port ${GATE_CORE_PORT}"
-}
 
-# stop_core_api terminates the running core leg and waits for the port to
-# release before the next leg binds it. A missing process is not an error
-# (the cleanup trap reaps every bg_pid on all exits); a process that refuses
-# to die fails loudly instead of letting the next leg measure a stale core.
-stop_core_api() {
-	[[ -n "${core_pid}" ]] || return 0
-	kill "${core_pid}" >/dev/null 2>&1 || { core_pid=""; return 0; }
-	local timeout="${GATE_CORE_STOP_TIMEOUT:-30}" deadline
-	deadline=$((SECONDS + timeout))
-	while kill -0 "${core_pid}" 2>/dev/null; do
-		if ((SECONDS >= deadline)); then
-			die "eshu-core-api (pid ${core_pid}) did not stop within ${timeout}s; refusing to start the next leg against a stale core"
-		fi
-		sleep 1
-	done
-	core_pid=""
-}
 
 # snapshot_findings_page <out> fetches the satellite-relayed impact findings
 # first page with the gate key. Both legs fetch the same URL so the
@@ -287,8 +233,7 @@ start_mcp_server() {
 # coverage scrapes (issue #11784). The read-route counter is recorded by the
 # process that answers the impact reads, and that is eshu-api: the satellite
 # wires its own impact stores and serves /metrics on its API listener. No gate
-# process reads ESHU_METRICS_ADDR (eshu-core-api also mounts /metrics on its
-# own listener), so a separate metrics port is bound by nothing and every
+# process reads ESHU_METRICS_ADDR so a separate metrics port is bound by nothing and every
 # scrape of it is refused.
 winners_metrics_url() {
 	printf 'http://127.0.0.1:%s/metrics' "${GATE_API_PORT}"

@@ -296,7 +296,7 @@ cell_baseline_uses_vault_policy() {
 	ifa_uses_vault_policy_drive "baseline_uses_vault_policy" "${bin_dir}" "${uses_vault_policy_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-uses-vault-policy: eshu-ifa drive (uses-vault-policy family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_uses_vault_policy" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_uses_vault_policy" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_uses_vault_policy_run_trust_chain_stage "baseline_uses_vault_policy"
 	# Drain reducer is flag-on but UNSCOPED like the sibling kill/failgraphwrite
 	# cells: run_drain_gate requires global residual=0, and a CLAIM_DOMAIN
@@ -340,7 +340,7 @@ cell_failgraphwrite_uses_vault_policy() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-uses-vault-policy.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${uses_vault_policy_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteusesvaultpolicy" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteusesvaultpolicy" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_uses_vault_policy_run_trust_chain_stage "failgraphwriteusesvaultpolicy"
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteusesvaultpolicy" reducer_pid \
 		env "ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED=true" "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
@@ -399,7 +399,7 @@ cell_kill_uses_vault_policy() {
 	ifa_uses_vault_policy_drive "killusesvaultpolicy" "${bin_dir}" "${uses_vault_policy_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-statement-hold-uses-vault-policy: eshu-ifa drive (uses-vault-policy family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after claimed_before hold_script marker_rc
-	ifa_det_start_bg "${log_dir}" "projector-killusesvaultpolicy" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killusesvaultpolicy" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# Read models BEFORE the hold -- the shape that distinguishes the vault
 	# pair from every single-stage direct family (same comment as the
 	# baseline/failgraphwrite cells above and the authenticates kill cell).

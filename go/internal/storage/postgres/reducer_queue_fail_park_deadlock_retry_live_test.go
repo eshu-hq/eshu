@@ -9,6 +9,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -136,4 +137,16 @@ func TestReducerQueueFailParkDeadlockRetryLive(t *testing.T) {
 	if got := parkDeadlockRetries(t, reader, "recheck"); got != 0 {
 		t.Fatalf("recheck deadlock retries = %d, want 0", got)
 	}
+}
+
+// backendPID reads the Postgres backend pid serving conn. Because the fixture
+// connections cap MaxOpenConns at 1, this pid is stable for every subsequent
+// statement on conn, including the one the waiter parks on.
+func backendPID(t *testing.T, ctx context.Context, conn *sql.DB) int {
+	t.Helper()
+	var pid int
+	if err := conn.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatalf("read backend pid: %v", err)
+	}
+	return pid
 }

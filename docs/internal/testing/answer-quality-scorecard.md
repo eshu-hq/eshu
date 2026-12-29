@@ -156,6 +156,6 @@ reporting moved out of the core repository).
 
 ## Verification
 
-The in-tree `answerquality` package and `cmd/eshu` CLI scorecard command were
+The in-tree `answerquality` package and cmd/eshu CLI scorecard command were
 retired into `eshu-cli` and satellite repos. Docs-only updates to this page
 require the strict docs build and `git diff --check`.

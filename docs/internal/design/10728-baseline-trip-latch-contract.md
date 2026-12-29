@@ -12,7 +12,7 @@ The trip latch is a row per baseline run in
 `NVDBaselineTripState`, `sampled_at` (the last sample folded in), and a
 `revision` that counts applied writes. Code: `NVDBaselineTripLatchStore` in
 `go/internal/storage/postgres/vulnerability/nvd_baseline_trip_latch.go` and
-the fold in `go/internal/coordinator/vulnerability/nvd_baseline_trip_latch.go`
+the fold in `go/internal/derivedplanner/vulnerabilityintel/nvd_baseline_trip_latch.go`
 (`LoadNVDBaselineTripLatch`, `ObserveNVDBaselineTrip`,
 `CloseNVDBaselineTrip`).
 

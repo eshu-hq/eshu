@@ -8,7 +8,6 @@ workflows:
   - main
   paths:
   - go/cmd/ingester/**
-  - go/cmd/projector/**
   - go/internal/replay/**
   - go/internal/reducer/**
   - go/internal/storage/cypher/**

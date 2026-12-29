@@ -4,7 +4,7 @@
 
 `securityalert` implements `derivedplanner.FamilyPlanner` for
 `scope.CollectorSecurityAlert`, wiring core's retained
-`internal/coordinator/security/alert.WorkPlanner` and core-only
+`internal/derivedplanner/alertplanner.WorkPlanner` and core-only
 `internal/storage/postgres/security/alerts/retirement.Reader` over
 `workflow.v1` with zero `workflow_*` SQL reads (`eshu-workflow` ADR-0001).
 
@@ -53,6 +53,6 @@ or claim/lease/reap loops.
 ## Related docs
 
 - `go/internal/derivedplanner/README.md`
-- `go/internal/coordinator/security/alert/README.md`
+- `go/internal/derivedplanner/alertplanner/README.md`
 - `go/internal/storage/postgres/security/alerts/retirement/README.md`
 - `go/cmd/derived-planner/README.md`

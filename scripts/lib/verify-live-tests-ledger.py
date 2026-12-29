@@ -280,7 +280,7 @@ for path, tag, cls, reason, runner, backends in rows:
                 sys.exit(f"Ifá scheduled row needs its exact runner, tag, and Neo4j backend: {path}")
             verified_ifa_scheduled_paths.add(path)
         elif runner == "delta-union-scheduled":
-            if (path != "go/cmd/projector/delta_union_live_test.go"
+            if (path != "go/cmd/ingester/delta_union_live_test.go"
                     or tag.strip() != "~" or backends != "neo4j"):
                 sys.exit(f"delta union scheduled row needs exact file and Neo4j backend: {path}")
             delta_union_scheduled_paths.add(path)
@@ -349,7 +349,7 @@ try:
 except (OSError, ValueError, re.error) as error:
     sys.exit(f"PostgreSQL scheduled runner enrollment failed: {error}")
 
-if delta_union_scheduled_paths != {"go/cmd/projector/delta_union_live_test.go"}:
+if delta_union_scheduled_paths != {"go/cmd/ingester/delta_union_live_test.go"}:
     sys.exit("delta union scheduled row missing or demoted")
 try:
     from delta_union_scheduled import verify as verify_delta_union_scheduled

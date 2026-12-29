@@ -34,7 +34,6 @@ class MigrationProofInventoryTest(unittest.TestCase):
             encoding="utf-8"
         )
         helper_paths = (
-            "go/internal/eshulocal/**",
             "scripts/ci/go-mod-download-retry.sh",
             "scripts/ci/install-apt-packages.sh",
             "scripts/testdata/live-postgres-migrations-fake-docker.sh",

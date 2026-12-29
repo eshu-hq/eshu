@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package run plans workflow rows for configured CI/CD run targets.
+//
+// WorkPlanner validates one enabled, claim-capable collector instance and
+// returns deterministic workflow rows without resolving credentials or calling
+// a provider. The derived planner owns scheduling order, durable
+// admission, persistence, retries, and telemetry.
+package run

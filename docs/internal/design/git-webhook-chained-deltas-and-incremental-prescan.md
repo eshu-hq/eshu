@@ -4,7 +4,7 @@ This document settles the design, safety invariants, and arbiter rulings for mak
 
 ## Context and Observed Baseline (`origin/main` @ `dd7463d1f7`)
 
-Goal 1 (`#13395`) landed the downstream `O(changed)` projector fast path (`DeltaUnionFastPath`), cycle-safe Postgres delta-chain resolution (`go/internal/storage/postgres/deltachain/`, `MaxDeltaChainDepth = 32`), active delta reachability, `activeCommit..newRef` diffing, and `prescancache` v1. Separately, `#13387` (Refs `#13355`) cut all 12 core binaries (`cmd/ingester`, `cmd/collector-git`, `cmd/bootstrap-index`, etc.) over to the pure-Go host (`go/internal/collector/githost`) driving the out-of-tree `eshu-collector-git-satellite` binary via `go/internal/collector/gitsatellite`, and `#13407` retired the legacy in-tree `collector/repo` tree to `eshu-collector-git`.
+Goal 1 (`#13395`) landed the downstream `O(changed)` projector fast path (`DeltaUnionFastPath`), cycle-safe Postgres delta-chain resolution (`go/internal/storage/postgres/deltachain/`, `MaxDeltaChainDepth = 32`), active delta reachability, `activeCommit..newRef` diffing, and `prescancache` v1. Separately, `#13387` (Refs `#13355`) cut all 12 core binaries (`cmd/ingester`, cmd/collector-git, `cmd/bootstrap-index`, etc.) over to the pure-Go host (`go/internal/collector/githost`) driving the out-of-tree `eshu-collector-git-satellite` binary via `go/internal/collector/gitsatellite`, and `#13407` retired the legacy in-tree `collector/repo` tree to `eshu-collector-git`.
 
 End-to-end audit of `origin/main` identified four remaining `O(repository size)` / correctness gaps on the Git webhook PR-merge path:
 

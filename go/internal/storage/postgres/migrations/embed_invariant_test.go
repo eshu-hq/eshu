@@ -737,9 +737,11 @@ import (
 // 558 (#13488) adds kubernetes_live_object_ownership_current, the
 // reducer-derived owning-repository side table for live Kubernetes objects
 // (pure DDL, zero triggers, scope FK ON DELETE CASCADE; 597 = 596 + 1).
+// 559 drops the four retired webhook trigger tables after the seam-6
+// excision moved intake into cmd/ingester (598 = 597 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "43fd12d96edf2dd5645a216011ac2f14131167903ebe34f1d9889efec6448d3f"
-	goldenBootstrapDefinitionsCount  = 597
+	goldenBootstrapDefinitionsDigest = "d0858d2ef023469c09e877bf277c1e687695e7325adac0c14f80cc7ffc389e6b"
+	goldenBootstrapDefinitionsCount  = 598
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

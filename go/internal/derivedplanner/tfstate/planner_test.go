@@ -226,3 +226,55 @@ func TestPlannerFailsClosedOnMissingDepsOrErrors(t *testing.T) {
 		t.Fatalf("err = %v, want wrapped %v", err, boom)
 	}
 }
+
+// Static-only classification is the gate that keeps the discovery
+// planner away from instances the static target planner owns: only a
+// targets-only document (no target_scopes, no discovery block) is
+// static-only, and malformed or empty documents fail toward discovery
+// validation instead of being silently skipped.
+func TestIsStaticOnlyTargetsConfigClassification(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{name: "empty", raw: "", want: false},
+		{name: "empty object", raw: `{}`, want: false},
+		{name: "targets only", raw: `{"targets":[{"bucket":"b"}]}`, want: true},
+		{name: "targets with null discovery", raw: `{"targets":[{"bucket":"b"}],"discovery":null}`, want: true},
+		{name: "targets with target scopes", raw: `{"targets":[{"bucket":"b"}],"target_scopes":[{"target_scope_id":"s"}]}`, want: false},
+		{name: "targets with discovery", raw: `{"targets":[{"bucket":"b"}],"discovery":{"graph":true}}`, want: false},
+		{name: "target scopes only", raw: `{"target_scopes":[{"target_scope_id":"s"}]}`, want: false},
+		{name: "malformed", raw: `{"targets":`, want: false},
+	} {
+		if got := isStaticOnlyTargetsConfig(tc.raw); got != tc.want {
+			t.Fatalf("isStaticOnlyTargetsConfig(%s) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Run identity is deterministic per instance, trigger kind, and plan
+// key, and bootstrap instances keep the bootstrap trigger so replays
+// address the same run the first plan created.
+func TestTerraformStateRunIDAndTriggerKind(t *testing.T) {
+	t.Parallel()
+
+	scheduled := tfstateInstance(sampleDiscoveryCfg)
+	if got := terraformStateTriggerKind(scheduled); got != workflow.TriggerKindSchedule {
+		t.Fatalf("scheduled trigger kind = %q, want schedule", got)
+	}
+	if got, want := terraformStateRunID(scheduled, "scheduled-1"), "terraform_state:tfstate-1:schedule:scheduled-1"; got != want {
+		t.Fatalf("run ID = %q, want %q", got, want)
+	}
+
+	bootstrap := scheduled
+	bootstrap.Bootstrap = true
+	if got := terraformStateTriggerKind(bootstrap); got != workflow.TriggerKindBootstrap {
+		t.Fatalf("bootstrap trigger kind = %q, want bootstrap", got)
+	}
+	if got, want := terraformStateRunID(bootstrap, "bootstrap"), "terraform_state:tfstate-1:bootstrap:bootstrap"; got != want {
+		t.Fatalf("bootstrap run ID = %q, want %q", got, want)
+	}
+}

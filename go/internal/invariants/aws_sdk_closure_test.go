@@ -20,9 +20,13 @@ const (
 
 // minCmdPackages guards against go/cmd or go/internal/devcmd moving and the
 // command-closure check seeing nothing (#12597). It sits one below the
-// live package count: 35 since the 3 mock IdP commands (mock-oidc-idp,
-// mock-github, mock-saml-idp) moved to eshu-hq/eshu-e2e.
-const minCmdPackages = 34
+// live package count: 31 since the 3 mock IdP commands (mock-oidc-idp,
+// mock-github, mock-saml-idp) moved to eshu-hq/eshu-e2e and the Wave 2
+// pure-Go core excision deleted go/cmd/projector and
+// go/cmd/collector-git, retired go/cmd/core-api into go/cmd/ingester
+// (CommitClaimFacts) and the eshu-api satellite (auth), then retired
+// go/cmd/webhook-intake into the same ingester intake surface (seam 6).
+const minCmdPackages = 30
 
 // commandAWSSDKClosureImports returns findings for every package under
 // go/cmd/... and go/internal/devcmd/... whose production or test import

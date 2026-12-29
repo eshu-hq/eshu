@@ -106,3 +106,24 @@ func TestPlannerPlansGenericActivationsAndSkipsNonActivationsAndGoReachability(t
 		t.Fatal("expected error for malformed component activation")
 	}
 }
+
+// A caller that leaves the reconcile interval unset gets the shared
+// schedule default instead of a zero-width planning window: a generic
+// activation still plans exactly one host-scoped work item.
+func TestPlannerDefaultsReconcileIntervalWhenUnset(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
+	inst := activationInstance(scope.CollectorTerraformState, "tier2-tfstate-default-interval", "dev.eshu.collector.terraform-state",
+		`{"source_system":"terraform_state","scope":{"kind":"state_snapshot","id":"state_snapshot:s3:tier2-default"}}`)
+	plans, err := (&Planner{}).Plan(t.Context(), derivedplanner.PlanInput{
+		Instance:   inst,
+		ObservedAt: now,
+	})
+	if err != nil || len(plans) != 1 || len(plans[0].Items) != 1 {
+		t.Fatalf("Plan(reconcile unset) = (%+v, %v), want 1 plan with 1 item", plans, err)
+	}
+	if plans[0].Items[0].ScopeID != "state_snapshot:s3:tier2-default" {
+		t.Fatalf("ScopeID = %q, want state_snapshot:s3:tier2-default", plans[0].Items[0].ScopeID)
+	}
+}

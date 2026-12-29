@@ -102,7 +102,7 @@ Go entrypoints call `telemetry.NewBootstrap(...)` with `service.namespace=eshu` 
 | Reducer | `reducer` |
 | Bootstrap Index | `bootstrap-index` |
 | Bootstrap Data Plane | `eshu-bootstrap-data-plane` |
-| Webhook Intake Host | `webhook-intake` |
+| Webhook intake (ingester-hosted) | `ingester` (webhook intake routes) |
 | Git Collector | `collector-git` |
 | AWS Cloud Collector | `collector-aws-cloud` |
 | Confluence Collector | `collector-confluence` |

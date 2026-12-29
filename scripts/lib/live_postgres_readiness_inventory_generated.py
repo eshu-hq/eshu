@@ -39,7 +39,6 @@ from live_postgres_readiness_inventory_gen_internal_storage_postgres_tfstate imp
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_vulnerability import TABLE as _TABLE_31
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_wake import TABLE as _TABLE_32
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_33
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook_actions import TABLE as _TABLE_34
 
 
 PACKAGES = {}
@@ -78,7 +77,6 @@ for _table in (
     _TABLE_31,
     _TABLE_32,
     _TABLE_33,
-    _TABLE_34,
 ):
     for _package, _files in _table.items():
         PACKAGES.setdefault(_package, {}).update(_files)

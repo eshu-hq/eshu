@@ -119,7 +119,7 @@ cell_baseline_security_group_rule_endpoint() {
 	ifa_security_group_reachability_drive "baseline_security_group_rule_endpoint" "${bin_dir}" "${security_group_reachability_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-security-group-rule-endpoint: eshu-ifa drive (security-group family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_security_group_rule_endpoint" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_security_group_rule_endpoint" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_security_group_rule_endpoint" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_security_group_rule_endpoint
 	assert_no_dead_letters baseline_security_group_rule_endpoint
@@ -143,7 +143,7 @@ cell_killworker_security_group_rule_endpoint() {
 	ifa_security_group_reachability_drive "killworker_security_group_rule_endpoint" "${bin_dir}" "${security_group_reachability_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-statement-hold-security-group-rule-endpoint: eshu-ifa drive (security-group family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after claimed_before hold_script marker_rc
-	ifa_det_start_bg "${log_dir}" "projector-killworker_security_group_rule_endpoint" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworker_security_group_rule_endpoint" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# security_group_reachability_materialization's reducer intent is created
 	# by the PROJECTOR, not ingestion. Wait for the row to exist (any status)
 	# BEFORE the sentinel goes down: without the row there is nothing to
@@ -239,7 +239,7 @@ cell_failgraphwrite_security_group_rule_endpoint() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-security-group-rule-endpoint.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${security_group_rule_endpoint_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwrite_security_group_rule_endpoint" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwrite_security_group_rule_endpoint" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwrite_security_group_rule_endpoint" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwrite_security_group_rule_endpoint

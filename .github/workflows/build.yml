@@ -95,19 +95,19 @@ jobs:
           - os: ubuntu-24.04
             goos: linux
             goarch: amd64
-            artifact_name: eshu-linux-x86_64
+            artifact_name: eshu-admin-linux-x86_64
           - os: ubuntu-24.04-arm
             goos: linux
             goarch: arm64
-            artifact_name: eshu-linux-arm64
+            artifact_name: eshu-admin-linux-arm64
           - os: macos-latest
             goos: darwin
             goarch: arm64
-            artifact_name: eshu-macos-arm64
+            artifact_name: eshu-admin-macos-arm64
           - os: macos-latest
             goos: darwin
             goarch: amd64
-            artifact_name: eshu-macos-x86_64
+            artifact_name: eshu-admin-macos-x86_64
 
     steps:
       - name: Checkout code
@@ -146,7 +146,7 @@ jobs:
             export CGO_CFLAGS="-O2 -g -std=gnu17 -arch x86_64"
             export CGO_LDFLAGS="-arch x86_64"
           fi
-          go build -tags nolocalllm -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu
+          go build -tags nolocalllm -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu-admin
           file "../dist/${{ matrix.artifact_name }}"
 
       - name: Test release installer (offline)
@@ -189,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          for asset in eshu-linux-x86_64 eshu-linux-arm64 eshu-macos-arm64 eshu-macos-x86_64; do
+          for asset in eshu-admin-linux-x86_64 eshu-admin-linux-arm64 eshu-admin-macos-arm64 eshu-admin-macos-x86_64; do
             bin="artifacts/${asset}/${asset}"
             if [ ! -f "${bin}" ]; then
               printf '::error::release: missing expected binary %s; refusing to publish a partial release\n' "${bin}" >&2
@@ -203,10 +203,10 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           assets=(
-            eshu-linux-x86_64
-            eshu-linux-arm64
-            eshu-macos-arm64
-            eshu-macos-x86_64
+            eshu-admin-linux-x86_64
+            eshu-admin-linux-arm64
+            eshu-admin-macos-arm64
+            eshu-admin-macos-x86_64
           )
           for asset in "${assets[@]}"; do
             cp "artifacts/${asset}/${asset}" "release-assets/${asset}"

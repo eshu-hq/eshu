@@ -149,8 +149,8 @@ the concrete adapters stay here.
 
 **Content stores**
 
-- `ContentStore` / `NewContentStore` — `GetFileContent`, `GetEntityContent`,
-  `SearchFileContent`, `SearchEntityContent`; `FileContentRow`, `EntityContentRow`
+- `ContentStore` — batch-write access (`UpsertFileBatch`, `UpsertEntityBatch`);
+  `FileContentRow`, `EntityContentRow` row shapes
 - `ContentWriter` / `NewContentWriter` — writes `content_files` and
   `content_entities`. Entity-batch upserts fan out through
   `runConcurrentBatches` in `content_writer_batch.go`; the per-file batch

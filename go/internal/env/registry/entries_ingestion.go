@@ -48,6 +48,7 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_GIT_AUTH_METHOD", Type: VarEnum, Default: "githubApp", Subsystem: "collector", Allowed: []string{"githubApp", "token", "ssh", "none"}, Description: "Git authentication method for the git collector. githubApp authenticates only to github.com; gitlabGroup mode requires token."},
 	{Name: "ESHU_GIT_TOKEN", Type: VarString, Subsystem: "collector", Description: "Personal access or bearer token for Git collector authentication when ESHU_GIT_AUTH_METHOD=token. Required for gitlabGroup mode (which never falls back to GITHUB_TOKEN); other modes fall back to GITHUB_TOKEN when unset."},
 	{Name: "ESHU_INCLUDE_ARCHIVED_REPOS", Type: VarBool, Default: "false", Subsystem: "collector", Description: "Include archived repositories during GitHub organization discovery."},
+	{Name: "ESHU_INGESTER_ROLE", Type: VarEnum, Default: "all", Subsystem: "collector", Allowed: []string{"all", "collect", "project"}, Description: "Which runners eshu-ingester hosts: all runs the git collector and projector together, collect runs only the git collector (replaces eshu-collector-git), project runs only the projector (replaces eshu-projector). The --role flag overrides it. An unknown value refuses to start."},
 	{Name: "ESHU_LARGE_REPO_FILE_THRESHOLD", Type: VarInt, Default: "1000", Subsystem: "collector", Description: "File-count threshold above which a repository uses the large-repository concurrency semaphore."},
 	{Name: "ESHU_LARGE_REPO_MAX_CONCURRENT", Type: VarInt, Default: "2", Subsystem: "collector", Description: "Maximum large repositories snapshotted concurrently by the git collector."},
 	{Name: "ESHU_PARSE_WORKERS", Type: VarInt, Subsystem: "collector", Description: "Concurrent file-parse worker goroutines per Git repository snapshot; defaults to min(UsableCPUs, 8)."},
@@ -59,7 +60,7 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_SSH_KNOWN_HOSTS_PATH", Type: VarString, Subsystem: "collector", Description: "SSH known_hosts path for host-key verification when ESHU_GIT_AUTH_METHOD=ssh."},
 	{Name: "ESHU_SSH_PRIVATE_KEY_PATH", Type: VarString, Subsystem: "collector", Description: "SSH private key path when ESHU_GIT_AUTH_METHOD=ssh."},
 	{Name: "ESHU_STREAM_BUFFER", Type: VarInt, Default: "0", Subsystem: "collector", Description: "Buffered generation channel size for the git collector; 0 derives from worker count."},
-	{Name: "ESHU_WEBHOOK_MAX_BODY_BYTES", Type: VarInt, Default: "1048576", Subsystem: "collector", Description: "Maximum accepted webhook request body size in bytes for eshu-webhook-intake (default 1 MiB); must be positive."},
+	{Name: "ESHU_WEBHOOK_MAX_BODY_BYTES", Type: VarInt, Default: "1048576", Subsystem: "collector", Description: "Maximum accepted webhook request body size in bytes for the ingester-hosted webhook intake (default 1 MiB); must be positive."},
 	{Name: "ESHU_WEBHOOK_TRIGGER_CLAIM_LIMIT", Type: VarInt, Default: "100", Subsystem: "collector", Description: "Maximum queued Git webhook refresh triggers claimed in one selector pass."},
 	{Name: "ESHU_WEBHOOK_TRIGGER_HANDOFF_OWNER", Type: VarString, Default: "ingester", Subsystem: "collector", Description: "Lease owner identity recorded when claiming queued Git webhook refresh triggers (defaults to ingester in cmd/ingester and collector-git in cmd/collector-git)."},
 

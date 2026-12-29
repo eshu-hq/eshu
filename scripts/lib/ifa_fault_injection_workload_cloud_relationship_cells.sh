@@ -215,7 +215,7 @@ cell_baseline_workload_cloud_relationship() {
 	ifa_workload_cloud_relationship_drive "baseline_workload_cloud_relationship" "${bin_dir}" "${workload_cloud_relationship_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-workload-cloud-relationship: eshu-ifa drive (workload family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_workload_cloud_relationship" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_workload_cloud_relationship" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_workload_cloud_relationship" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_workload_cloud_relationship
 	assert_no_dead_letters baseline_workload_cloud_relationship
@@ -239,7 +239,7 @@ cell_killworker_workload_cloud_relationship() {
 	ifa_workload_cloud_relationship_drive "killworker_workload_cloud_relationship" "${bin_dir}" "${workload_cloud_relationship_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-workload-cloud-relationship: eshu-ifa drive (workload family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworker_workload_cloud_relationship" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworker_workload_cloud_relationship" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# workload_cloud_relationship_materialization's reducer intent is created
 	# by the PROJECTOR, not ingestion. Wait for the row to exist (any status)
 	# before going further: without it there is nothing to make ready and
@@ -318,7 +318,7 @@ cell_failgraphwrite_workload_cloud_relationship() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-workload-cloud-relationship.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${workload_cloud_relationship_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwrite_workload_cloud_relationship" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwrite_workload_cloud_relationship" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwrite_workload_cloud_relationship" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwrite_workload_cloud_relationship

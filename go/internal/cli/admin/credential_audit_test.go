@@ -96,7 +96,7 @@ func TestAuditBootstrapCredentialRetrievedRecordsEvent(t *testing.T) {
 // TestAuditBootstrapCredentialRetrievedFailureRecordsDeniedEvent proves a
 // failed retrieval attempt (already consumed, wrong DEK) is audited too, not
 // only a successful one — mirroring auditCoreBootstrapCredentialGenerated's
-// success/failure symmetry in go/cmd/core-api/seed_audit.go.
+// success/failure symmetry in the eshu-api satellite's bootstrap audit.
 func TestAuditBootstrapCredentialRetrievedFailureRecordsDeniedEvent(t *testing.T) {
 	appender := &fakeCLIAuditAppender{}
 	auditBootstrapCredentialRetrieved(context.Background(), appender, "key-a", fmt.Errorf("decrypt failed"))

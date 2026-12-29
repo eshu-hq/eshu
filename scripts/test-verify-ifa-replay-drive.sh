@@ -123,7 +123,7 @@ require "ifa binary build" "build_bin ifa"
 require "drive verb invocation" 'eshu-ifa" drive -cassette'
 require "demo-org cassette" "testdata/cassettes/gcpcloud/supply-chain-demo.json"
 require "N=1 default workers" "REPLAY_DRIVE_WORKERS:=1"
-require "projector drain" "eshu-projector"
+require "projector drain" 'eshu-ingester" --role=project'
 require "reducer drain" "eshu-reducer"
 require "gate binary" "eshu-golden-corpus-gate"
 require "drains phase" "-phase=drains"

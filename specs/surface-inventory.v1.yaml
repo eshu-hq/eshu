@@ -167,7 +167,7 @@ surfaces:
   - category: collector
     name: vulnerability_intelligence
     readiness: implemented
-    owner: internal/coordinator/vulnerability
+    owner: internal/derivedplanner/vulnerabilityintel
     proof: reference/collector-reducer-readiness.md#vulnerability-intelligence-promotion-proof
     docs: [reference/collector-reducer-readiness.md, reference/security-intelligence.md]
     notes: >-
@@ -181,13 +181,13 @@ surfaces:
       fact_kinds: [vulnerability.affected_package, vulnerability.affected_product, vulnerability.changed_name, vulnerability.cve, vulnerability.epss_score, vulnerability.go_call_reachability, vulnerability.go_module_evidence, vulnerability.known_exploited, vulnerability.os_package, vulnerability.reference, vulnerability.source_snapshot, vulnerability.warning]
       projection_surfaces: [supply_chain_impact, vulnerability_source_state]
       read_surfaces: [GET /api/v0/supply-chain/impact/findings, "GET /api/v0/supply-chain/vulnerabilities/{id}", explain_supply_chain_impact, list_supply_chain_impact_findings]
-      proof_gates: [cd go && go test ./internal/coordinator/vulnerability ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
+      proof_gates: [cd go && go test ./internal/derivedplanner/vulnerabilityintel ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
       fixture_refs: [docs/public/reference/collector-reducer-readiness.md#vulnerability-intelligence-promotion-proof]
       truth_profile: provider_gated
   - category: collector
     name: security_alert
     readiness: implemented
-    owner: internal/coordinator/security/alert
+    owner: internal/derivedplanner/alertplanner
     proof: reference/collector-reducer-readiness.md#promotion-proof
     docs: [reference/collector-reducer-readiness.md]
     notes: >-
@@ -201,7 +201,7 @@ surfaces:
       fact_kinds: [security_alert.code_scanning_alert, security_alert.repository_alert, security_alert.scanning_coverage, security_alert.secret_scanning_alert]
       projection_surfaces: [security_alert_reconciliation, supply_chain_impact]
       read_surfaces: [GET /api/v0/supply-chain/security-alerts/reconciliations, GET /api/v0/supply-chain/security-alerts/reconciliations/count, GET /api/v0/supply-chain/security-alerts/reconciliations/inventory, list_security_alert_reconciliations, count_security_alert_reconciliations, get_security_alert_reconciliation_inventory]
-      proof_gates: [cd go && go test ./internal/coordinator/security/alert ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
+      proof_gates: [cd go && go test ./internal/derivedplanner/alertplanner ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
       fixture_refs: [testdata/cassettes/securityalerts/supply-chain-demo.json, docs/public/reference/security-intelligence.md#provider-security-alerts]
       truth_profile: provider_gated
   - category: collector

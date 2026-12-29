@@ -1,6 +1,6 @@
 # Multi-stage build for the Eshu core image (Go-only). Three stages:
-# `xx` (cross-compilation helpers), `builder` (the 12 core binaries), and
-# `runtime` (the shipped image). This image ships only the 12 core
+# `xx` (cross-compilation helpers), `builder` (the 8 core binaries), and
+# `runtime` (the shipped image). This image ships only the 8 core
 # binaries built below; satellites (eshu-mcp, eshu-api,
 # eshu-collector-git) and the E2E mock IdPs are published as their own
 # images and are mounted or run alongside by the deployment, never
@@ -27,7 +27,7 @@ ARG ESHU_VERSION=dev
 # instead of materializing an empty string.
 ARG SOURCE_DATE_EPOCH
 
-# git for module fetches; all 12 core binaries compile pure-Go with
+# git for module fetches; all 8 core binaries compile pure-Go with
 # CGO_ENABLED=0 (tree-sitter/CGO parsing lives in the out-of-tree
 # eshu-collector-git satellite, provided externally at deploy time).
 RUN apk add --no-cache git
@@ -41,29 +41,27 @@ RUN cd go && GONOSUMDB='*' GONOSUMCHECK='*' go mod download
 # Copy Go source.
 COPY go/ ./go/
 
-# Build all 12 core Go binaries pure-Go (CGO_ENABLED=0). xx-go sets GOOS
+# Build all 8 core Go binaries pure-Go (CGO_ENABLED=0). xx-go sets GOOS
 # and GOARCH for the target platform; tree-sitter/CGO parsing lives in
 # the out-of-tree eshu-collector-git satellite, which the deployment
 # mounts and points ESHU_COLLECTOR_GIT_SATELLITE_BINARY at.
-# go/cmd/core-api builds the headless eshu-core-api binary, this image's
-# default command; the HTTP API and MCP servers are separate satellite
-# images, not built or bundled here.
+# eshu-ingester hosts the CommitClaimFacts and webhook intake listeners
+# retired from core-api and webhook-intake and is this image's default
+# command; the HTTP API and MCP servers are separate satellite images,
+# not built or bundled here, and eshu-api owns the auth/session
+# lifecycle.
 RUN cd go \
     && export CGO_ENABLED=0 \
     && export GOFLAGS="-buildvcs=false" \
     && LDFLAGS="-s -w -buildid= -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${ESHU_VERSION}" \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu ./cmd/eshu \
+    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-admin ./cmd/eshu-admin \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-ingester ./cmd/ingester \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-bootstrap-index ./cmd/bootstrap-index \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-reducer ./cmd/reducer \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-projector ./cmd/projector \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-collector-git ./cmd/collector-git \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-collector-component-extension ./cmd/collector-component-extension \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-webhook-intake ./cmd/webhook-intake \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-derived-planner ./cmd/derived-planner \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-bootstrap-data-plane ./cmd/bootstrap-data-plane \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-admin-status ./cmd/admin-status \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-core-api ./cmd/core-api
+    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-admin-status ./cmd/admin-status
 
 # Production stage. It is named `runtime` because docker-publish.yml
 # passes `no-cache-filters: runtime` to the image build.
@@ -102,7 +100,7 @@ RUN apk add --no-cache git openssh-client curl "c-ares>=1.34.9-r0" \
     "musl>=1.2.5-r12" "musl-utils>=1.2.5-r12" "zlib>=1.4-r0" \
     "busybox>=1.37.0-r15" "busybox-binsh>=1.37.0-r15" "ssl_client>=1.37.0-r15"
 
-# Copy the 12 core Go binaries. Nothing else is bundled: satellites and
+# Copy the 8 core Go binaries. Nothing else is bundled: satellites and
 # mock IdPs ship as their own images.
 COPY --from=builder /go-bin/ /usr/local/bin/
 
@@ -121,10 +119,11 @@ EXPOSE 8080 9464
 WORKDIR /data
 USER eshu
 
-# Health check. eshu-core-api serves GET /health unconditionally
-# (shallow liveness), so the probe uses /health.
+# Health check. eshu-ingester serves GET /healthz on its hosted
+# status surface (shallow liveness), so the probe uses /healthz.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -fsS http://localhost:8080/health || exit 1
+    CMD curl -fsS http://localhost:8080/healthz || exit 1
 
-# Default command - the headless core API daemon. Boots on :8080.
-CMD ["eshu-core-api"]
+# Default command - the ingester, which also hosts the commit-claim
+# and webhook intake listeners. Boots on :8080.
+CMD ["eshu-ingester"]

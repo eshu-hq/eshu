@@ -6,10 +6,14 @@ package main
 import "strings"
 
 // retiredSatelliteCLICommands lists top-level user-facing commands moved from
-// core `go/cmd/eshu` to `eshu-hq/eshu-cli` (#9671). Public documentation may
-// still cite these satellite commands; core's `docs-cli-env-refs` skips flag
-// lookup for them when they are absent from the built core binary while still
-// verifying every retained core command and failing closed on unknown commands.
+// core `go/cmd/eshu` to the satellite CLIs (`eshu-hq/eshu-cli` in #9671, and
+// the local workspace surface excised with the Wave 2 pure-Go core: the
+// `graph`, `local`, and `mcp` start/setup commands the eshu-admin binary no
+// longer carries). Public documentation may still cite these satellite
+// commands (the satellites install as the `eshu` binary); core's
+// `docs-cli-env-refs` skips flag lookup for them when they are absent from
+// the built core binary while still verifying every retained core command
+// and failing closed on unknown commands.
 var retiredSatelliteCLICommands = map[string]bool{
 	"add-package":              true,
 	"analyze":                  true,
@@ -32,15 +36,18 @@ var retiredSatelliteCLICommands = map[string]bool{
 	"first-run":                true,
 	"first-run-benchmark":      true,
 	"freshness":                true,
+	"graph":                    true,
 	"hosted-onboard":           true,
 	"hosted-setup":             true,
 	"i":                        true,
 	"index-status":             true,
 	"investigation":            true,
 	"list":                     true,
+	"local":                    true,
 	"ls":                       true,
 	"m":                        true,
 	"map":                      true,
+	"mcp":                      true,
 	"n":                        true,
 	"neo4j":                    true,
 	"playbooks":                true,

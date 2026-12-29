@@ -185,7 +185,7 @@ pg() {
 log "build host binaries"
 build_bin bootstrap-data-plane
 build_bin ifa
-build_bin projector
+build_bin ingester
 build_bin reducer
 build_bin golden-corpus-gate
 
@@ -230,7 +230,7 @@ work_items_after_drive="$(pg 'SELECT count(*) FROM fact_work_items;' | tr -d '[:
 printf 'fact_work_items enqueued by the drive: %s\n' "${work_items_after_drive}"
 
 log "drain projector + reducer (background; gate polls to terminal)"
-start_bg projector projector_pid "${bin_dir}/eshu-projector"
+start_bg projector projector_pid "${bin_dir}/eshu-ingester" --role=project
 start_bg reducer reducer_pid "${bin_dir}/eshu-reducer"
 
 if ! "${bin_dir}/eshu-golden-corpus-gate" \

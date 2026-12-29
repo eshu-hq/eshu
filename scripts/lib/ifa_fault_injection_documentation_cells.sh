@@ -225,7 +225,7 @@ cell_killworker_documentation() {
 	drive_all_cassettes killworkerdocumentation
 	local projector_pid reducer_pid_before reducer_pid_after holder_pid holder_backend_pid
 	local claimed_before blocked_pair waiter_pid blocked_holder_pid claim_before claim_after
-	ifa_det_start_bg "${log_dir}" "projector-killworkerdocumentation" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerdocumentation" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_documentation_start_ack_barrier "killworkerdocumentation" holder_pid holder_backend_pid \
 		|| die "kill-worker-after-claim-documentation: could not install and acquire the deterministic fact_work_items ACK barrier"
 	ifa_det_start_bg "${log_dir}" "reducer-killworkerdocumentation-before" reducer_pid_before "${bin_dir}/eshu-reducer"
@@ -302,7 +302,7 @@ cell_failgraphwrite_documentation() {
 	local fault_once_script_documentation projector_pid reducer_pid
 	fault_once_script_documentation="${work_dir}/fault-once-then-succeed-documentation.json"
 	ifa_fault_write_once_script "${fault_once_script_documentation}" "${documentation_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedocumentation" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritedocumentation" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritedocumentation" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script_documentation}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritedocumentation

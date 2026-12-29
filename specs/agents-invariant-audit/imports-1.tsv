@@ -54,72 +54,72 @@ cdc37d77cf	not-a-ban	Resolve globs against the TRACKED set, never a filesystem w
 9e54bd4d12	not-a-ban	Sourcing, and Python import (#9479), is followed transitively: golden-corpus-lock-cases.sh is the real case, sourced directly by scripts/test-verify-golden-corpus-gate.sh and itself sourcing two more
 944f3d301c	ban	std:os std:os/exec
 e9f86dfc85	not-a-ban	That file is `package main` and cannot be imported, so nothing but review keeps the two in step.
-e3ab7aeffe	ban	cmd/eshu
-4287428e6d	ban	cmd/eshu
-a97c1d8d6d	ban	cmd/eshu
+e3ab7aeffe	ban	cmd/eshu-admin
+4287428e6d	ban	cmd/eshu-admin
+a97c1d8d6d	ban	cmd/eshu-admin
 cd8996ff3a	ban	any !std:errors
 03a03defad	not-a-ban	- **A new `internal/cli` package needs to classify API errors** → import this package and call `apierr.StatusCode(err)`.
-c240c5d4b6	ban	cmd/eshu
-19c033a496	ban	cmd/eshu
-e0b9e11b2f	ban	cmd/eshu
+c240c5d4b6	ban	cmd/eshu-admin
+19c033a496	ban	cmd/eshu-admin
+e0b9e11b2f	ban	cmd/eshu-admin
 74e6f04d20	ban	ext:github.com/spf13/cobra
-df29858ce5	ban	cmd/eshu
+df29858ce5	ban	cmd/eshu-admin
 546b1ad9d5	not-a-ban	**What counts as an env read is decided by the callee's source, not by the name at the call site** — an earlier version of these docs claimed no other variable was read anywhere in the dependency clos
 c229efe505	not-a-ban	Before adding an import, check its closure with `go list -deps ./internal/cli/config` — a dependency that reaches `os.Getenv` by any spelling widens this surface and falsifies `doc.go` and `README.md`
-ff00b8d15e	ban	cmd/eshu
-19bad652a6	ban	cmd/eshu
+ff00b8d15e	ban	cmd/eshu-admin
+19bad652a6	ban	cmd/eshu-admin
 43a6ef772e	not-a-ban	- **Re-copying the criterion vocabulary.** `Criterion`, `CriterionName`, `CriterionStatus`, and their constants are imported from `go/internal/cli/firstrunbench`;
-55d9d29d9b	ban	cmd/eshu
-b8e89fc57e	ban	cmd/eshu
+55d9d29d9b	ban	cmd/eshu-admin
+b8e89fc57e	ban	cmd/eshu-admin
 d7880288bc	not-a-ban	`os.Stat` and `os.FileInfo` ARE allowed — `os` is a legitimate dependency for the `Deps` seam, and the guard bans the process-bound selectors specifically, which is what a `go list -deps` scan cannot
 8bf61e4e26	not-a-ban	A test that needs a missing binary must supply a `LookPath` that fails, never depend on the host it runs on.
-c98bf815c0	ban	cmd/eshu
-99907b7348	ban	cmd/eshu
+c98bf815c0	ban	cmd/eshu-admin
+99907b7348	ban	cmd/eshu-admin
 4d5e7f01b0	not-a-ban	The set these are pinned against is now `go/internal/cli/trace/value.go`, whose readers are unexported, so "deduplicating" by importing it does not work either.
-c4278cb166	ban	cmd/eshu
-93e4852be4	ban	cmd/eshu
-3083c97ce0	ban	cmd/eshu
-18957f687d	ban	cmd/eshu
-31dcda9d97	ban	cmd/eshu
-60175bb70a	ban	cmd/eshu
-c423545dd0	ban	cmd/eshu
-59e5dd2b07	ban	cmd/eshu
-e2ebe3f9d9	ban	cmd/eshu
+c4278cb166	ban	cmd/eshu-admin
+93e4852be4	ban	cmd/eshu-admin
+3083c97ce0	ban	cmd/eshu-admin
+18957f687d	ban	cmd/eshu-admin
+31dcda9d97	ban	cmd/eshu-admin
+60175bb70a	ban	cmd/eshu-admin
+c423545dd0	ban	cmd/eshu-admin
+59e5dd2b07	ban	cmd/eshu-admin
+e2ebe3f9d9	ban	cmd/eshu-admin
 302ffaa884	not-a-ban	- **`ManagedBinaryIfPresent`'s `os.Stat` error stays unwrapped.** `ResolveGraphBinary` in `go/internal/cli/localsupervisor` depends on `os.IsNotExist(err)` matching the raw `*os.PathError`; wrapping i
-efbdf42381	ban	cmd/eshu
-fea0ce6a2c	ban	cmd/eshu
+efbdf42381	ban	cmd/eshu-admin
+fea0ce6a2c	ban	cmd/eshu-admin
 9a4babb1ec	not-a-ban	`doc_lockstep_test.go` pins the structural claims (which structs carry `json` tags and under what wire names, which packages the non-test files import, the `assistant_fast_path_hook.v1` literal, the t
 9505be60ba	not-a-ban	`Glob`, `Abs`, `WalkDir`, and `EvalSymlinks` live in the same already-imported package and would clear the import check on their own — that is exactly why the call-level pin exists.
-dad1685629	ban	cmd/eshu
-c56fdfbf21	ban	cmd/eshu
-f6acd14125	ban	cmd/eshu
+dad1685629	ban	cmd/eshu-admin
+c56fdfbf21	ban	cmd/eshu-admin
+f6acd14125	ban	cmd/eshu-admin
 8430a1a870	not-a-ban	One rule, imported, is the contract now.
-38f4c476e4	ban	cmd/eshu ext:github.com/spf13/cobra
+38f4c476e4	ban	cmd/eshu-admin ext:github.com/spf13/cobra
 b21074478f	not-a-ban	First, wrapcheck reads the package differently depending on what is being called, and the rule people usually quote is not the one that applies here:
-1cc506108d	ban	cmd/eshu
-f3673e5221	ban	cmd/eshu
-1c8266f49f	ban	cmd/eshu
-530f0852d0	ban	cmd/eshu
-2f4d6dc351	ban	cmd/eshu
-f972d9dea1	ban	cmd/eshu
+1cc506108d	ban	cmd/eshu-admin
+f3673e5221	ban	cmd/eshu-admin
+1c8266f49f	ban	cmd/eshu-admin
+530f0852d0	ban	cmd/eshu-admin
+2f4d6dc351	ban	cmd/eshu-admin
+f972d9dea1	ban	cmd/eshu-admin
 c81103f48f	not-a-ban	- Symptom: `operator_digest_cmd.go`'s `runOperatorDigest` won't compile after a signature change here → this package's exported functions are the only contract the wrapper depends on; update the wrapp
-866d863285	ban	cmd/eshu
-14697b126c	ban	cmd/eshu
-3da496411c	ban	cmd/eshu
+866d863285	ban	cmd/eshu-admin
+14697b126c	ban	cmd/eshu-admin
+3da496411c	ban	cmd/eshu-admin
 5701d12ed2	ban	nonstd !self
 4002118417	not-a-ban	- **A new host-state dependency that a test must stub** → add a seam variable here following the same shape, and add it to the two seam tests.
 571dfebb90	ban	transitive ext:github.com/spf13/cobra
 d312d242ef	none	bans importing an exit-code contract, which names no package to deny
-de2ae89582	ban	cmd/eshu
+de2ae89582	ban	cmd/eshu-admin
 c42692be01	not-a-ban	`TestPackageStaysCobraAndEnvFree` in `doc_lockstep_test.go` pins the direct import set and the `os` / `fmt` selector sets as set equalities, so a new import or a new `os` call fails until the README s
-d64392f971	ban	cmd/eshu
+d64392f971	ban	cmd/eshu-admin
 4813094d97	not-a-ban	A test that depends on symlink resolution succeeding will be flaky in a sandbox; write it against the cleaned-path branch instead.
-231ee919f9	ban	cmd/eshu
+231ee919f9	ban	cmd/eshu-admin
 2129d6c964	not-a-ban	`mergeEnvironment` left `go/cmd/eshu` for `go/internal/cli/procexec` (`MergeEnvironment`), which is an importable home, so this package calls it rather than copying it.
 d40197c0da	not-a-ban	Why: three call sites outside this package (`go/internal/cli/firstrun/index.go`, `go/internal/cli/firstrun/signals.go`, `go/cmd/eshu/hosted.go`) depend on that one function agreeing with `Execute`; a
-f2bf6ee22c	ban	cmd/eshu
-ef29b086c6	ban	cmd/eshu
-108435b2f9	ban	cmd/eshu
+f2bf6ee22c	ban	cmd/eshu-admin
+ef29b086c6	ban	cmd/eshu-admin
+108435b2f9	ban	cmd/eshu-admin
 324c19436a	ban	from:internal/query/... from:internal/serviceintel/... from:internal/reportbundle/... from:internal/answerquality/... self
 e6d0b96e29	ban	nonstd
 5cc12e3bf6	not-a-ban	- **Fail closed.** A clean `ready_zero_findings` answer requires the readiness envelope to prove advisory and package-registry evidence covering the observed dependencies is present and fresh.
@@ -406,8 +406,8 @@ bddf433d77	not-a-ban	- Symptom: an in-scope manifest dependency's entity id chur
 f0fd5006cd	not-a-ban	- `materialize_dependency_identity_test.go` — section-keyed dependency identity: reorder-no-churn and cross-section distinctness (#5357)
 ebe0d015c8	not-a-ban	The child keeps its own copy of the tiny `firstNonBlank` helper rather than importing `schedule.FirstNonBlank`, which #6781 lifted out of root and which now serves the extracted `registry/package` and
 e5211761d7	not-a-ban	The package is not named `awsfreshness` because that name is already the repo-wide import alias for `internal/coordinator/aws/freshness` (the host-owned trigger and service-kind vocabulary, Refs #9296
-a5349ac1be	ban	from:internal/coordinator/component/activation internal/coordinator
-bdc756776c	ban	from:internal/coordinator/schedule internal/coordinator/vulnerability internal/coordinator/registry/package
+a5349ac1be	ban	from:internal/component/activation internal/coordinator
+bdc756776c	ban	from:internal/schedule internal/derivedplanner/vulnerabilityintel internal/coordinator/registry/package
 78c18dff50	ban	from:@children self
 a8c5ced5b1	not-a-ban	`semantic` declares its own `GovernanceAuditAppender`, and `semantic.NewProviderWorkerMetrics` takes the instrument prefix as an argument rather than importing `coordinator` for `MetricPrefix`.
 d3531c8166	not-a-ban	- **Shared plan-key validation stays dependency-neutral** — schedulers and extension egress parsing call `contract.ValidateSafePlanKey` directly.
@@ -415,8 +415,8 @@ d3531c8166	not-a-ban	- **Shared plan-key validation stays dependency-neutral** �
 70b46b32fd	ban	from:self/... internal/coordinator
 c030c792aa	not-a-ban	Move or add a CI/CD planner only with a production-and-test import edge census.
 ab1684a4e2	ban	internal/coordinator
-043a5234f6	ban	from:self/... internal/coordinator internal/coordinator/planner/...
-be548ea77c	ban	from:self/... internal/coordinator internal/coordinator/planner/...
+043a5234f6	ban	from:self/... internal/coordinator internal/derivedplanner/...
+be548ea77c	ban	from:self/... internal/coordinator internal/derivedplanner/...
 aeaa57dddc	not-a-ban	Move or add a shared component contract only with a production-and-test import edge census.
 3d9191d787	not-a-ban	`../../pagerduty_service.go` and `../../governance_audit.go` — the two unrelated-provider read sites this package exists to serve without forcing them to import a scheduler package.
 970ce4332d	not-a-ban	Five production files and one test file import this package; none owns it:
@@ -429,14 +429,14 @@ ddb00d1a1d	not-a-ban	- Adding a consumer: give it its own appender interface and
 07e63d34d8	not-a-ban	- Do not describe the `registry` leaf as independently extractable while it imports collector identity and provider-adapter packages.
 fe11d4ac1b	not-a-ban	Move or add an OCI planner only with a production-and-test import edge census.
 3f3e2e4d53	ban	internal/coordinator
-0f40f887fa	ban	internal/coordinator/schedule
+0f40f887fa	ban	internal/schedule
 c2ad48ef6e	ban	from:self/... internal/coordinator
 8b590ae460	not-a-ban	Add or move a planner only with an import-edge census covering production and tests.
 3f0174743d	not-a-ban	Root's `findAWSFreshnessInstance` filter and this planner's rejection are two halves of one authorization decision; do not fork a second copy at root to avoid the import.
 e1e63eede5	ban	tests internal/collector/...
 4d362a0f9f	ban	internal/coordinator
 b49b9c4246	ban	tests internal/collector/awscloud/awsruntime/bindings
-aefe92d22a	ban	from:internal/coordinator/component/activation internal/coordinator/planner/...
+aefe92d22a	ban	from:internal/component/activation internal/derivedplanner/...
 fa45d54aaf	ban	internal/coordinator
 9fcfafb9ce	ban	nonstd
 1681fa22a3	not-a-ban	Two root call sites depend on this package's parsing beyond `PlanGCPWork`: `service_gcp_freshness.go`'s `resolveGCPFreshnessScopeIDs` (matching an inbound Cloud Asset Inventory change-event trigger ag
@@ -448,7 +448,7 @@ fa45d54aaf	ban	internal/coordinator
 049f548510	not-a-ban	Move or add an SBOM planner only with a production-and-test import edge census.
 e18549971f	not-a-ban	- Do not describe the `worker` leaf as independently extractable while it imports collector scanner-worker enum contracts.
 5e838aa37d	not-a-ban	Move or add a scanner planner only with a production-and-test import edge census.
-85b3a93747	ban	internal/coordinator internal/coordinator/vulnerability internal/coordinator/registry/package
+85b3a93747	ban	internal/coordinator internal/derivedplanner/vulnerabilityintel internal/coordinator/registry/package
 1ee4241991	not-a-ban	The status reader depends on the value parser agreeing with the coordinator's startup validation, and never echoes the rejected value.
 c20b4f85f3	not-a-ban	- An unparseable dependency version (`latest`, a range, a workspace or VCS reference) makes `ExactOwnedDependencyVersion` return `("", false)` instead of an error; callers must check the boolean.
 bdfe9a1b6d	not-a-ban	Move or add a security-alert planner only with a production-and-test import edge census.

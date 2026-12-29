@@ -13,8 +13,8 @@ import (
 
 // localIdentityRecoveryCodeFactorKind is the identity_mfa_factors.factor_kind
 // value ResetBootstrapCredential re-enrolls. It matches
-// go/cmd/core-api/seed.go's coreBootstrapAdminMFAFactorKind constant
-// (go/cmd/core-api is `package main` and cannot be imported — see BootstrapCredentialPayload's
+// the eshu-api satellite's bootstrap seeding's coreBootstrapAdminMFAFactorKind constant
+// (the seeding binary cannot be imported — see BootstrapCredentialPayload's
 // doc comment in go/internal/cli/admin/credential.go), so the factor
 // this reset installs is indistinguishable in kind from the one bootstrap
 // originally seeded.

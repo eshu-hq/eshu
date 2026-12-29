@@ -144,7 +144,6 @@ gates:
     tier: ci-heavy
     blocking: true
     triggers:
-      - "go/internal/eshulocal/**"
       - "go/internal/storage/postgres/**"
       - "go/go.mod"
       - "go/go.sum"
@@ -185,7 +184,7 @@ gates:
     blocking: true
     triggers:
       - "go/cmd/replay-coverage-gate/**"
-      - "go/cmd/eshu/**"
+      - "go/cmd/eshu-admin/**"
       - "go/internal/cli/**"
       - "go/internal/replaycoverage/**"
       - "go/internal/cigates/**"

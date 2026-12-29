@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	componentcore "github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

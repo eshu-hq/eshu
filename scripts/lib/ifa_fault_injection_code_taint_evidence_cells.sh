@@ -148,7 +148,7 @@ cell_baseline_code_taint_evidence() {
 	ifa_code_taint_evidence_drive "baselinetaint" "${bin_dir}" "${code_taint_evidence_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-code-taint-evidence: eshu-ifa drive (code_taint_evidence family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baselinetaint" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baselinetaint" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baselinetaint" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baselinetaint
 	assert_no_dead_letters baselinetaint
@@ -179,7 +179,7 @@ cell_killworker_code_taint_evidence() {
 	ifa_code_taint_evidence_drive "killworkertaint" "${bin_dir}" "${code_taint_evidence_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-code-taint-evidence: eshu-ifa drive (code_taint_evidence family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkertaint" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkertaint" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# code_taint_evidence's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status)
 	# before going further: without it there is nothing to kill, and locking
@@ -252,7 +252,7 @@ cell_failgraphwrite_code_taint_evidence() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-code-taint-evidence.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${code_taint_evidence_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritetaint" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritetaint" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritetaint" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritetaint

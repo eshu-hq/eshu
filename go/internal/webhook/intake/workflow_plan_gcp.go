@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	gcpscope "github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	gcpscope "github.com/eshu-hq/eshu/go/internal/freshness/gcp"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/freshness/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )

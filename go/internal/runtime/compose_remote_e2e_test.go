@@ -230,13 +230,14 @@ func TestHostedWorkerCommandsStartPprofServer(t *testing.T) {
 	// no in-tree main since #8875 (moved to the satellite), so it carries no
 	// in-tree pprof assertion either.
 	for _, sourcePath := range []string{
-		"go/cmd/collector-git/main.go",
+		"go/cmd/bootstrap-index/main.go",
 		"go/cmd/collector-component-extension/main.go",
-		"go/cmd/projector/main.go",
+		"go/cmd/ingester/main.go",
+		"go/cmd/reducer/run.go",
 	} {
 		content := readRepositoryFile(t, "../../..", sourcePath)
 		for _, want := range []string{
-			"runtimecfg.NewPprofServer(os.Getenv)",
+			"runtimecfg.NewPprofServer(",
 			"pprof server listening",
 		} {
 			if !strings.Contains(content, want) {

@@ -286,7 +286,7 @@ cell_baseline_authenticates_vault_role() {
 	ifa_authenticates_vault_role_drive "baseline_authenticates_vault_role" "${bin_dir}" "${authenticates_vault_role_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-authenticates-vault-role: eshu-ifa drive (authenticates-vault-role family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_authenticates_vault_role" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_authenticates_vault_role" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_authenticates_vault_role_run_trust_chain_stage "baseline_authenticates_vault_role"
 	# Drain reducer is flag-on but UNSCOPED like the sibling kill/failgraphwrite
 	# cells: run_drain_gate requires global residual=0, and a CLAIM_DOMAIN
@@ -315,7 +315,7 @@ cell_killworker_authenticates_vault_role() {
 	ifa_authenticates_vault_role_drive "killworkerauthenticatesvaultrole" "${bin_dir}" "${authenticates_vault_role_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-authenticates-vault-role: eshu-ifa drive (authenticates-vault-role family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkerauthenticatesvaultrole" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerauthenticatesvaultrole" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# Read models BEFORE the lock -- the shape that distinguishes this
 	# family from every single-stage direct family. The projection handler
 	# loads reducer-owned read-model facts; locking first would let it claim
@@ -388,7 +388,7 @@ cell_failgraphwrite_authenticates_vault_role() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-authenticates-vault-role.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${authenticates_vault_role_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteauthenticatesvaultrole" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteauthenticatesvaultrole" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_authenticates_vault_role_run_trust_chain_stage "failgraphwriteauthenticatesvaultrole"
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteauthenticatesvaultrole" reducer_pid \
 		env "ESHU_REDUCER_SECRETS_IAM_GRAPH_PROJECTION_ENABLED=true" "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"

@@ -242,35 +242,6 @@
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
     ]
   },
-  "go/internal/storage/postgres/deferred_trigger_claim_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestAWSFreshnessStoreDeferredTriggerWaitsForNotBeforeLive",
-      "TestAWSFreshnessStoreStaleHolderCannotDeferReapedClaimLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_backlog_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReadAWSFreshnessSnapshotExcludesDeferredTriggersLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_contention_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestAWSFreshnessClaimContentionUnderBacklogLive"
-    ]
-  },
-  "go/internal/storage/postgres/deferred_trigger_scale_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestAWSFreshnessNotBeforeScaleBudgetLive"
-    ]
-  },
   "go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

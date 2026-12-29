@@ -166,7 +166,7 @@ bash "${repo_root}/scripts/lib/test-golden-corpus-relationship-evidence.sh" || f
 bash "${repo_root}/scripts/lib/test-golden-corpus-aggregate-counts.sh" || fail "aggregate count helper tests failed"
 bash "${repo_root}/scripts/lib/test-golden-corpus-suppression-sequencing.sh" || fail "suppression sequencing helper tests failed"
 unset aggregate_counts_lib relationship_evidence_lib
-require "projector drain" "eshu-projector"
+require "projector drain" 'eshu-ingester" --role=project'
 require "reducer drain" "eshu-reducer"
 # The query-truth shell (pinned eshu-api satellite on Neo4j, #13260) lives in
 # scripts/lib/golden-corpus-query-shell.sh; its build/start invocations and

@@ -21,7 +21,6 @@ gates:
       - "go/go.sum"
       - "go/cmd/bootstrap-index/**"
       - "go/cmd/ingester/**"
-      - "go/cmd/projector/**"
       - "go/cmd/reducer/**"
       - "go/cmd/collector-*/**"
       - "go/cmd/golden-corpus-gate/**"

@@ -44,7 +44,7 @@ ifa_advisory_group_live_drain() {
 	if [[ "${label}" == "pre" ]]; then
 		pre_flag=(-drain-allow-readiness-deferred)
 	fi
-	ifa_det_start_bg "${log_dir}" "projector-advisory-group-${label}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-advisory-group-${label}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-advisory-group-${label}" reducer_pid "${bin_dir}/eshu-reducer"
 	"${bin_dir}/eshu-golden-corpus-gate" -phase=drains \
 		-snapshot=testdata/golden/e2e-20repo-snapshot.json -drain-timeout="${timeout}" "${pre_flag[@]:-}" || return 1

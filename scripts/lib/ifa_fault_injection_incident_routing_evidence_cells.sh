@@ -155,7 +155,7 @@ cell_baseline_incident_routing_evidence() {
 	ifa_incident_routing_evidence_drive "baseline_incident_routing_evidence" "${bin_dir}" "${incident_routing_evidence_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-incident-routing-evidence: eshu-ifa drive (incident_routing_evidence family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_incident_routing_evidence" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_incident_routing_evidence" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_incident_routing_evidence" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_incident_routing_evidence
 	assert_no_dead_letters baseline_incident_routing_evidence
@@ -179,7 +179,7 @@ cell_killworker_incident_routing_evidence() {
 	ifa_incident_routing_evidence_drive "killworkerincidentroute" "${bin_dir}" "${incident_routing_evidence_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-incident-routing-evidence: eshu-ifa drive (incident_routing_evidence family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkerincidentroute" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkerincidentroute" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# incident_routing_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status)
 	# before going further: without it there is nothing to kill, and locking
@@ -255,7 +255,7 @@ cell_failgraphwrite_incident_routing_evidence() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-incident-routing-evidence.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${incident_routing_evidence_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteincidentroute" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteincidentroute" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteincidentroute" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwriteincidentroute

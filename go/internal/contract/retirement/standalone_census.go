@@ -174,18 +174,6 @@ var standaloneOverlayOverrides = map[string]StandaloneTableEntry{
 		Disposition: StandaloneDispositionExplicitBeforeScope,
 		Reason:      "explicit scope_id delete before ingestion_scopes delete",
 	},
-	"incident_freshness_triggers": {
-		Table:       "incident_freshness_triggers",
-		KeyColumns:  []string{"scope_id"},
-		Disposition: StandaloneDispositionExplicitBeforeScope,
-		Reason:      "explicit scope_id delete before ingestion_scopes delete",
-	},
-	"gcp_freshness_triggers": {
-		Table:       "gcp_freshness_triggers",
-		KeyColumns:  []string{"parent_scope_id"},
-		Disposition: StandaloneDispositionExplicitBeforeScope,
-		Reason:      "explicit parent_scope_id delete before ingestion_scopes delete",
-	},
 	"cicd_run_watermarks": {
 		Table:       "cicd_run_watermarks",
 		KeyColumns:  []string{"scope_id"},
@@ -273,7 +261,6 @@ var standaloneKeptReasonOverrides = map[string]string{
 	"aws_scan_status":                                    "aws collector kind is refused by standalone retirement allowlist; account/region scan status is never owned by an allowlisted standalone scope",
 	"vulnerability_source_states":                        "collector-instance vulnerability source freshness/watermark control-plane status keyed by (collector_instance_id, scope_id); preserved as collector status history",
 	"vulnerability_target_refresh_progress":              "per-instance refresh-cadence plan watermark bounded by configured vulnerability targets; preserved as collector pacing state",
-	"cicd_actions_deliveries":                            "ci_cd_run collector kind is refused by standalone retirement allowlist; CI delivery history is never owned by an allowlisted standalone scope",
 	"supply_chain_impact_finding_supports_backfill":      "global backfill cursor and readiness marker (migration 338), not scope-owned data",
 	"supply_chain_impact_catalog_asset_index_state":      "global resumable backfill cursor and readiness marker (migration 429), not scope-owned data",
 	"package_manifest_consumption_key_backfill_progress": "global backfill keyset cursor value (cursor_scope_id), not scope-owned data",

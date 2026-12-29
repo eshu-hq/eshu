@@ -97,7 +97,7 @@ lib_call() {
 		log_dir="${work}/logs"
 		work_dir="${work}"
 		mkdir -p "${log_dir}"
-		GATE_ITERATIONS=1 GATE_RUNS=1 GATE_API_PORT=18097 GATE_API_KEY=k GATE_CORE_PORT=18096
+		GATE_ITERATIONS=1 GATE_RUNS=1 GATE_API_PORT=18097 GATE_API_KEY=k
 		gate_common_args=()
 		log() { :; }
 		die() { printf 'die: %s\n' "$*" >&2; exit 1; }
@@ -203,37 +203,6 @@ got="$(GATE_GRANTED_API_KEY=g GATE_WORK_REPORT=/t/w.json lib_call leg_args | tr 
 	|| fail "the winners leg must pass the granted key and the -winners report twin, got: ${got}"
 [[ "$( (unset GATE_GRANTED_API_KEY; rc_of lib_call leg_args) )" != 0 ]] || fail "a winners leg with no granted key must fail, not sweep without the supports_grant caller"
 
-# stop_core_api: a core that ignores SIGTERM must fail the gate instead of
-# letting the next leg measure a stale core; a core that exits must clear core_pid.
-# The stub signals readiness through a file once its trap is installed, so the
-# SIGTERM cannot arrive before it ignores it.
-bash -c 'trap "" TERM; : >"$1"; while :; do sleep 1; done' _ "${work}/stubborn.ready" &
-stubborn=$!
-for _ in $(seq 1 50); do [[ -e "${work}/stubborn.ready" ]] && break; sleep 0.1; done
-res="$( ( GATE_CORE_STOP_TIMEOUT=2; bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}"; log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-  # shellcheck source=scripts/lib/read-api-latency-core.sh
-  . "${repo_root}/scripts/lib/read-api-latency-core.sh"; core_pid="${stubborn}"; stop_core_api ) >/dev/null 2>&1 && echo 0 || echo 1)"
-kill -9 "${stubborn}" 2>/dev/null || true
-wait "${stubborn}" 2>/dev/null || true
-[[ "${res}" == 1 ]] || fail "a core that ignores SIGTERM must make stop_core_api fail"
-sleep 30 &
-obedient=$!
-res="$( ( GATE_CORE_STOP_TIMEOUT=5; bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}"; log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
-  # shellcheck source=scripts/lib/read-api-latency-core.sh
-  . "${repo_root}/scripts/lib/read-api-latency-core.sh"; core_pid="${obedient}"; stop_core_api; [[ -z "${core_pid}" ]] && echo cleared ) 2>/dev/null || true)"
-kill -9 "${obedient}" 2>/dev/null || true
-wait "${obedient}" 2>/dev/null || true
-[[ "${res}" == cleared ]] || fail "stop_core_api must clear core_pid once the core exits"
-
-# start_core_api writes one log per leg, so the winners-leg restart cannot
-# truncate the legacy core's log (stubbed start_bg and readyz).
-start_bg() { printf '%s' "$1" >"${work}/started-name"; printf -v "$2" '%s' "$$"; }
-for leg_case in "false:core-legacy" "true:core-winners"; do
-	flag="${leg_case%%:*}"; want="${leg_case##*:}"
-	STUB_CODE=200 STUB_BODY_FILE="${work}/page-ok.json" lib_call start_core_api "${flag}" >/dev/null 2>&1 || fail "start_core_api ${flag} failed against the stubs"
-	[[ "$(cat "${work}/started-name")" == "${want}" ]] || fail "start_core_api ${flag} must log to ${want}, got: $(cat "${work}/started-name")"
-done
-
 # start_satellite_api: the winners flag travels into the satellite env on both
 # legs, and each leg logs to its own file so the winners-leg restart cannot
 # truncate the legacy satellite's log (recording start_bg stub, stubbed readyz).
@@ -253,7 +222,7 @@ done
 GATE_STATUS_DIAGNOSTIC_DIR="${work}/diag"
 diag_start() {
 	( bin_dir="${work}/bin"; log_dir="${work}/logs"; work_dir="${work}"
-		GATE_API_PORT=18097 GATE_API_KEY=k GATE_CORE_PORT=18096
+		GATE_API_PORT=18097 GATE_API_KEY=k
 		gate_report_args=(); log() { :; }; die() { printf 'die: %s\n' "$*" >&2; exit 1; }
 		# shellcheck source=scripts/lib/read-api-latency-core.sh
 		. "${repo_root}/scripts/lib/read-api-latency-core.sh"
@@ -291,7 +260,7 @@ want_stop=$'resource_stop '"${work}"$'/diag 77\napi_stop 4242\napi_pid= active=0
 
 # stop_satellite_api: a satellite that ignores SIGTERM must fail the gate
 # instead of letting the next leg measure a stale satellite; one that exits
-# must clear api_pid (mirrors the stop_core_api contract).
+# must clear api_pid.
 bash -c 'trap "" TERM; : >"$1"; while :; do sleep 1; done' _ "${work}/sat-stubborn.ready" &
 sat_stubborn=$!
 for _ in $(seq 1 50); do [[ -e "${work}/sat-stubborn.ready" ]] && break; sleep 0.1; done

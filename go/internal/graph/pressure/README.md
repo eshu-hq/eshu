@@ -9,7 +9,7 @@ issue.
 
 When the graph backend is slow, every reducer/projector/bootstrap-index worker
 can drive a concurrent write that exceeds its deadline. Those timeouts
-dead-letter recoverable work. `Wrap` bounds the number of in-flight graph
+dead-letter recoverable work. The gate wrappers bound the number of in-flight graph
 writes so a slow backend holds its permits longer, which blocks additional
 workers at the write boundary and slows intake (closed-loop backpressure)
 instead of converting transient slowness into a dead-letter flood.
@@ -21,7 +21,7 @@ that would overload the backend is gated.
 
 ## Wiring
 
-`Wrap` and `WrapExecutorWithGate` are called at the outermost position of a
+`WrapExecutorWithGate` is called at the outermost position of a
 `GroupExecutor`-capable write executor chain (above the retry/timeout layer)
 so a single permit covers a whole write attempt, including all retries and the
 deadline. The reducer wires the canonical gate onto the semantic-entity and

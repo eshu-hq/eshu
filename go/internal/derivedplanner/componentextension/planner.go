@@ -10,10 +10,10 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
+	"github.com/eshu-hq/eshu/go/internal/component/extension"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
+	"github.com/eshu-hq/eshu/go/internal/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

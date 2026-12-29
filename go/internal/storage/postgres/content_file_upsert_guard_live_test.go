@@ -137,7 +137,7 @@ func TestContentFileUpsertGuardUnchangedReplayLeavesRowsUntouchedLive(t *testing
 	clock := t0
 	writer := NewContentWriter(SQLDB{DB: db})
 	writer.Now = func() time.Time { return clock }
-	store := NewContentStore(SQLDB{DB: db})
+	store := ContentStore{database: SQLDB{DB: db}}
 	store.Now = func() time.Time { return clock }
 	mat := content.Materialization{RepoID: repoID, ScopeID: "scope-8915", GenerationID: "gen-1", Records: guardedRecords("sha-1", bodies)}
 

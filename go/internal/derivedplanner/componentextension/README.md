@@ -3,7 +3,7 @@
 ## Purpose
 
 `componentextension` implements `derivedplanner.ComponentActivationPlanner`,
-wiring core's retained `internal/coordinator/planner/component/extension`
+wiring core's retained `internal/component/extension`
 planner across all collector kinds over `workflow.v1` with zero `workflow_*`
 SQL reads (`eshu-workflow` ADR-0001).
 
@@ -14,11 +14,11 @@ This package owns:
 - Detecting generic component-extension activation instances across any
   `scope.CollectorKind` (`terraform_state`, `loki`, `tempo`, `pagerduty`,
   `scorecard`, `vulnerability_intelligence`, etc.) via
-  `internal/coordinator/component/activation.ParseConfig`.
+  `internal/component/activation.ParseConfig`.
 - Skipping derived-only activations (`eshu.scanner.go-reachability`, whose
   derived scopes are owned exclusively by `derivedplanner/reachability`).
 - Planning activation-scoped runs and work items via
-  `internal/coordinator/planner/component/extension.WorkPlanner`.
+  `internal/component/extension.WorkPlanner`.
 
 It does not own derived scopes for `vulnerability_intelligence`
 (`derivedplanner/vulnerability`) or Go reachability
@@ -45,5 +45,5 @@ It does not own derived scopes for `vulnerability_intelligence`
 ## Related docs
 
 - `go/internal/derivedplanner/README.md`
-- `go/internal/coordinator/planner/component/extension/README.md`
+- `go/internal/component/extension/README.md`
 - `go/cmd/derived-planner/README.md`

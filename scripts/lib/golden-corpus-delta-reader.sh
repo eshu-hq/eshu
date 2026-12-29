@@ -14,7 +14,7 @@
 # replay/cassette/source.go builds every generation with IsDelta unset, and
 # scope_generations.is_delta is persisted only from that field. So the leg
 # stages tests/fixtures/golden_delta_union/base as a bare git origin and runs
-# eshu-collector-git in explicit mode against it, through a private
+# eshu-ingester --role=collect in explicit mode against it, through a private
 # GIT_CONFIG_GLOBAL whose insteadOf maps https://github.com/ to that origin
 # (the #7389 remote-run transport). After the base full generation is active,
 # delta/ is committed on top and a second sync takes the real cumulative-delta
@@ -137,7 +137,7 @@ golden_delta_reader_drop_dead_shallow_lock() {
 	done
 }
 
-# golden_delta_reader_sync <want_is_delta> <label> runs one collector-git
+# golden_delta_reader_sync <want_is_delta> <label> runs one ingester collect-role
 # explicit-mode sync and waits until a new generation of the wanted kind has
 # committed, then stops the collector. A deadline, not a sleep. The pid
 # variable must not be named pid: start_bg's own local of that name would
@@ -160,7 +160,7 @@ golden_delta_reader_sync() {
 		ESHU_REPOSITORY_RULES_JSON="[{\"exact\":\"${golden_delta_reader_slug}\"}]" \
 		ESHU_REPOS_DIR="$(golden_delta_reader_repos_dir)" ESHU_HOME="${dir}/home" \
 		ESHU_GIT_AUTH_METHOD=none ESHU_GITHUB_ORG=acme \
-		"${bin_dir}/eshu-collector-git"
+		"${bin_dir}/eshu-ingester" --role=collect
 	deadline=$(( $(date +%s) + GATE_DELTA_READER_SETTLE_SECONDS ))
 	while :; do
 		now="$(golden_delta_reader_generation_count "${want}")" || now="${before}"
@@ -230,7 +230,7 @@ golden_delta_reader_run_delta_leg() {
 	golden_delta_reader_commit "${dir}/checkout" "delta" "2026-11-02T00:00:00Z"
 	golden_delta_reader_publish
 	golden_delta_reader_sync true delta
-	start_bg projector-delta-reader projector_pid "${bin_dir}/eshu-projector"
+	start_bg projector-delta-reader projector_pid "${bin_dir}/eshu-ingester" --role=project
 	start_bg reducer-delta-reader reducer_pid "${bin_dir}/eshu-reducer"
 	# The drain poll alone could read 0/0 before the projector claims the
 	# delta, so wait for the projector to activate it first; its reducer work

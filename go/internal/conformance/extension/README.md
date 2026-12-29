@@ -55,8 +55,8 @@ kind's registered schema even when the manifest omits `payloadSchemaRef`.
 `emitter_payload_conformance_test.go` closes a gap the fixture-pack tests above
 could not: it encodes real typed payloads from the public SDK factschema
 encoders (`github.com/eshu-hq/eshu-sdk/factschema` for AWS/IAM/S3 kinds owned
-by the `eshu-collector-aws-cloud` satellite) and the in-tree IAM principal
-emitter (`go/internal/collector/access/posture`) and validates the produced
+by the `eshu-collector-aws-cloud` satellite, including the IAM principal
+encoder the retired in-tree posture emitter used) and validates the produced
 payloads against the committed JSON Schema for each fact kind, loaded via
 `factschema.SchemaBytes`, through `conformance.ValidatePayloadSchemas`.
 `TestFixturePackPayloadsAgreeWithConformance` only proves curated fixture-pack

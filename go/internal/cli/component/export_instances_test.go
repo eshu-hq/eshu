@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	componentcore "github.com/eshu-hq/eshu/go/internal/component"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
 )
 
 func writeExportTestManifest(t *testing.T, dir, id, kind string) string {

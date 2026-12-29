@@ -28,8 +28,8 @@ Eshu moves observations through four boundaries:
 1. Intake runtimes observe bounded source scopes and commit versioned facts.
 2. Durable queues make projection and reduction work claimable, retryable, and
    recoverable.
-3. Behind the shared Cypher seam, the ingester's embedded projector (or
-   standalone `eshu-projector`) writes source-local canonical graph nodes, and
+3. Behind the shared Cypher seam, `eshu-ingester` (with `--role=all` or
+   `--role=project`) writes source-local canonical graph nodes, and
    the resolution engine (`eshu-reducer`) materializes cross-source
    correlations, shared edges, replay, repair, and read models.
 4. `eshu-api` returns bounded, truth-labeled reads straight from Postgres and
@@ -37,8 +37,8 @@ Eshu moves observations through four boundaries:
    path.
 
 Hosted collectors and webhooks record source truth in Postgres only and do not
-write canonical graph state directly. Within the core write path, the
-ingester's embedded projector (or standalone `eshu-projector`) writes
+write canonical graph state directly. Within the core write path,
+`eshu-ingester` (`--role=all` or `--role=project`) writes
 source-local canonical nodes behind the shared Cypher seam, while the
 resolution engine (`eshu-reducer`) owns cross-source correlations, shared
 edges, replay, and repair so recovery follows the same contract as the initial
@@ -49,12 +49,11 @@ projection.
 ```mermaid
 flowchart LR
   Sources["Repositories, registries, cloud, and webhooks"]
-  Ingester["Ingester + embedded projector\n(or standalone eshu-projector)"]
+  Ingester["Ingester\neshu-ingester (--role=collect|project|all)"]
   Collectors["Webhooks & hosted collectors"]
   Pg[("Postgres\nfacts, queues, status, content")]
   Reducer["Resolution engine\neshu-reducer"]
   Graph[("Neo4j graph")]
-  Core["Core lifecycle daemon\neshu-core-api"]
   API["HTTP API\neshu-api"]
   MCP["MCP server\neshu-mcp-server"]
   CLI["CLI"]
@@ -67,7 +66,6 @@ flowchart LR
   Pg -->|"claimable work"| Reducer
   Reducer -->|"cross-source edges & repair"| Graph
   Reducer -->|"read models"| Pg
-  Core -->|"bootstrap, OIDC refresh, probes"| Pg
   API --> Graph
   API --> Pg
   MCP -->|"tool calls over HTTP"| API
@@ -80,14 +78,14 @@ The main ownership rules are:
   generations in Postgres only; they never write canonical graph state
   directly.
 - Postgres owns facts, queues, claims, status, content, and read models.
-- The ingester's embedded projector (or standalone `eshu-projector`) writes
+- `eshu-ingester` (`--role=all` or `--role=project`) writes
   source-local canonical graph nodes behind the shared Cypher seam and enqueues
   reducer intents.
 - The resolution engine (`eshu-reducer`) owns cross-source correlations, shared
   edges, retry, replay, and repair.
-- Headless `eshu-core-api` (built from this repository) opens bounded Postgres
-  for admin bootstrap seeding, OIDC session refresh, health/metrics probes, and
-  optional internal commit-claim intake; it serves no HTTP query routes.
+- The ingester also hosts the dark-by-default internal commit-claim intake
+  (`ESHU_COMMIT_LISTEN`) and webhook intake for the webhook satellite;
+  admin bootstrap seeding and OIDC session refresh run in `eshu-api`.
 - The standalone HTTP API satellite (`eshu-api`) owns all HTTP query,
   authentication, Ask Eshu, and canonical OpenAPI routes, reading canonical
   graph and relational state directly from Neo4j and Postgres.
@@ -105,15 +103,15 @@ The main ownership rules are:
 
 For local development, run the Docker Compose stack with Neo4j
 (`compose/docker-compose.yaml` for pre-built images, or
-`compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout). The
-single-process embedded NornicDB supervisor (`eshu graph start` /
-workspace-local `eshu mcp start`) still exists in code but is not currently
-validated until NornicDB or another embedded graph backend is qualified.
+`compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout). For
+workspace-local SQLite code indexing and stdio MCP without Docker, use the
+standalone `eshu-local` companion binary (delegated from `eshu local` in
+`eshu-cli`).
 
 ## See what runs where
 
-The core `ghcr.io/eshu-hq/eshu` image ships only its 12 core binaries and
-defaults to `CMD ["eshu-core-api"]`. `eshu-api`, `eshu-mcp`, and
+The core `ghcr.io/eshu-hq/eshu` image ships only its 8 core binaries and
+defaults to `CMD ["eshu-ingester"]`. `eshu-api`, `eshu-mcp`, and
 `eshu-collector-git` run from their own satellite images. The table maps each
 runtime to the image it runs from, the repository that owns its source, and
 its deployment names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
@@ -121,10 +119,9 @@ its deployment names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 | Runtime | Binary | Image | Source repository | Helm values key | Compose service |
 | --- | --- | --- | --- | --- | --- |
 | HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-api` | `extractedApi` | `eshu` |
-| Headless core lifecycle (admin bootstrap, sign-in session refresh, probes) | `eshu-core-api` | core image | `eshu` | `api` (`headless: true`) | `core-api` |
+| Auth/session lifecycle (admin bootstrap, sign-in session refresh) | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` | `eshu-api` | `extractedApi` | `eshu` |
 | MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`) | `eshu-mcp` | `mcpServer` | `mcp-server` |
-| Git intake and parsing | `eshu-ingester` | core image | `eshu` (the `eshu-ingester` repository is an early skeleton) | `ingester` | `ingester` |
-| Projector | `eshu-projector` | core image | `eshu` | see [Service Runtimes](deployment/service-runtimes.md) | `projector` |
+| Git intake, parsing, and source-local projection | `eshu-ingester` (`--role=collect\|project\|all`) | core image | `eshu` | `ingester` | `ingester` |
 | Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |
 | Workflow coordinator | `eshu-workflow` | `ghcr.io/eshu-hq/eshu-workflow` (standalone service; in-tree coordinator removed from core) | `eshu-workflow` | `workflowCoordinator` | `workflow-coordinator` |
 | Schema bootstrap | `eshu-bootstrap-data-plane` | core image | `eshu` | `schemaBootstrap` | `db-migrate` |
@@ -140,9 +137,11 @@ configured-service `repo`, and automatic local-runtime `repo` startup over
 core's redacted `local-host/v1` subprocess protocol), plus `scan`, `first-run`,
 `first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`,
 `investigation`, `evidence`, `evidence-packet-dogfood`, and
-`competitive-parity`. The core `eshu` binary owns admin, graph, index,
-`mcp start`, watch, and component commands; only the 4 core-retained stubs
-(`admin`, `graph`, `watch`, `w`) in `eshu-cli` point back to core `eshu`.
+`competitive-parity`. Workspace-local SQLite indexing, hooks, and stdio MCP
+live in standalone [eshu-local](https://github.com/eshu-hq/eshu-local)
+(invoked directly or via `eshu local` in `eshu-cli`). The core operator CLI is
+`eshu-admin` (`admin`, `component`, `version`, `help`); the `admin` stub in
+`eshu-cli` points operators to `eshu-admin`.
 
 The API has one data-plane mutation: the all-scopes vulnerability-suppression
 policy endpoint. It commits an immutable fact generation and projector intent
@@ -167,8 +166,8 @@ sequenceDiagram
 ```
 
 Facts, queues, claims, status rows, and graph-write telemetry make this path
-diagnosable and replayable. For Git repositories, the ingester's embedded
-projector (or standalone `eshu-projector`) claims projector work from Postgres
+diagnosable and replayable. For Git repositories, `eshu-ingester` (`--role=all`
+or `--role=project`) claims projector work from Postgres
 to write source-local canonical nodes behind the shared Cypher seam before
 enqueueing reducer intents; hosted collectors and webhooks write Postgres facts
 only. A failed cross-source graph write stays a resolution concern rather than
@@ -200,7 +199,7 @@ downgrading the answer.
 
 Eshu ships from 39 product repositories (40 active public repositories
 including `.github`). This core repository holds the pure-Go fact store,
-projector, reducer, headless `eshu-core-api`, and docs. The Console source
+projector, reducer, and docs. The Console source
 lives in `eshu-console` and the public website in `eshu-website`. Tree-sitter parsing and Git repository snapshotting
 run out-of-tree in `eshu-parser` and `eshu-collector-git`, and `eshu-api` owns
 the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface.
@@ -220,10 +219,9 @@ and graph writes use the backend-neutral Cypher storage layer.
 **Neo4j** is the only validated graph backend for both deployments and local
 Docker Compose development (`compose/docker-compose.yaml` and
 `compose/docker-compose.neo4j.yml`), and the one correctness proofs and
-performance budgets run against. **NornicDB** (embedded via `eshu graph start`)
-is not currently validated and is not supported for deployment; use Docker
-Compose with Neo4j for local development until NornicDB or another embedded
-graph backend is qualified.
+performance budgets run against. **NornicDB** is not currently validated and is
+not supported for deployment; use Docker Compose with Neo4j for local
+development until NornicDB or another embedded graph backend is qualified.
 
 `ESHU_GRAPH_BACKEND` selects the active adapter (`neo4j` or `nornicdb`; an empty
 value defaults to `neo4j`, and an invalid value fails startup).

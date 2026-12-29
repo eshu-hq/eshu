@@ -6,10 +6,11 @@ and repository developer helper binaries (`ci-gates`, `dirgate`,
 `doc-comment-lint`, `heredoc-budget`, `naming-glue-gate`, `pr-watch`) live
 under `go/internal/devcmd/`.
 
-The public CLI command is `eshu`. The service binaries use ESHU-prefixed names
+The core administrative CLI command is `eshu-admin`. The service binaries use ESHU-prefixed names
 when installed for local runtime work, such as `eshu-api`, `eshu-mcp-server`,
 `eshu-ingester`, and `eshu-reducer`. Provider webhook intake is served by the
-extracted `eshu-webhook` satellite through the core `eshu-webhook-intake` host;
+extracted `eshu-webhook` satellite into the intake surface hosted by
+`eshu-ingester` (the dedicated `eshu-webhook-intake` host retired into it);
 the in-tree `eshu-webhook-listener` was retired in favor of that satellite. Use
 `scripts/install-local-binaries.sh` from the repository root when you need that
 exact binary set on `PATH`.
@@ -20,21 +21,17 @@ exact binary set on `PATH`.
 
 | Binary | Subdirectory | Lifecycle |
 | --- | --- | --- |
-| `eshu` (CLI) | `eshu/` | One-shot CLI commands plus subcommand dispatch |
+| `eshu-admin` (CLI) | `eshu-admin/` | One-shot administrative and component commands plus subcommand dispatch |
 | `eshu-api` | External satellite (installed via `scripts/install-local-binaries.sh`) | Long-running HTTP API dispatch |
 | `eshu-mcp-server` | External satellite (installed via `scripts/install-local-binaries.sh`) | Long-running MCP tool server |
-| `eshu-core-api` | `core-api/` | Headless Postgres lifecycle daemon (admin bootstrap, OIDC refresh, probes, optional commit-claim intake) |
 | `eshu-console` | External satellite (`eshu-hq/eshu-console`) | Static HTTP server for the built Eshu Console SPA; the in-tree `console/` command left with the frontend extraction |
-| `eshu-ingester` | `ingester/` | Long-running git sync + parse + fact emission |
-| `eshu-projector` | `projector/` | Long-running source-local projection (local profiles) |
+| `eshu-ingester` | `ingester/` | Long-running git sync + parse + fact emission + source-local projection; `--role=collect|project|all` (or `ESHU_INGESTER_ROLE`) selects the collector, projector, or both; also hosts the dark-by-default CommitClaimFacts (`ESHU_COMMIT_LISTEN`) and webhook intake (`ESHU_WEBHOOK_INTAKE_LISTEN` + token) listeners |
 | `eshu-reducer` | `reducer/` | Long-running cross-domain materialization |
 | `eshu-bootstrap-index` | `bootstrap-index/` | One-shot multi-phase orchestration |
 | `eshu-bootstrap-data-plane` | `bootstrap-data-plane/` | One-shot data-plane schema migration and graph DDL setup |
-| `eshu-collector-git` | `collector-git/` | Local git-collector verification runtime |
 | `eshu-collector-component-extension` | `collector-component-extension/` | Long-running process-backed component extension collector |
 | `eshu-collector-document-import` | External satellite ([eshu-collector-document-import](https://github.com/eshu-hq/eshu-collector-document-import)) | One-shot disabled-by-default reviewed-image OCR drain (no deployment) |
 | `eshu-collector-media-import` | External satellite ([eshu-collector-media-import](https://github.com/eshu-hq/eshu-collector-media-import)) | One-shot disabled-by-default QA-tier-only reviewed-audio transcript drain (no deployment) |
-| `eshu-webhook-intake` | `webhook-intake/` | Long-running core intake host for the extracted webhook satellite |
 | `eshu-derived-planner` | `derived-planner/` | Long-running core derived-target workflow planner over `workflow.v1` |
 | `eshu-admin-status` | `admin-status/` | Local admin/status report renderer |
 
@@ -67,15 +64,13 @@ exact binary set on `PATH`.
 ```mermaid
 flowchart LR
   ingester[ingester] --> postgres[(postgres facts/queue)]
-  projector[projector] -.local profiles.-> postgres
   postgres --> reducer[reducer]
   reducer --> graph[(graph backend)]
   bootstrap[bootstrap-index] -.one-shot.-> ingester
   bootstrap -.one-shot.-> reducer
   workflow[eshu-workflow satellite] --> postgres
   component[collector-component-extension] --> postgres
-  intake[webhook-intake host] --> postgres
-  coreapi[eshu-core-api] --> postgres
+  webhook[eshu-webhook satellite] --> ingester
   api[eshu-api satellite] --> postgres
   api --> graph
   mcp[eshu-mcp-server satellite] --> api

@@ -16,7 +16,7 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	sdkconformance "github.com/eshu-hq/eshu-sdk/collector/conformance"
-	workflowv1 "github.com/eshu-hq/eshu-workflow/workflowv1"
+	workflowv1 "github.com/eshu-hq/eshu-sdk/workflowv1"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/component"

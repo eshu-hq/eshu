@@ -10,7 +10,7 @@ import (
 )
 
 // TestBootstrapLocalIdentityEnvSeededSetsMustChangePassword proves the
-// env-seeded bootstrap path (go/cmd/core-api/seed.go
+// env-seeded bootstrap path (the eshu-api satellite's bootstrap seeding
 // seedCoreBootstrapAdminFromEnv) threads MustChangePassword=true all the way
 // through BootstrapLocalIdentity into the credential INSERT (issue #4976).
 func TestBootstrapLocalIdentityEnvSeededSetsMustChangePassword(t *testing.T) {

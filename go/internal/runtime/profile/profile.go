@@ -29,23 +29,6 @@ const (
 	GraphBackendNeo4j GraphBackend = "neo4j"
 )
 
-// ParseGraphBackend validates raw against supported adapters (empty defaults to
-// neo4j; unsupported backends including nornicdb/nornic fail closed).
-func ParseGraphBackend(raw string) (GraphBackend, error) {
-	trimmed := strings.TrimSpace(raw)
-	switch strings.ToLower(trimmed) {
-	case "", string(GraphBackendNeo4j):
-		if trimmed != "" && trimmed != string(GraphBackendNeo4j) {
-			return "", fmt.Errorf("invalid graph backend %q", trimmed)
-		}
-		return GraphBackendNeo4j, nil
-	case "nornicdb", "nornic":
-		return "", fmt.Errorf("graph backend %q is not supported; Neo4j is the only supported graph backend", trimmed)
-	default:
-		return "", fmt.Errorf("invalid graph backend %q", trimmed)
-	}
-}
-
 // NormalizeQueryProfile returns a supported profile or the empty profile.
 func NormalizeQueryProfile(raw string) QueryProfile {
 	p, err := ParseQueryProfile(raw)

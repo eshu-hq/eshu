@@ -81,7 +81,7 @@ JOB_STEPS = {
         "Create fresh container_image_retention database", "Run container_image_retention proofs",
         "Run disposable golden corpus residual proof",
         "Create fresh completion database", "Run completion proofs",
-        "Create fresh reachability database", "Run reachability proofs", "Create fresh declarative_auth database", "Run declarative_auth proofs",
+        "Create fresh reachability database", "Run reachability proofs",
         "Run secret_lines proofs",
         "Create fresh supply_chain_index database", "Run supply_chain_index proofs",
         "Create fresh search_index_retention database", "Run search_index_retention proofs",

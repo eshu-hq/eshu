@@ -34,7 +34,7 @@
 ifa_fault_prebuilt_bins_ready() {
 	local bdir="$1" tbdir="$2" bin
 	[[ -n "${IFA_FAULT_PREBUILT_BIN_DIR:-}" && -n "${IFA_FAULT_PREBUILT_TAGGED_BIN_DIR:-}" ]] || return 1
-	for bin in eshu-bootstrap-data-plane eshu-ifa eshu-projector eshu-reducer eshu-golden-corpus-gate eshu-bootstrap-index; do
+	for bin in eshu-bootstrap-data-plane eshu-ifa eshu-ingester eshu-reducer eshu-golden-corpus-gate eshu-bootstrap-index; do
 		[[ -x "${bdir}/${bin}" ]] || return 1
 	done
 	[[ -x "${tbdir}/eshu-reducer" ]] || return 1

@@ -48,21 +48,17 @@ main() {
 
     cd "$GO_DIR"
 
-    go build "${ESHU_BUILD_TAG_ARGS[@]}" -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu" ./cmd/eshu
+    go build "${ESHU_BUILD_TAG_ARGS[@]}" -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-admin" ./cmd/eshu-admin
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-bootstrap-index" ./cmd/bootstrap-index
-    go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-core-api" ./cmd/core-api
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-ingester" ./cmd/ingester
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-reducer" ./cmd/reducer
-    go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-projector" ./cmd/projector
-    go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-collector-git" ./cmd/collector-git
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-collector-component-extension" ./cmd/collector-component-extension
-    go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-webhook-intake" ./cmd/webhook-intake
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-derived-planner" ./cmd/derived-planner
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-bootstrap-data-plane" ./cmd/bootstrap-data-plane
     go build -trimpath -ldflags="$LDFLAGS" -o "$INSTALL_DIR/eshu-admin-status" ./cmd/admin-status
 
     # #9670: the in-tree mcp-server moved to the eshu-mcp satellite. Local
-    # launchers (`eshu mcp start`, the local supervisor, `eshu doctor`) still
+    # launchers still
     # resolve `eshu-mcp-server` from PATH, so the installer builds the pinned
     # satellite release under that name. Same tag pin as the gates
     # (scripts/lib/golden-corpus-host-helpers.sh); override with ESHU_MCP_REF
@@ -92,9 +88,9 @@ main() {
 
     echo "Installed Eshu binaries to $INSTALL_DIR"
     if [[ -n "$ESHU_BUILD_TAGS" ]]; then
-        echo "Built local owner eshu with Go tags: $ESHU_BUILD_TAGS"
+        echo "Built local eshu-admin with Go tags: $ESHU_BUILD_TAGS"
     fi
-    echo "Make sure this directory is on PATH before running eshu graph start or eshu doctor."
+    echo "Make sure this directory is on PATH before running eshu-admin."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

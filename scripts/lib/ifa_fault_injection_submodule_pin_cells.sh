@@ -132,7 +132,7 @@ cell_baseline_submodule_pin() {
 	ifa_submodule_pin_drive "baseline_submodule_pin" "${bin_dir}" "${submodule_pin_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-submodule-pin: eshu-ifa drive (submodule-pin family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_submodule_pin" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_submodule_pin" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_submodule_pin" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_submodule_pin
 	assert_no_dead_letters baseline_submodule_pin
@@ -167,7 +167,7 @@ cell_killworker_submodule_pin() {
 	ifa_submodule_pin_drive "killworkersubmodulepin" "${bin_dir}" "${submodule_pin_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-submodule-pin: eshu-ifa drive (submodule-pin family) failed"
 	local projector_pid reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkersubmodulepin" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkersubmodulepin" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# submodule_pin's reducer intent is created by the PROJECTOR, not
 	# ingestion, mirroring codeowners_ownership: this cell's demo-org/synth-
 	# multiscope/family fixture load gives the projector up to ~15 scopes to
@@ -226,7 +226,7 @@ cell_failgraphwrite_submodule_pin() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-submodule-pin.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${submodule_pin_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwritesubmodulepin" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwritesubmodulepin" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwritesubmodulepin" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwritesubmodulepin

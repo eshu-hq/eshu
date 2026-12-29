@@ -10,9 +10,9 @@ import sys
 from reducer_contention_events import canonical_keys, verify_events, without_cgo_env
 
 WORKFLOW = Path(".github/workflows/delta-union-scheduled.yml")
-WORKFLOW_SHA256 = "c0a64dfc506fa4d2ef2f2a9204a5614caedc0d096077ad52c2258568be9d1b81"
-SOURCE = Path("go/cmd/projector/delta_union_live_test.go")
-PACKAGE = "github.com/eshu-hq/eshu/go/cmd/projector"
+WORKFLOW_SHA256 = "d069f82854cbaaba804c22f2d5375f43589cfcb928fdf52047e2d4f9300fe523"
+SOURCE = Path("go/cmd/ingester/delta_union_live_test.go")
+PACKAGE = "github.com/eshu-hq/eshu/go/cmd/ingester"
 TESTS = (
     "TestDeltaUnionProjectsFullTreeFromEmptyLive",
     "TestDeltaUnionBaseMissingRefusesWithoutPartialLive",
@@ -20,7 +20,7 @@ TESTS = (
 SELECTOR = "^(" + "|".join(TESTS) + ")$"
 PR_PATHS = (
     ".github/workflows/delta-union-scheduled.yml",
-    "go/cmd/projector/**", "go/internal/**", "go/pkg/**",
+    "go/cmd/ingester/**", "go/internal/**", "go/pkg/**",
     "go/go.mod", "go/go.sum", "scripts/ci/go-mod-download-retry.sh",
     "scripts/lib/delta_union_scheduled.py",
     "scripts/lib/live_tests_legacy_policy.py", "scripts/lib/live_tests_proof_dsn.py",
@@ -88,7 +88,7 @@ def verify(root: Path, workflow: str | None = None) -> None:
         "          ESHU_NEO4J_PASSWORD: change-me\n",
         "          ESHU_NEO4J_DATABASE: neo4j\n",
         "          set -euo pipefail\n",
-        f"          go test ./cmd/projector -run '{SELECTOR}' -json -race -count=1 -p 4 -timeout 12m | tee \"${{RUNNER_TEMP}}/delta-union.jsonl\"\n",
+        f"          go test ./cmd/ingester -run '{SELECTOR}' -json -race -count=1 -p 4 -timeout 12m | tee \"${{RUNNER_TEMP}}/delta-union.jsonl\"\n",
         '          python3 ../scripts/lib/delta_union_scheduled.py --events "${RUNNER_TEMP}/delta-union.jsonl"\n',
         "      - name: Record backend and checkout metadata\n",
         "      - name: Upload delta union events\n",
@@ -157,7 +157,7 @@ def verify(root: Path, workflow: str | None = None) -> None:
         "Run delta union proofs": (
             "          set -euo pipefail\n"
             "          started=${SECONDS}\n"
-            f"          go test ./cmd/projector -run '{SELECTOR}' -json -race -count=1 -p 4 -timeout 12m | tee \"${{RUNNER_TEMP}}/delta-union.jsonl\"\n"
+            f"          go test ./cmd/ingester -run '{SELECTOR}' -json -race -count=1 -p 4 -timeout 12m | tee \"${{RUNNER_TEMP}}/delta-union.jsonl\"\n"
             '          python3 ../scripts/lib/delta_union_scheduled.py --events "${RUNNER_TEMP}/delta-union.jsonl"\n'
             '          printf \'proof_wall_seconds=%s\\n\' "$((SECONDS-started))" >> "${RUNNER_TEMP}/delta-union-meta.txt"\n'
             "      # D2: retry wrapper hardens the upload against the transient\n"

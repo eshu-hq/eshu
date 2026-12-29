@@ -11,10 +11,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
+	"github.com/eshu-hq/eshu/go/internal/derivedplanner/alertplanner"
+	"github.com/eshu-hq/eshu/go/internal/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )

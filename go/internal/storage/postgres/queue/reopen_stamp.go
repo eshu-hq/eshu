@@ -6,7 +6,7 @@ package queuestore
 // OutstandingStatusesSQL is the single-sourced SQL list of fact_work_items
 // statuses that keep the queue from draining (#13218): pending, retrying,
 // claimed, and running. Both content search index drain predicates (the
-// localsupervisor deferred build and the contentsearch finalizer) probe
+// the retired local supervisor's deferred build and the contentsearch finalizer) probe
 // `status IN (` + OutstandingStatusesSQL + `)`, so terminal rows that will
 // never run again (failed, dead_letter, superseded) no longer hold the drain
 // open. It is SQL text, not a query: concatenate it inside an IN list. The

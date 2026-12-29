@@ -23,7 +23,7 @@ import (
 )
 
 // startMinimalPGWireServer accepts pgx startup, WriterSessionSQL, and
-// PingContext so OpenPostgres and OpenBoundedPostgres can be exercised
+// PingContext so OpenPostgres can be exercised
 // hermetically without a live database.
 func startMinimalPGWireServer(t *testing.T) (dsn string, writerSetSeen *atomic.Int64) {
 	t.Helper()
@@ -97,79 +97,6 @@ func startMinimalPGWireServer(t *testing.T) (dsn string, writerSetSeen *atomic.I
 	return "postgres://testuser@" + listener.Addr().String() + "/eshu?sslmode=disable&connect_timeout=5", &seen
 }
 
-func TestOpenBoundedPostgresBoundsDialErrorAndLogs(t *testing.T) {
-	t.Parallel()
-
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	getenv := func(key string) string {
-		switch key {
-		case "ESHU_POSTGRES_DSN":
-			return "postgres://alice:s3cret@127.0.0.1:1/appdb?sslmode=disable&connect_timeout=1"
-		case "ESHU_POSTGRES_PING_TIMEOUT":
-			return "150ms"
-		default:
-			return ""
-		}
-	}
-
-	db, err := OpenBoundedPostgres(context.Background(), getenv, logger)
-	if db != nil {
-		_ = db.Close()
-	}
-	if err == nil {
-		t.Fatal("OpenBoundedPostgres() error = nil, want dial failure")
-	}
-	if !strings.Contains(err.Error(), "postgres store unavailable") {
-		t.Fatalf("OpenBoundedPostgres() error = %q, want bounded %q", err.Error(), "postgres store unavailable")
-	}
-	for _, leaked := range []string{"alice", "s3cret", "appdb", "127.0.0.1", "user=", "database="} {
-		if strings.Contains(err.Error(), leaked) {
-			t.Errorf("OpenBoundedPostgres() error leaks %q: %q", leaked, err.Error())
-		}
-	}
-	var bounded *boundederr.Error
-	if !errors.As(err, &bounded) || bounded.Kind() != boundederr.KindUnavailable {
-		t.Errorf("errors.As(*boundederr.Error) = (%v), want KindUnavailable", bounded)
-	}
-	var connectErr *pgconn.ConnectError
-	if !errors.As(err, &connectErr) {
-		t.Error("errors.As(*pgconn.ConnectError) = false, want underlying connect error reachable")
-	}
-	for _, want := range []string{`"event_name":"postgres.store.error"`, `"failure_class":"unavailable"`, "user=alice"} {
-		if !strings.Contains(logs.String(), want) {
-			t.Errorf("operator log lacks %q:\n%s", want, logs.String())
-		}
-	}
-}
-
-func TestOpenBoundedPostgresRejectsRoleBoundaryBeforeDial(t *testing.T) {
-	t.Parallel()
-
-	for _, envKey := range []string{"ESHU_POSTGRES_ROLE_CONTRACT_JSON", "ESHU_POSTGRES_ROLE_BOUNDARY_REQUIRED"} {
-		t.Run(envKey, func(t *testing.T) {
-			t.Parallel()
-			getenv := func(key string) string {
-				switch key {
-				case envKey:
-					return "true"
-				case "ESHU_POSTGRES_DSN":
-					return "invalid-dsn"
-				default:
-					return ""
-				}
-			}
-			db, err := OpenBoundedPostgres(context.Background(), getenv, nil)
-			if db != nil {
-				_ = db.Close()
-			}
-			if err == nil || !strings.Contains(err.Error(), "OpenPostgresForWorkload") {
-				t.Fatalf("OpenBoundedPostgres() error = %v, want role boundary denial before dial", err)
-			}
-		})
-	}
-}
-
 func TestOpenPostgresWithConnectorPreservesRoleAttestorAndBoundsFailure(t *testing.T) {
 	t.Parallel()
 
@@ -222,10 +149,8 @@ func TestOpenPostgresWithConnectorPreservesRoleAttestorAndBoundsFailure(t *testi
 	}
 }
 
-// TestOpenPostgresStaysUnwrappedForCopyFromCallers pins the boundary between
-// shared OpenPostgres (which must expose *stdlib.Conn for bulk CopyFrom
-// callers) and core-api's OpenBoundedPostgres (which wraps connections with
-// boundederr).
+// TestOpenPostgresStaysUnwrappedForCopyFromCallers pins that shared
+// OpenPostgres exposes *stdlib.Conn for bulk CopyFrom callers.
 func TestOpenPostgresStaysUnwrappedForCopyFromCallers(t *testing.T) {
 	t.Parallel()
 
@@ -260,29 +185,7 @@ func TestOpenPostgresStaysUnwrappedForCopyFromCallers(t *testing.T) {
 		t.Fatal("OpenPostgres connection is not *stdlib.Conn; CopyFrom callers require an unwrapped pool")
 	}
 
-	boundedDB, err := OpenBoundedPostgres(context.Background(), getenv, nil)
-	if err != nil {
-		t.Fatalf("OpenBoundedPostgres() error = %v", err)
-	}
-	t.Cleanup(func() { _ = boundedDB.Close() })
-
-	boundedConn, err := boundedDB.Conn(context.Background())
-	if err != nil {
-		t.Fatalf("boundedDB.Conn() error = %v", err)
-	}
-	t.Cleanup(func() { _ = boundedConn.Close() })
-
-	var boundedIsStdlib bool
-	if err := boundedConn.Raw(func(raw any) error {
-		_, boundedIsStdlib = raw.(*stdlib.Conn)
-		return nil
-	}); err != nil {
-		t.Fatalf("boundedConn.Raw() error = %v", err)
-	}
-	if boundedIsStdlib {
-		t.Fatal("OpenBoundedPostgres connection is raw *stdlib.Conn; want boundederr-wrapped connection")
-	}
-	if seen.Load() < 2 {
-		t.Fatalf("writer connect hook ran %d times across two pools, want >= 2", seen.Load())
+	if seen.Load() < 1 {
+		t.Fatalf("writer connect hook ran %d times, want >= 1", seen.Load())
 	}
 }

@@ -214,7 +214,7 @@ cell_baseline_iam_can_assume() {
 	ifa_iam_can_assume_drive "baseline_iam_can_assume" "${bin_dir}" "${iam_can_assume_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "baseline-iam-can-assume: eshu-ifa drive (iam family) failed"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-baseline_iam_can_assume" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-baseline_iam_can_assume" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-baseline_iam_can_assume" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate baseline_iam_can_assume
 	assert_no_dead_letters baseline_iam_can_assume
@@ -238,7 +238,7 @@ cell_killworker_iam_can_assume() {
 	ifa_iam_can_assume_drive "killworkeriamcanassume" "${bin_dir}" "${iam_can_assume_cassette}" "${drive_workers}" "${log_dir}" \
 		|| die "kill-worker-after-claim-iam-can-assume: eshu-ifa drive (iam family) failed"
 	local projector_pid reducer_pid_prereq reducer_pid_before reducer_pid_after lock_holder_pid claimed_before
-	ifa_det_start_bg "${log_dir}" "projector-killworkeriamcanassume" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-killworkeriamcanassume" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	# iam_can_assume_materialization's reducer intent is created by the
 	# PROJECTOR, not ingestion. Wait for the row to exist (any status) before
 	# going further: without it there is nothing to make ready and nothing
@@ -314,7 +314,7 @@ cell_failgraphwrite_iam_can_assume() {
 	local fault_once_script projector_pid reducer_pid marker_rc
 	fault_once_script="${work_dir}/fault-once-then-succeed-iam-can-assume.json"
 	ifa_fault_write_once_script "${fault_once_script}" "${iam_can_assume_edge_operation_match}" "queue-retry"
-	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteiamcanassume" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-failgraphwriteiamcanassume" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-failgraphwriteiamcanassume" reducer_pid \
 		env "ESHU_IFA_FAULT_SCRIPT=${fault_once_script}" "${tagged_bin_dir}/eshu-reducer"
 	run_drain_gate failgraphwriteiamcanassume

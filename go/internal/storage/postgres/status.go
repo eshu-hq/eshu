@@ -221,11 +221,6 @@ func (s StatusStore) ReadStatusSnapshotFiltered(
 	if err = done(err); err != nil {
 		return statuspkg.RawSnapshot{}, err
 	}
-	q, done = s.read(ctx, statusReadAWSFreshness)
-	awsFreshness, err := readAWSFreshnessSnapshot(ctx, q, asOf.UTC())
-	if err = done(err); err != nil {
-		return statuspkg.RawSnapshot{}, err
-	}
 	q, done = s.read(ctx, statusReadInfraInventory)
 	infraInventory, err := readInfraInventoryStatus(ctx, q, asOf.UTC())
 	if err = done(err); err != nil {
@@ -278,7 +273,6 @@ func (s StatusStore) ReadStatusSnapshotFiltered(
 		Coordinator:                    coordinatorSnapshot,
 		RegistryCollectors:             registryCollectors,
 		AWSCloudScans:                  awsCloudScans,
-		AWSFreshness:                   awsFreshness,
 		InfraInventory:                 infraInventory,
 		VulnerabilitySources:           vulnerabilitySources,
 		CollectorFactEvidence:          collectorFactEvidence,

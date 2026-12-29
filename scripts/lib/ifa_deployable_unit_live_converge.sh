@@ -232,7 +232,7 @@ ifa_deployable_unit_live_drain() {
 		pre_flag=(-drain-allow-readiness-deferred)
 	fi
 	printf '\n=== deployable_unit_edges (%s): drain projector + reducer ===\n' "${label}"
-	ifa_det_start_bg "${log_dir}" "projector-deployable-unit-${label}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-deployable-unit-${label}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	if [[ "${label}" == "pre" ]]; then
 		ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-deployable-unit-${label}" reducer_pid "${bin_dir}/eshu-reducer"
 	else
@@ -314,7 +314,7 @@ ifa_deployable_unit_live_run_incremental_default_cell() {
 	ifa_deployable_unit_live_drive "${bin_dir}" "${cassette}" "${log_dir}" || return 1
 
 	printf '\n=== deployable_unit_edges (incremental-default): drain projector + production-default reducer ===\n'
-	ifa_det_start_bg "${log_dir}" "projector-deployable-unit-incremental-default" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-deployable-unit-incremental-default" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-deployable-unit-incremental-default" reducer_pid "${bin_dir}/eshu-reducer"
 	if ! "${bin_dir}/eshu-golden-corpus-gate" \
 		-phase=drains \

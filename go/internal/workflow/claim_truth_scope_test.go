@@ -22,7 +22,7 @@ import (
 //   - the moving leaf (go/internal/workflow; go/cmd/workflow-coordinator
 //     was removed under #8875 when the service moved to the satellite)
 //     emits no facts: zero production imports of the facts packages;
-//   - coordinator planners use the facts package as a deterministic
+//   - the relocated former-coordinator planners use the facts package as a deterministic
 //     identity function only (facts.StableID for workflow generation IDs);
 //     no production file constructs a fact envelope or writes fact records;
 //   - no reducer projection or graph builder reads workflow state; the
@@ -122,8 +122,36 @@ func TestClaimPathEmitsNoFacts(t *testing.T) {
 	}
 }
 
+// formerCoordinatorRoots lists the package trees that lived under
+// go/internal/coordinator before the Wave 2 pure-Go core excision retired
+// that namespace. The truth-scope census keeps scanning exactly those trees
+// at their new homes.
+var formerCoordinatorRoots = []string{
+	"go/internal/cicd",
+	"go/internal/component/activation",
+	"go/internal/component/extension",
+	"go/internal/derivedplanner/alertplanner",
+	"go/internal/derivedplanner/contract",
+	"go/internal/derivedplanner/vulnerabilityintel",
+	"go/internal/freshness",
+	"go/internal/reachability",
+	"go/internal/schedule",
+}
+
+func formerCoordinatorGoFiles(t *testing.T, root string) []string {
+	t.Helper()
+	var files []string
+	for _, dir := range formerCoordinatorRoots {
+		files = append(files, truthScopeGoFiles(t, root, dir)...)
+	}
+	if len(files) == 0 {
+		t.Fatal("former-coordinator census found no Go files; the relocated roots are wrong")
+	}
+	return files
+}
+
 // TestCoordinatorFactsUsageIsIdentityOnly guards the planner half of the
-// verdict: coordinator production code may mint deterministic workflow
+// verdict: former-coordinator production code may mint deterministic workflow
 // generation IDs via facts.StableID, but must not construct fact values.
 // Any other selector on the facts package fails this test.
 func TestCoordinatorFactsUsageIsIdentityOnly(t *testing.T) {
@@ -132,7 +160,7 @@ func TestCoordinatorFactsUsageIsIdentityOnly(t *testing.T) {
 	root := truthScopeRepoRoot(t)
 	fset := token.NewFileSet()
 	var violations []string
-	for _, rel := range truthScopeGoFiles(t, root, "go/internal/coordinator") {
+	for _, rel := range formerCoordinatorGoFiles(t, root) {
 		f, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, 0)
 		if err != nil {
 			t.Fatalf("parse %s: %v", rel, err)
@@ -169,12 +197,12 @@ func TestCoordinatorFactsUsageIsIdentityOnly(t *testing.T) {
 		})
 	}
 	if len(violations) != 0 {
-		t.Errorf("coordinator gained fact-content coupling (StableID-only rule broken):\n%s", strings.Join(violations, "\n"))
+		t.Errorf("former-coordinator planners gained fact-content coupling (StableID-only rule broken):\n%s", strings.Join(violations, "\n"))
 	}
 }
 
-// TestCoordinatorImportsNoFactPersistence guards the coordinator half of
-// the no-emission verdict: go/internal/coordinator production code must
+// TestCoordinatorImportsNoFactPersistence guards the planner half of
+// the no-emission verdict: former-coordinator production code must
 // not import fact-definition or fact-persistence packages (factschema,
 // storage/postgres/facts). The facts package itself is governed by
 // TestCoordinatorFactsUsageIsIdentityOnly; this test closes the sibling
@@ -190,7 +218,7 @@ func TestCoordinatorImportsNoFactPersistence(t *testing.T) {
 
 	fset := token.NewFileSet()
 	var violations []string
-	for _, rel := range truthScopeGoFiles(t, root, "go/internal/coordinator") {
+	for _, rel := range formerCoordinatorGoFiles(t, root) {
 		abs := filepath.Join(root, rel)
 		f, err := parser.ParseFile(fset, abs, nil, parser.ImportsOnly)
 		if err != nil {
@@ -205,7 +233,7 @@ func TestCoordinatorImportsNoFactPersistence(t *testing.T) {
 			}
 		}
 		// No direct SQL writes either: a fact_records reference in
-		// coordinator source fails this test even with no new import.
+		// former-coordinator source fails this test even with no new import.
 		src, err := os.ReadFile(abs)
 		if err != nil {
 			t.Fatalf("read %s: %v", rel, err)

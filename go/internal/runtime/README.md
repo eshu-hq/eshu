@@ -112,13 +112,6 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
   (`PostgresConfig.DeadClient`, `ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT`), and each
   pool open logs `postgres.session.dead_client_bound`; see
   `storage/postgres/deadclient`.
-- `OpenBoundedPostgres(ctx, getenv, logger)` — opens, tunes via
-  `ConfigurePostgresPool`, and pings a Postgres pool whose connector is wrapped
-  with `boundederr.NewConnector` (preserving the derive-aware writer connect
-  hooks while bounding driver error text for OTel spans and HTTP responses,
-  ). Used by serving binaries such as `cmd/core-api` that never assert
-  `*stdlib.Conn` for bulk `CopyFrom`; rejects a configured role contract before
-  connecting
 - `OpenPostgresForWorkload` / `OpenPostgresForWorkloadWithSessionHooks` — bind a
   compiled workload and writer, control, bootstrap, or advisory producer route to the protected
   database contract on each physical connection before hooks or application

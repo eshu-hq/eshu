@@ -21,7 +21,7 @@ var ErrBootstrapCredentialNotFound = errors.New("identity bootstrap credential n
 // BootstrapAdminTenantID and BootstrapAdminWorkspaceID are the fixed
 // (tenant_id, workspace_id) slot the bootstrap admin always occupies. Eshu's
 // self-hosted deployment model is single-tenant, so there is no
-// per-deployment override; both go/cmd/core-api (seeding) and
+// per-deployment override; both the eshu-api satellite (seeding) and
 // go/cmd/eshu (the `eshu admin initial-credential`/`reset-initial-credential`
 // CLI) import
 // these from here rather than each hard-coding the literal, so the two
@@ -96,26 +96,6 @@ type ResetBootstrapCredentialInput struct {
 	ResetAt          time.Time
 }
 
-// HasBootstrappedLocalIdentity reports whether any local identity already
-// exists. It is a cheap, lock-free read used only to let a caller skip
-// redundant crypto work (bcrypt hashing, AES-GCM sealing) before attempting a
-// bootstrap seed on a restart; it is never the correctness boundary for "was
-// seeding already done" — BootstrapLocalIdentity's and
-// GenerateBootstrapAdminWithCredential's own pg_advisory_xact_lock(3455)
-// check-then-insert is. A benign race between this read and a concurrent
-// replica's bootstrap attempt is harmless: the atomic method's own
-// check-then-insert still applies.
-func (s *IdentitySubjectStore) HasBootstrappedLocalIdentity(ctx context.Context) (bool, error) {
-	if s.database == nil {
-		return false, errors.New("identity subject store database is required")
-	}
-	count, err := countExistingLocalIdentityUsers(ctx, s.database)
-	if err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
 // GenerateBootstrapCredential idempotently inserts the sealed one-time admin
 // credential envelope for one (tenant, workspace), guarded by
 // pg_advisory_xact_lock(3456) (3455 is BootstrapLocalIdentity's own
@@ -157,67 +137,6 @@ func (s *IdentitySubjectStore) GenerateBootstrapCredential(
 	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit generate bootstrap credential: %w", err)
-	}
-	committed = true
-	return inserted, nil
-}
-
-// GenerateBootstrapAdminWithCredential atomically creates the first local
-// owner/admin identity (BootstrapLocalIdentity's own check-then-insert
-// semantics, pg_advisory_xact_lock(3455)) AND seals its one-time generated
-// credential envelope (pg_advisory_xact_lock(3456)) in the SAME transaction.
-// This is the crash-safe composition ESHU_AUTH_BOOTSTRAP_MODE=generated must
-// use: taking both locks in the same session in a fixed order (3455 then
-// 3456) is safe — deadlock only becomes possible when two DIFFERENT
-// transactions each hold one lock and block waiting for the other, which
-// cannot happen here since one session acquires both. A process crash
-// between "identity created" and "credential sealed" would otherwise strand
-// an admin identity with no retrievable credential and no reset path
-// (ResetBootstrapCredential requires a pre-existing credential row); doing
-// both writes in one transaction means a crash before commit leaves neither
-// write applied, and a clean restart retries the whole thing with a fresh
-// generated password.
-func (s *IdentitySubjectStore) GenerateBootstrapAdminWithCredential(
-	ctx context.Context,
-	identity LocalIdentityBootstrapRecord,
-	seal BootstrapCredentialSeal,
-) (bool, error) {
-	identity = normalizeBootstrapRecord(identity)
-	if err := validateBootstrapRecord(identity); err != nil {
-		return false, err
-	}
-
-	tx, err := s.beginLocalIdentityTx(ctx)
-	if err != nil {
-		return false, err
-	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
-
-	if _, err := tx.ExecContext(ctx, localIdentityBootstrapLockQuery); err != nil {
-		return false, fmt.Errorf("lock local identity bootstrap: %w", err)
-	}
-	count, err := countExistingLocalIdentityUsers(ctx, tx)
-	if err != nil {
-		return false, err
-	}
-	if count > 0 {
-		return false, ErrLocalIdentityBootstrapCompleted
-	}
-	if err := insertBootstrapLocalIdentity(ctx, tx, identity); err != nil {
-		return false, err
-	}
-
-	inserted, err := insertBootstrapCredentialInTx(ctx, tx, seal)
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit generate bootstrap admin with credential: %w", err)
 	}
 	committed = true
 	return inserted, nil
@@ -287,46 +206,6 @@ func (s *IdentitySubjectStore) SelectBootstrapCredential(
 		return OpenableBootstrapCredential{}, false, fmt.Errorf("select bootstrap credential: %w", err)
 	}
 	return out, true, rows.Err()
-}
-
-// ConsumeBootstrapCredential destroys the retrievable ciphertext for one
-// (tenant, workspace, subject) on the bootstrap subject's first successful
-// local login, clearing sealed_credential and setting consumed_at.
-// subject_id_hash scopes the update so a different subject's login never
-// accidentally consumes another subject's still-pending bootstrap envelope.
-// consumed is true only when this call performed the transition; repeat
-// calls (already consumed, or no matching row for this tenant/workspace/
-// subject) are a no-op returning consumed=false with no error, so a
-// login path can call this unconditionally on every successful login
-// without special-casing the non-bootstrap case.
-func (s *IdentitySubjectStore) ConsumeBootstrapCredential(
-	ctx context.Context,
-	tenantID, workspaceID, subjectIDHash string,
-	consumedAt time.Time,
-) (bool, error) {
-	if s.database == nil {
-		return false, errors.New("identity subject store database is required")
-	}
-	tenantID = strings.TrimSpace(tenantID)
-	workspaceID = strings.TrimSpace(workspaceID)
-	subjectIDHash = strings.TrimSpace(subjectIDHash)
-	if tenantID == "" || workspaceID == "" || subjectIDHash == "" {
-		return false, nil
-	}
-	if consumedAt.IsZero() {
-		consumedAt = time.Now().UTC()
-	} else {
-		consumedAt = consumedAt.UTC()
-	}
-	result, err := s.database.ExecContext(ctx, consumeBootstrapCredentialQuery, tenantID, workspaceID, subjectIDHash, consumedAt)
-	if err != nil {
-		return false, fmt.Errorf("consume bootstrap credential: %w", err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("consume bootstrap credential: %w", err)
-	}
-	return affected > 0, nil
 }
 
 // ResetBootstrapCredential atomically regenerates and re-seals the bootstrap

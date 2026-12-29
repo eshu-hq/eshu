@@ -9,7 +9,7 @@ golden_documentation_scope_id="documentation-source:golden-verifier"
 
 seed_golden_documentation_fixture() {
 	local output="${log_dir}/documentation-verifier.json"
-	"${bin_dir}/eshu-eshu" docs verify \
+	"${bin_dir}/eshu-eshu-admin" docs verify \
 		"${repo_root}/testdata/golden/documentation-positive.md" \
 		--limit 1 --image-truth local --persist \
 		--scope "${golden_documentation_scope_id}" --repo orders-api --json \
@@ -154,7 +154,7 @@ golden_documentation_run_proof() {
 	phase_graph_query_excluded_starts+=("$(date +%s)")
 	bash "${repo_root}/scripts/test-golden-documentation-section-reseed.sh" || die "documentation section reseed regression failed"
 	seed_golden_documentation_fixture
-	start_bg projector-documentation projector_pid "${bin_dir}/eshu-projector"
+	start_bg projector-documentation projector_pid "${bin_dir}/eshu-ingester" --role=project
 	start_bg reducer-documentation reducer_pid "${bin_dir}/eshu-reducer"
 	if ! "${bin_dir}/eshu-golden-corpus-gate" \
 		-phase=drains \

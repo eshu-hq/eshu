@@ -227,8 +227,8 @@ func TestStatusStoreReadRawSnapshot(t *testing.T) {
 	// enabled collector instance exists; this fixture has none
 	// (TestReadCoordinatorSnapshotIncludesTerminalFailures pins the read when
 	// one does).
-	if len(queryer.queries) != 29 {
-		t.Fatalf("QueryContext() call count = %d, want 29", len(queryer.queries))
+	if len(queryer.queries) != 27 {
+		t.Fatalf("QueryContext() call count = %d, want 27", len(queryer.queries))
 	}
 	for _, want := range []string{
 		"FROM ingestion_scopes",
@@ -242,7 +242,6 @@ func TestStatusStoreReadRawSnapshot(t *testing.T) {
 		"failure_details",
 		"claim_ecosystem",
 		"FROM aws_scan_status",
-		"FROM aws_freshness_triggers",
 		"recent_failed_runs",
 		"workflow_collector_backpressure",
 		"last_failure_class",
@@ -379,12 +378,6 @@ func (q *fakeQueryer) QueryContext(_ context.Context, query string, args ...any)
 	if len(q.responses) == 0 {
 		if isWorkflowCoordinatorStatusQuery(query) {
 			return &fakeRows{}, nil
-		}
-		if query == awsFreshnessStatusCountsQuery {
-			return &fakeRows{}, nil
-		}
-		if query == awsFreshnessQueuedBacklogQuery {
-			return &fakeRows{rows: [][]any{{float64(0), int64(0)}}}, nil
 		}
 		if isInfraInventoryStatusQuery(query) {
 			return &fakeRows{rows: [][]any{{int64(0), float64(0)}}}, nil

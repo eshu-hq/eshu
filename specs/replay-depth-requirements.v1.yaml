@@ -348,7 +348,7 @@ exemptions:
   # (go/cmd/collector-vulnerability-intelligence,
   # go/internal/collector/vulnerabilityintelligence) and its
   # injected-timeout fault case are deleted, and the coordinator
-  # (go/internal/coordinator/vulnerability) plans work without resolving
+  # (go/internal/derivedplanner/vulnerabilityintel) plans work without resolving
   # credentials or contacting the sources, so no in-tree network boundary
   # remains for a fault scenario to bound. Baseline replay still covers
   # the surface
@@ -440,7 +440,7 @@ exemptions:
   # producer (go/cmd/collector-security-alerts,
   # go/internal/collector/securityalerts) and its injected-timeout fault
   # case are deleted, and the coordinator
-  # (go/internal/coordinator/security/alert) plans work without resolving
+  # (go/internal/derivedplanner/alertplanner) plans work without resolving
   # credentials or contacting the provider, so no in-tree network
   # boundary remains for a fault scenario to bound. Baseline replay still
   # covers the surface

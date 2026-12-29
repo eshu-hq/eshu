@@ -9,7 +9,7 @@
 // derive_from_go_modules (skipping non-Go-reachability and static
 // scanner_worker instances cleanly), reads one bounded rotation page of git
 // repositories from core PostgreSQL without querying workflow_runs, plans
-// work items through internal/coordinator/reachability, and hands the
+// work items through internal/reachability, and hands the
 // resulting PlannedRun to derivedplanner.Service for replay-safe open-run
 // deduplication and workflow.v1 admission.
 //

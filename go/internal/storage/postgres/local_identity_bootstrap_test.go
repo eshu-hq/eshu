@@ -224,3 +224,31 @@ func TestBootstrapLocalIdentityCountsOnlyLocalCredentialUsers(t *testing.T) {
 		t.Fatalf("bootstrap count query = %s, want local credential join", got)
 	}
 }
+
+func completeBootstrapRecord() LocalIdentityBootstrapRecord {
+	now := time.Date(2026, 6, 22, 12, 10, 0, 0, time.UTC)
+	return LocalIdentityBootstrapRecord{
+		TenantID:               "tenant_local",
+		WorkspaceID:            "workspace_local",
+		UserID:                 "user_owner",
+		SubjectIDHash:          "sha256:owner-subject",
+		PasswordHash:           "bcrypt:owner-password-hash",
+		PasswordAlgorithm:      "bcrypt",
+		PasswordParametersHash: "sha256:bcrypt-cost",
+		MFAFactorID:            "mfa_owner",
+		MFAFactorKind:          "recovery_code",
+		MFACredentialHandle:    "handle:owner-mfa",
+		RecoveryCodeHashes:     []string{"sha256:recovery-a"},
+		PolicyRevisionHash:     "sha256:policy",
+		CreatedAt:              now,
+	}
+}
+
+func fakeExecsContainQuery(execs []fakeExecCall, want string) bool {
+	for _, exec := range execs {
+		if strings.Contains(exec.query, want) {
+			return true
+		}
+	}
+	return false
+}

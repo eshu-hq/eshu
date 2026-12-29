@@ -20,7 +20,7 @@ mkdir -p "$package_dir"
 cp -R "$source_dir"/. "$package_dir"/
 
 run_eshu() {
-  go -C "$repo_root/go" run ./cmd/eshu "$@"
+  go -C "$repo_root/go" run ./cmd/eshu-admin "$@"
 }
 
 go -C "$package_dir" test ./...

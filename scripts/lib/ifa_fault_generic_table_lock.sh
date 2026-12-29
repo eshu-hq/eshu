@@ -137,7 +137,7 @@ _ifa_generic_table_lock_precheck() {
 	fresh_stack "${precheck_cell}"
 	drive_all_cassettes "${precheck_cell}"
 	local projector_pid reducer_pid
-	ifa_det_start_bg "${log_dir}" "projector-${precheck_cell}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-${precheck_cell}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	ifa_det_start_bg "${log_dir}" "reducer-${precheck_cell}" reducer_pid "${bin_dir}/eshu-reducer"
 	run_drain_gate "${precheck_cell}"
 	if ! _ifa_generic_require_table_domain_written "${family}" "${table}" "${domain}"; then

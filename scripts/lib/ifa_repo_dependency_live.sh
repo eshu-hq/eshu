@@ -72,7 +72,7 @@ ifa_repo_dependency_live_drain() {
 	if [[ "${label}" == "pre" ]]; then
 		pre_flag=(-drain-allow-readiness-deferred)
 	fi
-	ifa_det_start_bg "${log_dir}" "projector-repo-dependency-${label}" projector_pid "${bin_dir}/eshu-projector"
+	ifa_det_start_bg "${log_dir}" "projector-repo-dependency-${label}" projector_pid "${bin_dir}/eshu-ingester" --role=project
 	if [[ "${label}" == "pre" ]]; then
 		ifa_det_start_pre_maintenance_reducer "${log_dir}" "reducer-repo-dependency-${label}" reducer_pid "${bin_dir}/eshu-reducer"
 	else

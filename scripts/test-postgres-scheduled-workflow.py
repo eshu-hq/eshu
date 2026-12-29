@@ -331,15 +331,12 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
 
 
 class DeclarativeAuthWorkflowTests(unittest.TestCase):
-    """The declarative_auth group runs in the bulk leg, DB created first."""
+    """The declarative_auth group retired with go/internal/auth/declarative."""
 
-    def test_declarative_auth_steps_in_bulk_leg_create_before_run(self) -> None:
+    def test_declarative_auth_steps_retired_from_bulk_leg(self) -> None:
         steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
-        create = "Create fresh declarative_auth database"
-        run = "Run declarative_auth proofs"
-        self.assertIn(create, steps)
-        self.assertIn(run, steps)
-        self.assertLess(steps.index(create), steps.index(run))
+        self.assertNotIn("Create fresh declarative_auth database", steps)
+        self.assertNotIn("Run declarative_auth proofs", steps)
 
 
 if __name__ == "__main__":

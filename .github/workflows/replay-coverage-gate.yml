@@ -27,7 +27,7 @@ on:
     branches: [ main ]
     paths:
       - go/cmd/replay-coverage-gate/**
-      - go/cmd/eshu/**
+      - go/cmd/eshu-admin/**
       - go/internal/cli/**
       - go/internal/replaycoverage/**
       - go/internal/cigates/**

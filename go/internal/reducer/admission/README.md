@@ -66,10 +66,6 @@ with a debug record; they are never silent and never throttle.
 - A high-water timeout after partial admission returns the retryable
   admission error with the admitted count applied; enqueue is idempotent
   on the reducer queue conflict key.
-- `ProjectorAdmissionIntentWriter` is the standalone projector's
-  constructor: the global marks default to 0 there (the projector never
-  ran the global gate), so only an explicit env mark enables it and the
-  per-source leg alone never does.
 - Poll cadence: when every deferred group is `source_behind` the wait is
   max(PollInterval, the earliest verdict RetryAfter), capped by what
   remains of MaxWait (`pollDelay`). A round with any global reason sleeps

@@ -1002,6 +1002,8 @@ var migrationShippedChecksums = map[string]string{
 	"557_crossplane_composition_targets.sql": "7f2ab5f33b935665aff6ff225ae71efad09a75a0a47dac409f3514f9660131e3",
 	// Reducer-derived owning repository for live Kubernetes objects (#13488).
 	"558_kubernetes_live_object_ownership_current.sql": "b992ddec0c3868ab3cc357a3f86bee4784036de2b29003f79b5dbb3447861938",
+	// Drops the four retired webhook trigger tables (seam 6 excision).
+	"559_drop_retired_webhook_trigger_tables.sql": "35bbf0be16e345996864a2931b8a3edfc1d3bfb182d01f4406564230edaeffa0",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

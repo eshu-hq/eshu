@@ -259,12 +259,12 @@ golden_corpus_assert_pinned_fixtures "${corpus_dir}" die
 
 log "build host binaries"
 build_bin bootstrap-index
-build_bin projector
+build_bin ingester
 build_bin reducer
 build_query_shell
 build_bin mcp-server
 build_bin golden-corpus-gate; build_bin ifa # ifa: #10880 PR-C2 winners resweep (impact-digest -resweep) before query truth
-build_bin eshu; build_bin collector-git # collector-git: #10022 delta-reader leg
+build_bin eshu-admin # ingester (built above) serves the #10022 delta-reader leg via --role=collect
 build_bin mock-prometheus-mimir
 build_bin mock-openai-compatible
 for spec in "${collector_specs[@]}"; do build_bin "${spec%%:*}"; done
@@ -308,7 +308,7 @@ phase_collect_end="$(date +%s)"
 phase_first_drain_start="${phase_collect_end}"
 
 log "drain projector + reducer — first pass (background; gate polls to terminal)"
-start_bg projector projector_pid "${bin_dir}/eshu-projector"
+start_bg projector projector_pid "${bin_dir}/eshu-ingester" --role=project
 start_bg reducer reducer_pid "${bin_dir}/eshu-reducer"
 
 # First drain: let the reducer reach terminal. This produces the cross-scope

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
-	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
+	"github.com/eshu-hq/eshu/go/internal/freshness/gcp"
+	"github.com/eshu-hq/eshu/go/internal/freshness/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
