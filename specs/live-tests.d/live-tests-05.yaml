@@ -44,6 +44,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/cross_scope_completion_queue_lifecycle_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "Verified daily PostgreSQL ACK and completion proof"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cross_scope_completion_scale_postgres_live_test.go
     tag: ~
     class: scheduled
@@ -94,10 +99,6 @@ tests:
     reason: "#11734 disposable PostgreSQL proof that the delta-union ACTIVE facts read is bounded in SQL at the 500k fact-row cap and fails closed past it; runs in PR-triggered postgres-scheduled disposable_storage group"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/documentation_facts_write_index_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/documentation_findings_index_restart_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
@@ -209,10 +210,6 @@ tests:
     tag: integration
     class: scheduled
     reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/storage/postgres/facts_active_container_image_identity_warnings_index_lifecycle_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/postgres/facts_active_supply_chain_impact_file_kind_gate_live_test.go
     tag: ~
     class: scheduled
@@ -487,8 +484,3 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "linuxdynasty: postgres-scheduled disposable_storage tracked migration and concurrent writer proof; explicit disposable PostgreSQL admin fixture"
-    runner: postgres-scheduled

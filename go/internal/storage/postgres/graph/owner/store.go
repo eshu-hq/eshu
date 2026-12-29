@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	graphNodeOwnerDefinitionName = "graph_node_owner"
-	graphNodeOwnerBatchColumns   = 4
+	graphNodeOwnerBatchColumns = 4
 	// graphNodeOwnerAdvisoryPrefix namespaces the per-uid transaction-scoped
 	// advisory lock keys so they never collide with another subsystem's
 	// advisory locks (e.g. package registry identity).
@@ -97,9 +96,9 @@ func NewGraphNodeOwnerStore() GraphNodeOwnerStore {
 	return GraphNodeOwnerStore{}
 }
 
-// EnsureSchema applies the graph_node_owner DDL from the embedded migration so
-// tests and local flows can create the table without the full bootstrap. The
-// migration file is the single source of truth for the DDL.
+// EnsureSchema applies the graph_node_owner DDL from the embedded v1
+// baseline so tests and local flows can create the table without the full
+// bootstrap. The baseline is the single source of truth for the DDL.
 func (GraphNodeOwnerStore) EnsureSchema(ctx context.Context, ex db.Executor) error {
 	if ex == nil {
 		return fmt.Errorf("graph node owner store executor is required")
@@ -114,8 +113,10 @@ func (GraphNodeOwnerStore) EnsureSchema(ctx context.Context, ex db.Executor) err
 	return nil
 }
 
-// GraphNodeOwnerSchemaSQL returns the embedded migration DDL for the
-// graph_node_owner table, so the store never drifts from the migration.
+// GraphNodeOwnerSchemaSQL returns the graph_node_owner DDL extracted from
+// the embedded v1 baseline (001_baseline.sql): the CREATE TABLE statement
+// plus its idempotent primary-key DO block, so the store never drifts from
+// the baseline and the ON CONFLICT (uid) upsert has its unique index.
 //
 // Exported so the root #6693 SPLIT test
 // (postgres.TestGraphNodeOwnerSchemaSQLMatchesMigration) can assert on the
@@ -123,11 +124,32 @@ func (GraphNodeOwnerStore) EnsureSchema(ctx context.Context, ex db.Executor) err
 // package-registry-identity lock comparisons.
 func GraphNodeOwnerSchemaSQL() (string, error) {
 	for _, def := range migrations.BootstrapDefinitions() {
-		if def.Name == graphNodeOwnerDefinitionName {
-			return def.SQL, nil
+		if def.Path != migrations.BaselinePath {
+			continue
 		}
+		createStart := strings.Index(def.SQL, "CREATE TABLE IF NOT EXISTS graph_node_owner (")
+		if createStart < 0 {
+			return "", fmt.Errorf("graph_node_owner table definition not found in 001 baseline")
+		}
+		createEnd := strings.Index(def.SQL[createStart:], "\n);\n")
+		if createEnd < 0 {
+			return "", fmt.Errorf("graph_node_owner table definition unterminated in 001 baseline")
+		}
+		createStmt := def.SQL[createStart : createStart+createEnd+len("\n);")]
+		pkHead := "DO $baseline_guard$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint " +
+			"WHERE conname = 'graph_node_owner_pkey' AND conrelid = 'graph_node_owner'::regclass)"
+		pkStart := strings.Index(def.SQL, pkHead)
+		if pkStart < 0 {
+			return "", fmt.Errorf("graph_node_owner primary key block not found in 001 baseline")
+		}
+		pkEnd := strings.Index(def.SQL[pkStart:], "$baseline_guard$;")
+		if pkEnd < 0 {
+			return "", fmt.Errorf("graph_node_owner primary key block unterminated in 001 baseline")
+		}
+		pkBlock := def.SQL[pkStart : pkStart+pkEnd+len("$baseline_guard$;")]
+		return createStmt + "\n" + pkBlock + "\n", nil
 	}
-	return "", fmt.Errorf("graph node owner migration %q not found in bootstrap definitions", graphNodeOwnerDefinitionName)
+	return "", fmt.Errorf("001 baseline not found in bootstrap definitions")
 }
 
 // ResolveOwnedUIDs runs the #5007 per-uid critical section against tx: it

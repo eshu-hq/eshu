@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,13 +61,7 @@ ORDER BY 1, 2`)
 // fenceMigrationSQL returns the embedded migration 186.
 func fenceMigrationSQL(t *testing.T) string {
 	t.Helper()
-	for _, def := range migrations.BootstrapDefinitions() {
-		if def.Name == "content_files_version_fence" {
-			return def.SQL
-		}
-	}
-	t.Fatal("migration content_files_version_fence not found")
-	return ""
+	return baselineSQLForTest()
 }
 
 // wantMissing asserts CheckFence refuses with exactly want missing.
@@ -164,3 +159,23 @@ func TestCheckFenceReportsAnUnmigratedDatabaseAsMissingLive(t *testing.T) {
 		}
 	}
 }
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.
+
+// containsSQLForTest is strings.Contains over case/whitespace-normalized
+// SQL (baseline dump form differs from migration-era form in casing and
+// line wrapping, which presence assertions should not pin).

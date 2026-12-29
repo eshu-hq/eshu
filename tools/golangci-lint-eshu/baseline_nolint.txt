@@ -80,7 +80,6 @@ internal/storage/postgres/identity_local_mfa_status_test.go TestIdentitySubjectS
 internal/storage/postgres/identity_provider_config_live_test.go TestProviderConfigConcurrentUpdateAndEnableAgainstRealPostgresRowLock:errorlint:ac3d3325a3b5
 internal/storage/postgres/reducer_claim_partition_proof_test.go <file>:gosec:dc06783b95e9
 internal/storage/postgres/reducer_queue_batch_gate_undrained_set_test.go TestClaimGateAndCheckpointShareOneUndrainedSet:gocritic:0598fcbb2c9b
-internal/storage/postgres/schema_fact_records_sbom_test.go TestBootstrapDefinitionsIncludeSBOMAttestationAttachmentFactIndexes:gocritic:422aeba73e18
 internal/telemetry/instruments_test.go <file>:filelength:32f2962d6317
 internal/testutil/logging/capture.go Buffer.Write:wrapcheck:06472f43b0e7
 tools/cmd/fact-kind-registry/main_test.go writeTestFile:gosec:b74ea40be4f3

@@ -65,14 +65,6 @@
       "TestFactRecordsCoreReaderPruningAndRetentionProbeLive"
     ]
   },
-  "go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestFactRecordsDomainFamilyNotNullLive",
-      "TestFactRecordsDomainFamilyUpgradeDeferralAndCTIDBackfillLive"
-    ]
-  },
   "go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -86,6 +78,13 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestFactRecordsKeysetIndexLifecycleAndSeekLive"
+    ]
+  },
+  "go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive"
     ]
   },
   "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
@@ -137,11 +136,11 @@
       "TestCloudInventoryTFStateOriginsLive"
     ]
   },
-  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go": {
+  "go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
+      "TestOwnedPackageTargetsDomainFamilyPruningLive"
     ]
   },
   "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_live_test.go": {
@@ -165,6 +164,13 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget"
+    ]
+  },
+  "go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go": {
+    "group": "readiness_a",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReducerQueueZeroRefreshIntentLive"
     ]
   },
   "go/internal/storage/postgres/relationship_backstop_live_test.go": {
@@ -227,11 +233,11 @@
       "TestTerraformStateRecentWarningsIndexPlanAndEquivalenceLive"
     ]
   },
-  "go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go": {
+  "go/internal/storage/postgres/supply_chain_impact_asset_dirty_triggers_consumer_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestReducerQueueZeroRefreshIntentLive"
+      "TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive"
     ]
   },
   "go/internal/storage/postgres/transient_carry_for_share_live_test.go": {
@@ -242,19 +248,11 @@
       "TestAWSCarryForwardVerifyWaitsOnUncommittedSourceChangeLive"
     ]
   },
-  "go/internal/storage/postgres/fact_records_stop_write_backfill_live_test.go": {
+  "go/internal/storage/postgres/active_generation_index_bench_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestFactRecordsStopWriteTriggersAllowDomainFamilyBackfillLive",
-      "TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive"
-    ]
-  },
-  "go/internal/storage/postgres/owned_package_targets_domain_family_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestOwnedPackageTargetsDomainFamilyPruningLive"
+      "TestStatusActiveFactWorkItemsCTEUsesGenerationIndex"
     ]
   }
 }

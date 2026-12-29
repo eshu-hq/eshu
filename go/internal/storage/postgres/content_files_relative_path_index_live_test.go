@@ -12,12 +12,125 @@ import (
 	"testing"
 )
 
+// relativePathLifecycle135SQL is the frozen pre-squash 135 lifecycle
+// statement, re-applied verbatim below (Wave 2A folded 135 into the
+// baseline; the malformed-index proof needs the shipped bytes).
+const relativePathLifecycle135SQL = `CREATE OR REPLACE FUNCTION eshu_content_substring_indexes_valid()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+PARALLEL SAFE
+AS $function$
+SELECT
+  EXISTS (
+    SELECT 1
+    FROM pg_index AS index_state
+    JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
+    JOIN pg_class AS table_relation ON table_relation.oid = index_state.indrelid
+    JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
+    JOIN pg_attribute AS indexed_attribute
+      ON indexed_attribute.attrelid = table_relation.oid
+     AND indexed_attribute.attnum = index_state.indkey[0]
+    JOIN pg_opclass AS operator_class ON operator_class.oid = index_state.indclass[0]
+    WHERE index_relation.oid = to_regclass('public.content_files_content_trgm_idx')
+      AND table_relation.oid = to_regclass('public.content_files')
+      AND access_method.amname = 'gin'
+      AND indexed_attribute.attname = 'content'
+      AND operator_class.opcname = 'gin_trgm_ops'
+      AND index_state.indisvalid AND index_state.indisready
+      AND NOT index_state.indisunique
+      AND index_state.indnkeyatts = 1 AND index_state.indnatts = 1
+      AND index_state.indpred IS NULL AND index_state.indexprs IS NULL
+  )
+  AND EXISTS (
+    SELECT 1
+    FROM pg_index AS index_state
+    JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
+    JOIN pg_class AS table_relation ON table_relation.oid = index_state.indrelid
+    JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
+    JOIN pg_attribute AS indexed_attribute
+      ON indexed_attribute.attrelid = table_relation.oid
+     AND indexed_attribute.attnum = index_state.indkey[0]
+    JOIN pg_opclass AS operator_class ON operator_class.oid = index_state.indclass[0]
+    WHERE index_relation.oid = to_regclass('public.content_entities_source_trgm_idx')
+      AND table_relation.oid = to_regclass('public.content_entities')
+      AND access_method.amname = 'gin'
+      AND indexed_attribute.attname = 'source_cache'
+      AND operator_class.opcname = 'gin_trgm_ops'
+      AND index_state.indisvalid AND index_state.indisready
+      AND NOT index_state.indisunique
+      AND index_state.indnkeyatts = 1 AND index_state.indnatts = 1
+      AND index_state.indpred IS NULL AND index_state.indexprs IS NULL
+  )
+  AND EXISTS (
+    SELECT 1
+    FROM pg_index AS index_state
+    JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
+    JOIN pg_class AS table_relation ON table_relation.oid = index_state.indrelid
+    JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
+    JOIN pg_attribute AS indexed_attribute
+      ON indexed_attribute.attrelid = table_relation.oid
+     AND indexed_attribute.attnum = index_state.indkey[0]
+    JOIN pg_opclass AS operator_class ON operator_class.oid = index_state.indclass[0]
+    WHERE index_relation.oid = to_regclass('public.content_entities_name_trgm_idx')
+      AND table_relation.oid = to_regclass('public.content_entities')
+      AND access_method.amname = 'gin'
+      AND indexed_attribute.attname = 'entity_name'
+      AND operator_class.opcname = 'gin_trgm_ops'
+      AND index_state.indisvalid AND index_state.indisready
+      AND NOT index_state.indisunique
+      AND index_state.indnkeyatts = 1 AND index_state.indnatts = 1
+      AND index_state.indpred IS NULL AND index_state.indexprs IS NULL
+  )
+  AND EXISTS (
+    SELECT 1
+    FROM pg_index AS index_state
+    JOIN pg_class AS index_relation ON index_relation.oid = index_state.indexrelid
+    JOIN pg_class AS table_relation ON table_relation.oid = index_state.indrelid
+    JOIN pg_am AS access_method ON access_method.oid = index_relation.relam
+    JOIN pg_attribute AS indexed_attribute
+      ON indexed_attribute.attrelid = table_relation.oid
+     AND indexed_attribute.attnum = index_state.indkey[0]
+    JOIN pg_opclass AS operator_class ON operator_class.oid = index_state.indclass[0]
+    WHERE index_relation.oid = to_regclass('public.content_files_relative_path_trgm_idx')
+      AND table_relation.oid = to_regclass('public.content_files')
+      AND access_method.amname = 'gin'
+      AND indexed_attribute.attname = 'relative_path'
+      AND operator_class.opcname = 'gin_trgm_ops'
+      AND index_state.indisvalid AND index_state.indisready
+      AND NOT index_state.indisunique
+      AND index_state.indnkeyatts = 1 AND index_state.indnatts = 1
+      AND index_state.indpred IS NULL AND index_state.indexprs IS NULL
+  );
+$function$;
+
+UPDATE content_substring_index_state
+SET state = 'not_built',
+    build_completed_at = NULL,
+    updated_at = clock_timestamp()
+WHERE singleton = TRUE
+  AND state = 'ready'
+  AND NOT eshu_content_substring_indexes_valid();
+
+UPDATE content_substring_index_state
+SET state = 'ready',
+    build_completed_at = coalesce(build_completed_at, clock_timestamp()),
+    failed_at = NULL,
+    failure_class = '',
+    updated_at = clock_timestamp()
+WHERE singleton = TRUE
+  AND state <> 'ready'
+  AND eshu_content_substring_indexes_valid();`
+
 func TestContentFilesRelativePathIndexMigrationRecoversInvalidConcurrentBuildLive(t *testing.T) {
 	ctx, database := openContentSearchIndexLiveDB(t)
 	exec := SQLDB{DB: database}
 	migration, _, preMigration := contentFilesRelativePathIndexMigrations(t)
 	if err := applyBootstrapDefinitionsWith(ctx, exec, preMigration, slog.Default(), schemaBootstrapCoordination{}); err != nil {
 		t.Fatalf("apply pre-134 schema: %v", err)
+	}
+	if _, err := database.ExecContext(ctx, "DROP INDEX IF EXISTS content_files_relative_path_trgm_idx"); err != nil {
+		t.Fatalf("drop baseline relative-path index for invalid-build proof: %v", err)
 	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at)
@@ -84,6 +197,9 @@ func TestContentFilesRelativePathIndexLegacyUpgradeLive(t *testing.T) {
 		t.Fatalf("apply populated pre-134 schema: %v", err)
 	}
 	assertContentSearchIndexState(t, database, "ready")
+	if _, err := database.ExecContext(ctx, "DROP INDEX IF EXISTS content_files_relative_path_trgm_idx"); err != nil {
+		t.Fatalf("drop baseline relative-path index for legacy upgrade proof: %v", err)
+	}
 	if _, err := database.ExecContext(ctx, `
 INSERT INTO content_files (repo_id, relative_path, content, content_hash, line_count, indexed_at)
 VALUES ('legacy-repo', 'internal/legacy-target.go', 'legacy proof', 'legacy-hash', 1, clock_timestamp())
@@ -139,6 +255,9 @@ ON content_files USING gin (relative_path gin_trgm_ops) WHERE relative_path <> '
 				t.Fatalf("apply populated pre-134 schema: %v", err)
 			}
 			assertContentSearchIndexState(t, database, "ready")
+			if _, err := database.ExecContext(ctx, "DROP INDEX IF EXISTS content_files_relative_path_trgm_idx"); err != nil {
+				t.Fatalf("drop baseline relative-path index for malformed proof: %v", err)
+			}
 			if _, err := database.ExecContext(ctx, tc.sql); err != nil {
 				t.Fatalf("seed malformed same-name relative-path index: %v", err)
 			}
@@ -168,24 +287,16 @@ ON content_files USING gin (relative_path gin_trgm_ops) WHERE relative_path <> '
 
 func contentFilesRelativePathIndexMigrations(t *testing.T) (Definition, Definition, []Definition) {
 	t.Helper()
-	definitions := BootstrapDefinitions()
-	preMigration := make([]Definition, 0, len(definitions))
-	var migration Definition
-	for _, definition := range definitions {
-		if definition.Name == "content_files_relative_path_trgm_index" {
-			migration = definition
-			continue
-		}
-		if definition.Name == "content_files_relative_path_trgm_index_lifecycle" {
-			if migration.Name == "" {
-				t.Fatal("content_files relative-path lifecycle precedes index migration")
-			}
-			return migration, definition, preMigration
-		}
-		preMigration = append(preMigration, definition)
+	// Wave 2A folded migrations 134/135 into the baseline; callers apply
+	// the full baseline and drop the relative-path index to recreate the
+	// pre-134 schema, then re-apply the extracted statement definitions.
+	migration := baselineIndexDefinitionForTest(t, "content_files_relative_path_trgm_idx")
+	lifecycle := Definition{
+		Name: "content_files_relative_path_trgm_index_lifecycle",
+		Path: "test/135_content_files_relative_path_trgm_index_lifecycle.sql",
+		SQL:  relativePathLifecycle135SQL,
 	}
-	t.Fatal("content_files relative-path migration definitions not found")
-	return Definition{}, Definition{}, nil
+	return migration, lifecycle, BootstrapDefinitions()
 }
 
 func assertContentFilesRelativePathIndexDefinition(t *testing.T, ctx context.Context, database *sql.DB) {

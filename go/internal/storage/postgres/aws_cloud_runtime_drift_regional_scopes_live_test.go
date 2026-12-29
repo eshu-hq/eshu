@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +16,6 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -54,27 +52,10 @@ func openAWSDriftRegionalScopesLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 func applyAWSDriftRegionalScopesLiveSchema(ctx context.Context, database *sql.DB) error {
-	want := []string{
-		"001_ingestion_scopes.sql",
-		"002_scope_generations.sql",
-		"003_fact_records.sql",
-		"090_fact_records_aws_cloud_runtime_drift_fencing_token_idx.sql",
-		"099_fact_records_keyset_index.sql",
-	}
-	byBase := make(map[string]migrations.Definition, len(want))
-	for _, def := range migrations.BootstrapDefinitions() {
-		byBase[path.Base(def.Path)] = def
-	}
-	for _, name := range want {
-		def, ok := byBase[name]
-		if !ok {
-			return fmt.Errorf("required migration %s not found in BootstrapDefinitions()", name)
-		}
-		if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
-	}
-	return nil
+	// Wave 2A: the pre-squash per-file migrations this helper used to
+	// slice are folded into 001_baseline.sql; apply the full baseline
+	// bootstrap so the proof runs against the shipped catalog.
+	return ApplyBootstrap(ctx, SQLDB{DB: database})
 }
 
 func seedAWSDriftRegionalScopesCorpus(t *testing.T, ctx context.Context, database *sql.DB) {
@@ -139,82 +120,82 @@ func seedAWSDriftRegionalScopesCorpus(t *testing.T, ctx context.Context, databas
 		)
 		SELECT 'aws:' || lpad((200000000000 + i)::text, 12, '0') || ':eu-west-1' || CASE WHEN i % 2 = 0 THEN ':ec2' ELSE '' END,
 		       'region', 'aws', 'aws-bg-' || i, 'aws', 'aws-bg-' || i, now(), now(), 'active', 'gen-aws-bg-' || i
-		FROM generate_series(1, 80) AS i
+		FROM generate_series(1, 400) AS i
 	`)
 	exec("background aws generations", `
 		INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 		SELECT 'gen-aws-bg-' || i,
 		       'aws:' || lpad((200000000000 + i)::text, 12, '0') || ':eu-west-1' || CASE WHEN i % 2 = 0 THEN ':ec2' ELSE '' END,
 		       'scheduled', now(), now(), 'active', now()
-		FROM generate_series(1, 80) AS i
+		FROM generate_series(1, 400) AS i
 	`)
 
 	// Target findings: 4 active + 1 tombstone + 2 superseded on 3-part us-east-1,
 	// 3 on us-east-1:ec2, 2 on us-east-1:lambda, 0 on us-east-1:s3,
 	// 2 each on us-east-10, us-east-10:ec2, us-west-2, us-west-2:rds.
 	exec("target 3-part active findings", `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT 'drift-r3-' || i, 'aws:123456789012:us-east-1', 'gen-r3',
-		       'reducer_aws_cloud_runtime_drift_finding', 'sk-r3-' || i, 'aws', 'sfk-r3-' || i,
+		       'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-r3-' || i, 'aws', 'sfk-r3-' || i,
 		       timestamptz '2026-12-01T00:00:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-r3-'||i,'arn','arn:aws:ec2:us-east-1:123456789012:instance/i-r3-'||i,'finding_kind','unmanaged_runtime_resource','management_status','unmanaged')
 		FROM generate_series(1, 4) AS i
 	`)
 	exec("target 3-part tombstoned and superseded findings", `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		VALUES
-			('drift-r3-tomb',  'aws:123456789012:us-east-1', 'gen-r3',     'reducer_aws_cloud_runtime_drift_finding', 'sk-r3-tomb',  'aws', 'sfk-r3-tomb',  timestamptz '2026-12-01T00:10:00Z', now(), true,  '{"canonical_id":"cid-tomb","finding_kind":"unmanaged_runtime_resource"}'::jsonb),
-			('drift-r3-old-1', 'aws:123456789012:us-east-1', 'gen-r3-old', 'reducer_aws_cloud_runtime_drift_finding', 'sk-r3-old-1', 'aws', 'sfk-r3-old-1', timestamptz '2026-11-30T00:01:00Z', now(), false, '{"canonical_id":"cid-old-1","finding_kind":"unmanaged_runtime_resource"}'::jsonb),
-			('drift-r3-old-2', 'aws:123456789012:us-east-1', 'gen-r3-old', 'reducer_aws_cloud_runtime_drift_finding', 'sk-r3-old-2', 'aws', 'sfk-r3-old-2', timestamptz '2026-11-30T00:02:00Z', now(), false, '{"canonical_id":"cid-old-2","finding_kind":"unmanaged_runtime_resource"}'::jsonb)
+			('drift-r3-tomb',  'aws:123456789012:us-east-1', 'gen-r3',     'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-r3-tomb',  'aws', 'sfk-r3-tomb',  timestamptz '2026-12-01T00:10:00Z', now(), true,  '{"canonical_id":"cid-tomb","finding_kind":"unmanaged_runtime_resource"}'::jsonb),
+			('drift-r3-old-1', 'aws:123456789012:us-east-1', 'gen-r3-old', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-r3-old-1', 'aws', 'sfk-r3-old-1', timestamptz '2026-11-30T00:01:00Z', now(), false, '{"canonical_id":"cid-old-1","finding_kind":"unmanaged_runtime_resource"}'::jsonb),
+			('drift-r3-old-2', 'aws:123456789012:us-east-1', 'gen-r3-old', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-r3-old-2', 'aws', 'sfk-r3-old-2', timestamptz '2026-11-30T00:02:00Z', now(), false, '{"canonical_id":"cid-old-2","finding_kind":"unmanaged_runtime_resource"}'::jsonb)
 	`)
 	exec("target 4-part and canary findings", `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-		SELECT 'drift-ec2-' || i, 'aws:123456789012:us-east-1:ec2', 'gen-ec2', 'reducer_aws_cloud_runtime_drift_finding', 'sk-ec2-' || i, 'aws', 'sfk-ec2-' || i,
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		SELECT 'drift-ec2-' || i, 'aws:123456789012:us-east-1:ec2', 'gen-ec2', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-ec2-' || i, 'aws', 'sfk-ec2-' || i,
 		       timestamptz '2026-12-01T01:00:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-ec2-'||i,'arn','arn:aws:ec2:us-east-1:123456789012:instance/i-ec2-'||i,'finding_kind','unmanaged_runtime_resource','management_status','unmanaged')
 		FROM generate_series(1, 3) AS i
 		UNION ALL
-		SELECT 'drift-lam-' || i, 'aws:123456789012:us-east-1:lambda', 'gen-lambda', 'reducer_aws_cloud_runtime_drift_finding', 'sk-lam-' || i, 'aws', 'sfk-lam-' || i,
+		SELECT 'drift-lam-' || i, 'aws:123456789012:us-east-1:lambda', 'gen-lambda', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-lam-' || i, 'aws', 'sfk-lam-' || i,
 		       timestamptz '2026-12-01T02:00:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-lam-'||i,'arn','arn:aws:lambda:us-east-1:123456789012:function:fn-'||i,'finding_kind','unmanaged_runtime_resource','management_status','unmanaged')
 		FROM generate_series(1, 2) AS i
 		UNION ALL
-		SELECT 'drift-u10-' || i, 'aws:123456789012:us-east-10', 'gen-u10', 'reducer_aws_cloud_runtime_drift_finding', 'sk-u10-' || i, 'aws', 'sfk-u10-' || i,
+		SELECT 'drift-u10-' || i, 'aws:123456789012:us-east-10', 'gen-u10', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-u10-' || i, 'aws', 'sfk-u10-' || i,
 		       timestamptz '2026-12-01T03:00:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-u10-'||i,'finding_kind','unmanaged_runtime_resource')
 		FROM generate_series(1, 2) AS i
 		UNION ALL
-		SELECT 'drift-u10ec2-' || i, 'aws:123456789012:us-east-10:ec2', 'gen-u10-ec2', 'reducer_aws_cloud_runtime_drift_finding', 'sk-u10ec2-' || i, 'aws', 'sfk-u10ec2-' || i,
+		SELECT 'drift-u10ec2-' || i, 'aws:123456789012:us-east-10:ec2', 'gen-u10-ec2', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-u10ec2-' || i, 'aws', 'sfk-u10ec2-' || i,
 		       timestamptz '2026-12-01T03:30:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-u10ec2-'||i,'finding_kind','unmanaged_runtime_resource')
 		FROM generate_series(1, 2) AS i
 		UNION ALL
-		SELECT 'drift-w2-' || i, 'aws:123456789012:us-west-2', 'gen-w2', 'reducer_aws_cloud_runtime_drift_finding', 'sk-w2-' || i, 'aws', 'sfk-w2-' || i,
+		SELECT 'drift-w2-' || i, 'aws:123456789012:us-west-2', 'gen-w2', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-w2-' || i, 'aws', 'sfk-w2-' || i,
 		       timestamptz '2026-12-01T04:00:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-w2-'||i,'finding_kind','unmanaged_runtime_resource')
 		FROM generate_series(1, 2) AS i
 		UNION ALL
-		SELECT 'drift-w2rds-' || i, 'aws:123456789012:us-west-2:rds', 'gen-w2-rds', 'reducer_aws_cloud_runtime_drift_finding', 'sk-w2rds-' || i, 'aws', 'sfk-w2rds-' || i,
+		SELECT 'drift-w2rds-' || i, 'aws:123456789012:us-west-2:rds', 'gen-w2-rds', 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-w2rds-' || i, 'aws', 'sfk-w2rds-' || i,
 		       timestamptz '2026-12-01T04:30:00Z' + (i * interval '1 minute'), now(), false,
 		       jsonb_build_object('canonical_id','cid-w2rds-'||i,'finding_kind','unmanaged_runtime_resource')
 		FROM generate_series(1, 2) AS i
 	`)
 	exec("background git facts", `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT 'bg-git-' || s || '-' || f, 'git-repository-scope:repo-' || lpad(s::text, 4, '0'), 'gen-git-' || s,
-		       'file', 'sk-git-' || s || '-' || f, 'git', 'sfk-git-' || s || '-' || f,
+		       'file', 'code', 'sk-git-' || s || '-' || f, 'git', 'sfk-git-' || s || '-' || f,
 		       timestamptz '2026-11-01T00:00:00Z' + ((s * 15 + f) * interval '1 second'), now(), false,
 		       jsonb_build_object('repo_id', 'repo-' || s, 'relative_path', 'src/file_' || f || '.go')
 		FROM generate_series(1, 800) AS s, generate_series(1, 15) AS f
 	`)
 	exec("background aws drift facts", `
-		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+		INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
 		SELECT 'bg-aws-' || s || '-' || f,
 		       'aws:' || lpad((200000000000 + s)::text, 12, '0') || ':eu-west-1' || CASE WHEN s % 2 = 0 THEN ':ec2' ELSE '' END,
-		       'gen-aws-bg-' || s, 'reducer_aws_cloud_runtime_drift_finding', 'sk-bgaws-' || s || '-' || f, 'aws', 'sfk-bgaws-' || s || '-' || f,
-		       timestamptz '2026-11-15T00:00:00Z' + ((s * 10 + f) * interval '1 second'), now(), false,
+		       'gen-aws-bg-' || s, 'reducer_aws_cloud_runtime_drift_finding', 'reducer_derived', 'sk-bgaws-' || s || '-' || f, 'aws', 'sfk-bgaws-' || s || '-' || f,
+		       timestamptz '2026-11-15T00:00:00Z' + ((s * 25 + f) * interval '1 second'), now(), false,
 		       jsonb_build_object('canonical_id','cid-bg-'||s||'-'||f,'finding_kind','unmanaged_runtime_resource')
-		FROM generate_series(1, 80) AS s, generate_series(1, 10) AS f
+		FROM generate_series(1, 400) AS s, generate_series(1, 25) AS f
 	`)
 
 	exec("VACUUM ANALYZE ingestion_scopes", `VACUUM ANALYZE ingestion_scopes`)

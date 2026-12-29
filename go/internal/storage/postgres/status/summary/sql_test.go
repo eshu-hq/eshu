@@ -71,43 +71,58 @@ func TestLockSQLIsATransactionScopedTryLock(t *testing.T) {
 
 func migrationSQL(t *testing.T) string {
 	t.Helper()
-	for _, definition := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(definition.Path, "/161_status_summary_snapshots.sql") {
-			return definition.SQL
-		}
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
 	}
-	t.Fatal("migration 161_status_summary_snapshots.sql is not in the embedded bootstrap definitions")
-	return ""
+	return sb.String()
 }
 
 func TestMigrationIsEmbeddedAndMatchesTheRulingDDL(t *testing.T) {
 	t.Parallel()
 
-	got := collapse(withoutComments(migrationSQL(t)))
+	// Wave 2A: scope the ruling-DDL assertions to the table's segment of
+	// the v1 baseline (CREATE TABLE through its primary-key guard), in
+	// pg_dump form.
+	full := migrationSQL(t)
+	start := strings.Index(full, "CREATE TABLE IF NOT EXISTS status_summary_snapshots")
+	if start < 0 {
+		t.Fatal("baseline missing status_summary_snapshots table")
+	}
+	segment := full[start:]
+	if next := strings.Index(segment[1:], "\n-- Name:"); next >= 0 {
+		segment = segment[:next+1]
+	}
+	got := collapse(withoutComments(segment))
 	for _, want := range []string{
 		"CREATE TABLE IF NOT EXISTS status_summary_snapshots",
-		"model_key text PRIMARY KEY",
+		"model_key text NOT NULL",
+
 		"schema_version integer NOT NULL",
 		"source_sha256 text NOT NULL",
-		"as_of timestamptz NOT NULL",
-		"computed_at timestamptz NOT NULL",
+		"as_of timestamp with time zone NOT NULL",
+		"computed_at timestamp with time zone NOT NULL",
 		"pass_duration_ms double precision NOT NULL",
 		"row_count integer NOT NULL",
 		"rows jsonb NOT NULL",
-		"fillfactor = 50",
-		"autovacuum_vacuum_scale_factor = 0",
-		"autovacuum_vacuum_threshold = 50",
-		"autovacuum_analyze_scale_factor = 0",
-		"autovacuum_analyze_threshold = 50",
+		"fillfactor='50'",
+		"autovacuum_vacuum_scale_factor='0'",
+		"autovacuum_vacuum_threshold='50'",
+		"autovacuum_analyze_scale_factor='0'",
+		"autovacuum_analyze_threshold='50'",
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("migration 161 missing %q", want)
+			t.Errorf("baseline segment missing %q", want)
 		}
+	}
+	if !strings.Contains(collapse(withoutComments(full)), "status_summary_snapshots_pkey PRIMARY KEY (model_key)") {
+		t.Error("baseline missing status_summary_snapshots primary key")
 	}
 	// No index beyond the primary key, and no backfill: the table starts empty.
 	for _, banned := range []string{"CREATE INDEX", "CREATE UNIQUE INDEX", "INSERT INTO", "UPDATE "} {
 		if strings.Contains(got, banned) {
-			t.Errorf("migration 161 must not contain %q", banned)
+			t.Errorf("baseline segment must not contain %q", banned)
 		}
 	}
 }

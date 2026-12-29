@@ -41,10 +41,11 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 - `internal/storage/postgres/db` for the shared `ExecQueryer` contract.
-- Its own tests additionally import the parent `internal/storage/postgres`
-  package (`postgres.MigrationSQL`) to prove each `SchemaSQL()` constant is
-  byte-identical to its migration file; that is a test-only, one-directional
-  dependency and does not create an import cycle in production code.
+- Its own tests additionally read the embedded migrations through
+  `internal/storage/postgres/migrations` (`BootstrapDefinitions`) to prove
+  each `SchemaSQL()` constant matches the shipped baseline DDL; that is a
+  test-only, one-directional dependency and does not create an import cycle
+  in production code.
 
 ## Telemetry
 

@@ -156,19 +156,7 @@ func openTF11901Schema(t *testing.T, ctx context.Context, dsn string) *sql.DB {
 	if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, defName := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"fact_records_terraform_backends_active_idx",
-		"fact_records_terraform_backends_outer_leg_idx",
-	} {
-		stmt := strings.ReplaceAll(tfstateMigrationSQL(t, defName), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("apply migration %q: %v", defName, err)
-		}
-	}
+	applyTFStateBaselineForTest(t, ctx, sqlDB)
 	return sqlDB
 }
 
@@ -213,8 +201,8 @@ VALUES ($1, $2, 'commit', $3, $3, $4, $3)
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)
+     source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb, fact_domain_family($4))
 `, factID, scopeID, genID, kind, at, payload); err != nil {
 			t.Fatalf("insert fact %s: %v", factID, err)
 		}
@@ -273,11 +261,11 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-     source_fact_key, observed_at, ingested_at, payload)
+     source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'f:decoy:' || g,
        'repo_snapshot:tf11901-multi', 'gen:tf11901-multi:active', 'file',
        'f:decoy:' || g, 'git', 'f:decoy:' || g, $1, $1,
-       '{"repo_id":"repo-alpha","relative_path":"decoy.tf","parsed_file_data":{"terraform_backends":[]}}'::jsonb
+       '{"repo_id":"repo-alpha","relative_path":"decoy.tf","parsed_file_data":{"terraform_backends":[]}}'::jsonb, fact_domain_family('file')
 FROM generate_series(1, 3000) AS g
 `, baseTime); err != nil {
 		t.Fatalf("insert decoys: %v", err)

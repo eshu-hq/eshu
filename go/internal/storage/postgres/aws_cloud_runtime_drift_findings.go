@@ -262,6 +262,7 @@ func buildAWSCloudRuntimeDriftFindingQuery(
 
 	args := []any{AWSCloudRuntimeDriftFindingFactKind}
 	conditions := []string{
+		"fact.domain_family = 'reducer_derived'",
 		"fact.fact_kind = $1",
 		"fact.is_tombstone = false",
 	}

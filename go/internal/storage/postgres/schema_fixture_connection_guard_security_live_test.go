@@ -90,10 +90,10 @@ func TestOwnedFixtureConnectorRejectsInheritedPGEnvironment(t *testing.T) {
 }
 
 func TestOwnedFixtureConnectorRejectsWrongServerAndReconnect(t *testing.T) {
-	dsn := os.Getenv("ESHU_POSTGRES_MIGRATION169_TEST_DSN")
+	dsn := os.Getenv("ESHU_7033_ROLLBACK_TEST_DSN")
 	expected := os.Getenv("ESHU_TEST_POSTGRES_SYSTEM_IDENTIFIER")
 	if dsn == "" || expected == "" {
-		t.Skip("requires the disposable migration 169 fixture and launcher-supplied system identifier")
+		t.Skip("requires the disposable rollback fixture and launcher-supplied system identifier")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -101,7 +101,7 @@ func TestOwnedFixtureConnectorRejectsWrongServerAndReconnect(t *testing.T) {
 	if expected == wrong {
 		wrong = "2"
 	}
-	rejected, err := openOwnedFixtureDB(ctx, dsn, func() string { return wrong }, ownedFixtureMigration169, fixtureSession{})
+	rejected, err := openOwnedFixtureDB(ctx, dsn, func() string { return wrong }, ownedFixtureRollback, fixtureSession{})
 	if rejected != nil {
 		_ = rejected.Close()
 		t.Fatal("mismatched server identity returned a database handle")
@@ -111,7 +111,7 @@ func TestOwnedFixtureConnectorRejectsWrongServerAndReconnect(t *testing.T) {
 	}
 
 	current := expected
-	database, err := openOwnedFixtureDB(ctx, dsn, func() string { return current }, ownedFixtureMigration169, fixtureSession{})
+	database, err := openOwnedFixtureDB(ctx, dsn, func() string { return current }, ownedFixtureRollback, fixtureSession{})
 	if err != nil {
 		t.Fatalf("owned fixture connection rejected: %v", err)
 	}

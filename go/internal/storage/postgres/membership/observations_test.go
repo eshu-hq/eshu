@@ -12,7 +12,6 @@ import (
 	"time"
 
 	repomembership "github.com/eshu-hq/eshu/go/internal/scope/membership"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
@@ -267,27 +266,4 @@ func TestObservationStoreRequiresDatabase(t *testing.T) {
 	if err := store.UpsertObservations(context.Background(), batch); err == nil {
 		t.Fatal("UpsertObservations() error = nil without a database")
 	}
-}
-
-// TestObservationSchemaEqualsEmbeddedMigration keeps the store's DDL and
-// migration 166 identical: the migration with its leading comment block and
-// blank lines removed must equal schemaSQL.
-func TestObservationSchemaEqualsEmbeddedMigration(t *testing.T) {
-	t.Parallel()
-
-	for _, definition := range postgres.BootstrapDefinitions() {
-		if !strings.HasSuffix(definition.Path, "/166_repository_selection_observations.sql") {
-			continue
-		}
-		lines := strings.Split(definition.SQL, "\n")
-		for len(lines) > 0 && (strings.HasPrefix(lines[0], "--") || strings.TrimSpace(lines[0]) == "") {
-			lines = lines[1:]
-		}
-		got := strings.TrimSpace(strings.Join(lines, "\n"))
-		if want := strings.TrimSpace(membershipstore.SchemaSQL); got != want {
-			t.Fatalf("migration 166 DDL differs from the store's schemaSQL:\nmigration:\n%s\nstore:\n%s", got, want)
-		}
-		return
-	}
-	t.Fatal("migration 166_repository_selection_observations.sql is not embedded")
 }

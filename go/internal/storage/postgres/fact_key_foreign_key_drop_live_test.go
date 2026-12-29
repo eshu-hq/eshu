@@ -33,20 +33,20 @@ var factKeyForeignKeyDrops = []factKeyForeignKeyDrop{
 	{
 		table:     "relationship_reference_candidate_keys",
 		migration: "relationship_reference_candidate_keys_drop_fact_fk",
-		insertKey: `INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key)
-VALUES ($1, $2, $3, 'repo-fk', '|fk|')`,
+		insertKey: `INSERT INTO relationship_reference_candidate_keys (fact_id, scope_id, generation_id, source_repo_id, reference_key, domain_family)
+VALUES ($1, $2, $3, 'repo-fk', '|fk|', fact_domain_family('content'))`,
 	},
 	{
 		table:     "package_manifest_consumption_keys",
 		migration: "package_manifest_consumption_keys_drop_fact_fk",
-		insertKey: `INSERT INTO package_manifest_consumption_keys (fact_id, scope_id, generation_id, repository_id, ecosystem, package_name)
-VALUES ($1, $2, $3, 'repo-fk', 'npm', 'pkg-fk')`,
+		insertKey: `INSERT INTO package_manifest_consumption_keys (fact_id, scope_id, generation_id, repository_id, ecosystem, package_name, domain_family)
+VALUES ($1, $2, $3, 'repo-fk', 'npm', 'pkg-fk', fact_domain_family('content'))`,
 	},
 	{
 		table:     "package_registry_identity_keys",
 		migration: "package_registry_identity_keys_drop_fact_fk",
-		insertKey: `INSERT INTO package_registry_identity_keys (fact_id, scope_id, generation_id, ecosystem, package_name, package_id)
-VALUES ($1, $2, $3, 'npm', 'pkg-fk', 'pid-fk')`,
+		insertKey: `INSERT INTO package_registry_identity_keys (fact_id, scope_id, generation_id, ecosystem, package_name, package_id, domain_family)
+VALUES ($1, $2, $3, 'npm', 'pkg-fk', 'pid-fk', fact_domain_family('content'))`,
 	},
 }
 
@@ -77,12 +77,40 @@ ORDER BY 1`)
 	return names
 }
 
+// factKeyForeignKeyDropSQL is the frozen pre-squash 188-190 drop block for
+// one key sidecar: it waits only while it holds nothing (fact_records first,
+// then the key table NOWAIT), so a busy key table fails with 55P03 for the
+// tracked runner to retry. The squashed baseline carries no drop migrations,
+// so the proofs re-apply these shipped bytes against a restored key.
+func factKeyForeignKeyDropSQL(table string) string {
+	return "DO $$\nDECLARE\n    foreign_key record;\nBEGIN\n" +
+		"    FOR foreign_key IN\n" +
+		"        SELECT constraint_row.conname\n" +
+		"        FROM pg_constraint AS constraint_row\n" +
+		"        WHERE constraint_row.contype = 'f'\n" +
+		"          AND constraint_row.conrelid = to_regclass('" + table + "')\n" +
+		"          AND constraint_row.confrelid = to_regclass('fact_records')\n" +
+		"    LOOP\n" +
+		"        LOCK TABLE fact_records IN ACCESS EXCLUSIVE MODE;\n" +
+		"        LOCK TABLE " + table + " IN ACCESS EXCLUSIVE MODE NOWAIT;\n" +
+		"        EXECUTE format('ALTER TABLE " + table + " DROP CONSTRAINT IF EXISTS %I', foreign_key.conname);\n" +
+		"    END LOOP;\n" +
+		"END $$;"
+}
+
 // restoreFactKeyForeignKey puts one per-fact foreign key back, as the
-// pre-#7420 schema had it, so a test can run its drop migration again.
+// pre-#7420 schema had it, so a test can run its drop migration again. The
+// partitioned baseline fact_records primary key is composite
+// (domain_family, fact_id), so the restored key is composite too; the
+// sidecar gains the domain_family column the key needs. Existing rows keep
+// NULL there (MATCH SIMPLE), and new key inserts carry the family.
 func restoreFactKeyForeignKey(t *testing.T, ctx context.Context, database *sql.DB, table string) {
 	t.Helper()
+	if _, err := database.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN IF NOT EXISTS domain_family TEXT"); err != nil {
+		t.Fatalf("add domain_family to %s: %v", table, err)
+	}
 	if _, err := database.ExecContext(ctx, "ALTER TABLE "+table+" ADD CONSTRAINT "+table+
-		"_fact_id_fkey FOREIGN KEY (fact_id) REFERENCES fact_records(fact_id) ON DELETE CASCADE"); err != nil {
+		"_fact_id_fkey FOREIGN KEY (domain_family, fact_id) REFERENCES fact_records(domain_family, fact_id) ON DELETE CASCADE"); err != nil {
 		t.Fatalf("restore %s foreign key: %v", table, err)
 	}
 }
@@ -156,7 +184,7 @@ func TestFactKeyForeignKeyDropMigrationsAreDeadlockFreeLive(t *testing.T) {
 	generation := scope + "-active"
 	for index, drop := range factKeyForeignKeyDrops {
 		t.Run(drop.table, func(t *testing.T) {
-			migration := MigrationSQL(drop.migration)
+			migration := factKeyForeignKeyDropSQL(drop.table)
 			factID := "fk-drop-fact-" + drop.table
 			restoreFactKeyForeignKey(t, ctx, database, drop.table)
 

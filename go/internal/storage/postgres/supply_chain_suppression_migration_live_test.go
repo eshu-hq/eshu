@@ -26,7 +26,32 @@ func TestSupplyChainSuppressionExpiryMigrationUpgradeLive(t *testing.T) {
 	}
 	seedSuppressionExpiryMigrationRows(t, ctx, db)
 
-	migrationSQL := []byte(MigrationSQL("supply_chain_suppression_expiry"))
+	// Frozen pre-squash 083 bytes: the baseline carries the column inline
+	// and no backfill, so re-adding a dropped column needs the shipped
+	// ALTER+UPDATE pair.
+	migrationSQL := []byte(`ALTER TABLE supply_chain_impact_canonical_winners
+    ADD COLUMN IF NOT EXISTS suppression_expires_at TIMESTAMPTZ NULL;
+
+UPDATE supply_chain_impact_canonical_winners AS winner
+SET suppression_expires_at = CASE
+    WHEN pg_input_is_valid(
+        fact.payload #>> '{suppression,expires_at}',
+        'timestamp with time zone'
+    )
+    THEN (fact.payload #>> '{suppression,expires_at}')::timestamptz
+    ELSE '-infinity'::timestamptz
+END
+FROM fact_records AS fact
+WHERE winner.winner_scope_id = 'operator:vulnerability_suppressions'
+  AND winner.suppression_state IN (
+      'not_affected',
+      'accepted_risk',
+      'false_positive',
+      'ignored'
+  )
+  AND winner.winner_fact_id = fact.fact_id
+  AND NULLIF(fact.payload #>> '{suppression,expires_at}', '') IS NOT NULL;
+`)
 
 	blocker, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -162,23 +187,23 @@ INSERT INTO scope_generations (
 );
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-  source_system, source_fact_key, observed_at, ingested_at, payload
+  source_system, source_fact_key, observed_at, ingested_at, payload, domain_family
 ) VALUES
   ('fact:operator-valid', 'scope:5465:migration', 'generation:5465:migration',
    'vulnerability.suppression', 'operator-valid', 'synthetic', 'operator-valid',
-   now(), now(), '{"suppression":{"expires_at":"2026-08-01T00:00:00Z"}}'),
+   now(), now(), '{"suppression":{"expires_at":"2026-08-01T00:00:00Z"}}', fact_domain_family('vulnerability.suppression')),
   ('fact:operator-malformed', 'scope:5465:migration', 'generation:5465:migration',
    'vulnerability.suppression', 'operator-malformed', 'synthetic', 'operator-malformed',
-   now(), now(), '{"suppression":{"expires_at":"not-a-time"}}'),
+   now(), now(), '{"suppression":{"expires_at":"not-a-time"}}', fact_domain_family('vulnerability.suppression')),
   ('fact:operator-missing', 'scope:5465:migration', 'generation:5465:migration',
    'vulnerability.suppression', 'operator-missing', 'synthetic', 'operator-missing',
-   now(), now(), '{"suppression":{}}'),
+   now(), now(), '{"suppression":{}}', fact_domain_family('vulnerability.suppression')),
   ('fact:operator-active', 'scope:5465:migration', 'generation:5465:migration',
    'vulnerability.suppression', 'operator-active', 'synthetic', 'operator-active',
-   now(), now(), '{"suppression":{"expires_at":"2026-08-02T00:00:00Z"}}'),
+   now(), now(), '{"suppression":{"expires_at":"2026-08-02T00:00:00Z"}}', fact_domain_family('vulnerability.suppression')),
   ('fact:provider-valid', 'scope:5465:migration', 'generation:5465:migration',
    'vulnerability.suppression', 'provider-valid', 'synthetic', 'provider-valid',
-   now(), now(), '{"suppression":{"expires_at":"2026-08-03T00:00:00Z"}}');
+   now(), now(), '{"suppression":{"expires_at":"2026-08-03T00:00:00Z"}}', fact_domain_family('vulnerability.suppression'));
 INSERT INTO supply_chain_impact_canonical_winners (
   canonical_key, winner_fact_id, winner_scope_id, finding_id,
   suppression_state, materialized_at

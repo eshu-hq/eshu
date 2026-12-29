@@ -102,7 +102,8 @@ CREATE TABLE fact_work_items (
     failure_details TEXT NULL,
     payload         JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at      TIMESTAMPTZ NOT NULL,
-    updated_at      TIMESTAMPTZ NOT NULL
+    updated_at      TIMESTAMPTZ NOT NULL,
+    reopened_at     TIMESTAMPTZ NULL
 );
 
 CREATE TABLE shared_projection_intents (
@@ -117,7 +118,8 @@ CREATE TABLE shared_projection_intents (
     partition_hash    NUMERIC(20, 0) NULL,
     payload           JSONB NOT NULL,
     created_at        TIMESTAMPTZ NOT NULL,
-    completed_at      TIMESTAMPTZ NULL
+    completed_at      TIMESTAMPTZ NULL,
+    reopened_at       TIMESTAMPTZ NULL
 );
 
 CREATE TABLE graph_projection_phase_state (
@@ -466,8 +468,8 @@ func openLivenessProofDB(t *testing.T, dsn string) *sql.DB {
 }
 
 // provisionLivenessSchema creates a fresh proof schema, sets the search_path on
-// the connection, creates the minimal table set, and applies seedSQL when it is
-// non-empty. The schema is dropped via t.Cleanup when the test finishes.
+// the connection, bootstraps the shipped v1 baseline, and applies seedSQL when
+// it is non-empty. The schema is dropped via t.Cleanup when the test finishes.
 //
 // Each subtest that needs full isolation must call this independently so that
 // RecoverWedgedGenerations sweeps run against a pristine fixture and cannot
@@ -485,32 +487,14 @@ func provisionLivenessSchema(t *testing.T, db *sql.DB, seedSQL string) {
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, generationLivenessProofSchemaSQL); err != nil {
-		t.Fatalf("create proof tables: %v", err)
-	}
-	// Apply the shipped DDL, not a copy: migration 160 (#7584) and 163 (#7635),
-	// whose obligation tables ProjectorQueue.Ack inserts into in the Ack
-	// transaction; 207 (#7766), whose retirement marker gate the scope upsert
-	// folds (without it every upsert fails with 42P01); 088, whose
-	// fact_work_items.reopened_at the projector re-drive upserts read (#9320);
-	// and 245, which adds shared_projection_intents.reopened_at so the
-	// hand-built intents table matches production (#9320); 316, whose
-	// reducer_waiting_items the projector Ack/Claim/Fail wake path reads in
-	// the Ack transaction (#10876 — without it every Ack fails with 42P01);
-	// and 364 (#11615), whose fact_work_items.last_requeue_reason the reducer
-	// claim query reads (without it every Claim fails with 42703).
-	for _, name := range []string{
-		"activation_obligations",
-		"producer_activation_obligations",
-		"repository_retirements",
-		"reducer_work_item_reopened_at",
-		"fact_work_items_last_requeue_reason",
-		"shared_projection_intent_reopened_at",
-		"reducer_waiting_items",
-	} {
-		if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
-			t.Fatalf("apply migration %s: %v", name, err)
-		}
+	// Bootstrap the shipped baseline directly. Pre-creating minimal stub
+	// tables breaks this: CREATE TABLE IF NOT EXISTS keeps the stub, so
+	// baseline indexes over columns the stub lacks (e.g.
+	// shared_projection_intents.is_refresh_intent) fail with 42703.
+	// execBaselineForTest widens the search_path with public and installs
+	// pg_trgm there so gin_trgm_ops resolves.
+	if err := execBaselineForTest(ctx, db); err != nil {
+		t.Fatalf("apply baseline: %v", err)
 	}
 	if seedSQL != "" {
 		if _, err := db.ExecContext(ctx, seedSQL); err != nil {

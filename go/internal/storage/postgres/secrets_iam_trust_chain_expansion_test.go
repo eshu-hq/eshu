@@ -77,20 +77,20 @@ func TestSecretsIAMTrustChainExpansionQueriesSplitAndSelective(t *testing.T) {
 		t.Fatalf("first-page query carries a cursor predicate:\n%s", listActiveSecretsIAMTrustChainFactsQuery)
 	}
 	for _, kind := range secretsIAMTrustChainExpansionFactKinds {
-		if !strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, "'"+kind+"'") {
+		if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "'"+kind+"'") {
 			t.Fatalf("partial index DDL missing expansion kind %q", kind)
 		}
 		if !strings.Contains(listActiveSecretsIAMTrustChainFactsQuery, "'"+kind+"'") {
 			t.Fatalf("expansion query missing kind %q", kind)
 		}
 	}
-	if !strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, secretsIAMTrustChainExpansionIndexName) {
+	if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, secretsIAMTrustChainExpansionIndexName) {
 		t.Fatalf("partial index DDL missing index name %q", secretsIAMTrustChainExpansionIndexName)
 	}
-	if !strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, "is_tombstone = FALSE") {
+	if !containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "is_tombstone = FALSE") {
 		t.Fatal("partial index DDL must exclude tombstones")
 	}
-	if strings.Contains(secretsIAMTrustChainFactRecordReadIndexesSQL, "INCLUDE") {
+	if containsSQLForTest(secretsIAMTrustChainFactRecordReadIndexesSQL, "INCLUDE") {
 		t.Fatalf("partial index DDL carries useless INCLUDE columns:\n%s", secretsIAMTrustChainFactRecordReadIndexesSQL)
 	}
 }
@@ -391,6 +391,99 @@ func TestFactStoreLoadSecretsIAMTrustChainEvidenceCursorPageArgs(t *testing.T) {
 	}
 }
 
+// extractFactKindAnyList returns the sorted quoted literals in the first
+// fact_kind = ANY (ARRAY[...]) list of sql, failing when absent. The v1
+// baseline's pg_dump-normalized index predicate uses the ANY form where
+// the retired migration 495 used IN (...).
+func extractFactKindAnyList(t *testing.T, sql string) []string {
+	t.Helper()
+	start := strings.Index(sql, "fact_kind = ANY (ARRAY[")
+	if start < 0 {
+		t.Fatalf("no fact_kind ANY list in:\n%s", sql)
+	}
+	rest := sql[start+len("fact_kind = ANY (ARRAY["):]
+	end := strings.Index(rest, "])")
+	if end < 0 {
+		t.Fatalf("unterminated fact_kind ANY list in:\n%s", sql)
+	}
+	var kinds []string
+	for _, part := range strings.Split(rest[:end], "'") {
+		part = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(part), ","))
+		part = strings.TrimPrefix(part, "::text")
+		if part != "" && !strings.HasPrefix(part, "::") {
+			kinds = append(kinds, part)
+		}
+	}
+	slices.Sort(kinds)
+	return kinds
+}
+
+// TestSecretsIAMTrustChainKindListsMatchExactly pins bidirectional set
+// equality between secretsIAMTrustChainExpansionFactKinds and each literal
+// fact_kind list (query, bootstrap DDL, and the 001 baseline index), so
+// drift in either direction fails (#12614). Restored after the Wave 2A
+// squash retired migration 495; the baseline predicate is pg_dump
+// normalized (ANY (ARRAY[...]) form, lowercase is_tombstone = false).
+func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
+	t.Parallel()
+
+	want := slices.Clone(secretsIAMTrustChainExpansionFactKinds)
+	slices.Sort(want)
+	var baselineSQL string
+	for _, def := range BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "001_baseline.sql") {
+			baselineSQL = def.SQL
+		}
+	}
+	if baselineSQL == "" {
+		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	}
+	start := strings.Index(baselineSQL, "CREATE INDEX IF NOT EXISTS "+secretsIAMTrustChainExpansionIndexName+" ON ")
+	if start < 0 {
+		t.Fatalf("baseline missing %s index", secretsIAMTrustChainExpansionIndexName)
+	}
+	baselineStmt := baselineSQL[start:]
+	if end := strings.Index(baselineStmt, ";\n"); end >= 0 {
+		baselineStmt = baselineStmt[:end]
+	}
+	for name, sql := range map[string]string{
+		"expansion query": secretsIAMTrustChainExpansionSelect,
+		"bootstrap DDL":   secretsIAMTrustChainFactRecordReadIndexesSQL,
+	} {
+		stripped := stripSQLComments(sql)
+		if got := extractFactKindINList(t, stripped); !slices.Equal(got, want) {
+			t.Fatalf("%s kind list = %v, want %v", name, got, want)
+		}
+		if !strings.Contains(stripped, "is_tombstone = FALSE") {
+			t.Fatalf("%s missing is_tombstone predicate:\n%s", name, sql)
+		}
+	}
+	stripped := stripSQLComments(baselineStmt)
+	if got := extractFactKindAnyList(t, stripped); !slices.Equal(got, want) {
+		t.Fatalf("baseline index kind list = %v, want %v", got, want)
+	}
+	if !strings.Contains(stripped, "is_tombstone = false") {
+		t.Fatalf("baseline index missing is_tombstone predicate:\n%s", baselineStmt)
+	}
+	// Negative case: dropping one kind from a copy must break equality.
+	mutated := strings.Replace(baselineStmt, "'vault_kv_metadata'::text, ", "", 1)
+	if mutated == baselineStmt {
+		t.Fatal("negative-case mutation did not change baseline index text")
+	}
+	if got := extractFactKindAnyList(t, mutated); slices.Equal(got, want) {
+		t.Fatalf("mutated kind list still equals want %v", want)
+	}
+	// Negative case: dropping the tombstone predicate from a copy must
+	// break the stripped check.
+	mutatedTombstone := strings.Replace(baselineStmt, " AND (is_tombstone = false)", "", 1)
+	if mutatedTombstone == baselineStmt {
+		t.Fatal("tombstone negative-case mutation did not change baseline index text")
+	}
+	if strings.Contains(stripSQLComments(mutatedTombstone), "is_tombstone = false") {
+		t.Fatalf("mutated baseline index still carries is_tombstone predicate after stripping:\n%s", mutatedTombstone)
+	}
+}
+
 // extractFactKindINList returns the sorted quoted literals in the first
 // fact_kind IN (...) list of sql, failing when that list is absent.
 func extractFactKindINList(t *testing.T, sql string) []string {
@@ -406,56 +499,10 @@ func extractFactKindINList(t *testing.T, sql string) []string {
 	}
 	var kinds []string
 	for _, part := range strings.Split(rest[:end], "'") {
-		if part = strings.Trim(part, " ,\n\t"); part != "" {
+		if part = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(part), ",")); part != "" {
 			kinds = append(kinds, part)
 		}
 	}
 	slices.Sort(kinds)
 	return kinds
-}
-
-// TestSecretsIAMTrustChainKindListsMatchExactly pins bidirectional set
-// equality between secretsIAMTrustChainExpansionFactKinds and each literal
-// fact_kind IN list (query, bootstrap DDL, migration 495), so drift in
-// either direction fails (#12614). The query qualifies the tombstone
-// predicate (fact.is_tombstone) while the indexes do not, so that match is
-// on the unqualified predicate text.
-func TestSecretsIAMTrustChainKindListsMatchExactly(t *testing.T) {
-	t.Parallel()
-
-	want := slices.Clone(secretsIAMTrustChainExpansionFactKinds)
-	slices.Sort(want)
-	migration := MigrationSQL("fact_records_secrets_iam_trust_chain_idx")
-	sources := map[string]string{
-		"expansion query": secretsIAMTrustChainExpansionSelect,
-		"bootstrap DDL":   secretsIAMTrustChainFactRecordReadIndexesSQL,
-		"migration 495":   migration,
-	}
-	for name, sql := range sources {
-		stripped := stripSQLComments(sql)
-		if got := extractFactKindINList(t, stripped); !slices.Equal(got, want) {
-			t.Fatalf("%s kind list = %v, want %v", name, got, want)
-		}
-		if !strings.Contains(stripped, "is_tombstone = FALSE") {
-			t.Fatalf("%s missing is_tombstone predicate:\n%s", name, sql)
-		}
-	}
-	// Negative case: dropping one kind from a copy must break equality.
-	mutated := strings.Replace(migration, "'vault_kv_metadata',\n", "", 1)
-	if mutated == migration {
-		t.Fatal("negative-case mutation did not change migration text")
-	}
-	if got := extractFactKindINList(t, mutated); slices.Equal(got, want) {
-		t.Fatalf("mutated kind list still equals want %v", want)
-	}
-	// Negative case: dropping the tombstone predicate from a copy must
-	// break the stripped check. The migration comment also mentions
-	// is_tombstone = FALSE, so this only holds on comment-stripped text.
-	mutatedTombstone := strings.Replace(migration, "AND is_tombstone = FALSE", "", 1)
-	if mutatedTombstone == migration {
-		t.Fatal("tombstone negative-case mutation did not change migration text")
-	}
-	if strings.Contains(stripSQLComments(mutatedTombstone), "is_tombstone = FALSE") {
-		t.Fatalf("mutated migration still carries is_tombstone predicate after stripping:\n%s", mutatedTombstone)
-	}
 }

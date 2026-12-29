@@ -39,18 +39,7 @@ func openRemoteStateReadersSchema(t *testing.T, ctx context.Context, dsn string)
 	if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, name := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"fact_records_terraform_remote_state_readers_idx",
-	} {
-		stmt := strings.ReplaceAll(tfstateMigrationSQL(t, name), "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("apply migration %q: %v", name, err)
-		}
-	}
+	applyTFStateBaselineForTest(t, ctx, sqlDB)
 	return sqlDB
 }
 
@@ -89,17 +78,17 @@ VALUES ($1, $2, 'poll', $3, $3, 'active', $3)`, "gen-"+scopeID, scopeID, at)
 		exec(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ($1, $2, 'poll', $3, $3, 'superseded', $3)`, "old-"+scopeID, scopeID, at.Add(-time.Hour))
 		exec(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT $1 || '-' || n, $1, $2, 'file', $1 || '-' || n, 'git', $1 || '-' || n, $3, $3,
        jsonb_build_object('repo_id', $1::text, 'relative_path', 'main-' || n || '.tf',
          'parsed_file_data', jsonb_build_object('terraform_data_sources',
-           jsonb_build_array(jsonb_build_object('data_type', 'aws_caller_identity', 'data_name', 'current'))))
+           jsonb_build_array(jsonb_build_object('data_type', 'aws_caller_identity', 'data_name', 'current')))), fact_domain_family('file')
 FROM generate_series(1, 50) AS n`, scopeID, "gen-"+scopeID, at)
 	}
 	readerFact := func(factID, scopeID, generationID string, tombstone bool) {
 		exec(`INSERT INTO fact_records
-  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, is_tombstone)
-VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb, $6)`,
+  (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, is_tombstone, domain_family)
+VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb, $6, fact_domain_family('file'))`,
 			factID, scopeID, generationID, at, reader(strings.TrimPrefix(scopeID, "git:")), tombstone)
 	}
 	readerFact("reader-live", "git:repo-007", "gen-git:repo-007", false)

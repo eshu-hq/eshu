@@ -149,7 +149,7 @@ func openBootstrapCredentialRecoveryScopeLiveSchema(t *testing.T, ctx context.Co
 		t.Fatalf("set search_path: %v", err)
 	}
 	for _, defName := range []string{"ingestion_scopes", "tenant_workspace_grants", "identity_subjects"} {
-		if _, err := db.ExecContext(ctx, MigrationSQL(defName)); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration %q: %v", defName, err)
 		}
 	}

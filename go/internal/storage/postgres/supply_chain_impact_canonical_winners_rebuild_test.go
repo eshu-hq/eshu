@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,54 +19,51 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// TestWinnerDataColumnsMatchTableAndSelect pins that the write-on-change column
-// list is the table's column set. A column the select projects but the list
-// omits would be written on insert yet never compared, so a change to it alone
-// would be skipped as "unchanged" and the read model would go stale.
+// TestWinnerDataColumnsMatchTableAndSelect pins that the write-on-change
+// column list is the table's column set. A column the select projects but
+// the list omits would be written on insert yet never compared, so a change
+// to it alone would be skipped as "unchanged" and the read model would go
+// stale. Restored against 001_baseline.sql after the Wave 2A squash retired
+// the per-file winners migrations (033/331/409): the baseline catalog order
+// places materialized_at after environments, before the payload trio.
 func TestWinnerDataColumnsMatchTableAndSelect(t *testing.T) {
 	t.Parallel()
 
-	ddl, err := os.ReadFile("migrations/033_supply_chain_impact_canonical_winners.sql")
-	if err != nil {
-		t.Fatalf("read winners DDL: %v", err)
+	var ddl string
+	for _, def := range BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "001_baseline.sql") {
+			ddl = def.SQL
+		}
 	}
-	_, body, ok := strings.Cut(string(ddl), "CREATE TABLE")
+	if ddl == "" {
+		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	}
+	_, rest, ok := strings.Cut(ddl, "CREATE TABLE IF NOT EXISTS supply_chain_impact_canonical_winners (")
 	if !ok {
-		t.Fatal("winners DDL has no CREATE TABLE")
+		t.Fatal("baseline has no supply_chain_impact_canonical_winners CREATE TABLE")
 	}
-	body, _, _ = strings.Cut(body, "\n);")
+	body, _, _ := strings.Cut(rest, "\n);")
 	var tableCols []string
 	for _, line := range strings.Split(body, "\n")[1:] {
 		fields := strings.Fields(line)
-		if len(fields) > 1 && !strings.HasPrefix(fields[0], "--") && fields[0] != "PRIMARY" {
-			tableCols = append(tableCols, fields[0])
+		if len(fields) == 0 {
+			continue
 		}
+		name := strings.TrimSuffix(fields[0], ",")
+		switch strings.ToUpper(name) {
+		case "PRIMARY", "FOREIGN", "CONSTRAINT", "UNIQUE", "CHECK", "LIKE":
+			continue
+		}
+		tableCols = append(tableCols, name)
 	}
-	// Migrations 331 (#10880) and 409 (#11943) append payload,
-	// source_confidence, and owner_scope_id; logically they sit with the other
-	// data columns, before materialized_at, matching supplyChainImpactWinnerDataColumns.
-	var added []string
-	for _, migPath := range []string{
-		"migrations/331_supply_chain_impact_winners_payload.sql",
-		"migrations/409_supply_chain_impact_canonical_winners_owner_scope_col.sql",
-	} {
-		alt, err := os.ReadFile(migPath)
-		if err != nil {
-			t.Fatalf("read %s: %v", migPath, err)
-		}
-		for _, stmt := range strings.Split(string(alt), ";") {
-			if !strings.Contains(stmt, "supply_chain_impact_canonical_winners") {
-				continue
-			}
-			for _, m := range regexp.MustCompile(`ADD COLUMN IF NOT EXISTS (\w+)`).FindAllStringSubmatch(stmt, -1) {
-				added = append(added, m[1])
-			}
-		}
+	want := append([]string{"canonical_key"}, supplyChainImpactWinnerDataColumns...)
+	at := slices.Index(want, "environments")
+	if at < 0 {
+		t.Fatal("environments missing from winner data columns")
 	}
-	tableCols = append(tableCols[:len(tableCols)-1], append(added, "materialized_at")...)
-	want := append(append([]string{"canonical_key"}, supplyChainImpactWinnerDataColumns...), "materialized_at")
+	want = slices.Insert(want, at+1, "materialized_at")
 	if !slices.Equal(tableCols, want) {
-		t.Fatalf("winners table columns = %v\n want canonical_key + data columns + materialized_at = %v", tableCols, want)
+		t.Fatalf("winners table columns = %v\n want canonical_key + data columns (materialized_at after environments) = %v", tableCols, want)
 	}
 
 	// The select projects canonical_key and every data column, in table order.
@@ -81,8 +77,9 @@ func TestWinnerDataColumnsMatchTableAndSelect(t *testing.T) {
 	for _, m := range alias.FindAllStringSubmatch(final, -1) {
 		selected = append(selected, m[1])
 	}
-	if !slices.Equal(selected, want[:len(want)-1]) {
-		t.Fatalf("winner select columns = %v\n want %v", selected, want[:len(want)-1])
+	wantSelected := append([]string{"canonical_key"}, supplyChainImpactWinnerDataColumns...)
+	if !slices.Equal(selected, wantSelected) {
+		t.Fatalf("winner select columns = %v\n want %v", selected, wantSelected)
 	}
 }
 
@@ -135,7 +132,7 @@ func TestFullChunkApplyWritesOnlyChangedRows(t *testing.T) {
 		"(SELECT count(*) FROM deleted),",
 		"(SELECT count(*) FROM winners_now) - (SELECT count(*) FROM changed)",
 	} {
-		if !strings.Contains(applyWinnersFullChunkSQL, want) {
+		if !containsSQLForTest(applyWinnersFullChunkSQL, want) {
 			t.Errorf("full chunk apply SQL missing count %q", want)
 		}
 	}

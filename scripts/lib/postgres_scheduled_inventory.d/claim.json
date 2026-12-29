@@ -100,8 +100,7 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestProjectorClaimFenceRowLifecycle",
-      "TestProjectorClaimSkipsScopeWithoutFenceRow",
-      "TestProjectorScopeClaimFenceMigrationBackfills"
+      "TestProjectorClaimSkipsScopeWithoutFenceRow"
     ]
   },
   "go/internal/storage/postgres/projector_queue_claim_generation_chain_live_test.go": {
@@ -305,6 +304,25 @@
       "TestSupersedeFoldsPriorFailureReducerClaim",
       "TestSupersedeNoCandidateClaimRunsSamePlanAndWritesNothing",
       "TestSupersedeNoCandidateProofRejectsAStaleRow"
+    ]
+  },
+  "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReducerClaimBenchmarkDepthsDefaultToIssue2253Targets",
+      "TestReducerClaimBenchmarkDepthsParseOverrides",
+      "TestReducerClaimBenchmarkSeedUsesProductionConflictColumns",
+      "TestReducerClaimBenchmarkWorkShapeMatchesReducerConflictDerivation"
+    ]
+  },
+  "go/internal/storage/postgres/reducer_queue_supersede_readiness_live_test.go": {
+    "group": "claim",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestReducerSweepDoesNotSupersedeReadinessGatedPendingWorkBehindNewerGeneration",
+      "TestReducerSweepSupersedesNonReadinessGatedWorkBehindNewerGeneration",
+      "TestReducerSweepSupersedesReadinessGatedWorkOnceReadinessIsSatisfied"
     ]
   }
 }

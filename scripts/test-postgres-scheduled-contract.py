@@ -396,7 +396,10 @@ class PostgresScheduledContractTests(unittest.TestCase):
                 self.assertIn(f"  - {proof}\n", spec)
         self.assertEqual(CONTRACT.DATABASES["readiness_c"], "ifa_relationship_family_proof")
         self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["readiness_c"], (2, 2))
-        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (24, 53))
+        # Wave 2A retired the pre-529 mixed-version ack/claim proofs with
+        # the squashed rolling-upgrade triggers; the floor re-pins to the
+        # surviving ack_family enrollment (18 files, 42 tests).
+        self.assertGreaterEqual(CONTRACT.MIN_GROUP_COUNTS["ack_family"], (18, 42))
         ack_rows = json.loads((ROOT / "scripts/lib/postgres_scheduled_inventory.d/ack_family.json").read_text(encoding="utf-8"))
         self.assertIn("TestAckProofSchemaCacheResetMatchesFreshBootstrapLive", ack_rows["go/internal/storage/postgres/container_image_identity_ack_capability_live_test.go"]["tests"])
         for proof in ("go/internal/storage/postgres/alert_reconciliation_keyed_live_test.go", "go/internal/storage/postgres/container_image_identity_support_snapshot_cutover_postgres_live_test.go"):
@@ -421,13 +424,13 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
             "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
             "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
-            "go/internal/storage/postgres/reducer_queue_claim_bench_test.go",
+            "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go",
             "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
             "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
-            "go/internal/storage/postgres/status_active_generation_index_bench_test.go",
+            "go/internal/storage/postgres/active_generation_index_bench_live_test.go",
             "go/internal/storage/postgres/status_active_work_plan_states_test.go",
             "go/internal/storage/postgres/status_active_work_plan_test.go",
             "go/internal/storage/postgres/testfixtures/deferred_partition.go",

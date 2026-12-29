@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
@@ -57,7 +56,7 @@ func (f *liveFixture) runDropApplier(t *testing.T, conn *sql.Conn, migration str
 // does not retry.
 func TestTermsForeignKeyDropLiveTwoAppliersBothSucceed(t *testing.T) {
 	f := openLiveFixture(t)
-	migration := postgres.MigrationSQL(termsForeignKeyDrop)
+	migration := baselineSQLForTest()
 	f.restoreTermsForeignKey(t, termsForeignKeyNames[0])
 
 	holder, err := f.db.BeginTx(f.ctx, nil)
@@ -105,7 +104,7 @@ func TestTermsForeignKeyDropLiveTwoAppliersBothSucceed(t *testing.T) {
 // holder releases, the way the production runner's 55P03 retry does.
 func TestTermsForeignKeyDropLiveApplierRetriesAmbientLockTimeout(t *testing.T) {
 	f := openLiveFixture(t)
-	migration := postgres.MigrationSQL(termsForeignKeyDrop)
+	migration := baselineSQLForTest()
 	f.restoreTermsForeignKey(t, termsForeignKeyNames[0])
 
 	reader, err := f.db.BeginTx(f.ctx, nil)

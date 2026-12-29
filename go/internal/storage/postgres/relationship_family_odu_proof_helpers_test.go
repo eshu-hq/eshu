@@ -163,8 +163,12 @@ func seedRelationshipFamilyProofOdu(
 	// missing from argocd_manifest_scope_index, so seed one row per
 	// Odù partition through the production observer and upsert. The
 	// CREATE is a no-op in the binary proof, which installs the same
-	// migration first; the index Odù proof relies on it here.
-	if _, err := db.ExecContext(ctx, MigrationSQL("argocd_manifest_scope_index")); err != nil {
+	// table first; the index Odù proof relies on it here.
+	argoDDL, err := baselineTableAndPKSQLForTest("argocd_manifest_scope_index")
+	if err != nil {
+		t.Fatalf("extract argocd manifest scope index DDL: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, argoDDL); err != nil {
 		t.Fatalf("create argocd manifest scope index: %v", err)
 	}
 	factsByScope := make(map[string][]facts.Envelope, len(coordinates))
@@ -305,10 +309,56 @@ ORDER BY fact.fact_id
 `
 }
 
+func baselineTableAndPKSQLForTest(table string) (string, error) {
+	baseline := baselineSQLForTest()
+	createHeader := "CREATE TABLE IF NOT EXISTS " + table + " ("
+	start := strings.Index(baseline, createHeader)
+	if start < 0 {
+		return "", fmt.Errorf("missing %q in v1 baseline SQL", createHeader)
+	}
+	end := strings.Index(baseline[start:], "\n);")
+	if end < 0 {
+		return "", fmt.Errorf("unterminated %q in v1 baseline SQL", createHeader)
+	}
+	var out strings.Builder
+	out.WriteString(baseline[start : start+end+len("\n);")])
+	out.WriteByte('\n')
+
+	pkNeedle := "conname = '" + table + "_pkey'"
+	if pkIdx := strings.Index(baseline, pkNeedle); pkIdx >= 0 {
+		lineStart := strings.LastIndex(baseline[:pkIdx], "\n") + 1
+		if guardEnd := strings.Index(baseline[lineStart:], "END $baseline_guard$;"); guardEnd >= 0 {
+			out.WriteString(baseline[lineStart : lineStart+guardEnd+len("END $baseline_guard$;")])
+			out.WriteByte('\n')
+		}
+	}
+	return out.String(), nil
+}
+
+func baselineRelationshipFamilyIndexSQLForTest() (string, error) {
+	const marker = "CREATE INDEX IF NOT EXISTS fact_records_relationship_family_scope_generation_idx_v2_code ON fact_records_code "
+	baseline := baselineSQLForTest()
+	start := strings.Index(baseline, marker)
+	if start < 0 {
+		return "", fmt.Errorf("missing %q in v1 baseline SQL", marker)
+	}
+	end := strings.Index(baseline[start:], ";\n")
+	if end < 0 {
+		return "", fmt.Errorf("unterminated %q in v1 baseline SQL", marker)
+	}
+	stmt := baseline[start : start+end+1]
+	return "CREATE INDEX IF NOT EXISTS " + relationshipFamilyProofIndexName + " ON fact_records " +
+		strings.TrimPrefix(stmt, marker), nil
+}
+
 func createRelationshipFamilyProofIndex(t *testing.T, ctx context.Context, db *sql.DB) time.Duration {
 	t.Helper()
+	indexSQL, err := baselineRelationshipFamilyIndexSQLForTest()
+	if err != nil {
+		t.Fatalf("extract relationship-family proof index DDL: %v", err)
+	}
 	started := time.Now()
-	if _, err := db.ExecContext(ctx, MigrationSQL("relationship_family_candidate_index")); err != nil {
+	if _, err := db.ExecContext(ctx, indexSQL); err != nil {
 		t.Fatalf("create relationship-family proof index: %v", err)
 	}
 	duration := time.Since(started)

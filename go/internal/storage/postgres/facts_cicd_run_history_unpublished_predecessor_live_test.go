@@ -142,27 +142,16 @@ func openUnpublishedCICDRunPredecessorSchema(
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := db.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set unpublished-predecessor search_path: %v", err)
 	}
-	for _, statement := range []string{
-		MigrationSQL("ingestion_scopes"),
-		MigrationSQL("scope_generations"),
-		MigrationSQL("fact_records"),
-		MigrationSQL("fact_records_domain_family_additive"),     // #11944: fact_records writers stamp domain_family.
-		MigrationSQL("fact_records_domain_family_fact_id_uniq"), // #11944: composite ON CONFLICT (domain_family, fact_id) arbiter.
-		MigrationSQL("fact_work_items"),
-		// #10879 phase 1: the claim this proof runs maintains the lease
-		// mirror, so the fixture applies its table.
-		MigrationSQL("fact_work_item_leases"),
+	for _, statement := range append(baselineStatementsForTest(),
 		reducerClaimCapabilityColumnsSchemaSQL,
-		MigrationSQL("reducer_work_item_reopened_at"),
-		MigrationSQL("fact_work_items_last_requeue_reason"), // #11615: claim reads last_requeue_reason.
 		graphProjectionPhaseStateSchemaSQL,
-		MigrationSQL("domain_readiness_gates"),                 // #11941: claim readiness gate reads domain_readiness_gates.
-		MigrationSQL("vulnerability_nvd_baseline_checkpoints"), // #10972/#12918: Claim delegates to batch claim gate_waited_generations.
-		MigrationSQL("vulnerability_nvd_baseline_resume_position"),
-	} {
+	) {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("apply unpublished-predecessor schema: %v", err)
 		}
@@ -209,11 +198,11 @@ func insertUnpublishedCICDRunFact(
 	t.Helper()
 	_, err := db.ExecContext(ctx, `
 INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
     schema_version, collector_kind, source_confidence, source_system,
     source_fact_key, observed_at, ingested_at, is_tombstone, payload
 ) VALUES (
-    $1, 'scope-ci-unpublished', $2, $3, $4,
+    $1, 'scope-ci-unpublished', $2, $3, fact_domain_family($3), $4,
     '1.0.0', 'ci_cd_run', 'reported', 'ci_cd_run',
     $4, '2026-08-04T14:05:00Z', '2026-08-04T14:05:00Z', FALSE, $5::jsonb
 )`, factID, generationID, factKind, stableFactKey, payload)

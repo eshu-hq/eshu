@@ -95,7 +95,7 @@ func fenceBenchRun(t *testing.T, ctx context.Context, db *sql.DB, fenced bool, b
 		}
 	}
 	if fenced {
-		if _, err := db.ExecContext(ctx, MigrationSQL("infra_resource_entities")); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("install fence triggers: %v", err)
 		}
 	} else {

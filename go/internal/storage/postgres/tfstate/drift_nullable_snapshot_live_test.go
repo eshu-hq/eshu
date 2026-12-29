@@ -38,11 +38,7 @@ func openNullableSnapshotLiveSchema(t *testing.T, ctx context.Context, dsn strin
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path error = %v", err)
 	}
-	for _, defName := range []string{"ingestion_scopes", "scope_generations", "fact_records", "fact_records_domain_family_additive"} {
-		if _, err := db.ExecContext(ctx, tfstateMigrationSQL(t, defName)); err != nil {
-			t.Fatalf("apply migration %q error = %v", defName, err)
-		}
-	}
+	applyTFStateBaselineForTest(t, ctx, db)
 	return db
 }
 
@@ -84,8 +80,8 @@ VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`, cfgGen, cfgScope, now)
 	exec("insert config resources", `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb)`,
+     source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'file', $1, 'git', $1, $4, $4, $5::jsonb, fact_domain_family('file'))`,
 		"fact-cfg-"+caseKey, cfgScope, cfgGen, now,
 		`{"repo_id":"nullable-snap","relative_path":"main.tf","parsed_file_data":{"terraform_resources":[`+
 			`{"resource_type":"aws_s3_bucket","resource_name":"logs","path":"main.tf","attributes":{"acl":"private"}},`+
@@ -108,15 +104,15 @@ VALUES ($1, $2, 'sync', $3, $3, $4)`, snap.generationID, stateScope, ts, snap.st
 		exec("insert snapshot fact "+snap.factID, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform-state', $1, $4, $4, $5::jsonb)`,
+     source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_snapshot', $1, 'terraform-state', $1, $4, $4, $5::jsonb, fact_domain_family('terraform_state_snapshot'))`,
 			snap.factID, stateScope, snap.generationID, ts, snap.payloadJSON)
 		for _, res := range snap.resources {
 			exec("insert state resource "+res.factID, `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
-     source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $4, $5::jsonb)`,
+     source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $4, $5::jsonb, fact_domain_family('terraform_state_resource'))`,
 				res.factID, stateScope, snap.generationID, ts, res.payload)
 		}
 	}

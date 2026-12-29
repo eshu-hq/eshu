@@ -6,15 +6,14 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -23,6 +22,13 @@ const (
 	identitySupportFactsProductionFn = "container_image_identity_current_support_facts_for"
 	identitySupportFactsOracle262Fn  = "container_image_identity_current_support_facts_for_262_oracle"
 )
+
+// identitySupportOracle262SQL is the frozen pre-squash migration 262
+// support-facts function: the legacy oracle the anchored proof diffs
+// production against. The v1 baseline carries only the post-424 body.
+//
+//go:embed testdata/262_container_image_identity_current_support_facts_for.sql
+var identitySupportOracle262SQL string
 
 type identitySupportQueryArgs struct {
 	digests             []string
@@ -65,45 +71,23 @@ func openIdentitySupportIndexAnchoredLiveDB(t *testing.T, prefix string) (contex
 }
 
 func applyIdentitySupportIndexAnchoredSchema(ctx context.Context, database *sql.DB) error {
-	required := []string{
-		"001_ingestion_scopes.sql",
-		"002_scope_generations.sql",
-		"003_fact_records.sql",
-		"003a_fact_record_sbom_attestation_indexes.sql",
-		"005_fact_work_items.sql",
-		"088_container_image_identity_cutover_guard.sql",
-		"092_container_image_identity_support_store.sql",
-		"092c_container_image_identity_current_support_facts_function.sql",
-		"262_scanner_static_identity_support_boundary.sql",
-		"424_container_image_identity_current_support_facts_index_anchored.sql",
+	if err := execBaselineForTest(ctx, database); err != nil {
+		return fmt.Errorf("apply v1 baseline: %w", err)
 	}
-	byBase := make(map[string]string, len(required))
-	for _, def := range migrations.BootstrapDefinitions() {
-		byBase[path.Base(def.Path)] = def.SQL
+	// Install the 262 oracle: the frozen pre-squash support-facts function
+	// under the oracle name, so the anchored proof can diff the production
+	// function against its pre-boundary oracle on the same data.
+	const hdr = "CREATE OR REPLACE FUNCTION " + identitySupportFactsProductionFn + "("
+	if !strings.Contains(identitySupportOracle262SQL, hdr) {
+		return fmt.Errorf("262 oracle missing expected function header %q", hdr)
 	}
-	for _, name := range required {
-		sqlText, ok := byBase[name]
-		if !ok {
-			return fmt.Errorf("migration %q missing from BootstrapDefinitions()", name)
-		}
-		if _, err := database.ExecContext(ctx, sqlText); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
-		if name == "262_scanner_static_identity_support_boundary.sql" {
-			const hdr = "CREATE OR REPLACE FUNCTION " + identitySupportFactsProductionFn + "("
-			if !strings.Contains(sqlText, hdr) {
-				return fmt.Errorf("migration 262 missing expected function header %q", hdr)
-			}
-			oracleSQL := strings.Replace(
-				sqlText,
-				hdr,
-				"CREATE OR REPLACE FUNCTION "+identitySupportFactsOracle262Fn+"(",
-				1,
-			)
-			if _, err := database.ExecContext(ctx, oracleSQL); err != nil {
-				return fmt.Errorf("install 262 oracle: %w", err)
-			}
-		}
+	oracleSQL := strings.Replace(identitySupportOracle262SQL,
+		hdr,
+		"CREATE OR REPLACE FUNCTION "+identitySupportFactsOracle262Fn+"(",
+		1,
+	)
+	if _, err := database.ExecContext(ctx, oracleSQL); err != nil {
+		return fmt.Errorf("install 262 oracle: %w", err)
 	}
 	return nil
 }
@@ -450,36 +434,31 @@ func seedIdentitySupportParityCorpus(t *testing.T, ctx context.Context, db *sql.
 	seedScope("repo:ab-legacy", "gen:legacy:ab", "active", struct{ id, status string }{"gen:legacy:ab:sup", "superseded"})
 	exec(`INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-	) VALUES
+		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES
 		('legacy:ab:1', 'repo:ab-legacy', 'gen:legacy:ab', 'reducer_container_image_identity', 'sfk:ab:1',
 		 'git', 'intent:legacy:1', '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z', FALSE,
 		 jsonb_build_object('digest', $1::text, 'image_ref', 'reg.example/app:1', 'repository_id', 'repo:a',
 		   'outcome', 'exact_digest', 'identity_strength', 'digest', 'canonical_writes', 1,
-		   'source_repository_ids', jsonb_build_array('repo:shared', 'repo:ab-legacy'))),
+		   'source_repository_ids', jsonb_build_array('repo:shared', 'repo:ab-legacy')), fact_domain_family('reducer_container_image_identity')),
 		('legacy:ab:tomb', 'repo:ab-legacy', 'gen:legacy:ab', 'reducer_container_image_identity', 'sfk:ab:tomb',
 		 'git', 'intent:legacy:tomb', '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z', TRUE,
-		 jsonb_build_object('digest', $1::text, 'image_ref', 'reg.example/app:1', 'repository_id', 'repo:a'))`,
+		 jsonb_build_object('digest', $1::text, 'image_ref', 'reg.example/app:1', 'repository_id', 'repo:a'), fact_domain_family('reducer_container_image_identity'))`,
 		d1)
 	exec(`INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-	) VALUES (
+		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES (
 		'legacy:ab:sup', 'repo:ab-legacy', 'gen:legacy:ab:sup', 'reducer_container_image_identity', 'sfk:ab:sup',
 		'git', 'intent:legacy:sup', '2026-08-01T11:00:00Z', '2026-08-01T11:00:00Z', FALSE,
-		jsonb_build_object('digest', $1::text, 'image_ref', 'reg.example/sup:1', 'repository_id', 'repo:a')
-	)`, d2)
+		jsonb_build_object('digest', $1::text, 'image_ref', 'reg.example/sup:1', 'repository_id', 'repo:a'), fact_domain_family('reducer_container_image_identity'))`, d2)
 
 	// Derived legacy scope — must be excluded.
 	seedScope("image://derived/sha256:legacy", "gen:derived:legacy", "active")
 	exec(`INSERT INTO fact_records (
 		fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
-		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
-	) VALUES (
+		source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES (
 		'legacy:derived:1', 'image://derived/sha256:legacy', 'gen:derived:legacy',
 		'reducer_container_image_identity', 'sfk:derived:1',
 		'git', 'intent:derived', '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z', FALSE,
 		jsonb_build_object('digest', $1::text, 'image_ref', 'reg.example/app:1', 'repository_id', 'repo:a',
-		  'source_repository_ids', jsonb_build_array('repo:shared'))
-	)`, d1)
+		  'source_repository_ids', jsonb_build_array('repo:shared')), fact_domain_family('reducer_container_image_identity'))`, d1)
 }

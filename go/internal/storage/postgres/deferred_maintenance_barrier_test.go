@@ -342,24 +342,6 @@ func TestIngestionStoreShardDrainBarrierRejectsShardCountChangeDuringOpenEpoch(t
 	}
 }
 
-func TestBootstrapDefinitionsIncludeDeferredMaintenanceBarrier(t *testing.T) {
-	t.Parallel()
-
-	for _, def := range BootstrapDefinitions() {
-		if def.Name != "deferred_maintenance_barriers" {
-			continue
-		}
-		if !strings.Contains(def.SQL, "CREATE TABLE IF NOT EXISTS deferred_maintenance_barriers") {
-			t.Fatal("deferred maintenance barrier definition missing barrier table")
-		}
-		if !strings.Contains(def.SQL, "CREATE TABLE IF NOT EXISTS deferred_maintenance_barrier_arrivals") {
-			t.Fatal("deferred maintenance barrier definition missing arrival table")
-		}
-		return
-	}
-	t.Fatal("BootstrapDefinitions() missing deferred_maintenance_barriers")
-}
-
 func assertExecContains(t *testing.T, execs []fakeExecCall, substring string) {
 	t.Helper()
 	for _, exec := range execs {

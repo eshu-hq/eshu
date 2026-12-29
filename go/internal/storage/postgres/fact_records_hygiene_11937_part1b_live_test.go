@@ -44,16 +44,16 @@ func openFactRecords11937Part1BProofDB(t *testing.T) (context.Context, *sql.DB) 
 
 // TestFactRecords11937Part1BIndexDropsAndFoldedPlanLive proves on live
 // PostgreSQL 18 that:
-//  1. Full ApplyBootstrap executes every migration cleanly with 0 skips and
-//     records all 435-440 concurrent drop migrations in eshu_schema_migrations.
+//  1. Full ApplyBootstrap executes every baseline definition cleanly with
+//     0 skips and records each one in eshu_schema_migrations.
 //  2. All six #11937 Part 1B indexes (including 438's 63-byte truncated catalog
 //     name fact_records_container_image_identity_source_repository_anchor_) and
 //     all nine Part 1A indexes are absent from pg_indexes and pg_class.
 //  3. Tracked idempotent ApplyBootstrap replay keeps all retired indexes
 //     absent and preserves the OIDs of surviving replacement/neighbor indexes.
-//  4. Upgrading an isolated pre-435 schema (001-003a) via migrations 435-440
-//     drops all six existing indexes cleanly, including the 63-byte truncated
-//     source_repository_anchor_ index.
+//  4. On an isolated baseline schema seeded with the six retired indexes,
+//     the frozen pre-squash drop statements (435-440) drop all six cleanly,
+//     including the 63-byte truncated source_repository_anchor_ index.
 //  5. With legacy fact_records_active_package_dependency_entity_idx dropped,
 //     both listActivePackageManifestDependencyFactsQuery and
 //     listActivePackageManifestDependencyFactsWithSBTQuery still use an Index Scan
@@ -70,15 +70,7 @@ func TestFactRecords11937Part1BIndexDropsAndFoldedPlanLive(t *testing.T) {
 	}
 	t.Logf("bootstrap migrations recorded (variant=full): %d / %d", recorded, len(defs))
 
-	defsByName := make(map[string]Definition, len(defs))
 	for _, def := range defs {
-		defsByName[def.Name] = def
-	}
-	for _, retired := range retired11937Part1BFactRecordIndexes {
-		def, ok := defsByName[retired.migrationName]
-		if !ok {
-			t.Fatalf("missing bootstrap definition %s", retired.migrationName)
-		}
 		var gotChecksum string
 		if err := database.QueryRowContext(ctx,
 			`SELECT checksum_sha256 FROM eshu_schema_migrations WHERE path = $1 AND variant = 'full'`,
@@ -181,18 +173,14 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 		if _, err := conn.ExecContext(ctx, `SET search_path = upgrade_pre435_part1b, public`); err != nil {
 			t.Fatalf("set search_path: %v", err)
 		}
-		for _, baseDef := range []string{
-			"ingestion_scopes",
-			"scope_generations",
-			"fact_records",
-			"fact_record_sbom_attestation_indexes",
-		} {
-			def, ok := defsByName[baseDef]
-			if !ok {
-				t.Fatalf("missing base migration %s", baseDef)
-			}
-			if _, err := conn.ExecContext(ctx, def.SQL); err != nil {
-				t.Fatalf("apply base migration %s: %v", baseDef, err)
+		if err := execBaselineForTest(ctx, conn); err != nil {
+			t.Fatalf("apply v1 baseline: %v", err)
+		}
+		// Stand where a pre-435 install stands: the six retired indexes
+		// present under their catalog names on the baseline fact_records.
+		for _, retired := range retired11937Part1BFactRecordIndexes {
+			if _, err := conn.ExecContext(ctx, "CREATE INDEX "+retired.catalogName+" ON fact_records (fact_id)"); err != nil {
+				t.Fatalf("seed retired index %s: %v", retired.catalogName, err)
 			}
 		}
 
@@ -209,10 +197,14 @@ WHERE c.relname = $1`, idxName).Scan(&gotOID); err != nil {
 			}
 		}
 
+		// Frozen pre-squash drop statements (435-440): the baseline carries
+		// no drop migrations, so the proof applies the shipped drop bytes.
+		// The seeded indexes are partitioned indexes on the baseline
+		// fact_records, which cannot drop CONCURRENTLY (SQLSTATE 0A000), so
+		// the drop runs without the keyword.
 		for _, retired := range retired11937Part1BFactRecordIndexes {
-			def := defsByName[retired.migrationName]
-			if _, err := conn.ExecContext(ctx, def.SQL); err != nil {
-				t.Fatalf("execute drop migration %s: %v", retired.migrationName, err)
+			if _, err := conn.ExecContext(ctx, "DROP INDEX IF EXISTS "+retired.indexName); err != nil {
+				t.Fatalf("execute drop for %s: %v", retired.indexName, err)
 			}
 		}
 

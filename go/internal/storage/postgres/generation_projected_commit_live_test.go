@@ -18,11 +18,11 @@ import (
 // schema, so the live tests run against the production index shapes and the
 // unique one-active-generation-per-scope constraint.
 const projectedCommitProofIndexesSQL = `
-CREATE INDEX scope_generations_scope_idx
+CREATE INDEX IF NOT EXISTS scope_generations_scope_idx
     ON scope_generations (scope_id, status, ingested_at DESC);
-CREATE INDEX scope_generations_scope_latest_lookup_idx
+CREATE INDEX IF NOT EXISTS scope_generations_scope_latest_lookup_idx
     ON scope_generations (scope_id, ingested_at DESC, generation_id DESC);
-CREATE UNIQUE INDEX scope_generations_active_scope_idx
+CREATE UNIQUE INDEX IF NOT EXISTS scope_generations_active_scope_idx
     ON scope_generations (scope_id)
     WHERE status = 'active';
 `

@@ -149,7 +149,9 @@ VALUES
 		t.Fatalf("seed two-repository CI fixture: %v", err)
 	}
 
-	definitions := filterDefinitionsByName(t, "fact_records_active_container_image_ci_run_repository_idx")
+	definition := baselineIndexDefinitionForTest(t, "fact_records_active_container_image_ci_run_repository_idx")
+	definition.SQL = strings.Replace(definition.SQL, "fact_records_kubernetes_runtime", "fact_records", 1)
+	definitions := []Definition{definition}
 
 	// First application, then an identical reapplication: CONCURRENTLY IF NOT
 	// EXISTS must be a clean no-op the second time.
@@ -190,15 +192,4 @@ VALUES
 	if got, want := len(loadedAfterRollback), 2; got != want {
 		t.Fatalf("post-rollback len = %d, want %d", got, want)
 	}
-}
-
-func filterDefinitionsByName(t *testing.T, name string) []Definition {
-	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == name {
-			return []Definition{definition}
-		}
-	}
-	t.Fatalf("definition %q not found", name)
-	return nil
 }

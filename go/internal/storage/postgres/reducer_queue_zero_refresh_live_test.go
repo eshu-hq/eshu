@@ -108,7 +108,11 @@ VALUES ('zrq-gen-2', $1, 'snapshot', $2, $2, 'pending', '{}'::jsonb)`, scopeID, 
 	if current || !errors.Is(err, reducercontract.ErrGenerationNotYetActive) {
 		t.Fatalf("freshness(pending gen-2) = %v, %v; want false, ErrGenerationNotYetActive", current, err)
 	}
-	mustExec("activate gen-2", `UPDATE scope_generations SET status = CASE WHEN generation_id = 'zrq-gen-2' THEN 'active' ELSE 'superseded' END WHERE scope_id = $1`, scopeID)
+	// Supersede gen-1 before activating gen-2: the partial unique index
+	// allows one active generation per scope and checks per row, so a
+	// single CASE update trips it mid-statement (23505).
+	mustExec("supersede gen-1", `UPDATE scope_generations SET status = 'superseded' WHERE scope_id = $1 AND generation_id = 'zrq-gen-1'`, scopeID)
+	mustExec("activate gen-2", `UPDATE scope_generations SET status = 'active' WHERE scope_id = $1 AND generation_id = 'zrq-gen-2'`, scopeID)
 	mustExec("point scope at gen-2", `UPDATE ingestion_scopes SET active_generation_id = 'zrq-gen-2' WHERE scope_id = $1`, scopeID)
 	if current, err := check(ctx, scopeID, "zrq-gen-2"); err != nil || !current {
 		t.Fatalf("freshness(active gen-2) = %v, %v; want true, nil", current, err)

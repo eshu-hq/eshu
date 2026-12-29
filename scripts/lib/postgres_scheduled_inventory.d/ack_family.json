@@ -7,13 +7,6 @@
       "TestListActiveSecurityAlertReconciliationFactsKeyedPlanDrivesFromLookupIndexLive"
     ]
   },
-  "go/internal/storage/postgres/container_image_identity_ack_attempt_fencing_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityAckAttemptFenceSurvivesSameOwnerReclaimAndReplayLive"
-    ]
-  },
   "go/internal/storage/postgres/container_image_identity_ack_batch_exactness_live_test.go": {
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -25,38 +18,7 @@
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestAckProofSchemaCacheResetMatchesFreshBootstrapLive",
-      "TestContainerImageIdentityAckAttemptFenceMixedVersionLive"
-    ]
-  },
-  "go/internal/storage/postgres/container_image_identity_ack_capability_reset_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityAckStatusAuthorizationHonorsTransactionBoundariesLive"
-    ]
-  },
-  "go/internal/storage/postgres/container_image_identity_ack_ordering_postgres_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityAckMarkerOrderingLive"
-    ]
-  },
-  "go/internal/storage/postgres/container_image_identity_claim_epoch_fencing_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityCapablePreCutoverClaimSkipsTriggerFunctionLive",
-      "TestContainerImageIdentityClaimRejectsInvalidEpochJumpLive",
-      "TestContainerImageIdentityCurrentBatchClaimAdvancesAndSucceedsLive"
-    ]
-  },
-  "go/internal/storage/postgres/container_image_identity_claim_latch_service_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityClaimLatchSurvivesServiceRetryAndFencesLegacyCallbacksLive"
+      "TestAckProofSchemaCacheResetMatchesFreshBootstrapLive"
     ]
   },
   "go/internal/storage/postgres/container_image_identity_claim_trigger_live_test.go": {
@@ -66,16 +28,7 @@
       "TestContainerImageIdentityCapableClaimQueriesLatchV2AndAdvanceEpochExplicitly",
       "TestContainerImageIdentityClaimEpochAdvancesOnceUnderCompetingClaimersLive",
       "TestContainerImageIdentityClaimEpochTriggerCatalogLive",
-      "TestContainerImageIdentityClaimEpochTriggerSkipsUnrelatedRowsLive",
-      "TestContainerImageIdentityLegacyReclaimFencesExpiredSameOwnerAttemptLive",
-      "TestContainerImageIdentityPostCutoverLegacyClaimFailsUnchangedLive"
-    ]
-  },
-  "go/internal/storage/postgres/container_image_identity_cutover_migration_rerun_live_test.go": {
-    "group": "ack_family",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestContainerImageIdentityCutoverMigrationAcceptsDurableClaimLatchWithoutMarkerLive"
+      "TestContainerImageIdentityClaimEpochTriggerSkipsUnrelatedRowsLive"
     ]
   },
   "go/internal/storage/postgres/container_image_identity_failure_fencing_live_test.go": {
@@ -125,7 +78,6 @@
     "group": "ack_family",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestCrossScopeCompletionQueueMigrationLifecycleLive",
       "TestCrossScopeCompletionSourceIndexLifecycleLive"
     ]
   },
@@ -138,6 +90,13 @@
       "TestCrossScopeCompletionIdentityActivationRaceReopensConsumerLive",
       "TestCrossScopeCompletionIdentityThenCICDConvergesLive",
       "TestCrossScopeCompletionSuppressesUnchangedIdentityReplayLive"
+    ]
+  },
+  "go/internal/storage/postgres/cross_scope_completion_queue_lifecycle_live_test.go": {
+    "group": "ack_family",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestCrossScopeCompletionQueueMigrationLifecycleLive"
     ]
   },
   "go/internal/storage/postgres/cross_scope_completion_snapshot_postgres_live_test.go": {

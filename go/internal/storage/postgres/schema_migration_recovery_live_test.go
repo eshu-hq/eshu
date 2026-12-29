@@ -33,7 +33,7 @@ func TestBootstrapRetryAfterRecordedIndexRecoveryFailsLive(t *testing.T) {
 	defer cancel()
 	definitions := []Definition{
 		{Name: "table", Path: "test/001_recovery_table.sql", SQL: "CREATE TABLE eshu_6738_recovery (id INT)"},
-		{Name: "index", Path: "test/002_recovery_index.sql", SQL: "CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS eshu_6738_recovery_idx ON eshu_6738_recovery (id)"},
+		{Name: "index", Path: "test/002_recovery_index.sql", SQL: "CREATE UNIQUE INDEX IF NOT EXISTS eshu_6738_recovery_idx ON eshu_6738_recovery (id)"},
 	}
 	apply := func() error {
 		return applyBootstrapDefinitionsWith(ctx, SQLDB{DB: db}, definitions, slog.Default(), schemaBootstrapCoordination{})

@@ -276,14 +276,14 @@ func (executor schemaConnectionExecutor) applyTrackedDefinitions(
 		if def.Variant != "" && def.FullChecksum == "" {
 			return fmt.Errorf("migration %q variant %q lacks a full checksum", def.Path, def.Variant)
 		}
-		if _, err := migrationPhases(def); err != nil {
-			return err
-		}
 	}
 
 	started := time.Now()
 	ledger, err := executor.loadSchemaMigrationLedger(ctx, len(definitions), lockTimeout)
 	if err != nil {
+		return err
+	}
+	if err := executor.adoptOrPromoteBaselines(ctx, definitions, &ledger, logger); err != nil {
 		return err
 	}
 	invalidIndexes, err := executor.invalidConcurrentIndexNames(ctx, definitions, ledger.schema)
@@ -309,17 +309,8 @@ func (executor schemaConnectionExecutor) applyTrackedDefinitions(
 		key := schemaMigrationKey{path: def.Path, variant: variant}
 		if recorded, exists := ledger.applied[key]; exists {
 			if recorded != checksum {
-				if !migrations.IsSupersededChecksum(def.Path, variant, recorded, checksum) {
-					return fmt.Errorf("schema migration %q (%s) checksum changed: recorded %s, current %s",
-						def.Path, variant, recorded, checksum)
-				}
-				logger.WarnContext(ctx, "postgres schema migration checksum alias accepted",
-					telemetry.EventAttr("bootstrap.postgres.migration.checksum_alias_accepted"),
-					"path", def.Path,
-					"variant", variant,
-					"recorded_checksum", recorded,
-					"current_checksum", checksum,
-				)
+				return fmt.Errorf("schema migration %q (%s) checksum changed: recorded %s, current %s",
+					def.Path, variant, recorded, checksum)
 			}
 			recoverIndex := false
 			for _, name := range concurrentIndexNamesForInvalidCleanup(def.SQL) {
@@ -338,6 +329,22 @@ func (executor schemaConnectionExecutor) applyTrackedDefinitions(
 			plans = append(plans, schemaMigrationPlan{definition: def, checksum: checksum, variant: variant})
 			continue
 		}
+		// C6 deferred-baseline rule: a full-requested 001 whose deferred
+		// receipt exists (and whose full receipt does not -- adoption
+		// already promoted it ledger-only when the trigram indexes are
+		// valid) stays deferred: no DDL, no receipt change. Building the
+		// indexes is EnsureContentSearchIndexes' job; the next full
+		// bootstrap after it promotes ledger-only.
+		if def.Path == migrations.BaselinePath && variant == "full" {
+			if recorded, exists := ledger.applied[schemaMigrationKey{path: def.Path, variant: "deferred"}]; exists {
+				if want := migrationChecksum(migrations.DeferredBaselineSQL()); recorded != want {
+					return fmt.Errorf("schema migration %q (deferred) checksum changed: recorded %s, current %s",
+						def.Path, recorded, want)
+				}
+				plans = append(plans, schemaMigrationPlan{definition: def, checksum: checksum, variant: variant, recorded: true})
+				continue
+			}
+		}
 		plans = append(plans, schemaMigrationPlan{definition: def, checksum: checksum, variant: variant, apply: true})
 	}
 
@@ -346,30 +353,9 @@ func (executor schemaConnectionExecutor) applyTrackedDefinitions(
 	retryAllowance := coordination.NewLockRetryAllowance(bounds.lockRetryBudget)
 	appliedCount := 0
 	deferredCount := 0
-	var domainFamilyChecked, domainFamilyHasNull bool
 	for index, plan := range plans {
 		if !plan.apply {
 			continue
-		}
-		if isDomainFamilyNotNullDependentMigration(plan.definition.Path) {
-			if !domainFamilyChecked {
-				hasNull, err := executor.factRecordsHasNullDomainFamilyForDeferral(ctx)
-				if err != nil {
-					return err
-				}
-				domainFamilyChecked = true
-				domainFamilyHasNull = hasNull
-			}
-			if domainFamilyHasNull {
-				logger.WarnContext(ctx, "postgres schema migration deferred until fact_records.domain_family backfill completes",
-					telemetry.EventAttr("bootstrap.postgres.migration.deferred"),
-					"path", plan.definition.Path,
-					"variant", plan.variant,
-					"reason", "fact_records_domain_family_null_rows_present",
-				)
-				deferredCount++
-				continue
-			}
 		}
 		if err := executor.applyTrackedMigration(ctx, plan, ledger, bounds, retryAllowance, logger, index, len(plans)); err != nil {
 			return err

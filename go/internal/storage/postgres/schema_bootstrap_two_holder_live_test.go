@@ -195,7 +195,7 @@ func TestBootstrapTwoHolderProductionShapeRecoveryLive(t *testing.T) {
 	logger, logs := capturedLogger()
 	definitions := []Definition{
 		{Name: "alter", Path: alterPath, SQL: "ALTER TABLE " + tableDDL + " ADD COLUMN tag TEXT"},
-		{Name: "index", Path: cicPath, SQL: "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + indexCIC + " ON " + tableCIC + " (id)"},
+		{Name: "index", Path: cicPath, SQL: "CREATE INDEX IF NOT EXISTS " + indexCIC + " ON " + tableCIC + " (id)"},
 	}
 	started := time.Now()
 	err := applyBootstrapDefinitionsWith(ctx, SQLDB{DB: database}, definitions, logger, schemaBootstrapCoordination{

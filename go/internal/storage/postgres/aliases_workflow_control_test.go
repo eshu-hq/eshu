@@ -11,61 +11,62 @@ import (
 	"unicode/utf8"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	control "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 )
 
 // TestWorkflowControlBootstrapDefinitionRegistered proves the workflow
-// control plane definitions stay registered in bootstrap order after the
-// store moved to workflow/control.
+// control plane tables stay present in the v1.0 baseline after the store
+// moved to workflow/control.
 func TestWorkflowControlBootstrapDefinitionRegistered(t *testing.T) {
 	t.Parallel()
 
 	definitions := BootstrapDefinitions()
 	for _, definition := range definitions {
-		if definition.Name != "workflow_control_plane" {
+		if definition.Path != migrations.BaselinePath {
 			continue
 		}
 		if !utf8.ValidString(definition.SQL) {
-			t.Fatal("workflow_control_plane definition SQL is not valid UTF-8")
+			t.Fatal("baseline definition SQL is not valid UTF-8")
 		}
 		for _, want := range []string{
 			"CREATE TABLE IF NOT EXISTS workflow_runs",
 			"CREATE TABLE IF NOT EXISTS workflow_work_items",
 			"CREATE TABLE IF NOT EXISTS workflow_claims",
 		} {
-			if !strings.Contains(definition.SQL, want) {
-				t.Fatalf("workflow_control_plane definition SQL missing %q", want)
+			if !containsSQLForTest(definition.SQL, want) {
+				t.Fatalf("baseline definition SQL missing %q", want)
 			}
 		}
 		for _, banned := range []string{"storage/postgres/workflow_control", "goose", "migrate"} {
 			if strings.Contains(definition.SQL, banned) {
-				t.Fatalf("workflow_control_plane definition SQL contains banned surface %q", banned)
+				t.Fatalf("baseline definition SQL contains banned surface %q", banned)
 			}
 		}
 
 		return
 	}
 
-	t.Fatal("workflow_control_plane definition is not registered")
+	t.Fatalf("%s definition is not registered", migrations.BaselinePath)
 }
 
 // TestWorkflowCoordinatorStateBootstrapDefinitionRegistered proves the
-// coordinator state definition stays registered after the move.
+// coordinator state table stays present in the v1.0 baseline after the move.
 func TestWorkflowCoordinatorStateBootstrapDefinitionRegistered(t *testing.T) {
 	t.Parallel()
 
 	definitions := BootstrapDefinitions()
 	for _, definition := range definitions {
-		if definition.Name != "workflow_coordinator_state" {
+		if definition.Path != migrations.BaselinePath {
 			continue
 		}
-		if !strings.Contains(definition.SQL, "collector_instances") {
-			t.Fatal("workflow_coordinator_state definition SQL missing collector_instances")
+		if !containsSQLForTest(definition.SQL, "CREATE TABLE IF NOT EXISTS collector_instances") {
+			t.Fatal("baseline definition SQL missing collector_instances")
 		}
 		return
 	}
 
-	t.Fatal("workflow_coordinator_state definition is not registered")
+	t.Fatalf("%s definition is not registered", migrations.BaselinePath)
 }
 
 func stripLeadingSQLComments(raw string) string {

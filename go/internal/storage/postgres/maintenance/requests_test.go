@@ -225,18 +225,8 @@ func TestStatusRequestStoreControlSchemaIncludesExpectedColumns(t *testing.T) {
 func TestStatusRequestStoreBootstrapDefinitionRegistered(t *testing.T) {
 	t.Parallel()
 
-	var found bool
-	for _, def := range postgres.BootstrapDefinitions() {
-		if def.Name == "runtime_ingester_control" {
-			found = true
-			if !strings.Contains(def.SQL, "runtime_ingester_control") {
-				t.Fatal("definition SQL missing table name")
-			}
-			break
-		}
-	}
-	if !found {
-		t.Fatal("runtime_ingester_control not found in BootstrapDefinitions()")
+	if !strings.Contains(baselineSQLForTest(), "CREATE TABLE IF NOT EXISTS runtime_ingester_control") {
+		t.Fatal("baseline SQL missing runtime_ingester_control table")
 	}
 }
 
@@ -411,4 +401,16 @@ func TestStatusRequestStoreGetReindexStateWrapsErrorChain(t *testing.T) {
 			t.Fatalf("scan error = %v, want it to wrap %v", err, boom)
 		}
 	})
+}
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range postgres.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
 }

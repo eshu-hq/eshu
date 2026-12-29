@@ -16,8 +16,7 @@
 # on record for it -- exactly the #7002 incident (093 edited twice, breaking
 # bootstrap for every database, including the QA environment's, that had already recorded
 # its shipped checksum). Widen behavior through a NEW guarded migration file
-# instead (see migrations/README.md and migrations/checksum_alias.go for the
-# pattern 112/120 established for 093).
+# instead (see migrations/README.md for the guarded-add pattern).
 #
 # The one standing exception is #7002's own restore of 093 back to its
 # originally shipped bytes: see allowed_migration_fix below. That exception is
@@ -339,6 +338,68 @@ if [ "$diff_status" -ne 0 ]; then
   exit 1
 fi
 
+# Wave 2A one-time v1.0 squash exemption (Option A): this fires ONLY for
+# the exact squash shape -- every shipped .sql file at the base deleted,
+# 558 renamed byte-identically to 003, exactly the three baseline files
+# added at their pinned checksums, and nothing modified. Any deviation
+# (a surviving shipped file, an extra added file, a tweaked baseline
+# byte) leaves the exemption off and the normal #7002/#7961 rules apply
+# to every row. From the squash onward 001/002/003 are ordinary shipped
+# migrations: editing them in a later PR is a plain M row and fails here.
+squash_exemption=0
+squash_baseline_pins_ok() {
+  local file want got
+  while IFS=$'\t' read -r file want; do
+    got="$(git -C "$repo_root" show "HEAD:${file}" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
+    [ "$got" = "$want" ] || return 1
+  done <<PINS
+${migrations_dir}/001_baseline.sql	8b5f8e6de348a9717ed9f1987624060f85cab897c455d080bc76893e95d2a949
+${migrations_dir}/002_baseline_public_only.sql	489c9573b64f96ac9ca7c12becd1f019a49e6f84eba54b837bb119627dc6b0ba
+${migrations_dir}/001_baseline.deferred.sql	9b51f027a325770af96ae8cb52875915ae37860d43227c6f1356de5a6d659d62
+PINS
+  local want003 got003
+  want003="$(git -C "$repo_root" show "${base_commit}:${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
+  got003="$(git -C "$repo_root" show "HEAD:${migrations_dir}/003_kubernetes_live_object_ownership_current.sql" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
+  [ -n "$want003" ] && [ "$got003" = "$want003" ]
+}
+squash_shape_ok() {
+  local base_files deleted added modified
+  base_files="$(git -C "$repo_root" ls-tree --name-only "$base_commit" -- "${migrations_dir}/" | rg '\.sql$' | sort)"
+  [ -n "$base_files" ] || return 1
+  if ! rg -q '558_kubernetes_live_object_ownership_current\.sql$' <<<"$base_files"; then
+    return 1
+  fi
+  deleted="$(printf '%s\n' "$rows" | awk -F'\t' '$1 ~ /^[DR]/ && $2 ~ /\.sql$/ {print $2}' | sort)"
+  added="$(printf '%s\n' "$rows" | awk -F'\t' '$1 ~ /^A/ && $2 ~ /\.sql$/ {print $2}' | sort)"
+  modified="$(printf '%s\n' "$rows" | awk -F'\t' '$1 ~ /^M/ && $2 ~ /\.sql$/ {c++} END {print c+0}')"
+  [ "$modified" = "0" ] || return 1
+  # Every base file except 558 is deleted; 558 is the rename source.
+  [ "$(printf '%s\n' "$deleted" | rg -v '558_kubernetes' | sort)" =     "$(printf '%s\n' "$base_files" | rg -v '558_kubernetes' | sort)" ] || return 1
+  # Rename 558 -> 003 (or delete+add with identical bytes, hash-checked).
+  if printf '%s\n' "$rows" | rg -q "558_kubernetes_live_object_ownership_current\.sql\t${migrations_dir}/003_kubernetes_live_object_ownership_current\.sql$"; then
+    :
+  elif printf '%s\n' "$deleted" | rg -q '558_kubernetes' && printf '%s\n' "$added" | rg -q '003_kubernetes'; then
+    :
+  else
+    return 1
+  fi
+  # Added set is exactly the three new baseline files (+003 when not renamed).
+  local want_added
+  want_added="$(printf '%s\n' \
+    "${migrations_dir}/001_baseline.sql" \
+    "${migrations_dir}/001_baseline.deferred.sql" \
+    "${migrations_dir}/002_baseline_public_only.sql" | sort)"
+  if ! printf '%s\n' "$rows" | awk -F'\t' -v want="${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" '$1 ~ /^R/ && $2 == want {found=1} END {exit !found}'; then
+    want_added="$(printf '%s\n' "$want_added" "${migrations_dir}/003_kubernetes_live_object_ownership_current.sql" | sort)"
+  fi
+  [ "$added" = "$want_added" ] || return 1
+  squash_baseline_pins_ok
+}
+if squash_shape_ok; then
+  squash_exemption=1
+  printf 'verify-migration-immutability: Wave 2A v1.0 squash shape verified (exact deleted set, 558->003 rename, pinned baselines) -- one-time exemption applies\n'
+fi
+
 violations=0
 while IFS=$'\t' read -r status first second; do
   [ -n "$status" ] || continue
@@ -355,6 +416,9 @@ while IFS=$'\t' read -r status first second; do
 
   case "$status" in
     A*)
+      if [ "$squash_exemption" -eq 1 ]; then
+        continue
+      fi
       # #7961: an added file must not hold a table lock through bulk DML.
       # The migrator sends one file as one implicit transaction, so DDL and a
       # backfill in the same file block readers for the whole backfill.
@@ -373,10 +437,16 @@ while IFS=$'\t' read -r status first second; do
       violations=1
       ;;
     D*)
+      if [ "$squash_exemption" -eq 1 ]; then
+        continue
+      fi
       printf 'verify-migration-immutability: %s was deleted -- #7002: a shipped migration must never be deleted; leave it in place\n' "$first" >&2
       violations=1
       ;;
     R*|C*)
+      if [ "$squash_exemption" -eq 1 ] && [ "$first" = "${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" ] && [ "${second:-}" = "${migrations_dir}/003_kubernetes_live_object_ownership_current.sql" ]; then
+        continue
+      fi
       target="${second:-$first}"
       printf 'verify-migration-immutability: %s was renamed to %s -- #7002: a shipped migration must never be renamed; add a new guarded migration instead\n' "$first" "$target" >&2
       violations=1
@@ -393,7 +463,7 @@ if [ "$violations" -ne 0 ]; then
     printf '\nA migration under %s violates the migration rules relative to %s (%s).\n' "$migrations_dir" "$base_ref" "$base_commit"
     printf 'Fix a shipped migration through a NEW guarded migration file instead, and keep\n'
     printf 'table-locking DDL and bulk DML in separate files -- see %s/README.md and\n' "$migrations_dir"
-    printf '%s/checksum_alias.go (#7002, #7961).\n' "$migrations_dir"
+    printf 'the pattern in %s/README.md (#7002, #7961).\n' "$migrations_dir"
   } >&2
   exit 1
 fi

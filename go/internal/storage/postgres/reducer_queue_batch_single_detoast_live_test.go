@@ -89,7 +89,7 @@ func derivePreSingleDetoastQuery(t *testing.T, shipped string) string {
 // base's projection so downstream tuplestores do not copy a dead long
 // scope_id and spill past work_mem. NULL safety rests on the schema:
 // work_item_id is the primary key and scope_id is NOT NULL in
-// 005_fact_work_items.sql, so COALESCE(conflict_key, scope_id) is never NULL
+// the v1 baseline (001_baseline.sql), so COALESCE(conflict_key, scope_id) is never NULL
 // and the empty-string concatenation is value-identical while forcing one
 // inline detoast into the materialized tuplestore instead of a pg_toast
 // re-fetch per sort comparison downstream.

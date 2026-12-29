@@ -194,18 +194,7 @@ func openDriftDeltaOverlayLiveSchema(t *testing.T, ctx context.Context, dsn stri
 	if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, defName := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"scope_generations_delta_baseline_commit_sha",
-		"scope_generations_delta_union_base_commit_sha",
-	} {
-		if _, err := sqlDB.ExecContext(ctx, tfstateMigrationSQL(t, defName)); err != nil {
-			t.Fatalf("apply migration %q: %v", defName, err)
-		}
-	}
+	applyTFStateBaselineForTest(t, ctx, sqlDB)
 	return sqlDB
 }
 
@@ -253,8 +242,8 @@ VALUES ('st-gen-1', $1, 'sync', $2, $2, 'active')`,
 		t.Helper()
 		exec("seed fact "+factID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5::jsonb, fact_domain_family('file'))`,
 			factID, generationID, stableKey, now, payload)
 	}
 
@@ -283,14 +272,14 @@ VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5::json
 	stateScope := "state_snapshot:s3:" + coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate")
 	exec("seed state snapshot", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('fact-state-snapshot', $1, 'st-gen-1', 'terraform_state_snapshot', 'snapshot:st-gen-1',
-        'terraform-state', 'snapshot:st-gen-1', $2, $2, '{"lineage":"drift-lineage-1","serial":0}'::jsonb)`, stateScope, now)
+        'terraform-state', 'snapshot:st-gen-1', $2, $2, '{"lineage":"drift-lineage-1","serial":0}'::jsonb, fact_domain_family('terraform_state_snapshot'))`, stateScope, now)
 	for _, name := range []string{"a", "b"} {
 		exec("seed state resource "+name, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, 'st-gen-1', 'terraform_state_resource', $3, 'terraform-state', $3, $4, $4, $5::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, 'st-gen-1', 'terraform_state_resource', $3, 'terraform-state', $3, $4, $4, $5::jsonb, fact_domain_family('terraform_state_resource'))`,
 			"fact-state-"+name, stateScope, "state:aws_instance."+name, now,
 			`{"address":"aws_instance.`+name+`","type":"aws_instance","attributes":{}}`)
 	}

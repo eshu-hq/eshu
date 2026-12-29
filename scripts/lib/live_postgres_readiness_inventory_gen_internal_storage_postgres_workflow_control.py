@@ -118,7 +118,7 @@ TABLE = {
         ),
         "go/internal/storage/postgres/workflow/control/scanner_targets_live_test.go": (
             "TestScannerImageTargetAdmissionAndCompletionLive",
-            "TestScannerMigration241RefusesNonPublicSchemaLive",
+            "TestScannerPublicOnlyBaselineRefusesNonPublicSchemaLive",
             "TestScannerProtectedApiIgnoresTempShadowLive",
             "TestScannerImageTargetConcurrentCrossInstanceAdmissionLive",
         ),

@@ -164,6 +164,9 @@ func openFileKindGateProofDB(t *testing.T) (context.Context, *sql.DB) {
 	}
 	t.Cleanup(func() { _ = adminDB.Close() })
 
+	if _, err := adminDB.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
 	schemaName := fmt.Sprintf("supply_chain_5237_%d", time.Now().UnixNano())
 	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+array.QuoteIdentifier(schemaName)); err != nil {
 		t.Fatalf("create isolated schema: %v", err)
@@ -182,7 +185,7 @@ func openFileKindGateProofDB(t *testing.T) (context.Context, *sql.DB) {
 		t.Fatalf("parse ESHU_POSTGRES_TEST_DSN: %v", err)
 	}
 	params := targetURL.Query()
-	params.Set("search_path", schemaName)
+	params.Set("search_path", schemaName+",public")
 	targetURL.RawQuery = params.Encode()
 	db, err := sql.Open("pgx", targetURL.String())
 	if err != nil {
@@ -202,17 +205,7 @@ func openFileKindGateProofDB(t *testing.T) (context.Context, *sql.DB) {
 func applyFileKindGateProofDefinitions(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 
-	required := map[string]bool{
-		"ingestion_scopes":                                        true,
-		"scope_generations":                                       true,
-		"fact_records":                                            true,
-		"fact_work_items":                                         true,
-		"container_image_identity_support_store":                  true,
-		"container_image_identity_support_current_view":           true,
-		"container_image_identity_current_facts_function":         true,
-		"container_image_identity_current_support_facts_function": true,
-	}
-	definitions := supplyChainImpactDefinitionsWithAnchors(t, required)
+	definitions := supplyChainImpactDefinitionsWithAnchors(t)
 	if err := ApplyDefinitions(ctx, SQLDB{DB: db}, definitions); err != nil {
 		t.Fatalf("apply isolated Postgres schema: %v", err)
 	}
@@ -255,20 +248,17 @@ INSERT INTO scope_generations (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
-  source_system, source_fact_key, observed_at, ingested_at, payload
-) VALUES
+  source_system, source_fact_key, observed_at, ingested_at, payload, domain_family) VALUES
 (
   'fact:osv:purl', $1, $2, 'vulnerability.affected_package', 'stable:osv:purl',
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic', 'source:osv:purl',
   '2026-08-12T12:00:00Z', '2026-08-12T12:00:00Z',
-  jsonb_build_object('purl', $3::text)
-),
+  jsonb_build_object('purl', $3::text), fact_domain_family('vulnerability.affected_package')),
 (
   'fact:osv:cve', $1, $2, 'vulnerability.cve', 'stable:osv:cve',
   '1.0.0', 'synthetic', 1, 'reported', 'synthetic', 'source:osv:cve',
   '2026-08-12T12:00:00Z', '2026-08-12T12:00:00Z',
-  jsonb_build_object('cve_id', $4::text)
-)`, fileKindGateProofOSVScope, fileKindGateProofOSVScope+":generation",
+  jsonb_build_object('cve_id', $4::text), fact_domain_family('vulnerability.cve'))`, fileKindGateProofOSVScope, fileKindGateProofOSVScope+":generation",
 		fileKindGateProofPURL, fileKindGateProofCVE); err != nil {
 		t.Fatalf("seed OSV evidence: %v", err)
 	}
@@ -278,8 +268,7 @@ INSERT INTO fact_records (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
-  source_system, source_fact_key, observed_at, ingested_at, payload
-)
+  source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
   format('fact:file:%s:%s', $1::text, lpad(n::text, 6, '0')), $1, $2, 'file',
   format('stable:%s:%s', $1::text, lpad(n::text, 6, '0')), '1.0.0', 'synthetic', 1, 'reported',
@@ -301,7 +290,7 @@ SELECT
         FROM generate_series(1, 800) AS g
       )
     )
-  )
+  ), fact_domain_family('file')
 FROM generate_series(1, $3::integer) AS n`,
 			scopeID, scopeID+":generation", fileKindGateProofRepoFileFacts); err != nil {
 			t.Fatalf("seed file facts for %s: %v", scopeID, err)

@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
@@ -45,7 +46,7 @@ func TestRelationshipFamilyCandidateIndexMigratesExistingDeployment(t *testing.T
 	// the legacy-name partial index with a Flux-less WHERE. CONCURRENTLY DDL
 	// runs in autocommit (never a transaction block).
 	if _, err := db.ExecContext(ctx, `
-CREATE INDEX CONCURRENTLY IF NOT EXISTS `+legacyIndexName+`
+CREATE INDEX IF NOT EXISTS `+legacyIndexName+`
     ON fact_records (scope_id, generation_id, observed_at, fact_id)
     WHERE fact_kind IN ('content', 'file', 'gcp_cloud_relationship')
       AND lower(COALESCE(payload->>'artifact_type', '')) = 'argocd'`); err != nil {
@@ -58,11 +59,14 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS `+legacyIndexName+`
 		t.Fatal("precondition failed: the seeded legacy index already covers Flux; it must be Flux-less")
 	}
 
-	// Apply the C2 relationship-family index migrations exactly as boot does:
-	// 059 creates the renamed _v2 index (with the Flux arm), then the sibling
-	// migration drops the legacy index. Each is a single CONCURRENTLY statement.
-	applyMigrationByName(t, ctx, db, "relationship_family_candidate_index")
-	applyMigrationByNameIfPresent(t, ctx, db, "drop_relationship_family_candidate_index_legacy")
+	// Apply the shipped _v2 index statement from the baseline (adapted to
+	// this hand-rolled non-partitioned table), then the frozen legacy drop.
+	if _, err := db.ExecContext(ctx, relationshipFamilyV2IndexSQL(t)); err != nil {
+		t.Fatalf("apply relationship-family v2 index: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP INDEX CONCURRENTLY IF EXISTS "+legacyIndexName); err != nil {
+		t.Fatalf("drop legacy relationship-family index: %v", err)
+	}
 
 	// The covering index must now include the Flux GitRepository arm. On the
 	// pre-fix same-name code this is false (the legacy index was never rebuilt).
@@ -76,29 +80,34 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS `+legacyIndexName+`
 	}
 }
 
-// applyMigrationByName executes the named embedded migration's SQL. CONCURRENTLY
-// DDL runs in autocommit via a bare ExecContext (single statement, no
-// transaction block).
-func applyMigrationByName(t *testing.T, ctx context.Context, db *sql.DB, name string) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, MigrationSQL(name)); err != nil {
-		t.Fatalf("apply migration %q: %v", name, err)
-	}
-}
-
-// applyMigrationByNameIfPresent applies the named migration only when it exists
-// in the embedded set, so this test still runs (and goes RED) when the fix that
-// adds the drop migration is reverted.
-func applyMigrationByNameIfPresent(t *testing.T, ctx context.Context, db *sql.DB, name string) {
+// relationshipFamilyV2IndexSQL extracts the shipped _v2 relationship-family
+// index statement from the v1 baseline and adapts its per-partition name and
+// table to this proof's hand-rolled non-partitioned fact_records. The
+// predicate bytes (including the Flux arm) are the baseline's verbatim.
+func relationshipFamilyV2IndexSQL(t *testing.T) string {
 	t.Helper()
 	for _, def := range BootstrapDefinitions() {
-		if def.Name == name {
-			if _, err := db.ExecContext(ctx, def.SQL); err != nil {
-				t.Fatalf("apply migration %q: %v", name, err)
-			}
-			return
+		if !strings.HasSuffix(def.Path, "001_baseline.sql") {
+			continue
 		}
+		head := "CREATE INDEX IF NOT EXISTS fact_records_relationship_family_scope_generation_idx_v2_code ON fact_records_code"
+		start := strings.Index(def.SQL, head)
+		if start < 0 {
+			continue
+		}
+		end := strings.Index(def.SQL[start:], ";\n")
+		if end < 0 {
+			t.Fatalf("baseline relationship-family index statement is unterminated")
+		}
+		stmt := def.SQL[start : start+end+1]
+		stmt = strings.Replace(stmt, "_v2_code ON fact_records_code", "_v2 ON fact_records", 1)
+		if !strings.Contains(stmt, "flux_git_repositories") {
+			t.Fatalf("baseline relationship-family index lost its Flux arm:\n%s", stmt)
+		}
+		return stmt
 	}
+	t.Fatal("001 baseline has no relationship-family v2 index statement")
+	return ""
 }
 
 // fluxCoveringIndexPresent reports whether any index on fact_records in the

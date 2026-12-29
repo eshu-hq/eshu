@@ -14,7 +14,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -60,49 +59,19 @@ func openMigration532ProofDB(t *testing.T) (context.Context, *sql.DB) {
 	)
 }
 
-// TestMigration532DropObsoleteFactIndexesShape pins the static #12920 contract:
-// all 11 532a-532k migrations exist as sole-statement DROP INDEX CONCURRENTLY
-// IF EXISTS definitions, and Go bootstrap DDL no longer recreates the retired
-// supply-chain impact or container-image identity indexes.
-func TestMigration532DropObsoleteFactIndexesShape(t *testing.T) {
-	t.Parallel()
-
-	defsByName := make(map[string]Definition)
-	for _, def := range BootstrapDefinitions() {
-		defsByName[def.Name] = def
-	}
-
-	for _, retired := range retired532FactRecordIndexes {
-		def, ok := defsByName[retired.migrationName]
-		if !ok {
-			t.Fatalf("missing bootstrap definition %s", retired.migrationName)
-		}
-		want := "DROP INDEX CONCURRENTLY IF EXISTS " + retired.indexName + ";"
-		if !strings.Contains(def.SQL, want) {
-			t.Errorf("migration %s missing %q:\n%s", retired.migrationName, want, def.SQL)
-		}
-		if !coordination.IsSoleConcurrentIndexStatement(def.SQL) {
-			t.Errorf("migration %s is not a sole concurrent-index statement:\n%s", retired.migrationName, def.SQL)
-		}
-		// containerImageIdentityCutoverSchemaSQL is pinned byte-for-byte to
-		// immutable migration 088 by TestContainerImageIdentityCutoverMigrationMatchesBootstrapMirror;
-		// all other retired indexes must be absent from factRecordSchemaSQL.
-		if retired.indexName != "fact_records_container_image_identity_legacy_cleanup_idx" && strings.Contains(factRecordSchemaSQL, retired.indexName) {
-			t.Errorf("factRecordSchemaSQL must not recreate retired index %s", retired.indexName)
-		}
-	}
-}
-
 // TestMigration532DropObsoleteFactIndexesAndV3KeyedLookupLive proves on live
 // PostgreSQL 18.7 that:
-//  1. Full ApplyBootstrap records all 532a-532k migrations with exact checksums.
+//  1. Full ApplyBootstrap records every bootstrap definition.
 //  2. Every retired index (6 write-stopped supply_chain_impact /
 //     container_image_identity indexes, 2 unblocked kubernetes_live indexes,
 //     and both post-524 anchor_payload_trgm_idx leaves plus the unsplit name)
 //     is absent across fact_records parent AND all 8 domain-family leaves.
-//  3. Re-applying 532a-532k directly and re-running ApplyBootstrap are 100%
-//     idempotent while preserving OIDs of surviving active indexes (pkey,
-//     scope_generation, sbom, security_alert, incident, and work_item).
+//  3. Re-applying the baseline directly and re-running ApplyBootstrap are
+//     100% idempotent while preserving OIDs of surviving active indexes
+//     (pkey, scope_generation, sbom, security_alert, incident, work_item).
+//
+// (Wave 2A: the retired indexes never enter the v1 baseline catalog; the
+// per-migration 532a-532k checksum leg retired with the squashed files.)
 //  4. relationship_reference_candidate_keys v3 keyed lookups
 //     (LoadAnchorScopedRelationshipFacts / LoadAnchorScopedRelationshipFactsBudgetPaged)
 //     stay 100% accurate and use relationship_reference_candidate_keys_tokens_gin_idx
@@ -116,24 +85,6 @@ func TestMigration532DropObsoleteFactIndexesAndV3KeyedLookupLive(t *testing.T) {
 	if recorded != len(defs) {
 		t.Fatalf("recorded variant='full' migrations = %d, want %d (0 skips)", recorded, len(defs))
 	}
-	defsByName := make(map[string]Definition, len(defs))
-	for _, def := range defs {
-		defsByName[def.Name] = def
-	}
-	for _, retired := range retired532FactRecordIndexes {
-		def := defsByName[retired.migrationName]
-		var gotChecksum string
-		if err := database.QueryRowContext(ctx,
-			`SELECT checksum_sha256 FROM eshu_schema_migrations WHERE path = $1 AND variant = 'full'`,
-			def.Path,
-		).Scan(&gotChecksum); err != nil {
-			t.Fatalf("migration %s not recorded in eshu_schema_migrations: %v", def.Path, err)
-		}
-		if want := migrationChecksum(def.SQL); gotChecksum != want {
-			t.Fatalf("migration %s checksum = %s, want %s", def.Path, gotChecksum, want)
-		}
-	}
-
 	leafCount := mustQueryInt(t, ctx, database, `
 SELECT count(*)
 FROM pg_inherits
@@ -213,10 +164,10 @@ WHERE c.relname = $1`, idxName).Scan(&oid, &valid, &ready); err != nil {
 		oidsBefore[idxName] = oid
 	}
 
-	// Re-apply every 532a-532k migration directly (autocommit) and replay full
+	// Re-apply the baseline directly (autocommit) and replay full
 	// ApplyBootstrap to verify 100% idempotency and zero surviving OID churn.
 	for _, retired := range retired532FactRecordIndexes {
-		if _, err := database.ExecContext(ctx, MigrationSQL(retired.migrationName)); err != nil {
+		if err := execBaselineForTest(ctx, database); err != nil {
 			t.Fatalf("direct idempotent re-apply of %s: %v", retired.migrationName, err)
 		}
 	}

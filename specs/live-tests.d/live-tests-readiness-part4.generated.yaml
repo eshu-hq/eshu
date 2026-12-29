@@ -149,11 +149,6 @@ tests:
     class: postgres_ci
     reason: "#9661 disposable PostgreSQL proof that the workload-to-ECS-service binding declaration census reads the filtered resolver closure with verbatim metadata, excludes tombstones and superseded generations and out-of-closure rows, reports incomplete with zero declarations instead of a bindable prefix, and plans index-backed with no sequential scan on fact_records at 25k-row scale; isolated temp tables per test, rolled back"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/ecs_task_index_migration_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9307 disposable PostgreSQL 18.6 fresh and populated ECS index proof: an observed active concurrent build admits a second fact writer, an ordinary build queues that writer to 55P03, and invalid-index restart recovery rebuilds 242/244"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go
     tag: ~
     class: postgres_ci

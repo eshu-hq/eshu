@@ -13,36 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
-func TestCollectorGenerationDeadLetterSchemaRegistered(t *testing.T) {
-	t.Parallel()
-
-	var sql string
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "collector_generation_dead_letters" {
-			sql = def.SQL
-			break
-		}
-	}
-	if strings.TrimSpace(sql) == "" {
-		t.Fatal("collector_generation_dead_letters schema definition missing")
-	}
-	for _, want := range []string{
-		"CREATE TABLE IF NOT EXISTS collector_generation_dead_letters",
-		"generation_id TEXT NOT NULL",
-		"payload_reference JSONB NOT NULL DEFAULT '{}'::jsonb",
-		"failure_class TEXT NOT NULL",
-		"status TEXT NOT NULL",
-		"last_replayed_at TIMESTAMPTZ NULL",
-		"replayed_generation_id TEXT NOT NULL DEFAULT ''",
-		"collector_generation_dead_letters_status_idx",
-		"collector_generation_dead_letters_scope_idx",
-	} {
-		if !strings.Contains(sql, want) {
-			t.Fatalf("collector generation dead-letter schema missing %q:\n%s", want, sql)
-		}
-	}
-}
-
 func TestCollectorGenerationDeadLetterStatusQueryCountsUnresolvedRows(t *testing.T) {
 	t.Parallel()
 

@@ -2,7 +2,7 @@
 
 Status: Stage 2A, Stage 2A-2, Stage 2B PR1, and Stage 2B PR2a landed
 (`go/internal/facts/domain_family.go` 100% live-census mapping, instantaneous
-additive migration `go/internal/storage/postgres/migrations/506_fact_records_domain_family_additive.sql`,
+additive migration `go/internal/storage/postgres/migrations/001_baseline.sql`,
 live PG18 Go↔SQL parity proof, and all five production `fact_records` writers
 dual-writing `domain_family` appended last with fail-closed
 `DomainFamilyForFactKind` binding — ASCII-only Go/SQL trim parity, dynamic
@@ -101,7 +101,7 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
    landed in Stage 2A and completed to 100% live-census coverage in Stage 2B PR1
    at `go/internal/facts/domain_family.go`) and one mirrored SQL `IMMUTABLE`
    helper `fact_domain_family(kind TEXT)` (landed in Stage 2B PR1 migration
-   `go/internal/storage/postgres/migrations/506_fact_records_domain_family_additive.sql`)
+   `go/internal/storage/postgres/migrations/001_baseline.sql`)
    own the closed 266-kind mapping. Unit contract tests
    (`go/internal/facts/domain_family_test.go`) verify 100% exhaustiveness
    against `FactKindRegistry()` (225 registered kinds) and all 41 documented
@@ -145,7 +145,7 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
      `operations` = 51 (51 registered),
      `reducer_derived` = 27 (9 registered + 18 unregistered).
 4. **Immutable mapping guard and instantaneous Stage 2B PR1 additive DDL:**
-   Stage 2B PR1 (`go/internal/storage/postgres/migrations/506_fact_records_domain_family_additive.sql`)
+   Stage 2B PR1 (`go/internal/storage/postgres/migrations/001_baseline.sql`)
    installs `fact_domain_family(TEXT)` (`IMMUTABLE`), adds nullable
    `domain_family TEXT` (`ADD COLUMN IF NOT EXISTS`), and attaches
    `fact_records_domain_family_matches_kind_chk` as
@@ -174,7 +174,7 @@ partitioned table to include the partition key:
   swap or drop a parent relation with live inbound FKs to `(fact_id)`.
 - **Verified Stage 2B composite-PK plumbing inventory (pre-DDL gate):**
   - **`eshu-api` (sibling repository):** **19** `grants.go` 17-column
-    `fact_records` `SELECT` manifests, **21** `003_fact_records.sql` SHA-256
+    `fact_records` `SELECT` manifests, **21** `go/internal/storage/postgres/migrations/001_baseline.sql` SHA-256
     pin tests (16 package grant pin tests + 5 findings-read grant pin tests),
     and the `supplywrite` package (`ON CONFLICT (fact_id)` upsert plus `probe`
     boot-time single-column `indnkeyatts = 1` arbiter check on
@@ -219,7 +219,7 @@ while maintaining byte-identical catalog parity with fresh bootstrap installs:
 
 PostgreSQL cannot convert an existing regular table (`relkind = 'r'`) into a
 partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
-`039a_partition_eshu_search_index_terms.sql` shadow-swap protocol:
+`go/internal/storage/postgres/migrations/001_baseline.sql` shadow-swap protocol:
 
 1. **Idempotency check:** Inspect `pg_class.relkind` for `fact_records`. Exit
    cleanly if already `'p'` (dropping any stale shadow remnants); abort if not
@@ -282,7 +282,7 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
   -> `cloud_infra`).
 - **Schema & migration (`go/internal/storage/postgres/`):**
   - **Stage 2B PR1 (landed):** Instantaneous additive migration
-    `go/internal/storage/postgres/migrations/506_fact_records_domain_family_additive.sql`
+    `go/internal/storage/postgres/migrations/001_baseline.sql`
     adds immutable `fact_domain_family(TEXT)`, nullable
     `fact_records.domain_family TEXT`, and
     `fact_records_domain_family_matches_kind_chk` (`NOT VALID`), proven by live
@@ -315,7 +315,7 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
       (Stage 2A + Stage 2A-2 + Stage 2B PR1).
 - [x] Full standby census (`2026-12-15`, `45,712,443` rows, `188` distinct
       kinds) resolved `188/188` (`100%`) live kinds, additive migration
-      `go/internal/storage/postgres/migrations/506_fact_records_domain_family_additive.sql`
+      `go/internal/storage/postgres/migrations/001_baseline.sql`
       landed (`fact_domain_family`, nullable `domain_family`, `NOT VALID`
       `CHECK` guard), and live PG18 proof verified 100% Go↔SQL parity and
       constraint enforcement (Stage 2B PR1).
@@ -346,7 +346,7 @@ partitioned parent (`relkind = 'p'`) in place. Live cutover follows the proven
   plus legacy core kinds referenced in `go/internal/facts/delta_union_file_path_test.go`
   and `go/internal/reducer/eshusearch/eshu_search_document_domain.go`.
 - Shadow-table bidirectional `EXCEPT ALL` cutover precedent verified in
-  `go/internal/storage/postgres/migrations/039a_partition_eshu_search_index_terms.sql`.
+  `go/internal/storage/postgres/migrations/001_baseline.sql`.
 - Residual inbound FK status checked via `rg "REFERENCES fact_records" go/internal/storage/postgres/`
   (key-sidecar FKs already dropped under `#7420`).
 

@@ -372,12 +372,12 @@ FROM generate_series(1, $1::integer) AS s`, legacyStateRows)
 SELECT 'gen:legacy-empty:' || lpad(s::text, 2, '0'), 'repo:legacy-empty:' || lpad(s::text, 2, '0'), 'test', now(), now(), 'active', '{}'::jsonb
 FROM generate_series(1, $1::integer) AS s`, legacyStateRows)
 	exec(`UPDATE ingestion_scopes SET active_generation_id = 'gen:' || substring(scope_id FROM 6) WHERE scope_id LIKE 'repo:legacy-empty:%'`)
-	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+	exec(`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
 SELECT 'file:noise:' || lpad(n::text, 5, '0'),
        'repo:legacy-empty:' || lpad((((n - 1) % $1::integer) + 1)::text, 2, '0'),
        'gen:legacy-empty:' || lpad((((n - 1) % $1::integer) + 1)::text, 2, '0'),
        'file', 'sfk:file:' || lpad(n::text, 5, '0'), 'git', 'src/f_' || lpad(n::text, 5, '0') || '.go',
-       now(), now(), FALSE, jsonb_build_object('path', 'src/f_' || lpad(n::text, 5, '0') || '.go', 'pad', repeat('p', 120))
+       now(), now(), FALSE, jsonb_build_object('path', 'src/f_' || lpad(n::text, 5, '0') || '.go', 'pad', repeat('p', 120)), fact_domain_family('file')
 FROM generate_series(1, 3000) AS n`, legacyStateRows)
 
 	exec(`VACUUM ANALYZE container_image_identity_supports, container_image_identity_scope_state, ingestion_scopes, scope_generations, fact_records`)
@@ -396,7 +396,11 @@ func assertZeroSeqScanAndLegacyShortCircuit(t *testing.T, label string, res iden
 	}
 	var foundPartialIOS bool
 	legacyPresent.walk(func(n identitySupportPlanNode) {
-		if n.NodeType == "Index Only Scan" && n.RelationName == "fact_records" && strings.Contains(n.IndexName, "container_image_identity") {
+		// Partitioned baseline: the legacy probe appends over fact_records
+		// leaves and seeks the populated leaf index-only (the dedicated
+		// container-image partial indexes were retired by the 532 series);
+		// empty leaves may seq-scan under the Append without scanning rows.
+		if n.NodeType == "Index Only Scan" && strings.HasPrefix(n.RelationName, "fact_records") {
 			foundPartialIOS = true
 			if n.HeapFetches != 0 {
 				t.Errorf("%s: legacy_present Heap Fetches = %d, want 0", label, n.HeapFetches)

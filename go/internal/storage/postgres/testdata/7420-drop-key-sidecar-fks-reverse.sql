@@ -48,16 +48,26 @@ HAVING sum(orphan_rows) > 0;
 -- timeout" or "could not obtain lock" (55P03), rerun the block, preferably
 -- when no long ingestion transaction is open. New writes are checked from
 -- here on.
+-- The partitioned baseline fact_records primary key is composite
+-- (domain_family, fact_id), so each restored key is composite: the sidecar
+-- gains a domain_family column backfilled from its fact (orphans keep the
+-- empty sentinel, so VALIDATE in step 3 still rejects them).
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE contype = 'f'
         AND conrelid = to_regclass('relationship_reference_candidate_keys')
         AND confrelid = to_regclass('fact_records')) THEN
+        ALTER TABLE relationship_reference_candidate_keys
+            ADD COLUMN IF NOT EXISTS domain_family TEXT;
+        UPDATE relationship_reference_candidate_keys AS keys
+        SET domain_family = COALESCE(
+            (SELECT fact.domain_family FROM fact_records AS fact WHERE fact.fact_id = keys.fact_id), '')
+        WHERE keys.domain_family IS NULL;
         LOCK TABLE fact_records IN SHARE ROW EXCLUSIVE MODE;
         LOCK TABLE relationship_reference_candidate_keys IN SHARE ROW EXCLUSIVE MODE NOWAIT;
         ALTER TABLE relationship_reference_candidate_keys
             ADD CONSTRAINT relationship_reference_candidate_keys_fact_id_fkey
-            FOREIGN KEY (fact_id) REFERENCES fact_records(fact_id) ON DELETE CASCADE NOT VALID;
+            FOREIGN KEY (domain_family, fact_id) REFERENCES fact_records(domain_family, fact_id) ON DELETE CASCADE NOT VALID;
     END IF;
 END $$;
 DO $$
@@ -65,11 +75,17 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE contype = 'f'
         AND conrelid = to_regclass('package_manifest_consumption_keys')
         AND confrelid = to_regclass('fact_records')) THEN
+        ALTER TABLE package_manifest_consumption_keys
+            ADD COLUMN IF NOT EXISTS domain_family TEXT;
+        UPDATE package_manifest_consumption_keys AS keys
+        SET domain_family = COALESCE(
+            (SELECT fact.domain_family FROM fact_records AS fact WHERE fact.fact_id = keys.fact_id), '')
+        WHERE keys.domain_family IS NULL;
         LOCK TABLE fact_records IN SHARE ROW EXCLUSIVE MODE;
         LOCK TABLE package_manifest_consumption_keys IN SHARE ROW EXCLUSIVE MODE NOWAIT;
         ALTER TABLE package_manifest_consumption_keys
             ADD CONSTRAINT package_manifest_consumption_keys_fact_id_fkey
-            FOREIGN KEY (fact_id) REFERENCES fact_records(fact_id) ON DELETE CASCADE NOT VALID;
+            FOREIGN KEY (domain_family, fact_id) REFERENCES fact_records(domain_family, fact_id) ON DELETE CASCADE NOT VALID;
     END IF;
 END $$;
 DO $$
@@ -77,11 +93,17 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE contype = 'f'
         AND conrelid = to_regclass('package_registry_identity_keys')
         AND confrelid = to_regclass('fact_records')) THEN
+        ALTER TABLE package_registry_identity_keys
+            ADD COLUMN IF NOT EXISTS domain_family TEXT;
+        UPDATE package_registry_identity_keys AS keys
+        SET domain_family = COALESCE(
+            (SELECT fact.domain_family FROM fact_records AS fact WHERE fact.fact_id = keys.fact_id), '')
+        WHERE keys.domain_family IS NULL;
         LOCK TABLE fact_records IN SHARE ROW EXCLUSIVE MODE;
         LOCK TABLE package_registry_identity_keys IN SHARE ROW EXCLUSIVE MODE NOWAIT;
         ALTER TABLE package_registry_identity_keys
             ADD CONSTRAINT package_registry_identity_keys_fact_id_fkey
-            FOREIGN KEY (fact_id) REFERENCES fact_records(fact_id) ON DELETE CASCADE NOT VALID;
+            FOREIGN KEY (domain_family, fact_id) REFERENCES fact_records(domain_family, fact_id) ON DELETE CASCADE NOT VALID;
     END IF;
 END $$;
 

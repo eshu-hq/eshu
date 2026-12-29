@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
 )
 
@@ -67,93 +66,6 @@ var retired11937Part1BFactRecordIndexes = []struct {
 		catalogName:   "fact_records_container_image_identity_repository_idx",
 		migrationName: "drop_fact_records_container_image_identity_repository_idx",
 	},
-}
-
-// TestFactRecords11937RetiredIndexes pins the #11937 retirement of nine dead
-// legacy/post-358 fact_records indexes: none remain in Go bootstrap DDL, each
-// has its own sole-statement DROP INDEX CONCURRENTLY IF EXISTS migration, and
-// every required surviving index stays intact.
-func TestFactRecords11937RetiredIndexes(t *testing.T) {
-	t.Parallel()
-
-	defsByName := make(map[string]Definition)
-	for _, def := range BootstrapDefinitions() {
-		defsByName[def.Name] = def
-	}
-
-	for _, retired := range retired11937FactRecordIndexes {
-		if strings.Contains(factRecordSchemaSQL, retired.indexName) {
-			t.Errorf("factRecordSchemaSQL must not recreate retired index %s", retired.indexName)
-		}
-		def, ok := defsByName[retired.migrationName]
-		if !ok {
-			t.Errorf("drop migration %s missing from BootstrapDefinitions()", retired.migrationName)
-			continue
-		}
-		if want := "DROP INDEX CONCURRENTLY IF EXISTS " + retired.indexName + ";"; !strings.Contains(def.SQL, want) {
-			t.Errorf("migration %s missing %q:\n%s", retired.migrationName, want, def.SQL)
-		}
-		if !coordination.IsSoleConcurrentIndexStatement(def.SQL) {
-			t.Errorf("migration %s is not a sole concurrent-index statement:\n%s", retired.migrationName, def.SQL)
-		}
-	}
-
-	// Required surviving indexes and token function must remain intact
-	// (#12920 retired write-stopped active_scan and winners_keyed).
-	for _, surviving := range []string{
-		"fact_records_vulnerability_active_cve_lookup_v2_idx",
-		"fact_records_vulnerability_active_advisory_lookup_v2_idx",
-		"fact_records_vulnerability_active_ghsa_lookup_v2_idx",
-		"fact_records_vulnerability_active_package_lookup_v2_idx",
-		"fact_records_vulnerability_active_purl_lookup_v2_idx",
-		"eshu_sci_foreign_member_tokens_v4",
-	} {
-		if !strings.Contains(factRecordSchemaSQL, surviving) {
-			t.Errorf("factRecordSchemaSQL missing required surviving object %q", surviving)
-		}
-	}
-}
-
-// TestFactRecords11937Part1BRetiredIndexes pins the #11937 Part 1B retirement
-// of six verified zero-scan fact_records indexes in migrations 435-440: none
-// remain in Go bootstrap DDL, each has its own sole-statement DROP INDEX
-// CONCURRENTLY IF EXISTS migration (with the full 66-byte DDL identifier for
-// 438 matching 003a), and every required replacement/neighbor index stays intact.
-func TestFactRecords11937Part1BRetiredIndexes(t *testing.T) {
-	t.Parallel()
-
-	defsByName := make(map[string]Definition)
-	for _, def := range BootstrapDefinitions() {
-		defsByName[def.Name] = def
-	}
-
-	for _, retired := range retired11937Part1BFactRecordIndexes {
-		if strings.Contains(factRecordSchemaSQL, retired.indexName) || strings.Contains(factRecordSchemaSQL, retired.catalogName) {
-			t.Errorf("factRecordSchemaSQL must not recreate retired Part 1B index %s (%s)", retired.indexName, retired.catalogName)
-		}
-		def, ok := defsByName[retired.migrationName]
-		if !ok {
-			t.Errorf("drop migration %s missing from BootstrapDefinitions()", retired.migrationName)
-			continue
-		}
-		if want := "DROP INDEX CONCURRENTLY IF EXISTS " + retired.indexName + ";"; !strings.Contains(def.SQL, want) {
-			t.Errorf("migration %s missing %q:\n%s", retired.migrationName, want, def.SQL)
-		}
-		if !coordination.IsSoleConcurrentIndexStatement(def.SQL) {
-			t.Errorf("migration %s is not a sole concurrent-index statement:\n%s", retired.migrationName, def.SQL)
-		}
-	}
-
-	// Required surviving replacement and sibling indexes must remain intact
-	// (#12920 retired write-stopped container_image_identity_{digest,ref,outcome}_idx).
-	for _, surviving := range []string{
-		"fact_records_active_package_dependency_folded_entity_idx",
-		"fact_records_work_item_record_key_idx",
-	} {
-		if !strings.Contains(factRecordSchemaSQL, surviving) {
-			t.Errorf("factRecordSchemaSQL missing required surviving object %q", surviving)
-		}
-	}
 }
 
 // TestGenerationRetentionRowCountCacheMatchesOracleArms pins that the derived

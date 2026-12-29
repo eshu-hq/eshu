@@ -172,7 +172,7 @@ func openStaleGate11234Live(ctx context.Context, t *testing.T, label string, ful
 			t.Fatalf("create schema: %v", err)
 		}
 		for _, def := range []string{"fact_records", "cross_scope_completion_queue"} {
-			if _, err := conn.ExecContext(ctx, MigrationSQL(def)); err != nil {
+			if err := execBaselineForTest(ctx, conn); err != nil {
 				t.Fatalf("create %s: %v", def, err)
 			}
 		}

@@ -1,7 +1,7 @@
 name: Live PostgreSQL Migrations
 
 # Dedicated, bounded migration correctness lane. The larger readiness suite
-# remains advisory; this exact seven-test fixture has its own blocking row.
+# remains advisory; this exact five-test fixture has its own blocking row.
 on:
   workflow_call:
     inputs:

@@ -40,23 +40,7 @@ func openCrossStackLiveSchema(tb testing.TB, ctx context.Context) *sql.DB {
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
 		tb.Fatalf("set search_path error = %v", err)
 	}
-	for _, defName := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"ingestion_scopes_active_state_snapshot_index",
-		"fact_records_terraform_state_resource_arn_idx",
-		"eshu_tfstate_resource_anchor_keys_v1",
-		"fact_records_tfstate_resource_anchor_keys_v1_idx",
-		"fact_records_terraform_state_managed_type_idx",
-		"fact_records_tfstate_tag_observation_keyset_idx",
-	} {
-		sqlStmt := tfstateMigrationSQL(tb, defName)
-		if _, err := db.ExecContext(ctx, sqlStmt); err != nil {
-			tb.Fatalf("apply migration %q error = %v", defName, err)
-		}
-	}
+	applyTFStateBaselineForTest(tb, ctx, db)
 	return db
 }
 
@@ -99,8 +83,8 @@ VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`,
 		repoPayload, _ := json.Marshal(map[string]any{"repo_id": r.repoID, "local_path": "/repos/" + r.repoID})
 		mustExec("insert repo fact "+r.repoID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $2, 'git', $2, $4, $4, $5::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'repository', $2, 'git', $2, $4, $4, $5::jsonb, fact_domain_family('repository'))`,
 			"f-repo-"+r.repoID, r.sc, r.gen, now, string(repoPayload))
 
 		parsedData := map[string]any{
@@ -142,8 +126,8 @@ VALUES ($1, $2, $3, 'repository', $2, 'git', $2, $4, $4, $5::jsonb)`,
 		})
 		mustExec("insert file fact "+r.repoID, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb, fact_domain_family('file'))`,
 			"f-file-"+r.repoID, r.sc, r.gen, "file:"+r.repoID+":main.tf", now, string(filePayload))
 	}
 
@@ -191,24 +175,24 @@ VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`,
 		}
 		mustExec(fmt.Sprintf("insert app fact %d", i), `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, $4, $5, 'terraform-state', $5, $6, $6, $7::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, $4, $5, 'terraform-state', $5, $6, $6, $7::jsonb, fact_domain_family($4))`,
 			fmt.Sprintf("f-app-%03d", i), env.ScopeID, env.GenerationID, env.FactKind, env.StableFactKey, now, string(raw))
 	}
 	// Seed a tombstone row in appScopeVal matching tgARN to prove crossStackARNProbeSQL excludes is_tombstone=TRUE!
 	mustExec("insert tombstone tg row", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-VALUES ('f-app-tombstone-tg', $1, $2, 'terraform_state_resource', 'tombstone-tg', 'terraform-state', 'tombstone-tg', $3, $3, TRUE, $4::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family)
+VALUES ('f-app-tombstone-tg', $1, $2, 'terraform_state_resource', 'tombstone-tg', 'terraform-state', 'tombstone-tg', $3, $3, TRUE, $4::jsonb, fact_domain_family('terraform_state_resource'))`,
 		appScopeVal.ScopeID, appGenVal.GenerationID, now,
 		`{"mode":"data","type":"aws_lb_target_group","address":"data.aws_lb_target_group.tombstone","attributes":{"arn":"`+tgARN+`"}}`)
 
 	// Unredacted canonical tag observation + second active state scope so keyset pagination across scopes is exercised!
 	mustExec("insert canonical unredacted obs", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('f-app-canon-obs-1', $1, $2, 'terraform_state_tag_observation', 'canon-obs-1', 'terraform-state', 'canon-obs-1', $3, $3,
-        '{"resource_address":"aws_s3_bucket.tagged","tag_key":"TerraformStack","tag_value":"payments"}'::jsonb)`,
+        '{"resource_address":"aws_s3_bucket.tagged","tag_key":"TerraformStack","tag_value":"payments"}'::jsonb, fact_domain_family('terraform_state_tag_observation'))`,
 		appScopeVal.ScopeID, appGenVal.GenerationID, now)
 
 	// Scope 2 (netScopeVal): second scope holding another aws_s3_bucket & data.aws_lb_target_group for multi-scope keyset pagination proof!
@@ -232,29 +216,29 @@ VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`,
 		netGenVal.GenerationID, netScopeVal.ScopeID, now)
 	mustExec("insert net snapshot", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-net-snap', $1, $2, 'terraform_state_snapshot', 'snap-net', 'terraform-state', 'snap-net', $3, $3, $4::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('f-net-snap', $1, $2, 'terraform_state_snapshot', 'snap-net', 'terraform-state', 'snap-net', $3, $3, $4::jsonb, fact_domain_family('terraform_state_snapshot'))`,
 		netScopeVal.ScopeID, netGenVal.GenerationID, now, fmt.Sprintf(`{"lineage":%q,"serial":5}`, lineageNet))
 	mustExec("insert net s3 row", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('f-net-s3', $1, $2, 'terraform_state_resource', 'net-s3', 'terraform-state', 'net-s3', $3, $3,
-        '{"mode":"managed","type":"aws_s3_bucket","address":"aws_s3_bucket.net_logs","attributes":{"id":"net-logs"}}'::jsonb)`,
+        '{"mode":"managed","type":"aws_s3_bucket","address":"aws_s3_bucket.net_logs","attributes":{"id":"net-logs"}}'::jsonb, fact_domain_family('terraform_state_resource'))`,
 		netScopeVal.ScopeID, netGenVal.GenerationID, now)
 	mustExec("insert net tag obs", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ('f-net-obs', $1, $2, 'terraform_state_tag_observation', 'net-obs', 'terraform-state', 'net-obs', $3, $3,
-        '{"resource_address":"aws_s3_bucket.net_logs","tag_key":"TerraformStack","tag_value":"network"}'::jsonb)`,
+        '{"resource_address":"aws_s3_bucket.net_logs","tag_key":"TerraformStack","tag_value":"network"}'::jsonb, fact_domain_family('terraform_state_tag_observation'))`,
 		netScopeVal.ScopeID, netGenVal.GenerationID, now)
 
 	// Add background noise rows so planner statistics are non-degenerate and ANALYZE sees multiple rows.
 	for i := 0; i < 64; i++ {
 		mustExec("insert noise", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $4,
-        '{"mode":"managed","type":"aws_iam_role","address":"aws_iam_role.noise","attributes":{"id":"noise"}}'::jsonb)`,
+        '{"mode":"managed","type":"aws_iam_role","address":"aws_iam_role.noise","attributes":{"id":"noise"}}'::jsonb, fact_domain_family('terraform_state_resource'))`,
 			fmt.Sprintf("f-noise-%03d", i), netScopeVal.ScopeID, netGenVal.GenerationID, now)
 	}
 	mustExec("analyze fact_records", "ANALYZE fact_records")
@@ -331,7 +315,23 @@ VALUES ($1, $2, $3, 'terraform_state_resource', $1, 'terraform-state', $1, $4, $
 			t.Fatalf("%s (%s) performed Seq Scan on fact_records:\n%s", name, mode, plan)
 		}
 		if !strings.Contains(plan, wantIdx) {
-			t.Fatalf("%s (%s) did not use %s:\n%s", name, mode, wantIdx, plan)
+			// The v1 baseline also carries the cloud_infra scope/generation
+			// leaf index; on this fixture the planner prices it below the
+			// GIN anchor index, and either seek proves the indexed read.
+			alternatives := map[string][]string{
+				"fact_records_tfstate_resource_anchor_keys_v1_idx": {
+					"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx",
+				},
+			}
+			accepted := false
+			for _, alt := range alternatives[wantIdx] {
+				if strings.Contains(plan, alt) {
+					accepted = true
+				}
+			}
+			if !accepted {
+				t.Fatalf("%s (%s) did not use %s:\n%s", name, mode, wantIdx, plan)
+			}
 		}
 	}
 
@@ -646,7 +646,7 @@ FROM generate_series(0, 49) AS g
 	// + 3,000 superseded terraform_state_resource facts + 4,000 tag observation facts.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     format('f-snap-%03s', g),
     format('state_snapshot:s3:bench-%03s', g),
@@ -657,7 +657,7 @@ SELECT
     format('snapshot:bench-%03s', g),
     $1,
     $1,
-    jsonb_build_object('lineage', format('lin-bench-%03s', g), 'serial', 1)
+    jsonb_build_object('lineage', format('lin-bench-%03s', g), 'serial', 1), fact_domain_family('terraform_state_snapshot')
 FROM generate_series(0, 49) AS g
 `, now); err != nil {
 		b.Fatalf("seed snapshots: %v", err)
@@ -665,7 +665,7 @@ FROM generate_series(0, 49) AS g
 
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     format('f-res-%05s', i),
     format('state_snapshot:s3:bench-%03s', i % 50),
@@ -705,7 +705,7 @@ SELECT
             'attributes', jsonb_build_object('id', format('asg-id-%05s', i), 'name', 'asg-hot-bench'),
             'correlation_anchors', jsonb_build_array(jsonb_build_object('anchor_kind', 'name', 'value_hash', $3::text))
         )
-    END
+    END, fact_domain_family('terraform_state_resource')
 FROM generate_series(1, 12000) AS i
 `, now, hotARN, hotAnchor); err != nil {
 		b.Fatalf("seed 12,000 active state resources: %v", err)
@@ -713,7 +713,7 @@ FROM generate_series(1, 12000) AS i
 
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     format('f-sup-%05s', i),
     format('state_snapshot:s3:bench-%03s', i % 50),
@@ -731,7 +731,7 @@ SELECT
         'address', format('aws_s3_bucket.sup_%05s', i),
         'attributes', jsonb_build_object('arn', $2::text, 'id', 'asg-hot-bench'),
         'correlation_anchors', jsonb_build_array(jsonb_build_object('anchor_kind', 'name', 'value_hash', $3::text))
-    )
+    ), fact_domain_family('terraform_state_resource')
 FROM generate_series(1, 3000) AS i
 `, now, hotARN, hotAnchor); err != nil {
 		b.Fatalf("seed 3,000 superseded resources: %v", err)
@@ -739,7 +739,7 @@ FROM generate_series(1, 3000) AS i
 
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     format('f-obs-%05s', i),
     format('state_snapshot:s3:bench-%03s', (i * 2) % 50),
@@ -754,7 +754,7 @@ SELECT
         'resource_address', CASE WHEN i <= 2000 THEN format('aws_s3_bucket.b_%05s', i * 2) ELSE format('aws_s3_bucket.unselected_%05s', i) END,
         'tag_key', 'Service',
         'tag_value', format('svc-%05s', i)
-    )
+    ), fact_domain_family('terraform_state_tag_observation')
 FROM generate_series(1, 4000) AS i
 `, now); err != nil {
 		b.Fatalf("seed 4,000 tag observations: %v", err)
@@ -787,15 +787,15 @@ VALUES
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 VALUES
-    ('f-snap-single-50k', $1, $2, 'terraform_state_snapshot', 'snapshot:single-50k', 'terraform_state', 'snapshot:single-50k', $3, $3, '{"lineage":"lin-single-50k","serial":1}'::jsonb)
+    ('f-snap-single-50k', $1, $2, 'terraform_state_snapshot', 'snapshot:single-50k', 'terraform_state', 'snapshot:single-50k', $3, $3, '{"lineage":"lin-single-50k","serial":1}'::jsonb, fact_domain_family('terraform_state_snapshot'))
 `, single50kScope, single50kGen, now); err != nil {
 		b.Fatalf("seed single-50k snapshot: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     'f-s50k-res-' || lpad(i::text, 5, '0'),
     $1,
@@ -812,14 +812,14 @@ SELECT
         'name', 'db_' || lpad(i::text, 4, '0'),
         'address', 'aws_db_instance.db_' || lpad(i::text, 4, '0'),
         'attributes', jsonb_build_object('id', 'db-' || lpad(i::text, 4, '0'))
-    )
+    ), fact_domain_family('terraform_state_resource')
 FROM generate_series(1, 5000) AS i
 `, single50kScope, single50kGen, now); err != nil {
 		b.Fatalf("seed 5,000 single-50k resources: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     'f-s50k-obs-' || lpad(i::text, 6, '0'),
     $1,
@@ -834,14 +834,14 @@ SELECT
         'resource_address', 'aws_db_instance.db_' || lpad((((i - 1) / 10) + 1)::text, 4, '0'),
         'tag_key', 'Tag' || ((i - 1) % 10),
         'tag_value', 'val-' || lpad(i::text, 6, '0')
-    )
+    ), fact_domain_family('terraform_state_tag_observation')
 FROM generate_series(1, 50000) AS i
 `, single50kScope, single50kGen, now); err != nil {
 		b.Fatalf("seed 50,000 single-50k tag observations: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT
     'f-s50k-sup-obs-' || lpad(i::text, 5, '0'),
     $1,
@@ -856,7 +856,7 @@ SELECT
         'resource_address', 'aws_db_instance.db_' || lpad((((i - 1) / 10) + 1)::text, 4, '0'),
         'tag_key', 'Superseded',
         'tag_value', 'old'
-    )
+    ), fact_domain_family('terraform_state_tag_observation')
 FROM generate_series(1, 5000) AS i
 `, single50kScope, single50kSupGen, now); err != nil {
 		b.Fatalf("seed 5,000 superseded single-50k tag observations: %v", err)
@@ -1248,12 +1248,12 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`, gen, sc, now)
 		repoPayload, _ := json.Marshal(map[string]any{"repo_id": repoID, "local_path": "/repos/" + repoID})
 		mustExec("repo fact "+repoID, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'repository', $2, 'git', $2, $4, $4, $5::jsonb)`, "f-repo-"+repoID, sc, gen, now, string(repoPayload))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'repository', $2, 'git', $2, $4, $4, $5::jsonb, fact_domain_family('repository'))`, "f-repo-"+repoID, sc, gen, now, string(repoPayload))
 		filePayload, _ := json.Marshal(map[string]any{"repo_id": repoID, "relative_path": "main.tf", "parsed_file_data": parsed})
 		mustExec("file fact "+repoID, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`, "f-file-"+repoID, sc, gen, "file:"+repoID+":main.tf", now, string(filePayload))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb, fact_domain_family('file'))`, "f-file-"+repoID, sc, gen, "file:"+repoID+":main.tf", now, string(filePayload))
 		return sc, gen
 	}
 	backend := func(bucket string, literal bool, key, uid string) map[string]any {
@@ -1278,8 +1278,8 @@ VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`, "f-file-"+repoID
 				"content_body": "REDACTED_secret_literal\naws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\ndb_pass = REDACTED_password_literal\n",
 			})
 			mustExec("content tfvars qa", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-content-net-qa-varlive', $1, $2, 'content', 'content:net-qa:qa.tfvars', 'git', 'content:net-qa:qa.tfvars', $3, $3, $4::jsonb)`, netScope, netGen, now, string(contentPayload))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('f-content-net-qa-varlive', $1, $2, 'content', 'content:net-qa:qa.tfvars', 'git', 'content:net-qa:qa.tfvars', $3, $3, $4::jsonb, fact_domain_family('content'))`, netScope, netGen, now, string(contentPayload))
 		case "prod":
 			tgPayload, _ := json.Marshal(map[string]any{
 				"repo_id": netRepo, "relative_path": "envs/prod/terragrunt.hcl",
@@ -1289,8 +1289,8 @@ VALUES ('f-content-net-qa-varlive', $1, $2, 'content', 'content:net-qa:qa.tfvars
 				}},
 			})
 			mustExec("terragrunt prod", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('f-tg-net-prod-varlive', $1, $2, 'file', 'file:net-prod:terragrunt.hcl', 'git', 'file:net-prod:terragrunt.hcl', $3, $3, $4::jsonb)`, netScope, netGen, now, string(tgPayload))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('f-tg-net-prod-varlive', $1, $2, 'file', 'file:net-prod:terragrunt.hcl', 'git', 'file:net-prod:terragrunt.hcl', $3, $3, $4::jsonb, fact_domain_family('file'))`, netScope, netGen, now, string(tgPayload))
 		}
 		// App consumer: literal own backend + interpolated-bucket remote-state HCL read of the shared net key.
 		appRepo := "repo-app-" + env + "-varlive"
@@ -1321,12 +1321,12 @@ VALUES ($1, 'state_snapshot', 'terraform-state', $2, 'terraform-state', $3, $4, 
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`, stateGen.GenerationID, stateScope.ScopeID, now)
 		mustExec("snapshot "+env, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_snapshot', $4, 'terraform-state', $4, $5, $5, $6::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_snapshot', $4, 'terraform-state', $4, $5, $5, $6::jsonb, fact_domain_family('terraform_state_snapshot'))`,
 			"f-snap-"+env+"-varlive", stateScope.ScopeID, stateGen.GenerationID, "snap-"+env+"-varlive", now, fmt.Sprintf(`{"lineage":%q,"serial":3}`, lineage))
 		mustExec("remote read "+env, `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, $2, $3, 'terraform_state_resource', $4, 'terraform-state', $4, $5, $5, $6::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, $2, $3, 'terraform_state_resource', $4, 'terraform-state', $4, $5, $5, $6::jsonb, fact_domain_family('terraform_state_resource'))`,
 			"f-rs-"+env+"-varlive", stateScope.ScopeID, stateGen.GenerationID, "rs-"+env+"-varlive", now,
 			`{"mode":"data","type":"terraform_remote_state","address":"data.terraform_remote_state.network","attributes":{"backend":"s3","config":{},"outputs":{}}}`)
 		wantTargetByScope[stateScope.ScopeID] = "tb-net-" + env + "-varlive"

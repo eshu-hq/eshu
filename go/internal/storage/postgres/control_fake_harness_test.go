@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -87,13 +88,11 @@ type collectorInstanceProjectionGoldenRow struct {
 
 func collectorInstanceProjectionMigration(t *testing.T) Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "collector_instances_projection" {
-			return definition
-		}
+	return Definition{
+		Name: "collector_instances_projection",
+		Path: "test/367_collector_instances_projection.sql",
+		SQL:  pgshared.CollectorInstanceProjectionSchemaSQL,
 	}
-	t.Fatal("collector_instances_projection migration is not registered")
-	return Definition{}
 }
 
 var collectorInstanceProjectionGolden = []collectorInstanceProjectionGoldenRow{

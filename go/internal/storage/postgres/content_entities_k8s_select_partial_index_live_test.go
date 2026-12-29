@@ -149,13 +149,7 @@ FROM generate_series(1, 4000) AS i;
 
 func contentEntitiesK8sSelectPartialIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "content_entities_k8s_select_partial_index" {
-			return []Definition{definition}
-		}
-	}
-	t.Fatal("content_entities_k8s_select_partial_index definition not found")
-	return nil
+	return []Definition{baselineIndexDefinitionForTest(t, "content_entities_k8s_select_partial_idx")}
 }
 
 func assertIndexValidAndReady(ctx context.Context, t *testing.T, db *sql.DB, schema, indexName string, wantPresent bool) {

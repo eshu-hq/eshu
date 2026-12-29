@@ -1280,7 +1280,7 @@ retracted and rebuilt rather than rewritten in place.
    **The consequence is user-visible, not housekeeping.** `service_evidence_key` is
    half a primary key — line `:5` declares it, `:10` is
    `PRIMARY KEY (generation_id, service_evidence_key)`, and `:17` indexes it in
-   `go/internal/storage/postgres/migrations/026_service_evidence_snapshots.sql` — and `go/internal/storage/postgres/service_changed_since_sql.go:57-79`
+   `go/internal/storage/postgres/migrations/001_baseline.sql` — and `go/internal/storage/postgres/service_changed_since_sql.go:57-79`
    uses it to classify added, updated, unchanged, **retired** and superseded
    between generations. That is published through the MCP tool
    `get_service_changed_since`, whose own description

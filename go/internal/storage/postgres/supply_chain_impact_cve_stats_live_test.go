@@ -11,15 +11,21 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"testing"
 
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 )
 
-// cveStatsMigrationFile is the #10050 statistics migration the plan proof
-// applies and drops. The test reads its SQL from the embedded bootstrap
-// definitions, so the proof always runs the shipped bytes.
+// cveStatsFrozenSQL is the frozen pre-squash 283 statistics DDL,
+// re-applied verbatim for the GREEN arm (Wave 2A folded 283 into
+// 001_baseline.sql).
+const cveStatsFrozenSQL = `CREATE STATISTICS IF NOT EXISTS fact_records_vulnerability_cve_id_stats
+    ON ((payload->>'cve_id'))
+    FROM fact_records;
+ANALYZE fact_records;`
+
+// cveStatsMigrationFile names the retired pre-squash 283 file whose frozen
+// statements (cveStatsFrozenSQL) the plan proof applies and drops.
 const cveStatsMigrationFile = "283_fact_records_vulnerability_cve_id_stats.sql"
 
 // cveStatsObjectName is the extended-statistics object migration 283 creates.
@@ -326,17 +332,12 @@ FROM generate_series(1, 60000) AS n`); err != nil {
 	supplyChainImpactFixtureAnalyze(t, ctx, database)
 }
 
-// applyCVEStatsMigration re-applies migration 283's shipped SQL bytes, so
-// the re-applied arm of the proof runs the same statements bootstrap ran.
+// applyCVEStatsMigration re-applies migration 283's frozen SQL bytes, so
+// the re-applied arm of the proof runs the same statements bootstrap ran
+// pre-squash (now folded into 001_baseline.sql).
 func applyCVEStatsMigration(t *testing.T, ctx context.Context, database *sql.DB) {
 	t.Helper()
-	for _, def := range BootstrapDefinitions() {
-		if strings.HasSuffix(def.Path, "/"+cveStatsMigrationFile) {
-			if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-				t.Fatalf("re-apply %s: %v", cveStatsMigrationFile, err)
-			}
-			return
-		}
+	if _, err := database.ExecContext(ctx, cveStatsFrozenSQL); err != nil {
+		t.Fatalf("re-apply %s: %v", cveStatsMigrationFile, err)
 	}
-	t.Fatalf("bootstrap has no %s", cveStatsMigrationFile)
 }

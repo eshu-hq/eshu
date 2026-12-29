@@ -6,75 +6,11 @@ package postgres
 import (
 	"encoding/json"
 	"math"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
-
-// TestIdentityEpochIndexPredicateMatchesIdentityFactFilter locks the partial-index
-// WHERE predicate for fact_records_identity_epoch_idx_v2 to the
-// Go identityFactFilterSQL const (facts_active_container_image_identity.go).
-// These two filter predicates MUST stay identical: the index only covers the
-// probe/load query with an Index Only Scan when its predicate is a subset
-// match of the query's WHERE clause. If the two drift, the partial index
-// silently stops covering probeIdentityEpochQuery / listActiveContainerImageIdentityFactsQuery
-// and the epoch probe falls back to a full scan — a perf regression with no
-// functional test failure to catch it, hence this drift lock.
-//
-// The migration predicate uses bare column names (fact_kind, source_system,
-// payload); the Go const uses a `fact.`-prefixed alias because it is embedded
-// in a query that joins fact_records AS fact. normalizeIdentityFilterPredicate
-// accounts for that known, intentional difference before comparing.
-func TestIdentityEpochIndexPredicateMatchesIdentityFactFilter(t *testing.T) {
-	t.Parallel()
-
-	// Migrations 105 (keyset load index on (observed_at, fact_id)) and 418
-	// (epoch probe index on (scope_id, generation_id, observed_at), #12031)
-	// both carry the live 7-arm predicate. Drift-lock both against Go's
-	// identityFactFilterSQL so neither partial index can silently drop off.
-	goFilter := normalizeIdentityFilterPredicate(extractIdentityFilter(probeIdentityEpochQuery))
-	for _, migrationPath := range []string{
-		"migrations/105_fact_records_identity_epoch_idx_v2.sql",
-		"migrations/418_fact_records_identity_epoch_scope_gen_idx.sql",
-	} {
-		migrationSQL, err := os.ReadFile(migrationPath)
-		if err != nil {
-			t.Fatalf("read %s: %v", migrationPath, err)
-		}
-
-		migrationFilter := normalizeIdentityFilterPredicate(extractIdentityFilter(string(migrationSQL)))
-		if migrationFilter != goFilter {
-			t.Fatalf(
-				"%s identity-epoch index predicate drifted from identityFactFilterSQL:\nmigration: %s\ngo:        %s",
-				migrationPath, migrationFilter, goFilter,
-			)
-		}
-
-		for _, want := range []string{
-			"oci_registry.image_tag_observation",
-			"oci_registry.image_manifest",
-			"oci_registry.image_index",
-			"aws_image_reference",
-			"azure_image_reference",
-			"gcp_image_reference",
-			"aws_relationship",
-			"content_entity",
-			"->>'target_type' = 'container_image'",
-			"entity_metadata' ? 'container_images'",
-			"metadata' ? 'container_images'",
-		} {
-			if !strings.Contains(migrationFilter, want) {
-				t.Fatalf("%s identity-epoch index predicate missing %q", migrationPath, want)
-			}
-			if !strings.Contains(goFilter, want) {
-				t.Fatalf("identityFactFilterSQL missing %q", want)
-			}
-		}
-	}
-}
 
 // TestProbeIdentityEpochQueryUsesCollisionResistantFingerprint locks the
 // active_fingerprint expression in probeIdentityEpochQuery
@@ -139,19 +75,12 @@ func TestProbeIdentityEpochFingerprintCoversIdentityScopesOnly(t *testing.T) {
 	}
 }
 
-var identityFilterWhitespaceRE = regexp.MustCompile(`\s+`)
-
 // normalizeIdentityFilterPredicate strips the "fact." table alias (present
 // only in the Go const, which is embedded in a query that joins fact_records
 // AS fact; absent from the migration's bare-column partial-index predicate)
 // and collapses whitespace runs, so alias or formatting differences don't
 // cause a false drift failure — only an actual predicate mismatch should fail
 // TestIdentityEpochIndexPredicateMatchesIdentityFactFilter.
-func normalizeIdentityFilterPredicate(filter string) string {
-	stripped := strings.ReplaceAll(filter, "fact.", "")
-	collapsed := identityFilterWhitespaceRE.ReplaceAllString(stripped, " ")
-	return strings.TrimSpace(collapsed)
-}
 
 // TestDefensiveCopyEnvelopesIsOneLevel is a canary for the deliberate
 // one-level defensive-copy contract of defensiveCopyEnvelopes

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/cloud"
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -62,30 +60,10 @@ func openAWSCloudWarningLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 func applyAWSCloudWarningLiveSchema(ctx context.Context, database *sql.DB) error {
-	want := []string{
-		"001_ingestion_scopes.sql",
-		"002_scope_generations.sql",
-		"003_fact_records.sql",
-		"005_fact_work_items.sql",
-		"019_aws_scan_status.sql",
-		"099_fact_records_keyset_index.sql",
-		"506_fact_records_domain_family_additive.sql",
-		"509_fact_domain_family_cloudtrail_activity_summary.sql",
-	}
-	byBase := make(map[string]migrations.Definition, len(want))
-	for _, def := range migrations.BootstrapDefinitions() {
-		byBase[path.Base(def.Path)] = def
-	}
-	for _, name := range want {
-		def, ok := byBase[name]
-		if !ok {
-			return fmt.Errorf("required migration %s not found in BootstrapDefinitions()", name)
-		}
-		if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
-	}
-	return nil
+	// Wave 2A: the pre-squash per-file migrations this helper used to
+	// slice are folded into 001_baseline.sql; apply the full baseline
+	// bootstrap so the proof runs against the shipped catalog.
+	return ApplyBootstrap(ctx, SQLDB{DB: database})
 }
 
 func explainPreparedPlanMode(
@@ -150,23 +128,26 @@ func assertFactRecordsWarningPlan(
 		if node.RelationName == "fact_work_items" && node.ActualLoops > maxLateralLoops {
 			t.Errorf("%s fact_work_items probe Actual Loops = %.0f, want <= %.0f (LATERAL ran before LIMIT)", label, node.ActualLoops, maxLateralLoops)
 		}
-		if node.RelationName != "fact_records" {
+		if node.RelationName != "fact_records" && node.RelationName != "fact_records_cloud_infra" {
 			return
 		}
 		sawFactScan = true
 		if node.NodeType == "Seq Scan" {
-			t.Errorf("%s planned a Seq Scan on fact_records (index=%q); expected fact_records_scope_generation_idx or fact_records_collector_status_active_idx", label, node.IndexName)
+			t.Errorf("%s planned a Seq Scan on %s (index=%q); expected fact_records_scope_generation_idx or fact_records_collector_status_active_idx", label, node.RelationName, node.IndexName)
 			return
 		}
 		if !strings.Contains(node.NodeType, "Index") {
-			t.Errorf("%s used non-index scan %q on fact_records", label, node.NodeType)
+			t.Errorf("%s used non-index scan %q on %s", label, node.NodeType, node.RelationName)
 			return
 		}
 		switch node.IndexName {
-		case "fact_records_scope_generation_idx", "fact_records_collector_status_active_idx":
+		case "fact_records_scope_generation_idx",
+			"fact_records_collector_status_active_idx",
+			"fact_records_cloud_infra_scope_id_generation_id_fact_kind_o_idx",
+			"fact_records_cloud_infra_scope_id_generation_id_source_syst_idx":
 			sawWarningSeekIndex = true
 		default:
-			t.Errorf("%s used index %q on fact_records; want fact_records_scope_generation_idx or fact_records_collector_status_active_idx (NOT fact_records_scope_generation_keyset_idx)", label, node.IndexName)
+			t.Errorf("%s used index %q on %s; want fact_records_scope_generation_idx or fact_records_collector_status_active_idx (or cloud_infra leaf partition index)", label, node.IndexName, node.RelationName)
 		}
 		if !strings.Contains(node.IndexCond, "fact_kind") {
 			t.Errorf("%s index %q missing fact_kind in Index Cond (%q)", label, node.IndexName, node.IndexCond)

@@ -38,7 +38,7 @@ func TestMigration545DropRetiredSupplyChainAuditAndSupportsDirtyLive(t *testing.
 	defer cancel()
 	db := openClaimDeadlockProofDB(t, dsn, 4)
 
-	if _, err := db.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+	if err := execBaselineForTest(ctx, db); err != nil {
 		t.Fatalf("re-apply migration 545: %v", err)
 	}
 
@@ -185,11 +185,11 @@ SELECT (SELECT c.oid FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.reln
 	if !leafBeforeParent {
 		t.Fatal("pre-existing leaf oid is not below the parent oid: the fixture cannot detect an unordered drop")
 	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+	if _, err := conn.ExecContext(ctx, migration545SQL); err != nil {
 		t.Fatalf("apply 545 against partitioned fixture: %v", err)
 	}
 	// Re-apply is idempotent on the same fixture.
-	if _, err := conn.ExecContext(ctx, MigrationSQL("drop_retired_supply_chain_impact_audit_and_supports_dirty")); err != nil {
+	if _, err := conn.ExecContext(ctx, migration545SQL); err != nil {
 		t.Fatalf("re-apply 545 against partitioned fixture: %v", err)
 	}
 	var remaining int
@@ -232,3 +232,62 @@ WHERE n.nspname = current_schema() AND NOT tg.tgisinternal
 		t.Fatal("supply_chain_impact_finding_supports_mark_dirty() still exists in the isolated schema after migration 545")
 	}
 }
+
+// migration545SQL is the frozen pre-squash 545 drop block, replayed
+// verbatim below (Wave 2A folded 545 into 001_baseline.sql, whose
+// full-catalog form cannot apply to this subtest's minimal partitioned
+// fixture: its statements reference columns the fixture deliberately
+// omits). Every drop is schema-qualified via current_schema() and
+// catalog-guarded; parent triggers drop before partition clones.
+const migration545SQL = `
+DO $migration$
+DECLARE
+    v_schema TEXT := current_schema();
+    v_parent REGCLASS;
+    v_rec    RECORD;
+    v_fn     TEXT;
+BEGIN
+    v_parent := to_regclass(format('%I.fact_records', v_schema));
+    IF v_parent IS NOT NULL THEN
+        FOR v_rec IN
+            SELECT c.relname AS relname, t.tgname::text AS tgname
+            FROM pg_trigger AS t
+            JOIN pg_class AS c ON c.oid = t.tgrelid
+            JOIN pg_namespace AS n ON n.oid = c.relnamespace
+            WHERE n.nspname = v_schema
+              AND NOT t.tgisinternal
+              AND t.tgparentid = 0
+              AND t.tgname IN (
+                  'supply_chain_impact_finding_supports_dirty_insert',
+                  'supply_chain_impact_finding_supports_dirty_update'
+              )
+              AND (
+                  t.tgrelid = v_parent
+                  OR t.tgrelid IN (
+                      SELECT inhrelid FROM pg_inherits WHERE inhparent = v_parent
+                  )
+              )
+            ORDER BY (t.tgrelid = v_parent) DESC, c.relname, t.tgname
+        LOOP
+            EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I.%I', v_rec.tgname, v_schema, v_rec.relname);
+        END LOOP;
+    END IF;
+
+    FOREACH v_fn IN ARRAY ARRAY[
+        'supply_chain_impact_finding_supports_mark_dirty'
+    ] LOOP
+        IF to_regprocedure(format('%I.%I()', v_schema, v_fn)) IS NOT NULL THEN
+            EXECUTE format('DROP FUNCTION IF EXISTS %I.%I()', v_schema, v_fn);
+        END IF;
+    END LOOP;
+
+    IF to_regclass(format('%I.supply_chain_impact_finding_supports_dirty', v_schema)) IS NOT NULL THEN
+        EXECUTE format('DROP TABLE IF EXISTS %I.supply_chain_impact_finding_supports_dirty', v_schema);
+    END IF;
+
+    IF to_regclass(format('%I.supply_chain_impact_winners_audit_sweep', v_schema)) IS NOT NULL THEN
+        EXECUTE format('DROP TABLE IF EXISTS %I.supply_chain_impact_winners_audit_sweep', v_schema);
+    END IF;
+END;
+$migration$;
+`

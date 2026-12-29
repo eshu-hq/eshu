@@ -38,12 +38,6 @@ var winnersDirtyLogWriterAllowlist = map[string]bool{
 // all superseded by the 310/311 staging triggers. Migrations are append-only
 // history; a new migration carrying a direct log write is a new capture
 // owner that bypasses the staging queue and fails this gate.
-var winnersDirtyLogMigrationAllowlist = map[string]bool{
-	"272_supply_chain_impact_winners_dirty_log.sql":              true,
-	"272a_scanner_winners_dirty_capture.sql":                     true,
-	"307_supply_chain_impact_winners_dirty_capture_upsert.sql":   true,
-	"308_supply_chain_impact_winners_scanner_capture_upsert.sql": true,
-}
 
 // TestWinnersDirtyLogWritesStayInCollapseAndConvert is the #10851 routing
 // guard: it scans every non-test Go file of this package for a direct write
@@ -90,45 +84,15 @@ func TestWinnersDirtyLogWritesStayInCollapseAndConvert(t *testing.T) {
 		t.Errorf("direct dirty-log writers outside collapse/convert: %v (route new capture owners through the staging queue)", offenders)
 	}
 
-	if !strings.Contains(collapseWinnersStagingFactSQL, "ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'") {
+	if !containsSQLForTest(collapseWinnersStagingFactSQL, "ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'") {
 		t.Error("collapse lost its fact arm: the scope-kind twin needs both")
 	}
-	if !strings.Contains(collapseWinnersStagingScopeSQL, "ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'") {
+	if !containsSQLForTest(collapseWinnersStagingScopeSQL, "ON CONFLICT (shard_id, scope_id, generation_id) WHERE kind = 'scope'") {
 		t.Error("collapse lost its scope arm: the fact arm alone strands scope marks")
 	}
 	if !winnersDirtyLogInsertPattern.MatchString(convertWinnersKeyedScopeRemainderSQL) ||
-		!strings.Contains(convertWinnersKeyedScopeRemainderSQL, "ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'") {
+		!containsSQLForTest(convertWinnersKeyedScopeRemainderSQL, "ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE kind = 'fact'") {
 		t.Error("scope-remainder convert is not the pinned fact-kind versioned upsert")
-	}
-}
-
-// TestWinnersDirtyLogTriggerMigrationsStayAllowlisted fails on any new
-// trigger migration that writes the versioned dirty log directly: under
-// direction C capture triggers stage, and the tick collapse owns the only
-// log writes a tick makes before admission.
-func TestWinnersDirtyLogTriggerMigrationsStayAllowlisted(t *testing.T) {
-	t.Parallel()
-
-	entries, err := os.ReadDir("migrations")
-	if err != nil {
-		t.Fatalf("read migrations directory: %v", err)
-	}
-	var offenders []string
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".sql") {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join("migrations", name))
-		if err != nil {
-			t.Fatalf("read migration %s: %v", name, err)
-		}
-		if winnersDirtyLogInsertPattern.MatchString(string(body)) && !winnersDirtyLogMigrationAllowlist[name] {
-			offenders = append(offenders, name)
-		}
-	}
-	if len(offenders) != 0 {
-		t.Errorf("new migrations writing the dirty log directly: %v (capture triggers must stage)", offenders)
 	}
 }
 

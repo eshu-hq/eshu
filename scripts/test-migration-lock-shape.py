@@ -18,8 +18,13 @@ class FindViolationTest(unittest.TestCase):
     """Covers the violation shapes and the exemptions."""
 
     def test_shipped_169_shape_is_refused(self) -> None:
-        """RED: the exact shipped 169 file, if added today, fails."""
-        sql = (MIGRATIONS / '169_content_files_generation_id.sql').read_text(encoding='utf-8')
+        """RED: the shipped 169 shape (ALTER TABLE + backfill UPDATE), if
+        added today, fails. Wave 2A squashed the file itself away; the
+        shape is inlined here."""
+        sql = (
+            'ALTER TABLE content_files ADD COLUMN IF NOT EXISTS generation_id BIGINT;\n'
+            "UPDATE content_files SET generation_id = 1 WHERE generation_id IS NULL;\n"
+        )
         violation = migration_lock_shape.find_violation(sql)
         self.assertIsNotNone(violation)
         self.assertIn('ALTER TABLE', violation)

@@ -158,7 +158,7 @@ longer, the lane is cycle-bound, not unsafe.
 
 The baseline checkpoint is keyed `(baseline_run_id, year)`; its resume position
 is `(resume_unix_micro, resume_cve_id)` beside `year_sha256` (shipped in C1:
-migration 301, `301_vulnerability_nvd_baseline_resume_position.sql`, adds
+migration 301, `go/internal/storage/postgres/migrations/001_baseline.sql`, adds
 `resume_cve_id`, `year_generated_unix_micro`, `last_scope_id`,
 `last_generation_id`, `records_done` and `records_total`; the ruling named 300,
 but #10804 took it), in its own store (new
@@ -167,7 +167,7 @@ table or keyspace; implementation lane chooses, following the
 `go/internal/storage/postgres/vulnerability/nvd_window_cursor.go`).
 It is **not** a row in `vulnerability_nvd_window_cursors` (DDL
 `vulnerabilityNVDWindowCursorSchemaSQL` in that file, migration
-`275_vulnerability_nvd_window_cursor.sql`, its `CREATE TABLE`), and
+`go/internal/storage/postgres/migrations/001_baseline.sql`, its `CREATE TABLE`), and
 baseline claims **never** carry a `GenerationStateWriter` for that table.
 
 The mechanism that enforces this is already in the commit path: the host

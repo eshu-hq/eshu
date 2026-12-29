@@ -74,16 +74,7 @@ ANALYZE shared_projection_intents;
 		t.Fatalf("seed populated intents: %v", err)
 	}
 
-	var definition Definition
-	for _, candidate := range BootstrapDefinitions() {
-		if candidate.Name == "shared_projection_generation_pending_index" {
-			definition = candidate
-			break
-		}
-	}
-	if definition.Name == "" {
-		t.Fatal("shared_projection_generation_pending_index migration missing")
-	}
+	definition := baselineIndexDefinitionForTest(t, "shared_projection_intents_generation_pending_idx")
 	for pass := 1; pass <= 2; pass++ {
 		if err := ApplyDefinitions(ctx, SQLDB{DB: db}, []Definition{definition}); err != nil {
 			t.Fatalf("apply migration pass %d: %v", pass, err)

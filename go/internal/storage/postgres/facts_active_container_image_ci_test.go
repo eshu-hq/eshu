@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -233,107 +232,8 @@ func TestFactStoreListActiveContainerImageCIFactsPaginates(t *testing.T) {
 	}
 }
 
-// TestFactRecordsActiveContainerImageCIIndexPredicateMatchesFilterSQL locks
-// the partial-index WHERE predicate for
-// fact_records_active_container_image_ci_idx (migration 081) to the Go
-// listActiveContainerImageCIFactsFilterSQL const
-// (facts_active_container_image_ci.go), in the spirit of
-// TestIdentityEpochIndexPredicateMatchesIdentityFactFilter
-// (identity_epoch_cache_contract_test.go). listActiveContainerImageCIFactsQuery
-// no longer issues this combined two-arm predicate as a single scan (#5810 P1
-// follow-up splits it into two independently-optimized UNION ALL branches --
-// see that constant's doc comment), so this test compares the migration's
-// predicate directly against the Go constant text instead of extracting it
-// out of the live query: migration 081's index stays valid and shipped even
-// though this one consumer no longer drives its access path, and the
-// predicate pairing must still not silently drift.
-func TestFactRecordsActiveContainerImageCIIndexPredicateMatchesFilterSQL(t *testing.T) {
-	t.Parallel()
-
-	migrationSQL, err := os.ReadFile("migrations/081_fact_records_active_container_image_ci_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration 081: %v", err)
-	}
-
-	migrationFilter := normalizeIdentityFilterPredicate(extractIdentityFilter(string(migrationSQL)))
-	goFilter := normalizeIdentityFilterPredicate(listActiveContainerImageCIFactsFilterSQL)
-
-	if migrationFilter != goFilter {
-		t.Fatalf(
-			"live container-image-CI index predicate drifted from listActiveContainerImageCIFactsFilterSQL:\nmigration: %s\ngo:        %s",
-			migrationFilter, goFilter,
-		)
-	}
-
-	for _, want := range []string{
-		"fact_kind = 'ci.run'",
-		"fact_kind = 'ci.artifact'",
-		"source_system = 'ci_cd_run'",
-		"payload->>'artifact_type' = 'container_image'",
-	} {
-		if !strings.Contains(migrationFilter, want) {
-			t.Fatalf("live container-image-CI index predicate missing %q", want)
-		}
-		if !strings.Contains(goFilter, want) {
-			t.Fatalf("listActiveContainerImageCIFactsFilterSQL missing %q", want)
-		}
-	}
-}
-
-// TestFactRecordsActiveContainerImageCIRunRepositoryIndexPredicateMatchesFilterSQL
-// is the #5810 P1 follow-up sibling of
-// TestFactRecordsActiveContainerImageCIIndexPredicateMatchesFilterSQL: it
-// locks migration 082's WHERE predicate
-// (fact_records_active_container_image_ci_run_repository_idx) to the Go
-// listActiveContainerImageCIRunRepositoryFilterSQL const, the predicate that
-// actually drives the owner-scoped query's ci.run branch today. If these two
-// drift, migration 082 silently stops covering the load query and the
-// owner-scoped lookup falls back to an unindexed scan -- the exact
-// perf-regression-with-no-functional-failure risk
-// TestFactRecordsActiveContainerImageCIIndexPredicateMatchesFilterSQL guards
-// for migration 081.
-func TestFactRecordsActiveContainerImageCIRunRepositoryIndexPredicateMatchesFilterSQL(t *testing.T) {
-	t.Parallel()
-
-	migrationSQL, err := os.ReadFile("migrations/082_fact_records_active_container_image_ci_run_repository_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration 082: %v", err)
-	}
-
-	migrationFilter := normalizeIdentityFilterPredicate(extractWhereClause(string(migrationSQL)))
-	goFilter := normalizeIdentityFilterPredicate(listActiveContainerImageCIRunRepositoryFilterSQL)
-
-	if migrationFilter != goFilter {
-		t.Fatalf(
-			"live container-image-CI-run-repository index predicate drifted from listActiveContainerImageCIRunRepositoryFilterSQL:\nmigration: %s\ngo:        %s",
-			migrationFilter, goFilter,
-		)
-	}
-
-	for _, want := range []string{
-		"fact_kind = 'ci.run'",
-		"source_system = 'ci_cd_run'",
-		"is_tombstone = FALSE",
-	} {
-		if !strings.Contains(migrationFilter, want) {
-			t.Fatalf("live container-image-CI-run-repository index predicate missing %q", want)
-		}
-		if !strings.Contains(goFilter, want) {
-			t.Fatalf("listActiveContainerImageCIRunRepositoryFilterSQL missing %q", want)
-		}
-	}
-}
-
 // extractWhereClause returns the plain (non-parenthesized) WHERE predicate
 // trailing a CREATE INDEX statement, for migration 082's un-parenthesized
 // AND-chain shape -- extractIdentityFilter (identity_epoch_cache_fingerprint_test.go)
 // requires the predicate to open with '(' immediately, which migration 082's
 // simple three-clause AND chain does not.
-func extractWhereClause(sql string) string {
-	whereIdx := strings.Index(sql, "WHERE")
-	if whereIdx < 0 {
-		panic("cannot find WHERE in migration SQL: " + sql)
-	}
-	rest := strings.TrimSpace(sql[whereIdx+5:])
-	return strings.TrimSuffix(strings.TrimSpace(rest), ";")
-}

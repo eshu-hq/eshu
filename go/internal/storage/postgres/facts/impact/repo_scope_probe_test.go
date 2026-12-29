@@ -45,7 +45,7 @@ func TestRepositoryScopeUsesDedicatedPartialCoveringIndex(t *testing.T) {
 		t.Fatalf("NewIndexes() missing %s", wantIndex)
 	}
 	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS " + wantIndex,
+		"CREATE INDEX IF NOT EXISTS " + wantIndex,
 		"ON fact_records (scope_id, generation_id, fact_kind, fact_id)",
 		"WHERE fact_kind IN ('reducer_package_consumption_correlation', 'reducer_ci_cd_run_correlation')",
 		"AND is_tombstone = FALSE;",

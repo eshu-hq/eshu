@@ -181,7 +181,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "infra_inventory": (17, 30),
     "disposable_gate": (1, 1),
     "disposable_storage": (5, 8),
-    "ack_family": (24, 53),
+    "ack_family": (18, 42),  # Wave 2A: pre-529 mixed-version proofs retired with the squashed triggers
     "claim": (13, 36),
     "liveness": (7, 18),
     "fanout": (3, 3),
@@ -242,7 +242,7 @@ PR_PATHS = {
     "go/go.mod",
     "go/go.sum",
     "go/internal/storage/postgres/schema*.go",
-    # Covers migrations 001/002/003/136 loaded by the freshness scale fixture (#12593).
+    # Covers 001_baseline.sql (secondary indexes and non-changed_since triggers dropped) + 7127 fixture (#12593).
     "go/internal/storage/postgres/migrations/**",
     "go/internal/storage/postgres/active_fact_reads.go",
     "go/internal/storage/postgres/alert_reconciliation_keys.go",
@@ -310,7 +310,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/queue_observer_test.go",
     "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",
     "go/internal/storage/postgres/reducer_queue_domain_fairness_live_test.go",
-    "go/internal/storage/postgres/reducer_queue_supersede_readiness_test.go",
+    "go/internal/storage/postgres/reducer_queue_supersede_readiness_live_test.go",
     # #12593: helper files of the proof files enrolled through the inventory
     # fragments (QA-shape bench harness, relationship-family Odù helpers,
     # correlation-reopen schema provision, deferred-partition fixtures).
@@ -318,13 +318,13 @@ PR_PATHS = {
     "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
     "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
     "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
-    "go/internal/storage/postgres/reducer_queue_claim_bench_test.go",
+    "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go",
     "go/internal/storage/postgres/reducer_queue_minimal_claim_schema_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
     "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
-    "go/internal/storage/postgres/status_active_generation_index_bench_test.go",
+    "go/internal/storage/postgres/active_generation_index_bench_live_test.go",
     "go/internal/storage/postgres/status_active_work_plan_states_test.go",
     "go/internal/storage/postgres/status_active_work_plan_test.go",
     "go/internal/storage/postgres/testfixtures/deferred_partition.go",

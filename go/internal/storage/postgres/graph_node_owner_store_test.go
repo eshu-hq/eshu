@@ -13,29 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
 
-// TestGraphNodeOwnerSchemaSQLMatchesMigration proves the store resolves its DDL
-// from the embedded migration (single source of truth) and that the migration
-// declares the expected table and primary key.
-func TestGraphNodeOwnerSchemaSQLMatchesMigration(t *testing.T) {
-	t.Parallel()
-
-	ddl, err := ownerstore.GraphNodeOwnerSchemaSQL()
-	if err != nil {
-		t.Fatalf("ownerstore.GraphNodeOwnerSchemaSQL() error = %v", err)
-	}
-	for _, want := range []string{
-		"CREATE TABLE IF NOT EXISTS graph_node_owner",
-		"uid TEXT PRIMARY KEY",
-		"source_order_key TEXT NOT NULL",
-		"winning_row JSONB NOT NULL",
-		"updated_at TIMESTAMPTZ NOT NULL",
-	} {
-		if !strings.Contains(ddl, want) {
-			t.Fatalf("graph_node_owner DDL missing %q:\n%s", want, ddl)
-		}
-	}
-}
-
 // TestGraphNodeOwnerUpsertKeepsMaxOrderKey proves the upsert SQL only overwrites
 // when the incoming order key is strictly greater — the atomic max resolution.
 func TestGraphNodeOwnerUpsertKeepsMaxOrderKey(t *testing.T) {
@@ -57,7 +34,7 @@ func TestGraphNodeOwnerAcquireLocksSortsBeforeLocking(t *testing.T) {
 	t.Parallel()
 
 	sql := ownerstore.GraphNodeOwnerAcquireLocksSQL
-	if !strings.Contains(sql, "pg_advisory_xact_lock(k)") {
+	if !containsSQLForTest(sql, "pg_advisory_xact_lock(k)") {
 		t.Fatalf("must use transaction-scoped advisory locks:\n%s", sql)
 	}
 	// The ORDER BY must sit inside the subquery feeding the lock function, not
@@ -229,6 +206,46 @@ func TestLockUIDsRejectsNilTx(t *testing.T) {
 	store := ownerstore.NewGraphNodeOwnerStore()
 	if err := store.LockUIDs(t.Context(), nil, []string{"a"}); err == nil {
 		t.Fatal("LockUIDs(nil tx) = nil error, want error")
+	}
+}
+
+// TestGraphNodeOwnerSchemaSQLMatchesMigration proves GraphNodeOwnerSchemaSQL
+// resolves the graph_node_owner DDL (table plus primary key) from the v1
+// baseline after the Wave 2A squash retired the per-file graph_node_owner
+// migration definition it used to look up by name.
+func TestGraphNodeOwnerSchemaSQLMatchesMigration(t *testing.T) {
+	t.Parallel()
+
+	ddl, err := ownerstore.GraphNodeOwnerSchemaSQL()
+	if err != nil {
+		t.Fatalf("GraphNodeOwnerSchemaSQL() error = %v, want nil", err)
+	}
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS graph_node_owner (",
+		"uid text NOT NULL",
+		"source_order_key text NOT NULL",
+		"winning_row jsonb NOT NULL",
+		"updated_at timestamp with time zone NOT NULL",
+		"ADD CONSTRAINT graph_node_owner_pkey PRIMARY KEY (uid)",
+	} {
+		if !strings.Contains(ddl, want) {
+			t.Fatalf("GraphNodeOwnerSchemaSQL() missing %q:\n%s", want, ddl)
+		}
+	}
+	var baseline string
+	for _, def := range BootstrapDefinitions() {
+		if strings.HasSuffix(def.Path, "001_baseline.sql") {
+			baseline = def.SQL
+		}
+	}
+	if baseline == "" {
+		t.Fatal("001 baseline missing from BootstrapDefinitions()")
+	}
+	createStart := strings.Index(baseline, "CREATE TABLE IF NOT EXISTS graph_node_owner (")
+	createEnd := strings.Index(baseline[createStart:], "\n);\n")
+	wantCreate := baseline[createStart : createStart+createEnd+len("\n);")]
+	if !strings.Contains(baseline, ddl[:len(wantCreate)]) || !strings.HasPrefix(ddl, wantCreate) {
+		t.Fatalf("GraphNodeOwnerSchemaSQL() CREATE TABLE differs from 001_baseline.sql:\n%s", ddl)
 	}
 }
 

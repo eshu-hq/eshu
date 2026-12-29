@@ -22,7 +22,7 @@ func TestProjectedSourceEdgeStoreSchemaSQL(t *testing.T) {
 		"projected_source_edge_source_idx",
 		"projected_source_edge_stale_idx",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("ProjectedSourceEdgeSchemaSQL() missing %q:\n%s", want, sql)
 		}
 	}
@@ -177,17 +177,5 @@ func TestProjectedSourceEdgeStoreEnsureSchemaAppliesDDL(t *testing.T) {
 	}
 	if db.execs[0].query != ProjectedSourceEdgeSchemaSQL() {
 		t.Fatalf("EnsureSchema executed query does not match ProjectedSourceEdgeSchemaSQL()")
-	}
-}
-
-// TestProjectedSourceEdgeMigrationSchemaSQLParity proves the Go DDL constant
-// is byte-identical to the migration file embedded SQL.
-func TestProjectedSourceEdgeMigrationSchemaSQLParity(t *testing.T) {
-	t.Parallel()
-
-	goDDL := ProjectedSourceEdgeSchemaSQL()
-	migrationSQL := MigrationSQL("projected_source_edge")
-	if goDDL != migrationSQL {
-		t.Fatalf("Go DDL != migration SQL.\nGo DDL:\n%s\nMigration:\n%s", goDDL, migrationSQL)
 	}
 }

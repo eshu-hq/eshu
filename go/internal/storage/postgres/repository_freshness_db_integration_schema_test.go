@@ -50,31 +50,7 @@ func openRepositoryFreshnessDBIntegrationSchema(t *testing.T, ctx context.Contex
 		t.Fatalf("set search_path: %v", err)
 	}
 
-	for _, stmt := range []string{
-		MigrationSQL("ingestion_scopes"),
-		MigrationSQL("scope_generations"),
-		MigrationSQL("fact_records"),
-		MigrationSQL("fact_records_domain_family_additive"),
-		MigrationSQL("fact_domain_family_cloudtrail_activity_summary"),
-		MigrationSQL("fact_work_items"),
-		// migration 088 (#5848/#5837): fact_work_items.reopened_at, read by the
-		// claim query as COALESCE(reopened_at, created_at). A fixture that
-		// applies the base table without this ALTER makes every Claim() fail
-		// with `column work.reopened_at does not exist`.
-		MigrationSQL("reducer_work_item_reopened_at"),
-		MigrationSQL("fact_work_items_last_requeue_reason"), // #11615: claim reads last_requeue_reason.
-		MigrationSQL("shared_projection_intents"),
-		MigrationSQL("webhook_refresh_triggers"),
-		// migration 168 (#7777): claim_fencing_token, written by StoreTrigger.
-		MigrationSQL("webhook_refresh_triggers_claim_fencing"),
-		MigrationSQL("repository_selection_observations"),
-		// migration 199 (#8454): upstream classification columns, read by
-		// the live selection observations lookup.
-		MigrationSQL("repository_selection_observation_classification"),
-		// migration 207 (#7766): repository_retirements, read first by
-		// the freshness tombstone lookup on every read.
-		MigrationSQL("repository_retirements"),
-	} {
+	for _, stmt := range baselineStatementsForTest() {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply repository freshness schema: %v", err)
 		}

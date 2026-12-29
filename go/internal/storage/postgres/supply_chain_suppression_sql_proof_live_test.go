@@ -176,6 +176,11 @@ func openSuppressionSQLProofDB(t *testing.T) (context.Context, *sql.DB) {
 	}
 	t.Cleanup(func() { _ = adminDB.Close() })
 
+	// Install pg_trgm in public first (like OpenIsolatedSchema): the
+	// baseline's trigram indexes resolve their operator classes there.
+	if _, err := adminDB.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
 	schemaName := fmt.Sprintf("suppression_sql_5466_%d", time.Now().UnixNano())
 	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+array.QuoteIdentifier(schemaName)); err != nil {
 		t.Fatalf("create isolated schema: %v", err)
@@ -194,7 +199,7 @@ func openSuppressionSQLProofDB(t *testing.T) (context.Context, *sql.DB) {
 		t.Fatalf("parse ESHU_POSTGRES_TEST_DSN: %v", err)
 	}
 	params := targetURL.Query()
-	params.Set("search_path", schemaName)
+	params.Set("search_path", schemaName+",public")
 	targetURL.RawQuery = params.Encode()
 	db, err := sql.Open("pgx", targetURL.String())
 	if err != nil {
@@ -209,20 +214,8 @@ func openSuppressionSQLProofDB(t *testing.T) (context.Context, *sql.DB) {
 
 func applySuppressionSQLProofDefinitions(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	required := map[string]bool{
-		"ingestion_scopes":                      true,
-		"scope_generations":                     true,
-		"fact_records":                          true,
-		"supply_chain_impact_canonical_winners": true,
-		// The #8880 loader also pages the canonical identity stream.
-		"fact_work_items":                                         true,
-		"container_image_identity_support_store":                  true,
-		"container_image_identity_support_current_view":           true,
-		"container_image_identity_current_facts_function":         true,
-		"container_image_identity_current_support_facts_function": true,
-	}
 	// The #8880 loader plans on every index its branches anchor on.
-	definitions := supplyChainImpactDefinitionsWithAnchors(t, required)
+	definitions := supplyChainImpactDefinitionsWithAnchors(t)
 	if err := ApplyDefinitions(ctx, SQLDB{DB: db}, definitions); err != nil {
 		t.Fatalf("apply isolated Postgres schema: %v", err)
 	}
@@ -255,7 +248,8 @@ INSERT INTO scope_generations (
 INSERT INTO fact_records (
   fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
   schema_version, collector_kind, fencing_token, source_confidence,
-  source_system, source_fact_key, observed_at, ingested_at, payload
+  source_system, source_fact_key, observed_at, ingested_at, payload,
+  domain_family
 )
 SELECT
   CASE
@@ -291,7 +285,14 @@ SELECT
     WHEN n <= 375 THEN jsonb_build_object('cve_id', $2::text)
     WHEN n <= 500 THEN jsonb_build_object('scope', jsonb_build_object('cve_id', $2::text))
     ELSE jsonb_build_object('advisory_id', format('GHSA-2026-other-%06s', n))
-  END
+  END,
+  fact_domain_family(
+    CASE
+      WHEN (n > 125 AND n <= 250) OR (n > 375 AND n <= 500)
+        THEN 'vulnerability.suppression'
+      ELSE 'vulnerability.cve'
+    END
+  )
 FROM generate_series(1, $3::integer) AS n;
 `,
 		suppressionSQLProofAdvisory,

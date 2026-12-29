@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -463,31 +462,4 @@ func TestProbeIdentityEpochLSNFencedRoutingAndFallback(t *testing.T) {
 			t.Fatalf("expected 1 primary WAL LSN capture query, got %+v", primaryLSNDB.queries)
 		}
 	})
-}
-
-// TestIdentityEpochScopeGenIndexMigrationContract locks migration 418's
-// concurrent-build shape and migration-only placement (#12031).
-func TestIdentityEpochScopeGenIndexMigrationContract(t *testing.T) {
-	t.Parallel()
-
-	const (
-		migrationName = "fact_records_identity_epoch_scope_gen_idx"
-		indexName     = "fact_records_identity_epoch_scope_gen_idx"
-	)
-	if strings.Contains(factRecordSchemaSQL, indexName) {
-		t.Fatalf("%s must not be in EnsureSchema factRecordSchemaSQL; populated builds must be migration-only", indexName)
-	}
-	statement := MigrationSQL(migrationName)
-	if !coordination.IsSoleConcurrentIndexStatement(statement) {
-		t.Fatalf("migration %s is not a sole concurrent index statement:\n%s", migrationName, statement)
-	}
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS " + indexName,
-		"ON fact_records (scope_id, generation_id, observed_at)",
-		"is_tombstone = FALSE",
-	} {
-		if !strings.Contains(statement, want) {
-			t.Fatalf("migration %s missing %q:\n%s", migrationName, want, statement)
-		}
-	}
 }

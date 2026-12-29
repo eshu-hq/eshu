@@ -15,15 +15,15 @@ func TestBootstrapDefinitionsIncludeEshuSearchVectorValues(t *testing.T) {
 
 	var found postgres.Definition
 	for _, def := range postgres.BootstrapDefinitions() {
-		if def.Name == "eshu_search_vector_values" {
+		if def.Path == "go/internal/storage/postgres/migrations/001_baseline.sql" {
 			found = def
 			break
 		}
 	}
 	if found.Name == "" {
-		t.Fatal("postgres.BootstrapDefinitions missing eshu_search_vector_values")
+		t.Fatal("postgres.BootstrapDefinitions missing go/internal/storage/postgres/migrations/001_baseline.sql")
 	}
-	if found.Path != "go/internal/storage/postgres/migrations/003d_eshu_search_vector_values.sql" {
+	if found.Path != "go/internal/storage/postgres/migrations/001_baseline.sql" {
 		t.Fatalf("Path = %q", found.Path)
 	}
 	if !strings.Contains(found.SQL, "CREATE TABLE IF NOT EXISTS eshu_search_vector_values") {

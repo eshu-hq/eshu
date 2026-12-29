@@ -460,18 +460,20 @@ func TestProjectorQueueAdmissionMigration325AppliesLive(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TABLE fact_work_items (work_item_id TEXT PRIMARY KEY)`); err != nil {
-		t.Fatalf("create minimal work table: %v", err)
-	}
+	// No stub fact_work_items: CREATE TABLE IF NOT EXISTS would keep the
+	// stub and baseline statements over real columns (claim_until) fail.
 	for i := 0; i < 2; i++ {
-		if _, err := db.ExecContext(ctx, MigrationSQL("projector_admission_wait_attempts")); err != nil {
+		if err := execBaselineForTest(ctx, db); err != nil {
 			t.Fatalf("apply migration 325 (pass %d): %v", i, err)
 		}
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO fact_work_items (work_item_id) VALUES ('probe-1')`); err != nil {
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status) VALUES ('probe-scope', 'repository', 'github', 'proof/325', 'git', 'proof/325', now(), now(), 'active');
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status) VALUES ('probe-gen', 'probe-scope', 'push', now(), now(), 'pending');
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at) VALUES ('probe-1', 'probe-scope', 'probe-gen', 'reducer', 'probe', 'pending', now(), now())`); err != nil {
 		t.Fatalf("insert probe row: %v", err)
 	}
 	var waits int64

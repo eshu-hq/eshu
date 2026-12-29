@@ -203,7 +203,7 @@ func TestDDLMigrationParityInlineConstraints(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			goInv := extractDDLInventory([]ddlSource{{file: "store/schema.go", line: 10, sql: tc.goSQL}})
-			gaps := ddlParityGaps(goInv, migInv, nil, nil)
+			gaps := ddlParityGaps(goInv, migInv, nil, nil, nil)
 			if len(gaps) != len(tc.wantGap) {
 				t.Fatalf("gaps = %d %q, want %d matching %q", len(gaps), gaps, len(tc.wantGap), tc.wantGap)
 			}
@@ -266,7 +266,7 @@ func TestDDLMigrationParityStatementCut(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			goInv := extractDDLInventory([]ddlSource{{file: "store/schema.go", line: 10, sql: tc.goSQL}})
-			gaps := ddlParityGaps(goInv, migInv, nil, nil)
+			gaps := ddlParityGaps(goInv, migInv, nil, nil, nil)
 			if len(gaps) != len(tc.wantGap) {
 				t.Fatalf("gaps = %d %q, want %d matching %q", len(gaps), gaps, len(tc.wantGap), tc.wantGap)
 			}

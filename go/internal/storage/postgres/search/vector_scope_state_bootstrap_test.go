@@ -15,15 +15,15 @@ func TestBootstrapDefinitionsIncludeEshuSearchDocumentProjectionState(t *testing
 
 	var found postgres.Definition
 	for _, def := range postgres.BootstrapDefinitions() {
-		if def.Name == "eshu_search_document_projection_state" {
+		if def.Path == "go/internal/storage/postgres/migrations/001_baseline.sql" {
 			found = def
 			break
 		}
 	}
 	if found.Name == "" {
-		t.Fatal("postgres.BootstrapDefinitions missing eshu_search_document_projection_state")
+		t.Fatal("postgres.BootstrapDefinitions missing go/internal/storage/postgres/migrations/001_baseline.sql")
 	}
-	if found.Path != "go/internal/storage/postgres/migrations/054_eshu_search_document_projection_state.sql" {
+	if found.Path != "go/internal/storage/postgres/migrations/001_baseline.sql" {
 		t.Fatalf("Path = %q", found.Path)
 	}
 	if !strings.Contains(found.SQL, "CREATE TABLE IF NOT EXISTS eshu_search_document_projection_state") {
@@ -36,21 +36,21 @@ func TestBootstrapDefinitionsIncludeEshuSearchVectorScopeState(t *testing.T) {
 
 	var found postgres.Definition
 	for _, def := range postgres.BootstrapDefinitions() {
-		if def.Name == "eshu_search_vector_scope_state" {
+		if def.Path == "go/internal/storage/postgres/migrations/001_baseline.sql" {
 			found = def
 			break
 		}
 	}
 	if found.Name == "" {
-		t.Fatal("postgres.BootstrapDefinitions missing eshu_search_vector_scope_state")
+		t.Fatal("postgres.BootstrapDefinitions missing go/internal/storage/postgres/migrations/001_baseline.sql")
 	}
-	if found.Path != "go/internal/storage/postgres/migrations/055_eshu_search_vector_scope_state.sql" {
+	if found.Path != "go/internal/storage/postgres/migrations/001_baseline.sql" {
 		t.Fatalf("Path = %q", found.Path)
 	}
 	if !strings.Contains(found.SQL, "CREATE TABLE IF NOT EXISTS eshu_search_vector_scope_state") {
 		t.Fatalf("definition SQL missing table:\n%s", found.SQL)
 	}
-	if !strings.Contains(found.SQL, "ADD COLUMN IF NOT EXISTS document_cursor TEXT NOT NULL DEFAULT ''") {
+	if !strings.Contains(found.SQL, "document_cursor text DEFAULT ''::text NOT NULL") {
 		t.Fatalf("definition SQL missing cursor upgrade:\n%s", found.SQL)
 	}
 }

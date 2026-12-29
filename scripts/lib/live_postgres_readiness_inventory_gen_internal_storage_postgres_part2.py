@@ -18,10 +18,6 @@ TABLE = {
             "TestECSBindingVetoThroughRealStoreLive",
             "TestECSBindingCensusEntityTypesMatchSQL",
         ),
-        "go/internal/storage/postgres/ecs_task_index_migration_live_test.go": (
-            "TestECSRuntimeIndexFreshBootstrapLive",
-            "TestECSRuntimeIndexUpgradeLive",
-        ),
         "go/internal/storage/postgres/fact_id_owner_guard_bench_live_test.go": (
             "TestFactOwnerGuardExplainLive",
             "TestFactOwnerGuardCostMixesLive",

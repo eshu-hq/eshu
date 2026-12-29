@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 const (
@@ -239,16 +241,14 @@ FROM active_fact_work_items`
 ` + queueSnapshotTail
 )
 
-// statusReadinessSchemaQuery verifies the latest Postgres migration receipt
-// (or, while backfill-gated migrations 515/516/517/517b are deferred,
-// the preceding 514 full receipt with its shipped checksum) plus the
-// required status schema in one bounded query (#12911). 524 is never in
-// the fallback set: a PR4b binary serves ON CONFLICT
-// (domain_family, fact_id), which fails 42P10 until 524 commits, so
-// /readyz fails closed whenever 524 is absent and never bypasses 519-523.
-var statusReadinessSchemaQuery = func() string {
-	checksum514 := migrationChecksum(MigrationSQL("drop_fact_records_domain_family_fact_id_uniq"))
-	return fmt.Sprintf(`
+// statusReadinessSchemaQuery verifies the v1 baseline receipts plus the
+// required status schema in one bounded query (Wave 2A squash, C8):
+// 001 full OR deferred satisfies 001; 002 is required only in the public
+// schema; 003 (latestStatusReadinessMigration) is always required; and
+// the required-schema catalog probe still holds. The retired 514
+// fallback and 515-517b deferral probe are gone: the baseline ships
+// fact_records partitioned with domain_family NOT NULL.
+var statusReadinessSchemaQuery = `
 WITH required_status_schema AS (
   SELECT scopes.scope_id, work_items.status,
          work_items.provenance_edge_identity_upgrade_required
@@ -259,39 +259,48 @@ WITH required_status_schema AS (
 SELECT (
   EXISTS (
     SELECT 1 FROM eshu_schema_migrations
-    WHERE path = $1
-      AND variant = 'full'
-      AND checksum_sha256 = $2
-  ) OR (
-    $1 IN (
-      '%s',
-      '%s',
-      '%s',
-      '%s'
-    ) AND EXISTS (
-      SELECT 1 FROM eshu_schema_migrations
-      WHERE path = 'go/internal/storage/postgres/migrations/514_drop_fact_records_domain_family_fact_id_uniq.sql'
-        AND variant = 'full'
-        AND checksum_sha256 = '%s'
-    )
+    WHERE path = $1 AND variant = 'full' AND checksum_sha256 = $2
+  ) OR EXISTS (
+    SELECT 1 FROM eshu_schema_migrations
+    WHERE path = $1 AND variant = 'deferred' AND checksum_sha256 = $3
   )
+) AND (
+  current_schema() <> 'public' OR EXISTS (
+    SELECT 1 FROM eshu_schema_migrations
+    WHERE path = $4 AND variant = 'full' AND checksum_sha256 = $5
+  )
+) AND EXISTS (
+  SELECT 1 FROM eshu_schema_migrations
+  WHERE path = $6 AND variant = 'full' AND checksum_sha256 = $7
 ) AND NOT EXISTS (SELECT 1 FROM required_status_schema)
-`, domainFamilyNotNullNotValidMigrationPath, domainFamilyNotNullValidateMigrationPath, factRecordsPartitionShadowMigrationPath, factRecordsPartitionDeltaTriggerMigrationPath, checksum514)
-}()
+`
 
 type statusReadinessMigration struct {
 	path     string
 	checksum string
 }
 
-var latestStatusReadinessMigration = func() statusReadinessMigration {
-	// The ordered bootstrap writes a receipt only after each file succeeds.
-	// Its latest full receipt proves that earlier required files completed,
-	// including the permitted deferred content-index variants.
-	definitions := BootstrapDefinitions()
-	latest := definitions[len(definitions)-1]
-	return statusReadinessMigration{path: latest.Path, checksum: migrationChecksum(latest.SQL)}
-}()
+func baselineDefinitionSQL(defPath string) string {
+	for _, def := range BootstrapDefinitions() {
+		if def.Path == defPath {
+			return def.SQL
+		}
+	}
+	return ""
+}
+
+var (
+	readinessBaseline001FullChecksum     = migrationChecksum(baselineDefinitionSQL(migrations.BaselinePath))
+	readinessBaseline001DeferredChecksum = migrationChecksum(migrations.DeferredBaselineSQL())
+	readinessBaseline002Checksum         = migrationChecksum(baselineDefinitionSQL(migrations.BaselinePublicOnlyPath))
+)
+
+// latestStatusReadinessMigration is the 003 receipt: its presence proves
+// the baselines were applied or adopted before it.
+var latestStatusReadinessMigration = statusReadinessMigration{
+	path:     migrations.CurrentPath,
+	checksum: migrationChecksum(baselineDefinitionSQL(migrations.CurrentPath)),
+}
 
 // CheckStatusReadiness verifies the latest Postgres migration receipt and the
 // core status schema with one bounded read. It does not aggregate queue or fact
@@ -304,6 +313,8 @@ func (s StatusStore) CheckStatusReadiness(ctx context.Context) error {
 		return err
 	}
 	rows, err := s.queryer.QueryContext(ctx, statusReadinessSchemaQuery,
+		migrations.BaselinePath, readinessBaseline001FullChecksum, readinessBaseline001DeferredChecksum,
+		migrations.BaselinePublicOnlyPath, readinessBaseline002Checksum,
 		latestStatusReadinessMigration.path, latestStatusReadinessMigration.checksum)
 	if err != nil {
 		return fmt.Errorf("check core status schema: %w", err)
@@ -335,7 +346,7 @@ func (s StatusStore) CheckStatusReadiness(ctx context.Context) error {
 		return errors.New("check core status schema: no migration receipt result")
 	}
 	if !applied {
-		return fmt.Errorf("current Postgres schema migration %q is not recorded", latestStatusReadinessMigration.path)
+		return fmt.Errorf("current Postgres v1 baseline migrations (001/002/003) are not recorded")
 	}
 	return nil
 }

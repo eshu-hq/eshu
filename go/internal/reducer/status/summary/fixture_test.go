@@ -200,13 +200,7 @@ func storedAsOf(ctx context.Context, t *testing.T, database *sql.DB) time.Time {
 // drops the table reinstalls it from the shipped file.
 func summaryMigrationSQL(t *testing.T) string {
 	t.Helper()
-	for _, definition := range migrations.BootstrapDefinitions() {
-		if strings.HasSuffix(definition.Path, "/161_status_summary_snapshots.sql") {
-			return definition.SQL
-		}
-	}
-	t.Fatal("migration 161_status_summary_snapshots.sql is not embedded")
-	return ""
+	return baselineSQLForTest()
 }
 
 func mustExec(ctx context.Context, t *testing.T, database *sql.DB, query string, args ...any) {
@@ -222,3 +216,19 @@ type txQueryer struct{ tx *sql.Tx }
 func (q txQueryer) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return q.tx.QueryContext(ctx, query, args...)
 }
+
+// baselineSQLForTest returns the joined v1 baseline SQL (001+002+003).
+// Wave 2A squash: tests that asserted on a single pre-squash migration
+// file now assert on the final baseline shape instead.
+func baselineSQLForTest() string {
+	var sb strings.Builder
+	for _, def := range migrations.BootstrapDefinitions() {
+		sb.WriteString(def.SQL)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+// baselineStatementsForTest returns the non-PublicOnly baseline
+// statements for exec fixtures that used to stitch minimal schemas from
+// individual pre-squash migration files.

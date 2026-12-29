@@ -38,7 +38,7 @@ func TestEshuSearchVectorMetadataSchemaSQL(t *testing.T) {
 		"eshu_search_vector_metadata_model_idx",
 		"eshu_search_vector_metadata_model_v2_idx",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("schema missing %q:\n%s", want, sql)
 		}
 	}

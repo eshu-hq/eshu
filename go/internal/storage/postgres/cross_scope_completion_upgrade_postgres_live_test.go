@@ -45,13 +45,13 @@ WHERE marker_name = 'cross_scope_completion_upgrade_095'
 `); err != nil {
 		t.Fatalf("reset isolated upgrade marker: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, MigrationSQL("cross_scope_completion_upgrade_seed")); err != nil {
+	if _, err := db.ExecContext(ctx, crossScopeCompletionUpgrade095SQL); err != nil {
 		t.Fatalf("apply quiet-upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "pending", false)
 	assertCrossScopeConsumerState(t, ctx, db, cicdID, "running", true)
 
-	if _, err := db.ExecContext(ctx, MigrationSQL("cross_scope_completion_upgrade_seed")); err != nil {
+	if _, err := db.ExecContext(ctx, crossScopeCompletionUpgrade095SQL); err != nil {
 		t.Fatalf("reapply quiet-upgrade seed: %v", err)
 	}
 	assertCrossScopeConsumerState(t, ctx, db, identityID, "pending", false)
@@ -137,3 +137,70 @@ WHERE work_item_id = $1
 		t.Fatalf("legacy CI/CD ACK: %v", err)
 	}
 }
+
+// crossScopeCompletionUpgrade095SQL is the frozen pre-squash 095
+// quiet-upgrade seed, replayed verbatim below (Wave 2A folded 095 into
+// 001_baseline.sql as marker rows only; the baseline does not re-execute
+// its one-time replay backfill). The marker insert and the consumer
+// reopen share one statement, so reapplying after a successful seed is
+// a no-op.
+const crossScopeCompletionUpgrade095SQL = `
+WITH upgrade_marker AS MATERIALIZED (
+    INSERT INTO cross_scope_completion_upgrade_markers (marker_name, applied_at)
+    VALUES ('cross_scope_completion_upgrade_095', clock_timestamp())
+    ON CONFLICT (marker_name) DO NOTHING
+    RETURNING marker_name
+)
+UPDATE fact_work_items AS source
+SET status = CASE
+        WHEN source.status = 'succeeded' THEN 'pending'
+        ELSE source.status
+    END,
+    attempt_count = CASE
+        WHEN source.status = 'succeeded' THEN 0
+        ELSE source.attempt_count
+    END,
+    container_image_identity_v2_authorized_status = CASE
+        WHEN source.status = 'succeeded' AND source.container_image_identity_v2_required
+            THEN 'pending'
+        ELSE source.container_image_identity_v2_authorized_status
+    END,
+    container_image_identity_v3_authorized_status = CASE
+        WHEN source.status = 'succeeded' AND source.container_image_identity_v3_required
+            THEN 'pending'
+        ELSE source.container_image_identity_v3_authorized_status
+    END,
+    lease_owner = CASE WHEN source.status = 'succeeded' THEN NULL ELSE source.lease_owner END,
+    claim_until = CASE WHEN source.status = 'succeeded' THEN NULL ELSE source.claim_until END,
+    visible_at = CASE
+        WHEN source.status = 'succeeded' THEN clock_timestamp()
+        ELSE source.visible_at
+    END,
+    next_attempt_at = CASE
+        WHEN source.status = 'succeeded' THEN NULL
+        ELSE source.next_attempt_at
+    END,
+    updated_at = CASE
+        WHEN source.status = 'succeeded' THEN clock_timestamp()
+        ELSE source.updated_at
+    END,
+    reopened_at = CASE
+        WHEN source.status = 'succeeded' THEN clock_timestamp()
+        ELSE source.reopened_at
+    END,
+    cross_scope_replay_required = source.status IN ('claimed', 'running'),
+    failure_class = CASE WHEN source.status = 'succeeded' THEN NULL ELSE source.failure_class END,
+    failure_message = CASE WHEN source.status = 'succeeded' THEN NULL ELSE source.failure_message END,
+    failure_details = CASE WHEN source.status = 'succeeded' THEN NULL ELSE source.failure_details END
+FROM ingestion_scopes AS scope,
+     scope_generations AS generation,
+     upgrade_marker
+WHERE scope.scope_id = source.scope_id
+  AND scope.active_generation_id = source.generation_id
+  AND generation.scope_id = source.scope_id
+  AND generation.generation_id = source.generation_id
+  AND generation.status = 'active'
+  AND source.stage = 'reducer'
+  AND source.domain IN ('container_image_identity', 'ci_cd_run_correlation')
+  AND source.status IN ('succeeded', 'claimed', 'running');
+`

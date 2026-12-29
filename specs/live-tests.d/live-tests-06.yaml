@@ -1,12 +1,4 @@
 tests:
-  - file: go/internal/storage/postgres/issue7033_scoped_rollout_legacy_live_test.go
-    tag: issue7033_rollout
-    class: scheduled
-    reason: "tagged helper-only legacy-receipt validator compiled into the explicitly authorized #7033 rollout proof; no standalone test is eligible for automated live-backend execution"
-  - file: go/internal/storage/postgres/issue7033_scoped_rollout_live_test.go
-    tag: issue7033_rollout
-    class: scheduled
-    reason: "explicitly authorized #7033 schema-mutation proof requires a fully identified rollout target and must never run in automated live-backend execution"
   - file: go/internal/storage/postgres/identity_epoch_cache_live_test.go
     tag: ~
     class: scheduled
@@ -294,11 +286,6 @@ tests:
     class: verified_scheduled
     reason: "#11944/#12923 postgres-scheduled readiness_a proof on live PostgreSQL 18: generationRetentionKeyIndexesQuery accepts leaf-local fact_records_code indexes via pg_inherits while failing closed on missing, indisvalid=false, unrelated-table, or sibling-partition indexes; while 515/516 remain deferrable during online domain_family backfill, facts_filtered (first-page, cursor, and protected-snapshot reads), generation_retention (content_file_references, content_files, content_entities across superseded code and NULL generations), supply_chain_impact_winners_keyed, and advisory/rollup (RecomputeKeysQuery and FullSweepStreamQuery including KEV) all preserve active fact_records rows with domain_family IS NULL"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/fact_records_domain_family_not_null_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#11944 Stage 2B PR3 postgres-scheduled readiness_a proof on live PostgreSQL 18: migration 515 installs fact_records_domain_family_not_null NOT VALID with zero scan while a NULL row exists (contype n, convalidated false, attnotnull true), new NULL INSERT and UPDATE SET NULL fail closed with 23502 while valid INSERT succeeds, 516 fails closed with 23502 while the NULL row remains, PR2b backfill plus 516 converges beside an uncommitted concurrent writer (SHARE UPDATE EXCLUSIVE only, 2s lock_timeout), 515/516 and repeated ApplyBootstrap re-apply as clean no-ops, and both guards skip on the PR4 partitioned shape"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/fact_records_domain_family_unique_idx_live_test.go
     tag: ~
     class: verified_scheduled
@@ -463,16 +450,6 @@ tests:
     tag: ~
     class: scheduled
     reason: "#7319 delta-baseline fence proof, untagged and gated by the ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN env Skip; unmeasured in CI — promote to blocking with timing evidence"
-  - file: go/internal/storage/postgres/migration_169_interruption_live_test.go
-    tag: integration
-    class: postgres_ci
-    reason: "#7033 owned disposable PostgreSQL 18 migration 169 backfill interruption proof; exact seven-test migration runner, no skip accepted"
-    runner: live-postgres-migrations
-  - file: go/internal/storage/postgres/migration_169_phased_live_test.go
-    tag: integration
-    class: postgres_ci
-    reason: "#7033 owned disposable PostgreSQL 18 tracked migration 169 phase and reader-lock proof; exact seven-test migration runner, no skip accepted"
-    runner: live-postgres-migrations
   - file: go/internal/storage/postgres/projector_heartbeat_refusal_lock_order_live_test.go
     tag: ~
     class: dedicated_ci

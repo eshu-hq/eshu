@@ -65,13 +65,22 @@ var alterAddsReopenedAt = regexp.MustCompile(
 	`(?is)ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?[^;]{0,80}?\b(fact_work_items|shared_projection_intents)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?reopened_at\b`)
 
 // reopenedAtMigrations maps each table to the names of the shipped bootstrap
-// definitions that add reopened_at to it.
+// definitions that carry reopened_at for it: an ALTER TABLE ADD COLUMN in a
+// pre-squash migration, or the CREATE TABLE column list of the v1 baseline
+// (Wave 2A netted both lifecycle columns into 001_baseline.sql).
 func reopenedAtMigrations() map[string][]string {
 	names := map[string][]string{}
 	for _, def := range BootstrapDefinitions() {
 		for _, match := range alterAddsReopenedAt.FindAllStringSubmatch(withoutComments(def.SQL), -1) {
 			table := strings.ToLower(match[1])
 			names[table] = append(names[table], def.Name)
+		}
+		for _, match := range fixtureTableHeader.FindAllStringSubmatchIndex(def.SQL, -1) {
+			table := strings.ToLower(def.SQL[match[2]:match[3]])
+			columns := parenthesizedBody(def.SQL[match[1]:])
+			if reopenedAtColumn.MatchString(columns) {
+				names[table] = append(names[table], def.Name)
+			}
 		}
 	}
 	return names
@@ -115,7 +124,7 @@ func fileAddsReopenedAt(code, table string, migrations []string) bool {
 		}
 	}
 	for _, name := range migrations {
-		if strings.Contains(code, strconv.Quote(name)) {
+		if containsSQLForTest(code, strconv.Quote(name)) {
 			return true
 		}
 	}
@@ -175,12 +184,14 @@ func moduleTestSources(t *testing.T) map[string]string {
 }
 
 // TestHandBuiltQueueFixturesCarryReopenedAt holds every hand-built lifecycle
-// fixture in the module to the #9320 column rule.
+// fixture in the module to the #9320 column rule. Restored after the Wave 2A
+// squash: the shipped definitions carrying reopened_at are now the v1
+// baseline CREATE TABLE column lists (see reopenedAtMigrations).
 func TestHandBuiltQueueFixturesCarryReopenedAt(t *testing.T) {
 	t.Parallel()
 	migrations := reopenedAtMigrations()
 	if len(migrations["fact_work_items"]) == 0 || len(migrations["shared_projection_intents"]) == 0 {
-		t.Fatalf("no shipped migration adds reopened_at to both tables: %v", migrations)
+		t.Fatalf("no shipped definition carries reopened_at for both tables: %v", migrations)
 	}
 	if violations := reopenFixtureViolations(moduleTestSources(t), migrations); len(violations) > 0 {
 		t.Fatalf("hand-built queue fixtures lack reopened_at; stamped writers fail on them with SQLSTATE 42703 (#9320):\n  %s",

@@ -17,8 +17,149 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
+
+// changedSinceOrphanCleanup401SQL is the frozen pre-squash 401 cleanup
+// block, replayed verbatim below (Wave 2A folded 401 into the baseline;
+// the proof needs the shipped statement bytes, not a paraphrase).
+const changedSinceOrphanCleanup401SQL = `DO $cleanup$
+DECLARE
+    cleanable_scopes text[];
+BEGIN
+    WITH RECURSIVE
+    locked_cursors AS MATERIALIZED (
+        SELECT cursor.scope_id
+        FROM changed_since_scope_cursor AS cursor
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM ingestion_scopes AS s
+            WHERE s.scope_id = cursor.scope_id
+        )
+        ORDER BY cursor.scope_id COLLATE "C"
+        FOR UPDATE OF cursor SKIP LOCKED
+    ),
+    delta_scopes AS (
+        (SELECT scope_id FROM changed_since_link_deltas ORDER BY scope_id LIMIT 1)
+        UNION ALL
+        SELECT (
+            SELECT t.scope_id
+            FROM changed_since_link_deltas AS t
+            WHERE t.scope_id > delta_scopes.scope_id
+            ORDER BY t.scope_id
+            LIMIT 1
+        )
+        FROM delta_scopes
+        WHERE delta_scopes.scope_id IS NOT NULL
+    ),
+    bucket_scopes AS (
+        (SELECT scope_id FROM changed_since_link_bucket_counts ORDER BY scope_id LIMIT 1)
+        UNION ALL
+        SELECT (
+            SELECT t.scope_id
+            FROM changed_since_link_bucket_counts AS t
+            WHERE t.scope_id > bucket_scopes.scope_id
+            ORDER BY t.scope_id
+            LIMIT 1
+        )
+        FROM bucket_scopes
+        WHERE bucket_scopes.scope_id IS NOT NULL
+    ),
+    link_scopes AS (
+        (SELECT scope_id FROM changed_since_links ORDER BY scope_id LIMIT 1)
+        UNION ALL
+        SELECT (
+            SELECT t.scope_id
+            FROM changed_since_links AS t
+            WHERE t.scope_id > link_scopes.scope_id
+            ORDER BY t.scope_id
+            LIMIT 1
+        )
+        FROM link_scopes
+        WHERE link_scopes.scope_id IS NOT NULL
+    ),
+    key_state_scopes AS (
+        (SELECT scope_id FROM changed_since_key_state ORDER BY scope_id LIMIT 1)
+        UNION ALL
+        SELECT (
+            SELECT t.scope_id
+            FROM changed_since_key_state AS t
+            WHERE t.scope_id > key_state_scopes.scope_id
+            ORDER BY t.scope_id
+            LIMIT 1
+        )
+        FROM key_state_scopes
+        WHERE key_state_scopes.scope_id IS NOT NULL
+    ),
+    activation_scopes AS (
+        (SELECT scope_id FROM changed_since_activations ORDER BY scope_id LIMIT 1)
+        UNION ALL
+        SELECT (
+            SELECT t.scope_id
+            FROM changed_since_activations AS t
+            WHERE t.scope_id > activation_scopes.scope_id
+            ORDER BY t.scope_id
+            LIMIT 1
+        )
+        FROM activation_scopes
+        WHERE activation_scopes.scope_id IS NOT NULL
+    ),
+    cursor_absent_candidates AS (
+        SELECT scope_id FROM delta_scopes WHERE scope_id IS NOT NULL
+        UNION
+        SELECT scope_id FROM bucket_scopes WHERE scope_id IS NOT NULL
+        UNION
+        SELECT scope_id FROM link_scopes WHERE scope_id IS NOT NULL
+        UNION
+        SELECT scope_id FROM key_state_scopes WHERE scope_id IS NOT NULL
+        UNION
+        SELECT scope_id FROM activation_scopes WHERE scope_id IS NOT NULL
+    ),
+    cursor_absent_orphans AS (
+        SELECT candidate.scope_id
+        FROM cursor_absent_candidates AS candidate
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM ingestion_scopes AS s
+            WHERE s.scope_id = candidate.scope_id
+        )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM changed_since_scope_cursor AS cursor
+            WHERE cursor.scope_id = candidate.scope_id
+        )
+    ),
+    admitted AS (
+        SELECT scope_id FROM locked_cursors
+        UNION
+        SELECT scope_id FROM cursor_absent_orphans
+    )
+    SELECT array_agg(scope_id ORDER BY scope_id COLLATE "C")
+    INTO cleanable_scopes
+    FROM admitted;
+
+    IF cleanable_scopes IS NULL OR array_length(cleanable_scopes, 1) IS NULL THEN
+        RETURN;
+    END IF;
+
+    DELETE FROM changed_since_link_deltas
+    WHERE scope_id = ANY(cleanable_scopes);
+
+    DELETE FROM changed_since_link_bucket_counts
+    WHERE scope_id = ANY(cleanable_scopes);
+
+    DELETE FROM changed_since_links
+    WHERE scope_id = ANY(cleanable_scopes);
+
+    DELETE FROM changed_since_key_state
+    WHERE scope_id = ANY(cleanable_scopes);
+
+    DELETE FROM changed_since_activations
+    WHERE scope_id = ANY(cleanable_scopes);
+
+    DELETE FROM changed_since_scope_cursor
+    WHERE scope_id = ANY(cleanable_scopes);
+END;
+$cleanup$;`
 
 // TestChangedSinceScopeDeleteTriggerAndZeroLockContentionLive proves on live
 // Postgres 18 that migration 400's AFTER DELETE statement trigger removes rows
@@ -152,16 +293,7 @@ func runMigration401PopulatedOrphanAndContentionProof(t *testing.T, ledgerTables
 	database, ctx := l.raw, l.ctx
 	now := time.Now().UTC()
 
-	var migration401SQL string
-	for _, def := range migrations.BootstrapDefinitions() {
-		if def.Path == "go/internal/storage/postgres/migrations/401_changed_since_orphan_cleanup.sql" {
-			migration401SQL = def.SQL
-			break
-		}
-	}
-	if migration401SQL == "" {
-		t.Fatal("missing 401_changed_since_orphan_cleanup.sql in migrations.BootstrapDefinitions()")
-	}
+	migration401SQL := changedSinceOrphanCleanup401SQL
 
 	seedLedgerRows := func(scopeID, genPrefix string, includeCursor bool) {
 		gen1, gen2 := genPrefix+"-g1", genPrefix+"-g2"

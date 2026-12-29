@@ -53,16 +53,16 @@ func TestReducerQueue10879UpdateCensusByCause(t *testing.T) {
 	if err := createReducerClaimBenchmarkSchema(ctx, conn, schemaName); err != nil {
 		t.Fatalf("create census schema: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("fact_records")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("create census fact_records: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, MigrationSQL("cross_scope_completion_queue")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("create completion events table: %v", err)
 	}
 	// The post-ACK producer-terminal wake (#10876) reads this table on
 	// every Ack; with no parked waits it matches zero rows and writes
 	// nothing, so the finish phase stays exactly one heap update per Ack.
-	if _, err := conn.ExecContext(ctx, MigrationSQL("reducer_waiting_items")); err != nil {
+	if err := execBaselineForTest(ctx, conn); err != nil {
 		t.Fatalf("create waiting items table: %v", err)
 	}
 	now := time.Now().UTC()

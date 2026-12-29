@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"testing"
 	"time"
 )
@@ -121,81 +120,5 @@ func TestProjectorClaimSkipsScopeWithoutFenceRow(t *testing.T) {
 	missing, err := observer.ProjectorScopesMissingClaimFence(context.Background())
 	if err != nil || missing != 1 {
 		t.Fatalf("ProjectorScopesMissingClaimFence() = (%d, %v), want 1", missing, err)
-	}
-}
-
-// TestProjectorScopeClaimFenceMigrationBackfills applies the bootstrap
-// definitions before migration 130, seeds scopes the way a pre-#7115 install
-// has them, then applies 130: every scope gets a fence row at 0, and applying
-// it again changes nothing, including a fence a claim already bumped.
-func TestProjectorScopeClaimFenceMigrationBackfills(t *testing.T) {
-	dsn := claimMaintenanceProofDSN(t)
-	ctx := context.Background()
-	admin, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open postgres: %v", err)
-	}
-	schemaName := fmt.Sprintf("claim_fence_backfill_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+schemaName); err != nil {
-		t.Fatalf("create schema: %v", err)
-	}
-	t.Cleanup(func() {
-		_, _ = admin.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
-		_ = admin.Close()
-	})
-	// public stays on the path so the pg_trgm operator classes the bootstrap
-	// names resolve when another bootstrap already installed the extension (#7489).
-	database, err := sql.Open("pgx", withDSNParam(dsn, "search_path="+schemaName+",public"))
-	if err != nil {
-		t.Fatalf("open schema pool: %v", err)
-	}
-	database.SetMaxOpenConns(2)
-	t.Cleanup(func() { _ = database.Close() })
-
-	defs := BootstrapDefinitionsWithoutContentSearchIndexes()
-	fenceIndex := -1
-	for i, def := range defs {
-		if def.Name == "projector_scope_claim_fences" {
-			fenceIndex = i
-		}
-	}
-	if fenceIndex < 0 {
-		t.Fatal("bootstrap definitions have no projector_scope_claim_fences migration")
-	}
-	if err := ApplyDefinitions(ctx, SQLDB{DB: database}, defs[:fenceIndex]); err != nil {
-		t.Fatalf("apply definitions before 130: %v", err)
-	}
-	seedClaimMaintenanceScopes(t, database, "scope-a", "scope-b", "scope-c")
-
-	fence := defs[fenceIndex : fenceIndex+1]
-	if err := ApplyDefinitions(ctx, SQLDB{DB: database}, fence); err != nil {
-		t.Fatalf("apply 130: %v", err)
-	}
-	for _, scopeID := range []string{"scope-a", "scope-b", "scope-c"} {
-		if value, ok := fenceRow(t, database, scopeID); !ok || value != 0 {
-			t.Fatalf("%s fence after backfill = (%d, %v), want (0, true)", scopeID, value, ok)
-		}
-	}
-	if _, err := database.Exec(`UPDATE projector_scope_claim_fences SET fence = 3 WHERE scope_id = 'scope-b'`); err != nil {
-		t.Fatalf("bump fence: %v", err)
-	}
-	if err := ApplyDefinitions(ctx, SQLDB{DB: database}, fence); err != nil {
-		t.Fatalf("reapply 130: %v", err)
-	}
-	// Earlier migrations seed scopes of their own (115's global value-flow
-	// scope), so compare against every scope, not only the three seeded here.
-	var fences, scopes int
-	if err := database.QueryRow(`
-SELECT (SELECT count(*) FROM projector_scope_claim_fences), (SELECT count(*) FROM ingestion_scopes)
-`).Scan(&fences, &scopes); err != nil {
-		t.Fatalf("count fence rows: %v", err)
-	}
-	if value, _ := fenceRow(t, database, "scope-b"); fences != scopes || value != 3 {
-		t.Fatalf("after rerun: %d fence rows for %d scopes, scope-b fence %d; want one row per scope and the bumped fence 3 kept",
-			fences, scopes, value)
-	}
-	seedClaimMaintenanceScopes(t, database, "scope-d")
-	if _, ok := fenceRow(t, database, "scope-d"); !ok {
-		t.Fatal("scope inserted after the migration has no fence row; the trigger is missing")
 	}
 }

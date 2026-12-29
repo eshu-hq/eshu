@@ -137,29 +137,23 @@ WHERE ns.nspname = current_schema() AND idx.relname = $1`, name).Scan(&valid, &r
 	}
 }
 
-// migrationDefs11941 returns the BootstrapDefinitions for 547-550 in
-// apply order, failing if any registration is missing.
+// migrationDefs11941 returns the shipped 547-549 index statements from
+// the v1 baseline plus the frozen pre-squash 550 drop statement, in apply
+// order. Wave 2A squash: the per-file definitions are retired; the baseline
+// carries the three indexes and no drop, because the conflict index never
+// exists in the final catalog.
 func migrationDefs11941(t *testing.T) []Definition {
 	t.Helper()
-	want := []string{
-		"fact_work_items_reducer_active_claim_idx",
-		"fact_work_items_reducer_live_fence_idx",
-		"ingestion_scopes_active_gen_scope_cover_idx",
-		"drop_fact_work_items_reducer_conflict_claim_idx",
+	return []Definition{
+		baselineIndexDefinitionForTest(t, activeClaimIdx11941),
+		baselineIndexDefinitionForTest(t, liveFenceIdx11941),
+		baselineIndexDefinitionForTest(t, scopeCoverIdx11941),
+		{
+			Name: "drop_fact_work_items_reducer_conflict_claim_idx",
+			Path: "test/550_drop_fact_work_items_reducer_conflict_claim_idx.sql",
+			SQL:  "DROP INDEX CONCURRENTLY IF EXISTS " + conflictClaimIdx11941 + ";\n",
+		},
 	}
-	byName := make(map[string]Definition, len(want))
-	for _, def := range BootstrapDefinitions() {
-		byName[def.Name] = def
-	}
-	defs := make([]Definition, 0, len(want))
-	for _, name := range want {
-		def, ok := byName[name]
-		if !ok {
-			t.Fatalf("BootstrapDefinitions() missing %s", name)
-		}
-		defs = append(defs, def)
-	}
-	return defs
 }
 
 // seed11941Fixture inserts 5,000 wide ingestion_scopes (4,000 with an

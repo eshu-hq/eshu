@@ -9,12 +9,13 @@ it while sampling the anonymous RSS of every Postgres backend in the
 container every 0.1 s. It writes the combined result to
 7127-link-writer-scale-results.json beside this driver.
 
-Schema: migrations 001, 002, 003 (table and columns only) and 136 from the
-repository, applied as shipped; after the load only the two fact_records
-indexes the link statement can use (fact_records_scope_generation_idx and
-fact_records_scope_generation_keyset_idx, copied from migrations 003 and 099)
-are built. The other 61 fact_records indexes are left out to keep the load
-tractable; gate G3's plan-shape test runs on the full bootstrap instead.
+Schema: 001_baseline.sql from the repository, with secondary fact_records
+indexes and non-changed_since triggers on fact_records/ingestion_scopes/
+scope_generations dropped before bulk load to keep the 10M-row fixture load
+tractable; after the load only the two fact_records indexes the link
+statement can use (fact_records_scope_generation_idx and
+fact_records_scope_generation_keyset_idx) are built. Gate G3's plan-shape
+test runs on the full bootstrap instead.
 
 Usage (from the repository root):
     go/internal/storage/postgres/freshness/links/testdata/7127-link-writer-scale.py --container NAME --port PORT [--start-container]
@@ -47,7 +48,6 @@ container afterwards: docker rm -f -v NAME.
 import argparse
 import json
 import os
-import re
 import subprocess
 import tempfile
 import threading
@@ -99,19 +99,31 @@ def psql(container, sql, db=DB):
                     "-d", db], input=sql, text=True, check=True)
 
 
-def table_only(path):
-    """Returns a migration without its CREATE INDEX statements."""
-    statements = [s.strip() for s in open(path).read().split(";")]
-    keep = [s for s in statements if s and not re.match(r"(?is)^(--[^\n]*\n\s*)*CREATE\s+(UNIQUE\s+)?INDEX", s)]
-    return ";\n".join(keep) + ";\n"
+DROP_FACT_RECORDS_SECONDARY_INDEXES_AND_TRIGGERS_SQL = (
+    "DO $do$ DECLARE r record; BEGIN FOR r IN "
+    "SELECT idx.oid::regclass::text AS name FROM pg_index i "
+    "JOIN pg_class idx ON idx.oid = i.indexrelid "
+    "JOIN pg_class tbl ON tbl.oid = i.indrelid "
+    "WHERE NOT i.indisprimary AND NOT EXISTS "
+    "(SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid) "
+    "AND NOT EXISTS (SELECT 1 FROM pg_inherits ih WHERE ih.inhrelid = i.indexrelid) "
+    "AND (tbl.oid = to_regclass($t$fact_records$t$) OR tbl.oid IN "
+    "(SELECT inhrelid FROM pg_inherits WHERE inhparent = to_regclass($t$fact_records$t$))) "
+    "ORDER BY (tbl.relkind = $k$p$k$) DESC, idx.relname "
+    "LOOP EXECUTE $d$DROP INDEX $d$ || r.name; END LOOP; "
+    "FOR r IN SELECT tgrelid::regclass::text AS tbl, quote_ident(tgname) AS name FROM pg_trigger "
+    "WHERE NOT tgisinternal AND tgname NOT LIKE $l$%changed_since%$l$ "
+    "AND tgrelid IN (to_regclass($t$fact_records$t$), to_regclass($t$ingestion_scopes$t$), "
+    "to_regclass($t$scope_generations$t$)) "
+    "LOOP EXECUTE $dt$DROP TRIGGER $dt$ || r.name || $on$ ON $on$ || r.tbl; END LOOP; "
+    "END $do$;\n"
+)
 
 
 def load(container):
     psql(container, f"DROP DATABASE IF EXISTS {DB} WITH (FORCE);\nCREATE DATABASE {DB};\n", db="postgres")
-    for name in ("001_ingestion_scopes.sql", "002_scope_generations.sql"):
-        psql(container, open(os.path.join(MIGRATIONS, name)).read())
-    psql(container, table_only(os.path.join(MIGRATIONS, "003_fact_records.sql")))
-    psql(container, open(os.path.join(MIGRATIONS, "136_changed_since_link_ledger.sql")).read())
+    psql(container, open(os.path.join(MIGRATIONS, "001_baseline.sql")).read())
+    psql(container, DROP_FACT_RECORDS_SECONDARY_INDEXES_AND_TRIGGERS_SQL)
     started = time.time()
     psql(container, open(FIXTURE).read())
     loaded = time.time()

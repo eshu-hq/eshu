@@ -14,50 +14,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tenant"
 )
 
-func TestBootstrapDefinitionsIncludeTenantWorkspaceGrants(t *testing.T) {
-	t.Parallel()
-
-	var grants Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "tenant_workspace_grants" {
-			grants = def
-			break
-		}
-	}
-	if grants.Name == "" {
-		t.Fatal("tenant_workspace_grants definition missing")
-	}
-
-	for _, want := range []string{
-		"CREATE TABLE IF NOT EXISTS tenants",
-		"CREATE TABLE IF NOT EXISTS workspaces",
-		"CREATE TABLE IF NOT EXISTS tenant_scope_grants",
-		"CREATE TABLE IF NOT EXISTS tenant_repository_grants",
-		"REFERENCES ingestion_scopes(scope_id) ON DELETE CASCADE",
-		"PRIMARY KEY (tenant_id, workspace_id, scope_id, subject_class)",
-		"PRIMARY KEY (tenant_id, workspace_id, repo_id, subject_class)",
-		"tenant_scope_grants_active_idx",
-		"tenant_repository_grants_active_idx",
-	} {
-		if !strings.Contains(grants.SQL, want) {
-			t.Fatalf("tenant workspace grant SQL missing %q", want)
-		}
-	}
-
-	for _, forbidden := range []string{
-		"display_name",
-		"tenant_name",
-		"workspace_name",
-		"private_url",
-		"credential_handle",
-		"raw_token",
-	} {
-		if strings.Contains(strings.ToLower(grants.SQL), forbidden) {
-			t.Fatalf("tenant workspace grant SQL contains forbidden column marker %q", forbidden)
-		}
-	}
-}
-
 func TestTenantWorkspaceGrantStoreUpsertsScopeGrantIdempotently(t *testing.T) {
 	t.Parallel()
 

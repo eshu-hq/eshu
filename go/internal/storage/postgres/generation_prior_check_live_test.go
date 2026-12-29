@@ -36,16 +36,14 @@ func priorCheckProofDB(t *testing.T) *sql.DB {
 	t.Cleanup(func() {
 		_, _ = database.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	for _, statement := range []string{
-		"SET search_path TO " + schemaName,
-		MigrationSQL("ingestion_scopes"),
-		MigrationSQL("scope_generations"),
-		`INSERT INTO ingestion_scopes (
-    scope_id, scope_kind, source_system, source_key, collector_kind,
-    partition_key, observed_at, ingested_at, status
-) VALUES ('scope-pg', 'repository', 'github', 'proof/pg', 'git',
-          'proof/pg', now(), now(), 'active')`,
-	} {
+	for _, statement := range append(baselineStatementsForTest(),
+		"SET search_path TO "+schemaName,
+		`INSERT INTO ingestion_scopes (,
+		scope_id, scope_kind, source_system, source_key, collector_kind,
+		partition_key, observed_at, ingested_at, status,
+		) VALUES ('scope-pg', 'repository', 'github', 'proof/pg', 'git',
+		'proof/pg', now(), now(), 'active')`,
+	) {
 		if _, err := database.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("provision prior check proof schema: %v", err)
 		}

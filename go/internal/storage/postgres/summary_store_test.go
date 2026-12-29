@@ -28,30 +28,9 @@ func TestFunctionSummarySchemaSQL(t *testing.T) {
 		"function_summaries_repo_idx",
 		"function_summaries_updated_idx",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("schema missing %q:\n%s", want, sql)
 		}
-	}
-}
-
-func TestBootstrapDefinitionsIncludeFunctionSummaries(t *testing.T) {
-	t.Parallel()
-
-	var found Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "function_summaries" {
-			found = def
-			break
-		}
-	}
-	if found.Name == "" {
-		t.Fatal("BootstrapDefinitions missing function_summaries")
-	}
-	if found.Path != "go/internal/storage/postgres/migrations/028_function_summaries.sql" {
-		t.Fatalf("Path = %q", found.Path)
-	}
-	if !strings.Contains(found.SQL, "CREATE TABLE IF NOT EXISTS function_summaries") {
-		t.Fatalf("definition SQL missing function_summaries table:\n%s", found.SQL)
 	}
 }
 

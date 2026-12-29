@@ -4,9 +4,6 @@
 package postgres
 
 import (
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -102,34 +99,5 @@ func TestAWSCloudRuntimeDriftStateARNJoinKeepsBothFences(t *testing.T) {
 		if !strings.Contains(compact, want) {
 			t.Fatalf("state join lacks %q:\n%s", want, listActiveStateResourcesForAWSARNsQuery)
 		}
-	}
-}
-
-// TestFactRecordsTerraformStateResourceARNIndexMatchesDriftProbe locks
-// migration 180's key and predicate to the drift statement's LATERAL probe:
-// a partial index is only usable when the query implies its predicate, and
-// an expression index only when the query names the same expression.
-func TestFactRecordsTerraformStateResourceARNIndexMatchesDriftProbe(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("migrations", "180_fact_records_terraform_state_resource_arn_idx.sql"))
-	if err != nil {
-		t.Fatalf("read migration 180: %v", err)
-	}
-	statement := regexp.MustCompile(`(?m)^--.*$`).ReplaceAllString(string(raw), "")
-	compactMigration := strings.Join(strings.Fields(statement), " ")
-	wantMigration := "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + awsDriftStateARNIndexName +
-		" ON fact_records ((payload->'attributes'->>'arn'))" +
-		" WHERE fact_kind = 'terraform_state_resource'" +
-		" AND btrim(COALESCE(payload->'attributes'->>'arn', '')) <> '';"
-	if compactMigration != wantMigration {
-		t.Fatalf("migration 180 statement =\n%s\nwant\n%s", compactMigration, wantMigration)
-	}
-
-	compactQuery := strings.Join(strings.Fields(listActiveStateResourcesForAWSARNsQuery), " ")
-	wantProbe := "WHERE fact.fact_kind = 'terraform_state_resource'" +
-		" AND btrim(COALESCE(fact.payload->'attributes'->>'arn', '')) <> ''" +
-		" AND fact.payload->'attributes'->>'arn' = aws_arn.arn"
-	if !strings.Contains(compactQuery, wantProbe) {
-		t.Fatalf("drift state probe no longer matches the migration 180 key and predicate; want %q in:\n%s",
-			wantProbe, listActiveStateResourcesForAWSARNsQuery)
 	}
 }

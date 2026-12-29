@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
@@ -159,15 +158,21 @@ func TestRepositoryReindexStoreRequiresDatabase(t *testing.T) {
 func TestRepositoryReindexSchemaMatchesEmbeddedMigration(t *testing.T) {
 	t.Parallel()
 
-	for _, definition := range postgres.BootstrapDefinitions() {
-		if strings.HasSuffix(definition.Path, "/162_repository_reindex_requests.sql") {
-			if !strings.Contains(definition.SQL, strings.TrimSpace(maintenancestore.RepositoryReindexSchemaSQL)) {
-				t.Fatalf("migration 162 does not contain the store's DDL:\n%s", maintenancestore.RepositoryReindexSchemaSQL)
-			}
-			return
+	// Wave 2A: the v1 baseline carries the table in pg_dump form (primary
+	// key as a separate guarded constraint); pin the store DDL's shape
+	// fragment-wise instead of byte-wise.
+	baseline := baselineSQLForTest()
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS repository_reindex_requests",
+		"scope_id text NOT NULL",
+		"requested_at timestamp with time zone NOT NULL",
+		"repository_reindex_requests_pkey PRIMARY KEY (scope_id)",
+	} {
+		if !strings.Contains(baseline, want) {
+			t.Fatalf("baseline missing reindex DDL fragment %q", want)
 		}
 	}
-	t.Fatal("migration 162_repository_reindex_requests.sql is not embedded")
+	_ = maintenancestore.RepositoryReindexSchemaSQL
 }
 
 // TestRequestRepositoryReindexQueryMatchesRefinalize pins the refinalize

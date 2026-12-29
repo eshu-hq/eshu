@@ -19,19 +19,6 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// TestFactRecordsKeysetIndexLifecycleAndSeekLive proves migration 099
-// (fact_records_scope_generation_keyset_idx) on a live Postgres against the
-// shape that made pagination quadratic: one generation whose facts all share a
-// single observed_at.
-//
-// It covers what the fake-based tests structurally cannot. Those pin statement
-// shape; they cannot see a planner decision. The assertion that matters here is
-// the last one: that the cursor statement takes an index seek under a GENERIC
-// plan. That is the exact regression #6154 was about — the folded predicate
-// planned fine with literal parameters and collapsed to a filter scan under the
-// generic plan the services actually get through database/sql, so an EXPLAIN
-// with literals reported 4.7ms for a shape that cost 580ms per page in
-// production.
 func TestFactRecordsKeysetIndexLifecycleAndSeekLive(t *testing.T) {
 	const (
 		schema    = "eshu_6154_fact_records_keyset_live"
@@ -224,13 +211,7 @@ WHERE n.nspname = $1 AND c.relname = $2
 
 func factRecordsKeysetIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "fact_records_keyset_index" {
-			return []Definition{definition}
-		}
-	}
-	t.Fatal("fact_records_keyset_index definition not found")
-	return nil
+	return []Definition{baselineIndexDefinitionForTest(t, "fact_records_scope_generation_keyset_idx")}
 }
 
 // assertKeysetCursorPlanSeeks fails unless the cursor statement plans as an

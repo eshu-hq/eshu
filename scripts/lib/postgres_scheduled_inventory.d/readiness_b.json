@@ -94,8 +94,7 @@
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestMigration532DropObsoleteFactIndexesAndV3KeyedLookupLive",
-      "TestMigration532DropObsoleteFactIndexesShape"
+      "TestMigration532DropObsoleteFactIndexesAndV3KeyedLookupLive"
     ]
   },
   "go/internal/storage/postgres/reachability_materializer_live_test.go": {

@@ -188,15 +188,5 @@ func assertGapAdmittedAnchorSeek(
 
 func gapAdmittedAnchorIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
-
-	var definitions []Definition
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Name == "deployable_unit_gap_admitted_anchor_idx" {
-			definitions = append(definitions, definition)
-		}
-	}
-	if len(definitions) != 1 {
-		t.Fatalf("gap admitted-anchor index definitions found = %d, want 1", len(definitions))
-	}
-	return definitions
+	return []Definition{baselineIndexDefinitionForTest(t, "deployable_unit_gap_admitted_anchor_idx")}
 }

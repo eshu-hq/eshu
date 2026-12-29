@@ -19,17 +19,49 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
 )
 
+// termsForeignKeyDrop191SQL is the frozen pre-squash 191 drop block,
+// applied verbatim through the tracked migrator below (Wave 2A folded
+// 191 into the baseline final catalog, which carries no such key).
+const termsForeignKeyDrop191SQL = `DO $$
+DECLARE
+    foreign_key record;
+BEGIN
+    FOR foreign_key IN
+        SELECT constraint_row.conrelid::regclass::text AS table_name, constraint_row.conname
+        FROM pg_constraint AS constraint_row
+        JOIN pg_attribute AS column_row
+          ON column_row.attrelid = constraint_row.conrelid
+         AND column_row.attnum = ANY (constraint_row.conkey)
+        WHERE constraint_row.contype = 'f'
+          AND constraint_row.conparentid = 0
+          AND constraint_row.confrelid = to_regclass('scope_generations')
+          AND column_row.attname = 'generation_id'
+          AND (constraint_row.conrelid = to_regclass('eshu_search_index_terms')
+               OR constraint_row.conrelid IN (
+                   SELECT inheritance.inhrelid
+                   FROM pg_inherits AS inheritance
+                   WHERE inheritance.inhparent = to_regclass('eshu_search_index_terms')))
+        -- Leaf keys first, the parent's last. Only a key a leaf carries on its
+        -- own qualifies (conparentid = 0); an inherited leaf key listed first
+        -- would fail with "cannot drop inherited constraint".
+        ORDER BY constraint_row.conrelid = to_regclass('eshu_search_index_terms'), constraint_row.conname
+    LOOP
+        LOCK TABLE scope_generations IN ACCESS EXCLUSIVE MODE;
+        LOCK TABLE eshu_search_index_terms IN ACCESS EXCLUSIVE MODE NOWAIT;
+        EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', foreign_key.table_name, foreign_key.conname);
+    END LOOP;
+END $$;`
+
 // termsForeignKeyDropDefinition is migration 191 (#7427 PR3) as the tracked
-// migrator applies it.
+// migrator applies it: the frozen statement bytes under the retired
+// definition's name and path shape.
 func termsForeignKeyDropDefinition(t *testing.T) Definition {
 	t.Helper()
-	for _, candidate := range BootstrapDefinitions() {
-		if candidate.Name == "eshu_search_index_terms_drop_generation_fk" {
-			return candidate
-		}
+	return Definition{
+		Name: "eshu_search_index_terms_drop_generation_fk",
+		Path: "test/191_eshu_search_index_terms_drop_generation_fk.sql",
+		SQL:  termsForeignKeyDrop191SQL,
 	}
-	t.Fatal("no bootstrap definition named eshu_search_index_terms_drop_generation_fk")
-	return Definition{}
 }
 
 // countTermsGenerationForeignKeys counts the keys from the terms parent or

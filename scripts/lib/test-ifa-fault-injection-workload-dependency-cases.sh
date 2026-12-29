@@ -11,7 +11,7 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	cells_lib="${repo_root}/scripts/lib/ifa_fault_injection_workload_dependency_cells.sh"
 	registry_row="${repo_root}/scripts/lib/ifa_family_registry/rows/08_workload_dependency.sh"
 	cassette="${repo_root}/testdata/cassettes/workloaddependency/ifa-workload-dependency-family.json"
-	work_items_schema="${repo_root}/go/internal/storage/postgres/migrations/005_fact_work_items.sql"
+	work_items_schema="${repo_root}/go/internal/storage/postgres/migrations/001_baseline.sql"
 	queue_source="${repo_root}/go/internal/storage/postgres/reducer_queue.go"
 	readiness_source="${repo_root}/go/internal/storage/postgres/internal/pgshared/readiness.go"
 	replay_source="${repo_root}/go/internal/storage/postgres/reducer_queue_replay.go"
@@ -22,9 +22,11 @@ run_ifa_fault_injection_workload_dependency_cases() {
 	[[ -f "${queue_source}" ]] || fail "missing ${queue_source}"
 	[[ -f "${readiness_source}" ]] || fail "missing ${readiness_source}"
 	[[ -f "${replay_source}" ]] || fail "missing ${replay_source}"
-	rg --quiet -- '^[[:space:]]+payload JSONB NOT NULL ' "${work_items_schema}" \
+	work_items_block="$(awk '/^CREATE TABLE IF NOT EXISTS fact_work_items \(/{found=1} found{print} found && /^\)/{exit}' "${work_items_schema}")"
+	[[ -n "${work_items_block}" ]] || fail "fact_work_items table missing from baseline schema"
+	printf '%s\n' "${work_items_block}" | rg --quiet -i -- '^[[:space:]]+payload[[:space:]]+jsonb[[:space:]][^_]*NOT NULL' \
 		|| fail "fact_work_items schema no longer stores reducer entity identity in JSONB payload"
-	if rg --quiet -- '^[[:space:]]+entity_key[[:space:]]' "${work_items_schema}"; then
+	if printf '%s\n' "${work_items_block}" | rg --quiet -- '^[[:space:]]+entity_key[[:space:]]'; then
 		fail "fact_work_items unexpectedly has a physical entity_key column; revisit the reopen query contract"
 	fi
 	rg --quiet --fixed-strings -- 'payload["entity_key"] = intent.EntityKey' "${queue_source}" \

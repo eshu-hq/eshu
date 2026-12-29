@@ -207,7 +207,7 @@ the fold in `go/internal/workflow/planner/vulnerabilityintel/nvd_baseline_trip_l
   the table fails closed (every load errors, planning holds), so a premature
   drop stops the lane and corrupts nothing. The migration number was
   re-checked at merge time. Main topped out at 297
-  (`297_vulnerability_nvd_baseline_checkpoints.sql`) when this branch took 298.
+  (`go/internal/storage/postgres/migrations/001_baseline.sql`) when this branch took 298.
   Sibling lane #10767 added 299 and edits the same golden files; main reached
   298 when this lane merged, and #10767 was rebased over it, taking 299. The
   second lane's rebase recomputed, rather than hand-resolved,
@@ -216,7 +216,7 @@ the fold in `go/internal/workflow/planner/vulnerabilityintel/nvd_baseline_trip_l
   is 325 with both 298 and 299), appended to
   `migration_checksum_manifest_test.go`, and extended
   `orderedBootstrapDefinitionNamesLatest` in
-  `go/internal/storage/postgres/schema_order_latest_test.go` keeping 298 before
+  `go/internal/storage/postgres/schema_order_test.go` keeping 298 before
   299.
 
 No-Regression Evidence: #10814 adds one INTEGER to the latch row and one

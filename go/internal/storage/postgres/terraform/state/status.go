@@ -225,6 +225,9 @@ ORDER BY locator_hash ASC
 // fact_records_terraform_state_warning_idx once instead of letting the
 // redundant scope_kind/collector_kind IN+OR cardinality underestimate drive a
 // scope-outer Nested Loop that re-probes fact_records per repository scope.
+// The domain_family predicate prunes the partitioned catalog to the
+// cloud_infra leaf, where the warning index lives (the matches-kind CHECK
+// guarantees every terraform_state_warning row is cloud_infra).
 const terraformStateRecentWarningsQuery = `
 WITH warning_facts AS MATERIALIZED (
     SELECT
@@ -235,6 +238,7 @@ WITH warning_facts AS MATERIALIZED (
         payload
     FROM fact_records
     WHERE fact_kind = 'terraform_state_warning'
+      AND domain_family = 'cloud_infra'
 ), raw_warning_rows AS (
     SELECT
         CASE

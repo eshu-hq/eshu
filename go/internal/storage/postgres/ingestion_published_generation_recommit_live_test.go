@@ -54,10 +54,10 @@ INSERT INTO fact_work_items (
 	// facts before storing, so this fixture needs the shipped fact_records
 	// table (empty here: the recommit carries no new facts). Apply the
 	// shipped DDL, not a copy.
-	if _, err := database.ExecContext(context.Background(), MigrationSQL("fact_records")); err != nil {
+	if _, err := database.ExecContext(context.Background(), baselineSQLForTest()); err != nil {
 		t.Fatalf("create fact_records table: %v", err)
 	}
-	if _, err := database.ExecContext(context.Background(), MigrationSQL("fact_records_domain_family_additive")); err != nil {
+	if _, err := database.ExecContext(context.Background(), baselineSQLForTest()); err != nil {
 		t.Fatalf("apply fact_records_domain_family_additive migration: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

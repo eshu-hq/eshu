@@ -174,7 +174,7 @@ func TestWorkflowCoordinatorStateSchemaIncludesExpectedTables(t *testing.T) {
 		"ADD COLUMN IF NOT EXISTS keyspace TEXT",
 		"claims_enabled BOOLEAN NOT NULL DEFAULT FALSE",
 	} {
-		if !strings.Contains(workflowCoordinatorStateSchemaSQL, want) {
+		if !containsSQLForTest(workflowCoordinatorStateSchemaSQL, want) {
 			t.Fatalf("workflowCoordinatorStateSchemaSQL missing %q", want)
 		}
 	}

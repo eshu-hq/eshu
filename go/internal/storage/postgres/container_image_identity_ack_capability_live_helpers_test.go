@@ -171,35 +171,6 @@ ON CONFLICT (scope_id, generation_id) DO NOTHING
 	}
 }
 
-func insertContainerImageIdentityV2Fact(
-	t *testing.T,
-	ctx context.Context,
-	db interface {
-		ExecContext(context.Context, string, ...any) (sql.Result, error)
-	},
-	scopeID string,
-	generationID string,
-	suffix string,
-) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_records (
-    fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
-    collector_kind, source_system, source_fact_key, observed_at, ingested_at,
-    payload
-) VALUES (
-    $3, $1, $2, 'reducer_container_image_identity', fact_domain_family('reducer_container_image_identity'), $3,
-    'reducer', 'git', $3, clock_timestamp(), clock_timestamp(),
-    jsonb_build_object(
-        'identity_format', 'image_ref_v2',
-        'image_ref', 'registry.example.com/team/api:prod'
-    )
-)
-`, scopeID, generationID, "reducer_container_image_identity:5854-v2:"+suffix); err != nil {
-		t.Fatalf("insert ACK attempt fence v2 fact: %v", err)
-	}
-}
-
 func containerImageIdentityAckLegacyFactInsertSQL(suffix string) string {
 	return fmt.Sprintf(`
 INSERT INTO fact_records (
@@ -217,51 +188,6 @@ INSERT INTO fact_records (
     '{"image_ref":"registry.example.com/team/api:prod","outcome":"tag_resolved"}'
 )
 `, suffix, suffix, suffix)
-}
-
-func completeContainerImageIdentityAckCutover(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	scopeID string,
-	generationID string,
-	suffix string,
-) {
-	t.Helper()
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatalf("begin ACK-before-marker convergence transaction: %v", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	insertContainerImageIdentityCutoverMarker(t, ctx, tx, scopeID, generationID)
-	insertContainerImageIdentityV2Fact(t, ctx, tx, scopeID, generationID, suffix)
-	if _, err := tx.ExecContext(ctx, `
-DELETE FROM fact_records
-WHERE scope_id = $1
-  AND generation_id = $2
-  AND fact_kind = 'reducer_container_image_identity'
-  AND COALESCE(payload->>'identity_format', '') <> 'image_ref_v2'
-`, scopeID, generationID); err != nil {
-		t.Fatalf("retire legacy fact after ACK-before-marker ordering: %v", err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatalf("commit ACK-before-marker convergence transaction: %v", err)
-	}
-}
-
-func assertContainerImageIdentityAckRowsAffected(
-	t *testing.T,
-	result sql.Result,
-	want int64,
-) {
-	t.Helper()
-	got, err := result.RowsAffected()
-	if err != nil {
-		t.Fatalf("read ACK attempt fence rows affected: %v", err)
-	}
-	if got != want {
-		t.Fatalf("ACK attempt fence rows affected = %d, want %d", got, want)
-	}
 }
 
 func assertContainerImageIdentityAckWorkItemState(
@@ -298,9 +224,6 @@ WHERE work_item_id = $1
 
 // containerImageIdentityRowQueryer abstracts the row-state reads the fence
 // assertions need over pools, connections, and transactions.
-type containerImageIdentityRowQueryer interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
 
 // assertContainerImageIdentityLegacyAckFenced pins the post-096 legacy-ACK
 // contract: a legacy ACK (claimed/running to a terminal status without
@@ -309,89 +232,10 @@ type containerImageIdentityRowQueryer interface {
 // cleared lease, and v2/v3 authorized statuses reset to pending where the
 // version is required (empty otherwise, e.g. pre-marker rows). The claim
 // epoch is untouched by the fence, so the caller passes the expected value.
-func assertContainerImageIdentityLegacyAckFenced(
-	t *testing.T,
-	ctx context.Context,
-	db containerImageIdentityRowQueryer,
-	workItemID string,
-	result sql.Result,
-	err error,
-	wantEpoch int64,
-	wantV2Authorized string,
-	wantV3Authorized string,
-) {
-	t.Helper()
-	if err != nil {
-		t.Fatalf("legacy ACK error = %v, want fenced success", err)
-	}
-	assertContainerImageIdentityAckRowsAffected(t, result, 1)
-	assertContainerImageIdentityWorkItemFenced(t, ctx, db, workItemID, wantEpoch, wantV2Authorized, wantV3Authorized)
-}
 
 // assertContainerImageIdentityWorkItemFenced pins the fenced row shape
 // without checking the statement result, for multi-row legacy ACKs where the
 // caller asserts the total rows affected separately.
-func assertContainerImageIdentityWorkItemFenced(
-	t *testing.T,
-	ctx context.Context,
-	db containerImageIdentityRowQueryer,
-	workItemID string,
-	wantEpoch int64,
-	wantV2Authorized string,
-	wantV3Authorized string,
-) {
-	t.Helper()
-	var (
-		status         string
-		attemptCount   int
-		claimEpoch     int64
-		authorizedV2   string
-		authorizedV3   string
-		leaseOwner     sql.NullString
-		upgradeFlagged bool
-	)
-	if err := db.QueryRowContext(ctx, `
-SELECT
-    status,
-    attempt_count,
-    container_image_identity_claim_epoch,
-    container_image_identity_v2_authorized_status,
-    container_image_identity_v3_authorized_status,
-    lease_owner,
-    provenance_edge_identity_upgrade_required
-FROM fact_work_items
-WHERE work_item_id = $1
-`, workItemID).Scan(
-		&status,
-		&attemptCount,
-		&claimEpoch,
-		&authorizedV2,
-		&authorizedV3,
-		&leaseOwner,
-		&upgradeFlagged,
-	); err != nil {
-		t.Fatalf("read fenced legacy ACK work item %s: %v", workItemID, err)
-	}
-	if status != "pending" || attemptCount != 0 || claimEpoch != wantEpoch ||
-		authorizedV2 != wantV2Authorized || authorizedV3 != wantV3Authorized ||
-		leaseOwner.Valid || !upgradeFlagged {
-		t.Fatalf(
-			"fenced legacy ACK %s = status %s attempt %d epoch %d v2 %q v3 %q lease %q flagged %t, "+
-				"want pending/0/%d/%q/%q/NULL/true",
-			workItemID,
-			status,
-			attemptCount,
-			claimEpoch,
-			authorizedV2,
-			authorizedV3,
-			leaseOwner.String,
-			upgradeFlagged,
-			wantEpoch,
-			wantV2Authorized,
-			wantV3Authorized,
-		)
-	}
-}
 
 func assertContainerImageIdentityAckFactCount(
 	t *testing.T,

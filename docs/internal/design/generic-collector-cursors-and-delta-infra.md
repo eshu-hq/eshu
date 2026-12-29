@@ -55,9 +55,9 @@ Candidate B wins because it matches `extensionhost`'s proven additive rollout pa
 
 ## Detailed Design
 
-### 1. Postgres Schema (`556_collector_scope_cursors.sql`)
+### 1. Postgres Schema (`go/internal/storage/postgres/migrations/001_baseline.sql`)
 
-New migration `go/internal/storage/postgres/migrations/556_collector_scope_cursors.sql` (DDL-only, no backfill, non-public-only so isolated schema tests apply it):
+New migration `go/internal/storage/postgres/migrations/001_baseline.sql` (DDL-only, no backfill, non-public-only so isolated schema tests apply it):
 
 ```sql
 CREATE TABLE IF NOT EXISTS collector_scope_cursors (
@@ -251,7 +251,7 @@ Adoption steps per external satellite repository:
 
 `arbiter-eshu` approved this design with the following binding amendments, all incorporated above and enforced in Wave 1–2:
 
-1. **Postgres DDL (`postgres-rigor`):** `556_collector_scope_cursors.sql` is DDL-only (`CREATE TABLE IF NOT EXISTS`), non-`PublicOnly`, zero secondary indexes, zero triggers, with non-blank PK checks, `octet_length(last_generation_id) <= 512`, and `octet_length(metadata::text) <= 4224` (headroom over the 4096-byte Go compact JSON wire cap for PostgreSQL `jsonb_out` spacing). `CompareAndAdvance` and `TouchUnchanged` use `ExecContext` + `RowsAffected()` without widening `collector.CommitExecutor`.
+1. **Postgres DDL (`postgres-rigor`):** `go/internal/storage/postgres/migrations/001_baseline.sql` is DDL-only (`CREATE TABLE IF NOT EXISTS`), non-`PublicOnly`, zero secondary indexes, zero triggers, with non-blank PK checks, `octet_length(last_generation_id) <= 512`, and `octet_length(metadata::text) <= 4224` (headroom over the 4096-byte Go compact JSON wire cap for PostgreSQL `jsonb_out` spacing). `CompareAndAdvance` and `TouchUnchanged` use `ExecContext` + `RowsAffected()` without widening `collector.CommitExecutor`.
 2. **Concurrency & CAS Lease Semantics (`concurrency-deadlock-rigor`):**
    - `ResultComplete`/`ResultPartial` `ErrCASConflict` rolls back the ingestion transaction and fails the claim retryable via `collectorcursor.CASConflictError` (wrapping `ErrCASConflict` with `TerminalFailure() == false` and no custom `FailureClass()`, so `ClaimedService` records the common `commit_failure` class without introducing an unregistered `FailureClass*` constant against external `eshu-sdk`, while `eshu_dp_collector_cursor_decisions_total{outcome="cas_conflict"}` explicitly counts the CAS conflict).
    - `ResultUnchanged` with armed cursor state runs through `collector.UnchangedStateClaimedCommitter` (`CommitClaimedUnchangedState`): verifies `HeartbeatClaim` (in-tree) or `beginClaimFence` + `checkDeadline` + `afterCommit`/`finish` (split claim plane, intentionally omitting `generation_commit_fences` because zero `scope_generations` row is written), writes zero facts/generations/projector items. `TouchUnchanged` leaves `cas_version` unchanged; rotated tokens or `expectedVersion == 0` use `CompareAndAdvance`; CAS conflict on `ResultUnchanged` holds `v+1` untouched, emits `cas_conflict` telemetry, and completes cleanly.

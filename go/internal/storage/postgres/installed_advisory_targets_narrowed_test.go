@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,35 +79,6 @@ func TestOSPackagePURLTrimSetMatchesGoTrimSpace(t *testing.T) {
 	for _, r := range want {
 		if trimmed := strings.TrimSpace(string(r) + "x" + string(r)); trimmed != "x" {
 			t.Fatalf("strings.TrimSpace does not strip %U (got %q); the enumeration above no longer models it", r, trimmed)
-		}
-	}
-}
-
-// TestOSPackagePURLPrefixExpressionMatchesMigration pins the query expression to
-// the expression index of migration 153: an index on any other spelling is not
-// used, so the narrowed read would silently fall back to scanning every
-// installed package.
-func TestOSPackagePURLPrefixExpressionMatchesMigration(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("migrations/153_fact_records_os_package_purl_prefix_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-	if !strings.Contains(string(raw), osPackagePURLPrefixExpression("payload")) {
-		t.Fatalf("migration 153 does not contain the query's index expression:\n%s\nmigration:\n%s",
-			osPackagePURLPrefixExpression("payload"), raw)
-	}
-	if !strings.Contains(listOSPackageAdvisoryTargetsForPackagesQuery(), osPackagePURLPrefixExpression("fact.payload")) {
-		t.Fatal("the narrowed query does not use the index expression")
-	}
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_os_package_purl_prefix_idx",
-		"WHERE fact_kind = 'vulnerability.os_package'",
-		"AND is_tombstone = FALSE",
-	} {
-		if !strings.Contains(string(raw), want) {
-			t.Fatalf("migration 153 missing %q", want)
 		}
 	}
 }
@@ -207,36 +177,6 @@ func TestOSPackageAdvisoryTargetColumnsStayInLockstep(t *testing.T) {
 				got = narrowed[i]
 			}
 			t.Fatalf("narrowed projection line %d = %q, want %q", i, got, want)
-		}
-	}
-}
-
-// TestOSPackageSourcePURLPrefixExpressionMatchesMigration pins the source
-// expression to the expression index of migration 274: an index on any other
-// spelling would not serve the narrowed read's UNION source arm, which would
-// silently fall back to scanning every installed package for source-joined
-// advisories (#9859).
-func TestOSPackageSourcePURLPrefixExpressionMatchesMigration(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("migrations/274_fact_records_os_package_source_purl_prefix_idx.sql")
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-	if !strings.Contains(string(raw), osPackageSourcePURLPrefixExpression("payload")) {
-		t.Fatalf("migration 274 does not contain the query's source index expression:\n%s\nmigration:\n%s",
-			osPackageSourcePURLPrefixExpression("payload"), raw)
-	}
-	if !strings.Contains(listOSPackageAdvisoryTargetsForPackagesQuery(), osPackageSourcePURLPrefixExpression("fact.payload")) {
-		t.Fatal("the narrowed query does not use the source index expression")
-	}
-	for _, want := range []string{
-		"CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_os_package_source_purl_prefix_idx",
-		"WHERE fact_kind = 'vulnerability.os_package'",
-		"AND is_tombstone = FALSE",
-	} {
-		if !strings.Contains(string(raw), want) {
-			t.Fatalf("migration 274 missing %q", want)
 		}
 	}
 }

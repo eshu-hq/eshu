@@ -11,12 +11,6 @@ from live_tests_registry import load_ledger_text
 PACKAGE = "./internal/storage/postgres"
 MODULE_PACKAGE = "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 EXPECTED = {
-    "go/internal/storage/postgres/migration_169_interruption_live_test.go": (
-        "TestMigration169InterruptedBackfillLive",
-    ),
-    "go/internal/storage/postgres/migration_169_phased_live_test.go": (
-        "TestMigration169PhasedTrackedLive",
-    ),
     "go/internal/storage/postgres/schema_7033_interrupt_rollback_live_test.go": (
         "TestBootstrapInterruptedDefinitionRollsBackLive",
         "TestRollbackFixtureDSNGuard",
@@ -31,7 +25,7 @@ MIGRATION_PATHS = frozenset(EXPECTED)
 
 
 def verify_ledger(manifest: pathlib.Path, repo_root: pathlib.Path) -> int:
-    """Require the four exact integration-tagged, dedicated-runner rows."""
+    """Require the exact integration-tagged, dedicated-runner rows."""
     try:
         ledger = load_ledger_text(manifest)
     except ValueError as error:
@@ -62,7 +56,7 @@ def verify_ledger(manifest: pathlib.Path, repo_root: pathlib.Path) -> int:
         if set(actual) != set(names) or len(actual) != len(names):
             print(f"migration test inventory mismatch: {path}", file=sys.stderr)
             return 1
-    print("migration ledger: 4 files, 7 tests selected")
+    print("migration ledger: 2 files, 5 tests selected")
     return 0
 
 
@@ -103,7 +97,7 @@ def verify_events(events_path: pathlib.Path) -> int:
     if bad:
         print("migration proofs failed: " + "; ".join(bad), file=sys.stderr)
         return 1
-    print("migration proofs: 7/7 PASS; no skip/fail events")
+    print("migration proofs: 5/5 PASS; no skip/fail events")
     return 0
 
 

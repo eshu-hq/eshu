@@ -416,19 +416,29 @@ WHERE n.nspname = $1 AND c.relname = $2
 	}
 }
 
+// changedSinceTrimIndexDefinitions returns the frozen pre-squash 194/195
+// index statements. The baseline carries their per-partition children but
+// no parent statements, and this proof's hand-rolled fact_records is not
+// partitioned, so it applies the shipped parent bytes.
 func changedSinceTrimIndexDefinitions(t *testing.T) []Definition {
 	t.Helper()
 
-	var definitions []Definition
-	for _, definition := range BootstrapDefinitions() {
-		switch definition.Name {
-		case "fact_records_changed_since_live_keys_idx",
-			"fact_records_changed_since_tombstone_keys_idx":
-			definitions = append(definitions, definition)
-		}
+	return []Definition{
+		{
+			Name: "fact_records_changed_since_live_keys_idx",
+			Path: "test/194_fact_records_changed_since_live_keys_idx.sql",
+			SQL: `CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_changed_since_live_keys_idx
+    ON fact_records (scope_id, generation_id)
+    WHERE is_tombstone = FALSE AND fact_kind NOT LIKE 'reducer\_%';
+`,
+		},
+		{
+			Name: "fact_records_changed_since_tombstone_keys_idx",
+			Path: "test/195_fact_records_changed_since_tombstone_keys_idx.sql",
+			SQL: `CREATE INDEX CONCURRENTLY IF NOT EXISTS fact_records_changed_since_tombstone_keys_idx
+    ON fact_records (scope_id, generation_id)
+    WHERE is_tombstone = TRUE AND fact_kind NOT LIKE 'reducer\_%';
+`,
+		},
 	}
-	if len(definitions) != 2 {
-		t.Fatalf("changed-since trim definitions found = %d, want 2", len(definitions))
-	}
-	return definitions
 }

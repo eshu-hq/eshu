@@ -18,7 +18,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
@@ -173,32 +172,18 @@ func openOverlayTF11901Schema(t *testing.T, ctx context.Context, dsn string) *sq
 	t.Cleanup(func() {
 		_, _ = sqlDB.ExecContext(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE")
 	})
-	if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName); err != nil {
+	// Install pg_trgm in public first (like OpenIsolatedSchema): the
+	// baseline's own CREATE EXTENSION would land in this isolated schema
+	// and vanish on DROP, and a second schema in the same database would
+	// then find the extension exists but its operator classes off-path.
+	if _, err := sqlDB.ExecContext(ctx, "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public"); err != nil {
+		t.Fatalf("install pg_trgm: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, "SET search_path TO "+schemaName+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	defs := map[string]string{}
-	for _, d := range migrations.BootstrapDefinitions() {
-		defs[d.Name] = d.SQL
-	}
-	for _, name := range []string{
-		"ingestion_scopes",
-		"scope_generations",
-		"fact_records",
-		"fact_records_domain_family_additive",
-		"generation_retention_events",
-		"scope_generations_delta_baseline_commit_sha",
-		"scope_generations_delta_union_base_commit_sha",
-		"fact_records_terraform_backends_active_idx",
-		"fact_records_terraform_backends_outer_leg_idx",
-	} {
-		stmt, ok := defs[name]
-		if !ok {
-			t.Fatalf("migration %q not found", name)
-		}
-		stmt = strings.ReplaceAll(stmt, "CREATE INDEX CONCURRENTLY ", "CREATE INDEX ")
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("apply migration %q: %v", name, err)
-		}
+	if err := execBaselineForTest(ctx, sqlDB); err != nil {
+		t.Fatalf("apply v1 baseline: %v", err)
 	}
 	return sqlDB
 }
@@ -241,8 +226,14 @@ func assertOverlayCanonicalPlan(t *testing.T, ctx context.Context, db *sql.DB, l
 	if !uniquePattern.MatchString(repoSection) {
 		t.Fatalf("%s: CTE repo_local_paths did not evaluate once with %d target-generation rows:\n%s", label, wantRepoPathRows, repoSection)
 	}
-	if !strings.Contains(repoSection, "Index Scan using fact_records_scope_generation_idx on fact_records repository") {
-		t.Fatalf("%s: repo_local_paths missing Index Scan using fact_records_scope_generation_idx on repository:\n%s", label, repoSection)
+	// Partitioned baseline: the scope/generation index scan runs on a
+	// fact_records partition leaf, under either the scope/generation child
+	// index or the partition's (scope_id, generation_id, fact_kind,
+	// observed_at) index, whichever the planner prices cheaper.
+	if (!strings.Contains(repoSection, "Index Scan using fact_records_scope_generation_idx") &&
+		!strings.Contains(repoSection, "Index Scan using fact_records_code_scope_id_generation_id_fact_kind_observed_idx")) ||
+		!strings.Contains(repoSection, " on fact_records") {
+		t.Fatalf("%s: repo_local_paths missing scope/generation Index Scan on a fact_records partition:\n%s", label, repoSection)
 	}
 	if !strings.Contains(repoSection, "Index Cond: ((scope_id = ") || !strings.Contains(repoSection, "(generation_id = ") {
 		t.Fatalf("%s: repo_local_paths missing (scope_id, generation_id) index condition:\n%s", label, repoSection)
@@ -299,25 +290,25 @@ INSERT INTO scope_generations
 VALUES ('gen-ov-multi-live', 'repository:tf11901-ov-multi', 'sync', 'commit-multi', $1, $1, $1, 'active')`, baseTime)
 	exec("multi repo alpha old", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:multi:alpha:repo:old', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'repository', 'repo:ov-alpha', 'git', 'repo:ov-alpha:old', $1, $1, '{"repo_id":"ov-alpha","local_path":"/repos/ov-alpha-old"}'::jsonb)`, baseTime.Add(-time.Hour))
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:multi:alpha:repo:old', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'repository', 'repo:ov-alpha', 'git', 'repo:ov-alpha:old', $1, $1, '{"repo_id":"ov-alpha","local_path":"/repos/ov-alpha-old"}'::jsonb, fact_domain_family('repository'))`, baseTime.Add(-time.Hour))
 	exec("multi repo alpha live", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:multi:alpha:repo:live', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'repository', 'repo:ov-alpha', 'git', 'repo:ov-alpha:live', $1, $1, '{"repo_id":"ov-alpha","local_path":"/repos/ov-alpha-live"}'::jsonb)`, baseTime)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:multi:alpha:repo:live', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'repository', 'repo:ov-alpha', 'git', 'repo:ov-alpha:live', $1, $1, '{"repo_id":"ov-alpha","local_path":"/repos/ov-alpha-live"}'::jsonb, fact_domain_family('repository'))`, baseTime)
 	exec("multi repo beta live", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:multi:beta:repo:live', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'repository', 'repo:ov-beta', 'git', 'repo:ov-beta:live', $1, $1, '{"repo_id":"ov-beta","local_path":"/repos/ov-beta-live"}'::jsonb)`, baseTime)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:multi:beta:repo:live', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'repository', 'repo:ov-beta', 'git', 'repo:ov-beta:live', $1, $1, '{"repo_id":"ov-beta","local_path":"/repos/ov-beta-live"}'::jsonb, fact_domain_family('repository'))`, baseTime)
 	exec("multi alpha main", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:multi:alpha:main', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'file', 'file:ov-alpha:main.tf', 'git', 'file:ov-alpha:main.tf', $1, $1, $2::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:multi:alpha:main', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'file', 'file:ov-alpha:main.tf', 'git', 'file:ov-alpha:main.tf', $1, $1, $2::jsonb, fact_domain_family('file'))`,
 		baseTime, fmt.Sprintf(`{"repo_id":"ov-alpha","relative_path":"main.tf","parsed_file_data":{"terraform_backends":[%s],"terraform_variables":[],"terraform_locals":[]}}`, backendEntry("ov-bucket", "alpha.tfstate")))
 	exec("multi beta main", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:multi:beta:main', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'file', 'file:ov-beta:main.tf', 'git', 'file:ov-beta:main.tf', $1, $1, $2::jsonb)`,
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:multi:beta:main', 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'file', 'file:ov-beta:main.tf', 'git', 'file:ov-beta:main.tf', $1, $1, $2::jsonb, fact_domain_family('file'))`,
 		baseTime, fmt.Sprintf(`{"repo_id":"ov-beta","relative_path":"main.tf","parsed_file_data":{"terraform_backends":[%s],"terraform_variables":[],"terraform_locals":[]}}`, backendEntry("ov-bucket", "beta.tfstate")))
 	for i := 1; i <= 30; i++ {
 		histGen := fmt.Sprintf("gen-ov-multi-hist-%02d", i)
@@ -326,8 +317,8 @@ VALUES ('ov:multi:beta:main', 'repository:tf11901-ov-multi', 'gen-ov-multi-live'
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, activated_at, status)
 VALUES ($1, 'repository:tf11901-ov-multi', 'sync', $2, $3, $3, $3, 'superseded')`, histGen, "commit-hist-"+histGen, histAt)
 		exec("multi hist repo", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'repository:tf11901-ov-multi', $2, 'repository', $1, 'git', $1, $3, $3, $4::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, 'repository:tf11901-ov-multi', $2, 'repository', $1, 'git', $1, $3, $3, $4::jsonb, fact_domain_family('repository'))`,
 			"ov:multi:hist:"+histGen, histGen, histAt, fmt.Sprintf(`{"repo_id":"ov-alpha","local_path":"/stale/%s"}`, histGen))
 	}
 
@@ -347,15 +338,15 @@ INSERT INTO scope_generations
     (generation_id, scope_id, trigger_kind, is_delta, source_commit_sha, delta_baseline_commit_sha, delta_union_base_commit_sha, observed_at, ingested_at, activated_at, status)
 VALUES ('gen-ov-delta-live', 'repository:tf11901-ov-delta', 'sync', true, 'commit-ov-delta-live', 'commit-ov-delta-base', 'commit-ov-delta-base', $1, $1, $1, 'active')`, baseTime)
 	exec("delta base repo", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:delta:base:repo', 'repository:tf11901-ov-delta', 'gen-ov-delta-base', 'repository', 'repo:ov-delta', 'git', 'repo:ov-delta', $1, $1, '{"repo_id":"ov-delta","local_path":"/repos/ov-delta-base"}'::jsonb)`, baseTime.Add(-time.Hour))
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:delta:base:repo', 'repository:tf11901-ov-delta', 'gen-ov-delta-base', 'repository', 'repo:ov-delta', 'git', 'repo:ov-delta', $1, $1, '{"repo_id":"ov-delta","local_path":"/repos/ov-delta-base"}'::jsonb, fact_domain_family('repository'))`, baseTime.Add(-time.Hour))
 	exec("delta base backend", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:delta:base:backend', 'repository:tf11901-ov-delta', 'gen-ov-delta-base', 'file', 'file:ov-delta:backend.tf', 'git', 'file:ov-delta:backend.tf', $1, $1, $2::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:delta:base:backend', 'repository:tf11901-ov-delta', 'gen-ov-delta-base', 'file', 'file:ov-delta:backend.tf', 'git', 'file:ov-delta:backend.tf', $1, $1, $2::jsonb, fact_domain_family('file'))`,
 		baseTime.Add(-time.Hour), fmt.Sprintf(`{"repo_id":"ov-delta","relative_path":"backend.tf","parsed_file_data":{"terraform_backends":[%s],"terraform_variables":[],"terraform_locals":[]}}`, backendEntry("ov-bucket", "delta.tfstate")))
 	exec("delta live repo", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:delta:live:repo', 'repository:tf11901-ov-delta', 'gen-ov-delta-live', 'repository', 'repo:ov-delta', 'git', 'repo:ov-delta', $1, $1, '{"repo_id":"ov-delta","local_path":"/repos/ov-delta-live","delta_generation":true,"delta_relative_paths":["outputs.tf"],"delta_deleted_relative_paths":[]}'::jsonb)`, baseTime)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:delta:live:repo', 'repository:tf11901-ov-delta', 'gen-ov-delta-live', 'repository', 'repo:ov-delta', 'git', 'repo:ov-delta', $1, $1, '{"repo_id":"ov-delta","local_path":"/repos/ov-delta-live","delta_generation":true,"delta_relative_paths":["outputs.tf"],"delta_deleted_relative_paths":[]}'::jsonb, fact_domain_family('repository'))`, baseTime)
 	for i := 1; i <= 25; i++ {
 		histGen := fmt.Sprintf("gen-ov-delta-hist-%02d", i)
 		histAt := baseTime.Add(-time.Duration(i+2) * time.Hour)
@@ -363,8 +354,8 @@ VALUES ('ov:delta:live:repo', 'repository:tf11901-ov-delta', 'gen-ov-delta-live'
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, is_delta, source_commit_sha, observed_at, ingested_at, activated_at, status)
 VALUES ($1, 'repository:tf11901-ov-delta', 'sync', false, $2, $3, $3, $3, 'superseded')`, histGen, "commit-"+histGen, histAt)
 		exec("delta hist repo", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ($1, 'repository:tf11901-ov-delta', $2, 'repository', $1, 'git', $1, $3, $3, $4::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ($1, 'repository:tf11901-ov-delta', $2, 'repository', $1, 'git', $1, $3, $3, $4::jsonb, fact_domain_family('repository'))`,
 			"ov:delta:hist:"+histGen, histGen, histAt, fmt.Sprintf(`{"repo_id":"ov-delta","local_path":"/stale/%s"}`, histGen))
 	}
 
@@ -382,17 +373,17 @@ INSERT INTO scope_generations
     (generation_id, scope_id, trigger_kind, is_delta, source_commit_sha, delta_baseline_commit_sha, delta_union_base_commit_sha, observed_at, ingested_at, activated_at, status)
 VALUES ('gen-ov-nopath-live', 'repository:tf11901-ov-nopath', 'sync', true, 'commit-ov-nopath-live', 'commit-ov-nopath-base', 'commit-ov-nopath-base', $1, $1, $1, 'active')`, baseTime)
 	exec("delta nopath base backend", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:nopath:base:backend', 'repository:tf11901-ov-nopath', 'gen-ov-nopath-base', 'file', 'file:ov-nopath:backend.tf', 'git', 'file:ov-nopath:backend.tf', $1, $1, $2::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:nopath:base:backend', 'repository:tf11901-ov-nopath', 'gen-ov-nopath-base', 'file', 'file:ov-nopath:backend.tf', 'git', 'file:ov-nopath:backend.tf', $1, $1, $2::jsonb, fact_domain_family('file'))`,
 		baseTime.Add(-time.Hour), fmt.Sprintf(`{"repo_id":"ov-nopath","relative_path":"backend.tf","parsed_file_data":{"terraform_backends":[%s],"terraform_variables":[],"terraform_locals":[]}}`, backendEntry("ov-bucket", "nopath.tfstate")))
 
 	// 4. Decoy files so PostgreSQL chooses real index scans.
 	exec("decoys", `
 INSERT INTO fact_records
-    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
+    (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
 SELECT 'ov:decoy:' || g, 'repository:tf11901-ov-multi', 'gen-ov-multi-live', 'file',
        'ov:decoy:' || g, 'git', 'ov:decoy:' || g, $1, $1,
-       '{"repo_id":"ov-alpha","relative_path":"decoy.tf","parsed_file_data":{"terraform_backends":[]}}'::jsonb
+       '{"repo_id":"ov-alpha","relative_path":"decoy.tf","parsed_file_data":{"terraform_backends":[]}}'::jsonb, fact_domain_family('file')
 FROM generate_series(1, 3000) AS g`, baseTime)
 	exec("analyze", `ANALYZE ingestion_scopes, scope_generations, fact_records`)
 
@@ -526,15 +517,15 @@ VALUES ('repository:ov-varlive', 'repository', 'git', 'ov-varlive', 'git', 'ov-v
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, activated_at, status)
 VALUES ('gen-ov-varlive', 'repository:ov-varlive', 'sync', 'commit-varlive', $1, $1, $1, 'active')`, baseTime)
 	exec("varlive repo", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:varlive:repo', 'repository:ov-varlive', 'gen-ov-varlive', 'repository', 'repo:ov-varlive', 'git', 'repo:ov-varlive', $1, $1, '{"repo_id":"ov-varlive","local_path":"/repos/ov-varlive"}'::jsonb)`, baseTime)
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:varlive:repo', 'repository:ov-varlive', 'gen-ov-varlive', 'repository', 'repo:ov-varlive', 'git', 'repo:ov-varlive', $1, $1, '{"repo_id":"ov-varlive","local_path":"/repos/ov-varlive"}'::jsonb, fact_domain_family('repository'))`, baseTime)
 	exec("varlive backend", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:varlive:backend', 'repository:ov-varlive', 'gen-ov-varlive', 'file', 'file:ov-varlive:backend.tf', 'git', 'file:ov-varlive:backend.tf', $1, $1, $2::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:varlive:backend', 'repository:ov-varlive', 'gen-ov-varlive', 'file', 'file:ov-varlive:backend.tf', 'git', 'file:ov-varlive:backend.tf', $1, $1, $2::jsonb, fact_domain_family('file'))`,
 		baseTime, `{"repo_id":"ov-varlive","relative_path":"backend.tf","parsed_file_data":{"terraform_backends":[{"backend_kind":"s3","bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"net/terraform.tfstate","key_is_literal":true,"region":"us-east-1","region_is_literal":true,"path":"backend.tf","line_number":2,"uid":"tb-ov-varlive"}],"terraform_variables":[],"terraform_locals":[]}}`)
 	exec("varlive content tfvars", `
-INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
-VALUES ('ov:varlive:tfvars', 'repository:ov-varlive', 'gen-ov-varlive', 'content', 'content:ov-varlive:envs/qa.tfvars', 'git', 'content:ov-varlive:envs/qa.tfvars', $1, $1, $2::jsonb)`,
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload, domain_family)
+VALUES ('ov:varlive:tfvars', 'repository:ov-varlive', 'gen-ov-varlive', 'content', 'content:ov-varlive:envs/qa.tfvars', 'git', 'content:ov-varlive:envs/qa.tfvars', $1, $1, $2::jsonb, fact_domain_family('content'))`,
 		baseTime, fmt.Sprintf(`{"repo_id":"ov-varlive","content_path":"envs/qa.tfvars","content_body":%q}`, "REDACTED_secret_literal\naws_profile = \"acme-qa\"\naccount_id = \"111122223333\"\n"))
 	exec("analyze varlive", `ANALYZE ingestion_scopes, scope_generations, fact_records`)
 

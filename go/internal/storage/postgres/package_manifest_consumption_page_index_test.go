@@ -4,6 +4,7 @@
 package postgres
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 
 const (
 	packageManifestConsumptionBackfillIndexName      = "fact_records_package_manifest_consumption_backfill_idx"
-	packageManifestConsumptionBackfillIndexMigration = "migrations/181_fact_records_package_manifest_consumption_backfill_idx.sql"
+	packageManifestConsumptionBackfillIndexMigration = "migrations/001_baseline.sql"
 	packageManifestConsumptionPagePredicateHead      = "WHERE scope_id = $1\n  AND fact_id > $2\n  AND domain_family IN ('code', 'supply_chain')\n  AND "
 	packageManifestConsumptionPagePredicateTail      = "\nORDER BY fact_id\n"
 )
@@ -46,25 +47,73 @@ func derivePackageManifestConsumptionPagePredicate(t *testing.T) string {
 	return predicate
 }
 
+// normalizeIndexPredicate collapses pg_dump formatting differences (casts,
+// whitespace, redundant parentheses, operator spacing) so the baseline
+// index predicate can be compared against the production page-query
+// predicate by token sequence. Any added or dropped conjunct changes the
+// token stream and fails the comparison.
+func normalizeIndexPredicate(predicate string) string {
+	normalized := strings.ReplaceAll(predicate, "::text", "")
+	normalized = strings.ReplaceAll(normalized, "(", " ")
+	normalized = strings.ReplaceAll(normalized, ")", " ")
+	normalized = strings.ReplaceAll(normalized, " ->> ", "->>")
+	normalized = strings.ReplaceAll(normalized, " -> ", "->")
+	normalized = strings.ReplaceAll(normalized, "->> ", "->>")
+	normalized = strings.ReplaceAll(normalized, " ->>", "->>")
+	normalized = strings.ReplaceAll(normalized, "-> ", "->")
+	normalized = strings.ReplaceAll(normalized, " ->", "->")
+	normalized = strings.ReplaceAll(normalized, " ,", ",")
+	return strings.Join(strings.Fields(normalized), " ")
+}
+
 // TestPackageManifestConsumptionBackfillIndexPredicateMatchesPageSQL locks
-// migration 181's partial-index predicate to the backfill's page query. If the
-// two drift, the page silently falls back to the per-page heap walk and sort
-// that held a 63k-fact scope's transaction open for over an hour (#7663).
+// the baseline's per-leaf partial-index predicates to the backfill's page
+// query. If the two drift, the page silently falls back to the per-page
+// heap walk and sort that held a 63k-fact scope's transaction open for over
+// an hour (#7663). Restored against 001_baseline.sql after the Wave 2A
+// squash retired migration 181: fact_records is LIST-partitioned, so the
+// baseline carries one leaf index per domain family the parent index
+// prunes to (code and supply_chain leaves), each with the same predicate.
 func TestPackageManifestConsumptionBackfillIndexPredicateMatchesPageSQL(t *testing.T) {
 	t.Parallel()
 
 	predicate := derivePackageManifestConsumptionPagePredicate(t)
-	migration, err := os.ReadFile(packageManifestConsumptionBackfillIndexMigration)
+	raw, err := os.ReadFile(packageManifestConsumptionBackfillIndexMigration)
 	if err != nil {
-		t.Fatalf("read migration 181: %v", err)
+		t.Fatalf("read baseline: %v", err)
 	}
-	want := "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + packageManifestConsumptionBackfillIndexName +
-		"\n    ON fact_records (scope_id, fact_id)\n    WHERE " + predicate + ";\n"
-	if !strings.HasSuffix(string(migration), want) {
-		t.Fatalf("migration 181 must end with the index built on the page query's exact predicate:\n%s", want)
+	want := normalizeIndexPredicate(predicate)
+	found := map[string]bool{}
+	for _, leaf := range []string{
+		packageManifestConsumptionBackfillIndexName + "_code",
+		packageManifestConsumptionBackfillIndexName + "_supply_c",
+	} {
+		stmt := "CREATE INDEX IF NOT EXISTS " + leaf + " ON "
+		start := bytes.Index(raw, []byte(stmt))
+		if start < 0 {
+			t.Errorf("baseline missing leaf index %s", leaf)
+			continue
+		}
+		rest := string(raw)[start:]
+		end := strings.Index(rest, ";\n")
+		if end < 0 {
+			t.Errorf("leaf index %s statement unterminated", leaf)
+			continue
+		}
+		stmtText := rest[:end]
+		where := strings.Index(stmtText, " WHERE ")
+		if where < 0 {
+			t.Errorf("leaf index %s has no predicate", leaf)
+			continue
+		}
+		if got := normalizeIndexPredicate(stmtText[where+len(" WHERE "):]); got != want {
+			t.Errorf("leaf index %s predicate drifted from page query:\n got %s\nwant %s", leaf, got, want)
+		} else {
+			found[leaf] = true
+		}
 	}
-	if count := strings.Count(string(migration), ";"); count != 1 {
-		t.Fatalf("migration 181 holds %d statements, want exactly one CREATE INDEX CONCURRENTLY", count)
+	if len(found) != 2 {
+		t.Fatalf("baseline leaf indexes matching page predicate = %d, want 2 (code + supply_chain)", len(found))
 	}
 }
 
@@ -76,7 +125,7 @@ func TestPackageManifestConsumptionScopeListSharesPagePredicate(t *testing.T) {
 
 	predicate := derivePackageManifestConsumptionPagePredicate(t)
 	want := "WHERE scope_id > $1\n  AND domain_family IN ('code', 'supply_chain')\n  AND " + predicate + "\nORDER BY scope_id\n"
-	if !strings.Contains(listPackageManifestConsumptionKeyScopesSQL, want) {
+	if !containsSQLForTest(listPackageManifestConsumptionKeyScopesSQL, want) {
 		t.Fatalf("scope-list query no longer shares the page predicate; want it to contain:\n%s", want)
 	}
 }

@@ -4,7 +4,6 @@
 package search
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -27,7 +26,7 @@ func TestEshuSearchDocumentProjectionStateSchemaSQL(t *testing.T) {
 		"updated_at TIMESTAMPTZ NOT NULL",
 		"PRIMARY KEY (scope_id, generation_id)",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("schema missing %q:\n%s", want, sql)
 		}
 	}
@@ -52,8 +51,12 @@ func TestEshuSearchVectorScopeStateSchemaSQL(t *testing.T) {
 		"updated_at TIMESTAMPTZ NOT NULL",
 		"PRIMARY KEY (scope_id, generation_id, provider_profile_id, source_class, embedding_model_id, vector_index_version)",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Fatalf("schema missing %q:\n%s", want, sql)
 		}
 	}
 }
+
+// ---------------------------------------------------------------------------
+// BootstrapDefinitions inclusion tests
+// ---------------------------------------------------------------------------

@@ -178,19 +178,23 @@ func TestProjectorQueueSourcePacedMigration333AppliesLive(t *testing.T) {
 		})
 	}
 
-	if _, err := db.ExecContext(ctx, "SET search_path TO "+migrationSchema); err != nil {
+	if _, err := db.ExecContext(ctx, "SET search_path TO "+migrationSchema+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TABLE fact_work_items (work_item_id TEXT PRIMARY KEY)`); err != nil {
-		t.Fatalf("create minimal work table: %v", err)
+	// No stub fact_work_items: CREATE TABLE IF NOT EXISTS would keep the
+	// stub and baseline statements over real columns fail. Bootstrap the
+	// baseline, seed the pre-existing row, then re-apply as the no-op pass.
+	if err := execBaselineForTest(ctx, db); err != nil {
+		t.Fatalf("apply migration 333 (pass 0): %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO fact_work_items (work_item_id) VALUES ('pre-existing')`); err != nil {
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status) VALUES ('probe-scope', 'repository', 'github', 'proof/333', 'git', 'proof/333', now(), now(), 'active');
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status) VALUES ('probe-gen', 'probe-scope', 'push', now(), now(), 'pending');
+INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at) VALUES ('pre-existing', 'probe-scope', 'probe-gen', 'reducer', 'probe', 'pending', now(), now())`); err != nil {
 		t.Fatalf("insert pre-existing row: %v", err)
 	}
-	for i := 0; i < 2; i++ {
-		if _, err := db.ExecContext(ctx, MigrationSQL("projector_source_paced_waits")); err != nil {
-			t.Fatalf("apply migration 333 (pass %d): %v", i, err)
-		}
+	if err := execBaselineForTest(ctx, db); err != nil {
+		t.Fatalf("apply migration 333 (pass 1): %v", err)
 	}
 	var waits int64
 	if err := db.QueryRowContext(ctx, `SELECT source_paced_waits FROM fact_work_items WHERE work_item_id = 'pre-existing'`).Scan(&waits); err != nil {

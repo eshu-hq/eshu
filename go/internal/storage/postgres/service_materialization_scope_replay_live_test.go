@@ -25,10 +25,6 @@ const serviceLineageScopeRequiredEnv = "ESHU_REQUIRE_SERVICE_LINEAGE_SCOPE_PROOF
 const (
 	serviceLineageTable       = "service_materialization_generations"
 	serviceLineageActiveIndex = "service_materialization_generations_active_service_idx"
-	// serviceLineageScopeFirstMigration is the first #6475 migration. Every
-	// definition sorting before it is what an install of the prior release has
-	// already applied and recorded.
-	serviceLineageScopeFirstMigration = "go/internal/storage/postgres/migrations/126_service_materialization_generations_scope_column.sql"
 )
 
 // serviceLineageIndexSnapshot is what an operator would check to tell a
@@ -46,12 +42,10 @@ type serviceLineageIndexSnapshot struct {
 //
 //   - fresh database: ApplyBootstrap leaves the active index on
 //     (scope_id, service_id);
-//   - upgrading database: an install holding the prior release's schema and
-//     legacy lineage rows (one active per service, as the old index forced)
-//     converges, the backfill attributes the row whose writing work item
-//     survives and leaves the row whose work item is gone NULL;
-//   - two ingestion scopes may then each hold an active generation for one
-//     service id, which the pre-#6475 index refused;
+//   - two ingestion scopes may each hold an active generation for one
+//     service id, which the pre-#6475 index refused
+//     (Wave 2A retired the upgrading-database leg: the pre-#6475 prefix
+//     no longer exists as bootstrap definitions);
 //   - neither a second tracked ApplyBootstrap nor an untracked full-tree
 //     replay (a database without eshu_schema_migrations receipts) drops,
 //     rebuilds, or fails on the index while those two actives exist.
@@ -72,54 +66,9 @@ func TestServiceMaterializationActiveIndexReplayConvergesLive(t *testing.T) {
 		}
 		first := serviceLineageIndexLive(ctx, t, db, schema)
 		assertServiceLineageIndexScoped(t, first)
-		assertServiceLineageReplayIsNoOp(ctx, t, db, schema, first)
-	})
 
-	t.Run("upgrade", func(t *testing.T) {
-		db, schema := openServiceLineageSchemaLive(ctx, t, "eshu_6475_lineage_upgrade")
-		prior, rest := splitServiceLineageDefinitions(t)
-		if len(rest) < 3 {
-			t.Fatalf("found %d definition(s) at or after %s, want at least the three #6475 migrations", len(rest), serviceLineageScopeFirstMigration)
-		}
-		if err := applyBootstrapDefinitionsWith(ctx, SQLDB{DB: db}, prior, slog.Default(), schemaBootstrapCoordination{}); err != nil {
-			t.Fatalf("apply the prior release's definitions: %v", err)
-		}
-		seedServiceLineageLegacyRowsLive(ctx, t, db)
-
-		// The pre-#6475 definition is the defect: one active per service id,
-		// whatever ingestion scope wrote it.
-		if _, err := db.ExecContext(ctx, `
-INSERT INTO service_materialization_generations
-  (generation_id, service_id, trigger_kind, observed_at, ingested_at, status, activated_at)
-VALUES ('gen-legacy-dup', 'service-a', 'service_catalog_correlation', now(), now(), 'active', now())`); err == nil {
-			t.Fatal("the prior release's index accepted a second active row for one service id; the fixture does not stand where upgrading installs stand")
-		}
-
-		if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
-			t.Fatalf("ApplyBootstrap upgrading a populated prior-release schema: %v", err)
-		}
-		converged := serviceLineageIndexLive(ctx, t, db, schema)
-		assertServiceLineageIndexScoped(t, converged)
-
-		for generationID, want := range map[string]sql.NullString{
-			"gen-witnessed":       {String: "scope-a", Valid: true},
-			"gen-witness-deleted": {},
-			"gen-no-intent":       {},
-			"gen-foreign-domain":  {},
-		} {
-			var got sql.NullString
-			if err := db.QueryRowContext(ctx,
-				"SELECT scope_id FROM service_materialization_generations WHERE generation_id = $1",
-				generationID,
-			).Scan(&got); err != nil {
-				t.Fatalf("read backfilled scope for %s: %v", generationID, err)
-			}
-			if got != want {
-				t.Errorf("backfilled scope_id for %s = %v, want %v", generationID, got, want)
-			}
-		}
-
-		// Two scopes, one service id, both active: the #6475 contract.
+		// Two scopes, one service id, both active: the #6475 contract the
+		// rescoped index exists to allow (the pre-#6475 index refused it).
 		if _, err := db.ExecContext(ctx, `
 INSERT INTO service_materialization_generations
   (generation_id, service_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
@@ -136,17 +85,7 @@ VALUES ('gen-shared-a2', 'service-shared', 'scope-a', 'service_catalog_correlati
 			t.Error("the rescoped index accepted a second active row for one (scope_id, service_id)")
 		}
 
-		assertServiceLineageReplayIsNoOp(ctx, t, db, schema, converged)
-
-		var actives int
-		if err := db.QueryRowContext(ctx,
-			"SELECT count(*) FROM service_materialization_generations WHERE service_id = 'service-shared' AND status = 'active'",
-		).Scan(&actives); err != nil {
-			t.Fatalf("count scoped actives after replay: %v", err)
-		}
-		if actives != 2 {
-			t.Errorf("active generations for service-shared after replay = %d, want 2 (one per scope)", actives)
-		}
+		assertServiceLineageReplayIsNoOp(ctx, t, db, schema, first)
 	})
 }
 
@@ -225,64 +164,6 @@ WHERE namespace.nspname = $1 AND index_class.relname = $2`,
 		t.Fatalf("%s is INVALID: %+v", serviceLineageActiveIndex, snapshot)
 	}
 	return snapshot
-}
-
-// splitServiceLineageDefinitions returns the shipped definitions before the
-// first #6475 migration and the ones from it on.
-func splitServiceLineageDefinitions(t *testing.T) (prior, rest []Definition) {
-	t.Helper()
-	for _, definition := range BootstrapDefinitions() {
-		if definition.Path < serviceLineageScopeFirstMigration {
-			prior = append(prior, definition)
-			continue
-		}
-		rest = append(rest, definition)
-	}
-	return prior, rest
-}
-
-// seedServiceLineageLegacyRowsLive writes the lineage a prior release left
-// behind: one generation whose writing work item still exists (the witness),
-// one whose work item generation retention deleted, one with no intent id,
-// and one whose intent id names a work item of another reducer domain.
-func seedServiceLineageLegacyRowsLive(ctx context.Context, t *testing.T, db *sql.DB) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO ingestion_scopes
-  (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
-   observed_at, ingested_at, status, active_generation_id)
-VALUES
-  ('scope-a', 'repository', 'git', 'repo-a', 'git', 'partition-a', now(), now(), 'active', 'gen-scope-a'),
-  ('scope-b', 'repository', 'git', 'repo-b', 'git', 'partition-b', now(), now(), 'active', 'gen-scope-b');
-INSERT INTO scope_generations
-  (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
-VALUES
-  ('gen-scope-a', 'scope-a', 'sync', now(), now(), 'active', now()),
-  ('gen-scope-b', 'scope-b', 'sync', now(), now(), 'active', now());
-INSERT INTO fact_work_items
-  (work_item_id, scope_id, generation_id, stage, domain, conflict_domain, conflict_key,
-   status, attempt_count, payload, created_at, updated_at)
-VALUES
-  ('wi-service-a', 'scope-a', 'gen-scope-a', 'reducer', 'service_catalog_correlation', 'scope', 'wi-service-a',
-   'succeeded', 1, '{}'::jsonb, now(), now()),
-  ('wi-other-domain', 'scope-b', 'gen-scope-b', 'reducer', 'workload_identity', 'scope', 'wi-other-domain',
-   'succeeded', 1, '{}'::jsonb, now(), now());
-INSERT INTO service_materialization_generations
-  (generation_id, service_id, trigger_kind, source_intent_id, observed_at, ingested_at, status, activated_at, superseded_at)
-VALUES
-  ('gen-witnessed', 'service-a', 'service_catalog_correlation', 'wi-service-a', now(), now(), 'active', now(), NULL),
-  ('gen-witness-deleted', 'service-b', 'service_catalog_correlation', 'wi-retained-away', now(), now(), 'active', now(), NULL),
-  ('gen-no-intent', 'service-c', 'service_catalog_correlation', NULL, now(), now(), 'superseded', now(), now()),
-  ('gen-foreign-domain', 'service-d', 'service_catalog_correlation', 'wi-other-domain', now(), now(), 'active', now(), NULL);
-INSERT INTO service_materialization_generations
-  (generation_id, service_id, trigger_kind, observed_at, ingested_at, status)
-SELECT 'gen-bulk-' || value, 'service-bulk-' || value, 'service_catalog_correlation', now(), now(),
-       CASE WHEN value % 2 = 0 THEN 'active' ELSE 'superseded' END
-FROM generate_series(1, 2000) AS value;
-ANALYZE service_materialization_generations;
-`); err != nil {
-		t.Fatalf("seed prior-release service lineage: %v", err)
-	}
 }
 
 // openServiceLineageSchemaLive opens a connection pool whose search_path is a

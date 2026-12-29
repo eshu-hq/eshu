@@ -69,8 +69,8 @@ ifa_live_gate_common_seams=(
 	# cross '/') fails here instead of silently selecting no gate for the most
 	# common edit in the tree.
 	'scripts/lib/ifa_family_registry/**|scripts/lib/ifa_family_registry/rows/01_sql_relationships.sh'
-	'go/internal/storage/postgres/migrations/**|go/internal/storage/postgres/migrations/001_ingestion_scopes.sql'
-	'go/internal/storage/postgres/migrations/**|go/internal/storage/postgres/migrations/096_provenance_edge_identity_upgrade_seed.sql'
+	'go/internal/storage/postgres/migrations/**|go/internal/storage/postgres/migrations/001_baseline.sql'
+	'go/internal/storage/postgres/migrations/**|go/internal/storage/postgres/migrations/002_baseline_public_only.sql'
 	'go/internal/graph/compat/**|go/internal/graph/compat/compatibility.go'
 	'go/internal/graph/compat/**|go/internal/graph/compat/write_fence.go'
 	'go/internal/projector/failure/retry.go|go/internal/projector/failure/retry.go'
@@ -181,9 +181,7 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/postgres/backfill/*.go|go/internal/storage/postgres/backfill/generation_guard.go'
 	'go/internal/storage/postgres/facts_streaming.go|go/internal/storage/postgres/facts_streaming.go'
 	'go/internal/storage/postgres/facts.go|go/internal/storage/postgres/facts.go'
-	'go/internal/storage/postgres/migrations/008_shared_projection_intents.sql|go/internal/storage/postgres/migrations/008_shared_projection_intents.sql'
-	'go/internal/storage/postgres/migrations/011_shared_projection_acceptance.sql|go/internal/storage/postgres/migrations/011_shared_projection_acceptance.sql'
-	'go/internal/storage/postgres/migrations/012_graph_projection_phase_state.sql|go/internal/storage/postgres/migrations/012_graph_projection_phase_state.sql'
+	'go/internal/storage/postgres/migrations/001_baseline.sql|go/internal/storage/postgres/migrations/001_baseline.sql'
 	'go/cmd/bootstrap-data-plane/schema_adoption.go|go/cmd/bootstrap-data-plane/schema_adoption.go'
 	'go/internal/graph/schema*.go|go/internal/graph/schema.go'
 	'go/internal/graph/schema*.go|go/internal/graph/schema_application.go'

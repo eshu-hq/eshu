@@ -52,6 +52,7 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopes(t *testi
 		"scope.active_generation_id IS NOT NULL",
 		"fact.scope_id = scope.scope_id",
 		"fact.generation_id = scope.active_generation_id",
+		"fact.domain_family = 'reducer_derived'",
 		"fact.fact_kind = $1",
 		"ORDER BY scope.scope_id",
 		"LIMIT $2",

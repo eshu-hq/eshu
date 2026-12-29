@@ -5,8 +5,6 @@ package postgres
 
 import (
 	"context"
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -39,38 +37,6 @@ func TestWinnersMaintainerStatementsReadNoFactRecords(t *testing.T) {
 	} {
 		if !strings.Contains(stmt, "supply_chain_impact_finding_supports AS ") {
 			t.Errorf("%s statement does not read the supports table", name)
-		}
-	}
-}
-
-// TestWinnersSupportsInputReadsOnlyColumnsTheSupportsTableHas proves the winner
-// body reads from its active_facts alias only columns the supports table carries
-// (migration 338), so a statement cannot leave a column reference dangling.
-func TestWinnersSupportsInputReadsOnlyColumnsTheSupportsTableHas(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("migrations/338_supply_chain_impact_finding_supports.sql")
-	if err != nil {
-		t.Fatalf("read migration 338: %v", err)
-	}
-	_, table, _ := strings.Cut(string(raw), "CREATE TABLE IF NOT EXISTS supply_chain_impact_finding_supports (")
-	table, _, _ = strings.Cut(table, "\n);")
-	has := map[string]bool{}
-	for _, line := range strings.Split(table, "\n") {
-		if fields := strings.Fields(line); len(fields) > 1 && !strings.HasPrefix(fields[0], "--") {
-			has[fields[0]] = true
-		}
-	}
-	if !has["fact_id"] || !has["payload"] || len(has) < 20 {
-		t.Fatalf("parsed supports columns = %v: the migration parse is broken", has)
-	}
-	used := regexp.MustCompile(`\bfact\.([a-z_]+)`)
-	body := supplyChainImpactWinnerBodySQL
-	for _, stmt := range []string{body, buildWinnersKeyedActiveFactsSQL, addWinnersKeyedOperatorFactsSQL, buildWinnersKeyedScopeIdentsSQL} {
-		for _, m := range used.FindAllStringSubmatch(stmt, -1) {
-			if m[1] != "*" && !has[m[1]] {
-				t.Errorf("a maintainer statement reads fact.%s, which the supports table does not have", m[1])
-			}
 		}
 	}
 }
@@ -141,12 +107,12 @@ func TestWinnersSupportsNarrowProbeMatchesTheSupportsBuild(t *testing.T) {
 		"COALESCE(NULLIF(f.payload->>'cve_id', ''), NULLIF(f.payload->>'advisory_id', ''), '') = ident.c0",
 		"COALESCE(f.payload->>'advisory_id', '') = ident.advisory_id",
 	} {
-		if !strings.Contains(buildWinnersKeyedNarrowSQL, frag) {
+		if !containsSQLForTest(buildWinnersKeyedNarrowSQL, frag) {
 			t.Errorf("supports narrow probe lost the probe fragment %q", frag)
 		}
 	}
 	for _, gone := range []string{"f.fact_kind", "f.is_tombstone"} {
-		if strings.Contains(buildWinnersKeyedNarrowSQL, gone) {
+		if containsSQLForTest(buildWinnersKeyedNarrowSQL, gone) {
 			t.Errorf("supports narrow probe still filters %s", gone)
 		}
 	}

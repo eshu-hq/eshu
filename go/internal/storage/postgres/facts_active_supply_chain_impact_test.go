@@ -59,13 +59,13 @@ func TestListActiveSupplyChainImpactFactsQueryIsPackageBoundedAndPaged(t *testin
 				"fact.is_tombstone = FALSE",
 				"fact.generation_id = ap.active_generation_id",
 			} {
-				if !strings.Contains(branch.SQL, want) {
+				if !containsSQLForTest(branch.SQL, want) {
 					t.Fatalf("branch %s missing %q:\n%s", branch.Name, want, branch.SQL)
 				}
 			}
 		} else {
 			for _, want := range []string{supplyChainImpactActiveJoin, "fact.is_tombstone = FALSE", "WITH candidate AS MATERIALIZED (", "active AS MATERIALIZED ("} {
-				if !strings.Contains(branch.SQL, want) {
+				if !containsSQLForTest(branch.SQL, want) {
 					t.Fatalf("branch %s missing %q:\n%s", branch.Name, want, branch.SQL)
 				}
 			}
@@ -88,11 +88,11 @@ func TestListActiveSupplyChainImpactFactsQueryIsPackageBoundedAndPaged(t *testin
 			t.Fatalf("no branch compares payload key %s", key)
 		}
 	}
-	if !strings.Contains(factimpact.PayloadPageSQL, "WHERE fact.domain_family = $2\n  AND fact.fact_id = ANY($1::text[])") {
+	if !containsSQLForTest(factimpact.PayloadPageSQL, "WHERE fact.domain_family = $2\n  AND fact.fact_id = ANY($1::text[])") {
 		t.Fatalf("payload pages must fetch by composite primary key (domain_family, fact_id):\n%s", factimpact.PayloadPageSQL)
 	}
-	if !strings.Contains(factimpact.PayloadPageOrderedSQL, "WHERE fact.domain_family = $2\n  AND fact.fact_id = ANY($1::text[])") ||
-		!strings.Contains(factimpact.PayloadPageOrderedSQL, "ORDER BY convert_to(fact.fact_id, 'UTF8')") {
+	if !containsSQLForTest(factimpact.PayloadPageOrderedSQL, "WHERE fact.domain_family = $2\n  AND fact.fact_id = ANY($1::text[])") ||
+		!containsSQLForTest(factimpact.PayloadPageOrderedSQL, "ORDER BY convert_to(fact.fact_id, 'UTF8')") {
 		t.Fatalf("ordered payload pages must fetch by composite primary key in byte order:\n%s", factimpact.PayloadPageOrderedSQL)
 	}
 	if supplyChainImpactPayloadPageSize != 500 {
@@ -118,15 +118,15 @@ func TestListActiveSupplyChainImpactFactsQuerySeparatesCanonicalIdentities(t *te
 			}
 			continue
 		}
-		if strings.Contains(branch.SQL, "UNION ALL") {
+		if containsSQLForTest(branch.SQL, "UNION ALL") {
 			t.Fatalf("legacy branch %s retains mixed identity operation \"UNION ALL\"", branch.Name)
 		}
 	}
 	if !strings.Contains(listCurrentContainerImageIdentitySupportFactsQuery, "container_image_identity_current_support_facts_for(") {
 		t.Fatalf("separate supply-chain identity stream must use the support-grain function:\n%s", listCurrentContainerImageIdentitySupportFactsQuery)
 	}
-	if !strings.Contains(factimpact.PayloadPageSQL, "COALESCE(fact.source_uri, '') AS source_uri") ||
-		!strings.Contains(factimpact.PayloadPageSQL, "COALESCE(fact.source_record_id, '') AS source_record_id") {
+	if !containsSQLForTest(factimpact.PayloadPageSQL, "COALESCE(fact.source_uri, '') AS source_uri") ||
+		!containsSQLForTest(factimpact.PayloadPageSQL, "COALESCE(fact.source_record_id, '') AS source_record_id") {
 		t.Fatalf("payload page must keep the source_uri/source_record_id COALESCE")
 	}
 }
@@ -141,7 +141,7 @@ func TestListActiveSupplyChainImpactFactsQueryIncludesVulnerabilitySuppression(t
 	suppression := supplyChainImpactBranch(t, "vulnerability_suppression")
 	for _, key := range []string{"package_id", "purl", "cve_id", "subject_digest", "repository_id", "advisory_id"} {
 		want := "lower(btrim(fact.payload->'scope'->>'" + key + "', " + suppressionScopeTrimCharactersSQL + ")) = ANY($"
-		if !strings.Contains(suppression.SQL, want) {
+		if !containsSQLForTest(suppression.SQL, want) {
 			t.Fatalf("suppression branch missing normalized %s arm:\n%s", key, suppression.SQL)
 		}
 	}
@@ -185,7 +185,7 @@ func TestListActiveSupplyChainImpactFactsQueryBoundsRepositoryFollowUp(t *testin
 		}
 	}
 	guard := supplyChainImpactBranch(t, "foreign_key_guard")
-	if !strings.Contains(guard.SQL, "(fact.fact_kind IN ('vulnerability.suppression', 'reducer_package_consumption_correlation', 'reducer_ci_cd_run_correlation', 'reducer_platform_materialization', 'reducer_service_catalog_correlation', 'reducer_workload_identity')\n      AND (fact.payload->>'repository_id' = ANY(") {
+	if !containsSQLForTest(guard.SQL, "(fact.fact_kind IN ('vulnerability.suppression', 'reducer_package_consumption_correlation', 'reducer_ci_cd_run_correlation', 'reducer_platform_materialization', 'reducer_service_catalog_correlation', 'reducer_workload_identity')\n      AND (fact.payload->>'repository_id' = ANY(") {
 		t.Fatalf("guard repository arms must stay kind-gated:\n%s", guard.SQL)
 	}
 }
@@ -215,7 +215,7 @@ func TestListActiveSupplyChainImpactFactsQuerySeparatesParserFileFollowUp(t *tes
 		}
 		switch branch.Name {
 		case "file_repo_id", "file_scope":
-			if !strings.Contains(branch.SQL, factimpact.JSTSLanguagePredicate) || len(branch.RunWhen) != 1 ||
+			if !containsSQLForTest(branch.SQL, factimpact.JSTSLanguagePredicate) || len(branch.RunWhen) != 1 ||
 				(branch.RunWhen[0] != factimpact.FileRepositoryIDs && branch.RunWhen[0] != factimpact.FileRepositoryScopeIDs) {
 				t.Fatalf("file branch %s must be JS/TS-filtered and gated on file repositories only", branch.Name)
 			}
@@ -257,164 +257,6 @@ func TestListActiveSecurityAlertReconciliationFactsQueryIsScopedAndPaged(t *test
 	} {
 		if !strings.Contains(listActiveSecurityAlertReconciliationFactsQuery, want) {
 			t.Fatalf("listActiveSecurityAlertReconciliationFactsQuery missing %q:\n%s", want, listActiveSecurityAlertReconciliationFactsQuery)
-		}
-	}
-}
-
-func TestBootstrapDefinitionsIncludeSupplyChainImpactFactIndexes(t *testing.T) {
-	t.Parallel()
-
-	var facts Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "fact_records" {
-			facts = def
-			break
-		}
-	}
-	if facts.Name == "" {
-		t.Fatal("fact_records definition missing")
-	}
-	for _, want := range []string{
-		"fact_records_supply_chain_impact_lookup_idx",
-		"fact_records_supply_chain_impact_status_lookup_idx",
-		// fact_records_supply_chain_impact_package_lookup_idx is retired by
-		// migration 293 (#10544); TestSupplyChainImpactPackageLookupIndexRetired
-		// pins the drop. 003 still carries its historical create (#7002).
-		"fact_records_supply_chain_impact_priority_lookup_idx",
-		"fact_records_supply_chain_impact_repository_lookup_idx",
-		"fact_records_vulnerability_affected_package_lookup_idx",
-		"fact_records_vulnerability_affected_product_lookup_idx",
-		"fact_records_sbom_component_purl_idx",
-		"fact_records_sbom_component_cpe_idx",
-		"fact_records_ci_cd_run_correlations_image_ref_idx",
-	} {
-		if !strings.Contains(facts.SQL, want) {
-			t.Fatalf("Bootstrap SQL missing %q", want)
-		}
-	}
-
-	// #3389: the supply-chain impact aggregate (GET
-	// /api/v0/supply-chain/impact/findings/count) enumerates every active
-	// reducer_supply_chain_impact_finding fact with no payload anchor in the
-	// common "count everything" case, so it needs a partial index whose
-	// leading key columns are the (scope_id, generation_id) join keys -- the
-	// existing impact indexes all lead with a payload column and so cannot
-	// bound the no-anchor enumeration to the fact_kind, forcing a whole-table
-	// scan at collector scale.
-	scopeBoundIdx := "CREATE INDEX IF NOT EXISTS fact_records_supply_chain_impact_active_scan_idx"
-	if !strings.Contains(facts.SQL, scopeBoundIdx) {
-		t.Fatalf("Bootstrap SQL missing scope-bound impact active-scan index %q:\n%s", scopeBoundIdx, facts.SQL)
-	}
-	impactScanSQL := facts.SQL[strings.Index(facts.SQL, scopeBoundIdx):] //nolint:gocritic // offBy1: the previous t.Fatalf guards the Index() != -1 case for scopeBoundIdx.
-	for _, want := range []string{
-		"(\n        scope_id,\n        generation_id,\n        fact_id ASC\n    )",
-		"WHERE fact_kind = 'reducer_supply_chain_impact_finding'",
-		"AND is_tombstone = FALSE",
-	} {
-		if !strings.Contains(impactScanSQL, want) {
-			t.Fatalf("impact active-scan index missing %q:\n%s", want, impactScanSQL[:min(len(impactScanSQL), 400)])
-		}
-	}
-	statusIndexStart := strings.Index(facts.SQL, "CREATE INDEX IF NOT EXISTS fact_records_supply_chain_impact_status_lookup_idx")
-	if statusIndexStart < 0 {
-		t.Fatal("supply-chain impact status index missing")
-	}
-	statusIndexSQL := facts.SQL[statusIndexStart:]
-	statusColumn := strings.Index(statusIndexSQL, "(payload->>'impact_status')")
-	cveColumn := strings.Index(statusIndexSQL, "(payload->>'cve_id')")
-	if statusColumn < 0 {
-		t.Fatalf("status index missing impact_status leading column: %s", statusIndexSQL)
-	}
-	if cveColumn >= 0 && cveColumn < statusColumn {
-		t.Fatalf("status index should lead with impact_status, not cve_id: %s", statusIndexSQL)
-	}
-}
-
-func TestBootstrapDefinitionsIncludeSecurityAlertReconciliationIndexes(t *testing.T) {
-	t.Parallel()
-
-	var facts Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "fact_records" {
-			facts = def
-			break
-		}
-	}
-	if facts.Name == "" {
-		t.Fatal("fact_records definition missing")
-	}
-	for _, want := range []string{
-		"fact_records_security_alert_repository_lookup_idx",
-		"fact_records_security_alert_cve_ids_idx",
-		"fact_records_security_alert_ghsa_ids_idx",
-		"fact_records_security_alert_reconciliation_lookup_idx",
-		"fact_records_security_alert_reconciliation_provider_repository_idx",
-		"fact_records_security_alert_reconciliation_scope_idx",
-		"fact_records_security_alert_reconciliation_provider_idx",
-		"fact_records_security_alert_reconciliation_cve_ids_idx",
-		"fact_records_security_alert_reconciliation_ghsa_ids_idx",
-		"'security_alert.repository_alert'",
-		"'reducer_security_alert_reconciliation'",
-		"(payload->>'repository_id')",
-		"(payload->>'provider')",
-		"(payload->>'provider_repository_id')",
-		"(payload->>'scope_id')",
-		"(payload->>'package_id')",
-		"(payload->>'provider_state')",
-		"(payload->>'reconciliation_status')",
-		"USING GIN ((payload->'cve_ids'))",
-		"USING GIN ((payload->'ghsa_ids'))",
-	} {
-		if !strings.Contains(facts.SQL, want) {
-			t.Fatalf("Bootstrap SQL missing %q", want)
-		}
-	}
-}
-
-func TestBootstrapDefinitionsIncludeAdvisoryCatalogActiveScanIndexes(t *testing.T) {
-	t.Parallel()
-
-	var facts Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "fact_records" {
-			facts = def
-			break
-		}
-	}
-	if facts.Name == "" {
-		t.Fatal("fact_records definition missing")
-	}
-
-	// #3389: the advisory catalog (GET /api/v0/supply-chain/advisories)
-	// enumerates every active vulnerability.cve fact (the catalog spine) and
-	// every active vulnerability.known_exploited fact (the KEV CTE) with no
-	// cve_id anchor, so it needs per-fact-kind partial indexes whose leading
-	// key columns are the (scope_id, generation_id) join keys. The existing
-	// fact_records_vulnerability_active_*_v2_idx indexes lead with a payload
-	// column and span six fact kinds, so they cannot bound the single-kind
-	// no-anchor enumeration to one kind's active tuples.
-	checks := []struct {
-		index   string
-		factKnd string
-	}{
-		{"fact_records_vulnerability_cve_active_scan_idx", "WHERE fact_kind = 'vulnerability.cve'"},
-		{"fact_records_vulnerability_known_exploited_active_scan_idx", "WHERE fact_kind = 'vulnerability.known_exploited'"},
-		{"fact_records_vulnerability_affected_package_active_scan_idx", "WHERE fact_kind = 'vulnerability.affected_package'"},
-	}
-	for _, c := range checks {
-		create := "CREATE INDEX IF NOT EXISTS " + c.index
-		if !strings.Contains(facts.SQL, create) {
-			t.Fatalf("Bootstrap SQL missing advisory catalog active-scan index %q", c.index)
-		}
-		idxSQL := facts.SQL[strings.Index(facts.SQL, create):] //nolint:gocritic // offBy1: the previous t.Fatalf guards the Index() != -1 case for `create`.
-		for _, want := range []string{
-			"(\n        scope_id,\n        generation_id,\n        fact_id ASC\n    )",
-			c.factKnd,
-			"AND is_tombstone = FALSE",
-		} {
-			if !strings.Contains(idxSQL, want) {
-				t.Fatalf("index %q missing %q:\n%s", c.index, want, idxSQL[:min(len(idxSQL), 400)])
-			}
 		}
 	}
 }

@@ -88,8 +88,9 @@ See `doc.go` for the full godoc contract.
   winning-row attribute sub-objects in the attributes backfill.
 - Test-only: `internal/storage/postgres/fake` (the shared `ExecQueryer` test
   double) and, for `backfill_test.go`/`backfill_live_test.go`, the parent
-  `internal/storage/postgres` package (`MigrationSQL`, `SQLDB`) — those two
-  test files are `package ownerstore_test` for that reason.
+  `internal/storage/postgres` package (`SQLDB`, `BootstrapDefinitions` via
+  the migrations package) — those two test files are
+  `package ownerstore_test` for that reason.
 
 ## Telemetry
 

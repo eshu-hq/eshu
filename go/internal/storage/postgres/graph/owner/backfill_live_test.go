@@ -46,10 +46,8 @@ func TestLiveGraphNodeOwnerBackfillPreservesRealOwnersAndScales(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schema); err != nil {
 		t.Fatalf("set isolated search path: %v", err)
 	}
-	for _, definition := range []string{"graph_node_owner", "graph_node_owner_backfill_state"} {
-		if _, err := db.ExecContext(ctx, postgres.MigrationSQL(definition)); err != nil {
-			t.Fatalf("apply %s migration: %v", definition, err)
-		}
+	if err := execBaselineForTest(ctx, db); err != nil {
+		t.Fatalf("apply v1 baseline: %v", err)
 	}
 
 	realKey := "2026-07-21T18:00:00.000000000Z|fact-real"
@@ -151,15 +149,7 @@ func TestCloudResourceAttributesBackfillAndIndexesLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "SET search_path TO "+schema+", public"); err != nil {
 		t.Fatalf("set search_path: %v", err)
 	}
-	for _, stmt := range []string{
-		`CREATE TABLE ingestion_scopes (scope_id TEXT PRIMARY KEY, scope_kind TEXT NOT NULL, source_key TEXT NOT NULL, active_generation_id TEXT)`,
-		`CREATE TABLE scope_generations (generation_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, status TEXT NOT NULL)`,
-		`CREATE TABLE fact_records (fact_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, fact_kind TEXT NOT NULL, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE, payload JSONB NOT NULL, domain_family TEXT NOT NULL DEFAULT 'cloud_infra')`,
-		postgres.MigrationSQL("graph_node_owner"),
-		postgres.MigrationSQL("graph_node_owner_backfill_state"),
-		postgres.MigrationSQL("graph_node_owner_cloud_resource_attrs_gin_idx"),
-		postgres.MigrationSQL("graph_node_owner_cloud_resource_attrs_trgm_idx"),
-	} {
+	for _, stmt := range baselineStatementsForTest() {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("apply DDL: %v\nSQL: %s", err, stmt)
 		}
@@ -167,12 +157,14 @@ func TestCloudResourceAttributesBackfillAndIndexesLive(t *testing.T) {
 
 	// Seed active scope + generation and superseded generation.
 	for _, stmt := range []string{
-		`INSERT INTO ingestion_scopes VALUES ('scope:aws:prod', 'cloud', '123456789012', 'gen-active')`,
-		`INSERT INTO scope_generations VALUES ('gen-active', 'scope:aws:prod', 'active'), ('gen-old', 'scope:aws:prod', 'superseded')`,
-		`INSERT INTO fact_records VALUES
-			('fact-lambda-1', 'scope:aws:prod', 'gen-active', 'aws_resource', FALSE, '{"resource_type":"aws_lambda_function","attributes":{"runtime":"nodejs26.x","package_type":"Zip","vpc_config":{"vpc_id":"vpc-prod"},"environment":{"DB_PASS":"secret"},"tags":{"owner":"core"},"role_arn":"arn:aws:iam::123456789012:role/fn"}}', 'cloud_infra'),
-			('fact-superseded', 'scope:aws:prod', 'gen-old', 'aws_resource', FALSE, '{"resource_type":"aws_lambda_function","attributes":{"runtime":"nodejs18.x"}}', 'cloud_infra'),
-			('fact-tombstone', 'scope:aws:prod', 'gen-active', 'aws_resource', TRUE, '{"resource_type":"aws_lambda_function","attributes":{"runtime":"nodejs20.x"}}', 'cloud_infra')`,
+		`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
+VALUES ('scope:aws:prod', 'cloud', 'aws', '123456789012', 'aws', '123456789012', now(), now(), 'active', 'gen-active')`,
+		`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, status, activated_at)
+VALUES ('gen-active', 'scope:aws:prod', 'snapshot', 'c1', now(), now(), 'active', now()), ('gen-old', 'scope:aws:prod', 'snapshot', 'c0', now(), now(), 'superseded', NULL)`,
+		`INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, schema_version, collector_kind, fencing_token, source_confidence, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family) VALUES
+			('fact-lambda-1', 'scope:aws:prod', 'gen-active', 'aws_resource', 'fact-lambda-1', '1.0.0', 'aws', 1, 'observed', 'aws', 'fact-lambda-1', now(), now(), FALSE, '{"resource_type":"aws_lambda_function","attributes":{"runtime":"nodejs26.x","package_type":"Zip","vpc_config":{"vpc_id":"vpc-prod"},"environment":{"DB_PASS":"secret"},"tags":{"owner":"core"},"role_arn":"arn:aws:iam::123456789012:role/fn"}}', 'cloud_infra'),
+			('fact-superseded', 'scope:aws:prod', 'gen-old', 'aws_resource', 'fact-superseded', '1.0.0', 'aws', 1, 'observed', 'aws', 'fact-superseded', now(), now(), FALSE, '{"resource_type":"aws_lambda_function","attributes":{"runtime":"nodejs18.x"}}', 'cloud_infra'),
+			('fact-tombstone', 'scope:aws:prod', 'gen-active', 'aws_resource', 'fact-tombstone', '1.0.0', 'aws', 1, 'observed', 'aws', 'fact-tombstone', now(), now(), TRUE, '{"resource_type":"aws_lambda_function","attributes":{"runtime":"nodejs20.x"}}', 'cloud_infra')`,
 		`INSERT INTO graph_node_owner VALUES
 			('uid-lambda-1', '2026-12-18T00:00:00Z|fact-lambda-1', '{"uid":"uid-lambda-1","resource_type":"aws_lambda_function","service_kind":"lambda","account_id":"123456789012","source_fact_id":"fact-lambda-1"}', now()),
 			('uid-superseded', '2026-12-18T00:00:00Z|fact-superseded', '{"uid":"uid-superseded","resource_type":"aws_lambda_function","service_kind":"lambda","account_id":"123456789012","source_fact_id":"fact-superseded"}', now()),

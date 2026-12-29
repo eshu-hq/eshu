@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,14 +18,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
 const (
 	terraformStateWarningIndexName = "fact_records_terraform_state_warning_idx"
-	terraformStateWarningMigration = "417_fact_records_terraform_state_warning_idx.sql"
 )
 
 type capturingSQLDBQueryer struct {
@@ -70,28 +67,10 @@ func openRecentWarningsLiveDB(t *testing.T) (context.Context, *sql.DB) {
 }
 
 func applyRecentWarningsLiveSchema(ctx context.Context, database *sql.DB) error {
-	want := []string{
-		"001_ingestion_scopes.sql",
-		"002_scope_generations.sql",
-		"003_fact_records.sql",
-		"091_ingestion_scopes_active_state_snapshot_index.sql",
-		"099_fact_records_keyset_index.sql",
-		terraformStateWarningMigration,
-	}
-	byBase := make(map[string]migrations.Definition, len(want))
-	for _, def := range migrations.BootstrapDefinitions() {
-		byBase[path.Base(def.Path)] = def
-	}
-	for _, name := range want {
-		def, ok := byBase[name]
-		if !ok {
-			return fmt.Errorf("required migration %s not found in BootstrapDefinitions()", name)
-		}
-		if _, err := database.ExecContext(ctx, def.SQL); err != nil {
-			return fmt.Errorf("apply %s: %w", name, err)
-		}
-	}
-	return nil
+	// Wave 2A: the pre-squash per-file migrations this helper used to
+	// slice are folded into 001_baseline.sql; apply the full baseline
+	// bootstrap so the proof runs against the shipped catalog.
+	return ApplyBootstrap(ctx, SQLDB{DB: database})
 }
 
 func assertTerraformStateWarningIndexValid(t *testing.T, ctx context.Context, database *sql.DB) {
@@ -205,13 +184,14 @@ func seedRecentWarningsSkewFixture(t *testing.T, ctx context.Context, database *
 		FROM generate_series(1, 8) AS i
 		CROSS JOIN generate_series(1, 5) AS g`,
 		`INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 		)
 		SELECT
 			'fact:bg:repo-' || i || ':g' || g || ':f' || f,
 			'scope:git:repo-' || i, 'gen:git:repo-' || i || ':g' || g,
 			CASE WHEN f % 2 = 0 THEN 'file' ELSE 'content_entity' END,
+			fact_domain_family(CASE WHEN f % 2 = 0 THEN 'file' ELSE 'content_entity' END),
 			'sfk:' || i || ':' || f, 'git', 'src:' || i || ':' || f,
 			now() - ((6 - g) || ' hours')::interval - (f || ' seconds')::interval,
 			now() - ((6 - g) || ' hours')::interval, FALSE,
@@ -220,14 +200,14 @@ func seedRecentWarningsSkewFixture(t *testing.T, ctx context.Context, database *
 		CROSS JOIN generate_series(1, 5) AS g
 		CROSS JOIN generate_series(1, 20) AS f`,
 		`INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 		)
 		SELECT
 			'fact:warn:loc-1:w' || w,
 			'state_snapshot:s3:loc-1',
 			'terraform_state:state_snapshot:s3:loc-1:lin-1:serial:' || ((w % 5) + 1),
-			'terraform_state_warning', 'warn:loc-1:' || w, 'terraform_state', 'warn:loc-1:' || w,
+			'terraform_state_warning', fact_domain_family('terraform_state_warning'), 'warn:loc-1:' || w, 'terraform_state', 'warn:loc-1:' || w,
 			now() - (w || ' minutes')::interval, now() - (w || ' minutes')::interval, FALSE,
 			jsonb_build_object(
 				'warning_kind', 'output_value_dropped',
@@ -239,14 +219,14 @@ func seedRecentWarningsSkewFixture(t *testing.T, ctx context.Context, database *
 			)
 		FROM generate_series(1, 65) AS w`,
 		`INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 		)
 		SELECT
 			'fact:warn:loc-' || i || ':w' || w,
 			'state_snapshot:s3:loc-' || i,
 			'terraform_state:state_snapshot:s3:loc-' || i || ':lin-' || i || ':serial:' || CASE WHEN w = 1 THEN 5 ELSE 2 END,
-			'terraform_state_warning', 'warn:loc-' || i || ':' || w, 'terraform_state', 'warn:loc-' || i || ':' || w,
+			'terraform_state_warning', fact_domain_family('terraform_state_warning'), 'warn:loc-' || i || ':' || w, 'terraform_state', 'warn:loc-' || i || ':' || w,
 			now() - (w || ' minutes')::interval, now() - (w || ' minutes')::interval, FALSE,
 			jsonb_build_object(
 				'warning_kind', 'state_in_vcs',
@@ -259,13 +239,13 @@ func seedRecentWarningsSkewFixture(t *testing.T, ctx context.Context, database *
 		FROM generate_series(2, 8) AS i
 		CROSS JOIN generate_series(1, 3) AS w`,
 		`INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 		)
 		SELECT
 			'fact:warn:git:' || i || ':g' || g,
 			'scope:git:repo-' || i, 'gen:git:repo-' || i || ':g' || g,
-			'terraform_state_warning', 'warn:git:' || i || ':' || g, 'git', 'warn:git:' || i || ':' || g,
+			'terraform_state_warning', fact_domain_family('terraform_state_warning'), 'warn:git:' || i || ':' || g, 'git', 'warn:git:' || i || ':' || g,
 			now() - ((6 - g) || ' minutes')::interval, now() - ((6 - g) || ' minutes')::interval, FALSE,
 			jsonb_build_object(
 				'warning_kind', 'unresolved_backend_expression',
@@ -279,12 +259,12 @@ func seedRecentWarningsSkewFixture(t *testing.T, ctx context.Context, database *
 		FROM generate_series(1, 5) AS i
 		CROSS JOIN (VALUES (3), (5)) AS gens(g)`,
 		`INSERT INTO fact_records (
-			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
+			fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
 		)
 		VALUES (
 			'fact:warn:git:other-kind', 'scope:git:repo-10', 'gen:git:repo-10:g5',
-			'terraform_state_warning', 'warn:git:other', 'git', 'warn:git:other',
+			'terraform_state_warning', 'cloud_infra', 'warn:git:other', 'git', 'warn:git:other',
 			now(), now(), FALSE,
 			jsonb_build_object(
 				'warning_kind', 'state_in_vcs',
@@ -293,6 +273,22 @@ func seedRecentWarningsSkewFixture(t *testing.T, ctx context.Context, database *
 				'source_path', 'env/backend.tf'
 			)
 		)`,
+		// Bulk non-warning cloud_infra facts grow the pruned leaf past
+		// the planner's seqscan/index indifference point, so the skewed
+		// plan honestly exercises fact_records_terraform_state_warning_idx
+		// (at production leaf sizes the index-only scan wins on cost).
+		`INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key,
+			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload
+		)
+		SELECT
+			'fact:cloud-bulk-' || g,
+			'state_snapshot:s3:loc-1',
+			'terraform_state:state_snapshot:s3:loc-1:lin-1:serial:5',
+			'terraform_state_resource', fact_domain_family('terraform_state_resource'),
+			'bulk:' || g, 'terraform_state', 'bulk:' || g,
+			now() - (g || ' seconds')::interval, now(), FALSE, '{}'::jsonb
+		FROM generate_series(1, 30000) AS g`,
 		`VACUUM ANALYZE ingestion_scopes, scope_generations, fact_records`,
 	}
 	for i, stmt := range stmts {

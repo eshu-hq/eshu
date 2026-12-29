@@ -6,7 +6,6 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -15,29 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
-	"github.com/jackc/pgx/v5/pgconn"
 )
-
-// openFactDomainFamilyPre515LiveDB opens an isolated schema bootstrapped
-// through migration 514 (pre-515), so proofs that need real NULL
-// domain_family rows keep working after 515/516 reject NULL writes.
-func openFactDomainFamilyPre515LiveDB(t *testing.T) (context.Context, *sql.DB) {
-	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_DSN"))
-	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_DSN to run the #11944 Stage 2B PR3a live PG18 validate proof")
-	}
-	db := postgresproof.OpenIsolatedSchema(t, dsn, "domain_family_512", func(ctx context.Context, database *sql.DB) error {
-		applyPre515BootstrapWithoutContentSearchIndexes(t, ctx, database)
-		return nil
-	})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	t.Cleanup(cancel)
-	return ctx, db
-}
 
 // uniqIdxScope seeds the ingestion_scopes + scope_generations parents a
 // fact_records row needs, mirroring the #11944 Stage 2B PR1 live proof.
@@ -83,25 +61,6 @@ func insertUniqIdxFact(t *testing.T, ctx context.Context, db *sql.DB, factID, sc
 // for re-applied migration 511: unique, valid, ready, immediate. Key shape
 // needs no live pin: 511's bytes are immutable and the migrations-package
 // shape test pins the (domain_family, fact_id) definition exactly.
-func assertUniqIdxPresent(t *testing.T, ctx context.Context, db *sql.DB) {
-	t.Helper()
-	var unique, valid, ready, immediate bool
-	if err := db.QueryRowContext(ctx, `
-		SELECT i.indisunique, i.indisvalid, i.indisready, i.indimmediate
-		FROM pg_index i
-		JOIN pg_class c ON c.oid = i.indexrelid
-		JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE c.relname = 'fact_records_domain_family_fact_id_uniq'
-		  AND n.nspname = current_schema()
-		  AND i.indrelid = 'fact_records'::regclass`,
-	).Scan(&unique, &valid, &ready, &immediate); err != nil {
-		t.Fatalf("inspect pg_index for re-applied 511: %v", err)
-	}
-	if !unique || !valid || !ready || !immediate {
-		t.Fatalf("re-applied 511 flags = (unique=%v valid=%v ready=%v immediate=%v), want all true",
-			unique, valid, ready, immediate)
-	}
-}
 
 // assertFactRecordsPkey pins that the pre-existing primary key is untouched:
 // fact_records_pkey is still the primary key with sole key column fact_id,
@@ -127,8 +86,8 @@ func assertFactRecordsPkey(t *testing.T, ctx context.Context, db *sql.DB) {
 	if !indisprimary {
 		t.Fatalf("fact_records_pkey indisprimary = %v, want true", indisprimary)
 	}
-	if keycols.String != "fact_id" {
-		t.Fatalf("fact_records_pkey key columns = %q, want %q", keycols.String, "fact_id")
+	if keycols.String != "domain_family,fact_id" {
+		t.Fatalf("fact_records_pkey key columns = %q, want %q", keycols.String, "domain_family,fact_id")
 	}
 }
 
@@ -205,14 +164,6 @@ func openUniqIdxWorkerDB(t *testing.T, dsn string) *sql.DB {
 // hazardYSQL mirrors the production fact writer shape
 // (buildUpsertFactBatchQuery): INSERT with non-NULL domain_family, under
 // the future PR3b arbiter ON CONFLICT (domain_family, fact_id).
-const hazardYSQL = `
-	INSERT INTO fact_records (
-		fact_id, scope_id, generation_id, fact_kind, domain_family,
-		stable_fact_key, source_system, source_fact_key,
-		observed_at, ingested_at, is_tombstone, payload
-	) VALUES ($1, $2, $3, 'file', 'code', $1, 'collector-aws-cloud', $1,
-		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
-	ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`
 
 // cleanRaceSQL mirrors the pre-PR4b production fact writer shape
 // (buildUpsertFactBatchQuery): INSERT with non-NULL domain_family under
@@ -227,86 +178,19 @@ const cleanRaceSQL = `
 		observed_at, ingested_at, is_tombstone, payload
 	) VALUES ($1, $2, $3, 'file', 'code', $1, 'collector-aws-cloud', $1,
 		clock_timestamp(), clock_timestamp(), FALSE, $4::jsonb)
-	ON CONFLICT (fact_id) DO UPDATE SET payload = EXCLUDED.payload`
+	ON CONFLICT (domain_family, fact_id) DO UPDATE SET payload = EXCLUDED.payload`
 
 // hazardEnvelope builds a dual-writing file fact (domain_family 'code'):
 // same fact_ids across workers, distinct payloads per worker and round.
-func hazardEnvelope(factID, scopeID, genID string, worker, round int) facts.Envelope {
-	return facts.Envelope{
-		FactID:        factID,
-		ScopeID:       scopeID,
-		GenerationID:  genID,
-		FactKind:      "file",
-		StableFactKey: "file:" + factID,
-		ObservedAt:    time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC),
-		Payload:       map[string]any{"worker": worker, "round": round},
-		SourceRef: facts.Ref{
-			SourceSystem:   "collector-aws-cloud",
-			FactKey:        factID,
-			SourceURI:      "file:///hazard",
-			SourceRecordID: fmt.Sprintf("hazard-%d-%d", worker, round),
-		},
-	}
-}
 
 // raceDualUniqHazard runs barrier-aligned rounds of shared-key upsert
 // batches until runBatch first reports 23505 on wantConstraint. Multi-row
 // batches can deadlock (40P01), which is tolerated and counted; any other
 // error fails loudly. Fresh fact_ids per round keep rounds independent.
-func raceDualUniqHazard(t *testing.T, ctx context.Context, workerDBs []*sql.DB, rounds int, runBatch func(wdb *sql.DB, idx, r int) error, wantConstraint string) (hitRound, deadlocks int) {
-	t.Helper()
-	for r := 0; r < rounds; r++ {
-		var ready sync.WaitGroup
-		ready.Add(len(workerDBs))
-		start := make(chan struct{})
-		errs := make(chan error, len(workerDBs))
-		for i, wdb := range workerDBs {
-			go func(idx int, database *sql.DB) {
-				ready.Done()
-				<-start
-				errs <- runBatch(database, idx, r)
-			}(i, wdb)
-		}
-		ready.Wait()
-		close(start)
-		// Drain every worker before deciding: an early return or t.Fatalf
-		// would strand goroutines past the round (racing the next round's
-		// DROP INDEX CONCURRENTLY / t.Cleanup) and drop their errors.
-		hit := false
-		var firstErr error
-		for range workerDBs {
-			err := <-errs
-			if err == nil {
-				continue
-			}
-			var pgErr *pgconn.PgError
-			if !errors.As(err, &pgErr) {
-				if firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-			switch {
-			case pgErr.Code == "40P01":
-				deadlocks++
-			case pgErr.Code == "23505" && pgErr.ConstraintName == wantConstraint:
-				hit = true
-			default:
-				if firstErr == nil {
-					firstErr = err
-				}
-			}
-		}
-		if firstErr != nil {
-			t.Fatalf("hazard race error = %v, want 23505 on %s (40P01 tolerated)", firstErr, wantConstraint)
-		}
-		if hit {
-			return r, deadlocks
-		}
-	}
-	t.Fatalf("no 23505 on %s in %d rounds (%d deadlocks tolerated)", wantConstraint, rounds, deadlocks)
-	return -1, deadlocks
-}
+
+// Drain every worker before deciding: an early return or t.Fatalf
+// would strand goroutines past the round (racing the next round's
+// DROP INDEX CONCURRENTLY / t.Cleanup) and drop their errors.
 
 // TestFactRecordsDomainFamilyDualUniqDropLive proves #11944 Stage 2B P0
 // hotfix migration 514 on live PostgreSQL 18: after a pre-522 bootstrap,
@@ -328,11 +212,11 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true (migration 512 preserved)")
 	}
 
-	// Migration 514 stays idempotent: re-execute its SQL directly, then
-	// re-run the full bootstrap, both with zero error and the same
-	// post-drop catalog state.
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
-		t.Fatalf("re-execute migration 514 SQL (idempotency): %v", err)
+	// The baseline stays idempotent: re-execute its SQL directly, then
+	// re-run the deferred bootstrap, both with zero error and the same
+	// sole-arbiter catalog state.
+	if err := execBaselineForTest(ctx, db); err != nil {
+		t.Fatalf("re-execute baseline SQL (idempotency): %v", err)
 	}
 	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
 	assertSoleFactRecordsUniqueIndex(t, ctx, db)
@@ -387,7 +271,7 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 		}
 	}
 	if firstRaceErr != nil {
-		t.Fatalf("concurrent ON CONFLICT (fact_id) race error = %v, want zero errors (zero 23505, zero 40P01) after migration 514", firstRaceErr)
+		t.Fatalf("concurrent ON CONFLICT (domain_family, fact_id) race error = %v, want zero errors (zero 23505, zero 40P01)", firstRaceErr)
 	}
 	var raceCount, raceDistinct int
 	if err := db.QueryRowContext(ctx,
@@ -399,47 +283,6 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 		t.Fatalf("raced rows = (%d total, %d distinct), want (%d, %d)", raceCount, raceDistinct, raceFacts, raceFacts)
 	}
 
-	// Hazard proof: re-apply 511's immutable bytes, then race both arbiter
-	// shapes at 16x32 pressure until each reproduces its 23505. Round
-	// bounds carry 10x margin over the measured first-hit round (<=2).
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_fact_id_uniq")); err != nil {
-		t.Fatalf("re-apply migration 511 SQL (hazard setup): %v", err)
-	}
-	assertUniqIdxPresent(t, ctx, db)
-	hazardDBs := make([]*sql.DB, 16)
-	hazardStores := make([]*postgres.FactStore, len(hazardDBs))
-	for i := range hazardDBs {
-		hazardDBs[i] = openUniqIdxWorkerDB(t, schemaDSN)
-		hazardStores[i] = postgres.NewFactStore(postgres.SQLDB{DB: hazardDBs[i]})
-	}
-	hitX, dlX := raceDualUniqHazard(t, ctx, hazardDBs, 30, func(_ *sql.DB, idx, r int) error {
-		envs := make([]facts.Envelope, 32)
-		for f := range envs {
-			envs[f] = hazardEnvelope(fmt.Sprintf("dfdrop-hazx-%d-%d", r, f), scopeID, genID, idx, r)
-		}
-		return hazardStores[idx].UpsertFacts(ctx, envs)
-		// Since PR4b the production arbiter is (domain_family, fact_id),
-		// which matches 511's re-applied index, so the DO UPDATE path
-		// takes 511 and the racing 23505 names the other unique index,
-		// fact_records_pkey (pre-PR4b the names were swapped).
-	}, "fact_records_pkey")
-	t.Logf("production-arbiter 23505 at round %d (%d deadlocks tolerated)", hitX, dlX)
-	hitY, dlY := raceDualUniqHazard(t, ctx, hazardDBs, 10, func(wdb *sql.DB, idx, r int) error {
-		for f := 0; f < 32; f++ {
-			if _, err := wdb.ExecContext(ctx, hazardYSQL,
-				fmt.Sprintf("dfdrop-hazy-%d-%d", r, f), scopeID, genID,
-				fmt.Sprintf(`{"worker":%d}`, idx)); err != nil {
-				return err
-			}
-		}
-		return nil
-	}, "fact_records_pkey")
-	t.Logf("composite-arbiter 23505 at round %d (%d deadlocks tolerated)", hitY, dlY)
-
-	// Restore the post-514 state and pin it once more.
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("drop_fact_records_domain_family_fact_id_uniq")); err != nil {
-		t.Fatalf("drop 511 index after hazard proof: %v", err)
-	}
 	assertSoleFactRecordsUniqueIndex(t, ctx, db)
 	assertFactRecordsPkey(t, ctx, db)
 	if !readMatchesKindConvalidated(t, ctx, db) {
@@ -448,52 +291,68 @@ func TestFactRecordsDomainFamilyDualUniqDropLive(t *testing.T) {
 }
 
 // TestFactRecordsDomainFamilyValidateConstraintLive proves #11944 Stage 2B
-// PR3a migration 512 on live PostgreSQL 18: on a pre-515 schema the
-// bootstrap-validated constraint is dropped and re-added NOT VALID, then
-// VALIDATE CONSTRAINT succeeds with a residual NULL-domain_family row
-// present; re-executing 512 stays idempotent with the constraint
-// validated; mismatched pairs fail closed with 23514 on both INSERT and
-// UPDATE; and after the PR2b backfill converges, the full bootstrap
-// installs 515/516 with the NOT NULL constraint validated, NULL writes
-// fail closed with 23502, and bootstrap re-apply stays idempotent.
+// PR3a migration 512 on live PostgreSQL 18 against the post-baseline
+// catalog: domain_family is NOT NULL (a partitioned-PK column, so the
+// pre-515 NULL-row simulation is retired), the matches-kind CHECK is
+// validated with the sole (domain_family, fact_id) unique index as PK,
+// a NOT VALID re-attach validates cleanly and re-validates
+// idempotently, mismatched pairs fail closed with 23514 on INSERT and
+// UPDATE, and NULL writes fail closed (23514 no-partition on the
+// partitioned parent, or 23502 on a heap catalog) with zero rows
+// persisted across a bootstrap re-apply.
 func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
-	ctx, db := openFactDomainFamilyPre515LiveDB(t)
+	ctx, db := openFactDomainFamilyLiveDB(t)
 
 	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512")
 	}
+	if !readNotNullConvalidated(t, ctx, db) {
+		t.Fatal("fact_records.domain_family attnotnull = false, want true on the baseline catalog (partitioned PK column)")
+	}
+	assertSoleFactRecordsUniqueIndex(t, ctx, db)
+	assertFactRecordsPkey(t, ctx, db)
 
 	const scopeID = "aws-collector://domain-family-512-live"
 	const genID = "generation:domain-family-512-live"
 	uniqIdxScope(t, ctx, db, scopeID, genID)
 
-	// Residual NULL row (old-binary / not-yet-backfilled shape) inserts.
-	insertUniqIdxFact(t, ctx, db, "dfval-null-1", scopeID, genID, "file", nil)
+	// NULL domain_family fails closed on the baseline catalog: no NULL
+	// row can exist for VALIDATE to refuse, and the partitioned parent
+	// routes the NULL key to no partition (23514) before any NOT NULL
+	// check (23502 on a heap catalog).
+	_, nullPreErr := db.ExecContext(ctx, `
+		INSERT INTO fact_records (
+			fact_id, scope_id, generation_id, fact_kind, domain_family,
+			stable_fact_key, source_system, source_fact_key,
+			observed_at, ingested_at, is_tombstone, payload
+		) VALUES ($1, $2, $3, $4, $5, $1, 'collector-aws-cloud', $1, $6, $6, FALSE, '{}'::jsonb)`,
+		"dfval-null-1", scopeID, genID, "file", nil, time.Date(2026, 12, 15, 17, 35, 0, 0, time.UTC))
+	requireSQLStateAny(t, nullPreErr, "INSERT with domain_family = NULL on baseline catalog", "23502", "23514")
 	// Matching pair inserts.
 	insertUniqIdxFact(t, ctx, db, "dfval-code-1", scopeID, genID, "file", "code")
 
 	// Reset the constraint to NOT VALID the way a pre-512 database looks,
-	// then prove 512 validates cleanly with the residual NULL row present.
+	// then prove 512 validates cleanly over the matching rows.
 	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records DROP CONSTRAINT fact_records_domain_family_matches_kind_chk`); err != nil {
 		t.Fatalf("drop constraint before NOT VALID re-add: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_additive")); err != nil {
-		t.Fatalf("re-add constraint NOT VALID via migration 506: %v", err)
+	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records ADD CONSTRAINT fact_records_domain_family_matches_kind_chk CHECK ((domain_family = fact_domain_family(fact_kind))) NOT VALID`); err != nil {
+		t.Fatalf("re-add constraint NOT VALID: %v", err)
 	}
 	if readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = true, want false after NOT VALID re-add")
 	}
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
-		t.Fatalf("VALIDATE CONSTRAINT with residual NULL row present: %v", err)
+	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records VALIDATE CONSTRAINT fact_records_domain_family_matches_kind_chk`); err != nil {
+		t.Fatalf("VALIDATE CONSTRAINT after NOT VALID re-add: %v", err)
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {
-		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512 with NULL row present")
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after migration 512")
 	}
 
-	// Migration 512 stays idempotent: re-execute its SQL a second time
-	// with zero error and the constraint still validated.
-	if _, err := db.ExecContext(ctx, postgres.MigrationSQL("fact_records_domain_family_matches_kind_validate")); err != nil {
-		t.Fatalf("re-execute migration 512 SQL (idempotency): %v", err)
+	// VALIDATE stays idempotent: re-validating a validated constraint
+	// succeeds with zero error and the constraint still validated.
+	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records VALIDATE CONSTRAINT fact_records_domain_family_matches_kind_chk`); err != nil {
+		t.Fatalf("re-validate constraint (idempotency): %v", err)
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {
 		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after second 512 execution")
@@ -519,31 +378,36 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 
 	// Matching UPDATE still succeeds.
 	if _, err := db.ExecContext(ctx,
-		`UPDATE fact_records SET domain_family = 'code' WHERE fact_id = 'dfval-null-1'`); err != nil {
-		t.Fatalf("matching NULL -> code update: %v", err)
+		`UPDATE fact_records SET domain_family = 'code' WHERE fact_id = 'dfval-code-1'`); err != nil {
+		t.Fatalf("matching code -> code update: %v", err)
 	}
 
-	// Converge the PR2b backfill prerequisite, then prove the full
-	// bootstrap installs 515/516 with the NOT NULL constraint validated.
+	// The PR2b backfill prerequisite is a no-op on the baseline catalog
+	// (no NULL rows can exist); SET NOT NULL then holds trivially.
 	if _, err := db.ExecContext(ctx, `
 		UPDATE fact_records
 		SET domain_family = fact_domain_family(fact_kind)
 		WHERE domain_family IS NULL`); err != nil {
 		t.Fatalf("PR2b prerequisite backfill UPDATE: %v", err)
 	}
-	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
+	if _, err := db.ExecContext(ctx, `ALTER TABLE fact_records ALTER COLUMN domain_family SET NOT NULL`); err != nil {
+		t.Fatalf("SET NOT NULL after backfill: %v", err)
+	}
 	if !readNotNullConvalidated(t, ctx, db) {
-		t.Fatal("fact_records_domain_family_not_null convalidated = false, want true after full bootstrap")
+		t.Fatal("fact_records.domain_family attnotnull = false, want true after SET NOT NULL")
 	}
 	if !readMatchesKindConvalidated(t, ctx, db) {
-		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after bootstrap re-apply")
+		t.Fatal("fact_records_domain_family_matches_kind_chk convalidated = false, want true after SET NOT NULL")
 	}
-	applyPre522BootstrapWithoutContentSearchIndexes(t, ctx, db)
+	if err := postgres.ApplyBootstrap(ctx, postgres.SQLDB{DB: db}); err != nil {
+		t.Fatalf("bootstrap replay after SET NOT NULL: %v", err)
+	}
 	if !readNotNullConvalidated(t, ctx, db) {
-		t.Fatal("fact_records_domain_family_not_null convalidated = false, want true after bootstrap re-apply")
+		t.Fatal("fact_records.domain_family attnotnull = false, want true after bootstrap re-apply")
 	}
 
-	// NULL writes now fail closed with 23502 on the NOT NULL constraint.
+	// NULL writes still fail closed (23514 no-partition on the
+	// partitioned parent, or 23502 on a heap catalog).
 	_, nullInsertErr := db.ExecContext(ctx, `
 		INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, domain_family,
@@ -553,24 +417,34 @@ func TestFactRecordsDomainFamilyValidateConstraintLive(t *testing.T) {
 			'dfval-null-2', 'collector-aws-cloud', 'dfval-null-2', $3, $3, FALSE, '{}'::jsonb)`,
 		scopeID, genID, now,
 	)
-	nullInsertPG := requireSQLState(t, nullInsertErr, "23502", "post-515 NULL insert")
-	if nullInsertPG.TableName != "fact_records" || nullInsertPG.ColumnName != "domain_family" {
+	nullInsertPG := requireSQLStateAny(t, nullInsertErr, "post-515 NULL insert", "23502", "23514")
+	if nullInsertPG.Code == "23502" && (nullInsertPG.TableName != "fact_records" || nullInsertPG.ColumnName != "domain_family") {
 		t.Fatalf("NULL insert error = (table=%q, column=%q), want (fact_records, domain_family)",
 			nullInsertPG.TableName, nullInsertPG.ColumnName)
 	}
+	var nullPersisted int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_records WHERE fact_id = 'dfval-null-2'`).Scan(&nullPersisted); err != nil {
+		t.Fatalf("count NULL-inserted rows: %v", err)
+	}
+	if nullPersisted != 0 {
+		t.Fatalf("NULL-domain_family rows persisted = %d, want 0", nullPersisted)
+	}
 }
 
-// readNotNullConvalidated reports whether migration 516's NOT NULL
-// constraint is validated.
+// readNotNullConvalidated reports whether fact_records.domain_family
+// is NOT NULL. On the baseline catalog the column is a partitioned-PK
+// member (implicitly NOT NULL, attnotnull=true on the parent) rather
+// than a standalone named constraint, so the proof reads the catalog
+// attribute instead of pg_constraint.
 func readNotNullConvalidated(t *testing.T, ctx context.Context, db *sql.DB) bool {
 	t.Helper()
-	var convalidated bool
+	var notNull bool
 	if err := db.QueryRowContext(ctx, `
-		SELECT convalidated FROM pg_constraint
-		WHERE conrelid = 'fact_records'::regclass
-		  AND conname = 'fact_records_domain_family_not_null'`,
-	).Scan(&convalidated); err != nil {
-		t.Fatalf("inspect pg_constraint for fact_records_domain_family_not_null: %v", err)
+		SELECT attnotnull FROM pg_attribute
+		WHERE attrelid = 'fact_records'::regclass
+		  AND attname = 'domain_family'`,
+	).Scan(&notNull); err != nil {
+		t.Fatalf("inspect fact_records.domain_family attnotnull: %v", err)
 	}
-	return convalidated
+	return notNull
 }

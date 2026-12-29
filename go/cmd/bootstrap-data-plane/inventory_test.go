@@ -80,7 +80,7 @@ func TestPostgresMigrationInventoryCommand(t *testing.T) {
 	require.Equal(t, 1, inventory.FormatVersion)
 	require.Equal(t, "full", inventory.DefaultVariant)
 	full := postgres.BootstrapDefinitions()
-	require.Len(t, inventory.Migrations, len(full)+4)
+	require.Len(t, inventory.Migrations, len(full)+1)
 	fullChecksums := make(map[string]string, len(full))
 	for _, definition := range full {
 		data, err := os.ReadFile(filepath.Join("..", "..", "internal", "storage", "postgres", "migrations", filepath.Base(definition.Path)))
@@ -96,11 +96,9 @@ func TestPostgresMigrationInventoryCommand(t *testing.T) {
 		sum := sha256.Sum256([]byte(definition.SQL))
 		deferredChecksums[definition.Path] = hex.EncodeToString(sum[:])
 	}
+	// Wave 2A: only the 001 baseline has a deferred variant.
 	deferred := map[string]bool{
-		"content_store":                          true,
-		"content_substring_index_state":          true,
-		"content_entity_name_trgm_index":         true,
-		"content_files_relative_path_trgm_index": true,
+		"baseline": true,
 	}
 	seen := make(map[string]bool, len(inventory.Migrations))
 	var previousPath, previousVariant string
@@ -125,7 +123,7 @@ func TestPostgresMigrationInventoryCommand(t *testing.T) {
 			t.Fatalf("unknown variant %q", row.Variant)
 		}
 	}
-	require.Equal(t, 4, deferredCount)
+	require.Equal(t, 1, deferredCount)
 }
 
 func TestInventoryInvalidArgumentsFailBeforeBootstrap(t *testing.T) {

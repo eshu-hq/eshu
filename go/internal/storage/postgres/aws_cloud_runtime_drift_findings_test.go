@@ -96,6 +96,7 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveScopedFindings(t *testing.T)
 		"FROM fact_records AS fact",
 		"JOIN ingestion_scopes AS scope",
 		"scope.active_generation_id = fact.generation_id",
+		"fact.domain_family = 'reducer_derived'",
 		"fact.fact_kind = $1",
 		"(fact.scope_id = $2 OR fact.scope_id LIKE $3)",
 		"fact.payload->>'finding_kind' IN ($4)",

@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -47,7 +46,7 @@ func TestSupportsUpsertFillsStableFactKeyOutsideTheCompare(t *testing.T) {
 		"selected from the fact": "fact.stable_fact_key AS stable_fact_key",
 		"set on a rewritten row": "stable_fact_key = EXCLUDED.stable_fact_key",
 	} {
-		if !strings.Contains(sql, want) {
+		if !containsSQLForTest(sql, want) {
 			t.Errorf("the supports upsert is not %s: missing %q", name, want)
 		}
 	}
@@ -86,38 +85,6 @@ func TestSupportsProofSyncWritesThroughTheKeyFillingUpsert(t *testing.T) {
 	}
 	if regexp.MustCompile(`INSERT INTO supply_chain_impact_finding_supports(\s|\()`).MatchString(source) {
 		t.Fatal("the proof sync carries its own supports INSERT: it would bypass the key-filling upsert")
-	}
-}
-
-// TestSupportsStableFactKeyMigrationIsAdditiveAndNullable pins the migration
-// shape: one nullable column, no default, added idempotently, so a binary of the
-// previous release that names its columns reads and writes the table unchanged.
-func TestSupportsStableFactKeyMigrationIsAdditiveAndNullable(t *testing.T) {
-	t.Parallel()
-
-	matches, err := filepath.Glob(filepath.Join("migrations", "*_supply_chain_impact_finding_supports_stable_fact_key.sql"))
-	if err != nil || len(matches) != 1 {
-		t.Fatalf("stable_fact_key migration files = %v (err %v), want exactly one", matches, err)
-	}
-	raw, err := os.ReadFile(matches[0])
-	if err != nil {
-		t.Fatalf("read %s: %v", matches[0], err)
-	}
-	var statements []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
-			statements = append(statements, line)
-		}
-	}
-	body := strings.Join(statements, "\n")
-	add := regexp.MustCompile(`(?is)ALTER\s+TABLE\s+supply_chain_impact_finding_supports\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+stable_fact_key\s+TEXT\s*;`)
-	if !add.MatchString(body) {
-		t.Fatalf("migration body is not one idempotent nullable ADD COLUMN stable_fact_key TEXT:\n%s", body)
-	}
-	for _, forbidden := range []string{"NOT NULL", "DEFAULT", "UPDATE", "INDEX"} {
-		if strings.Contains(strings.ToUpper(body), forbidden) {
-			t.Errorf("migration body contains %q: the column must be nullable, unfilled and unindexed here", forbidden)
-		}
 	}
 }
 

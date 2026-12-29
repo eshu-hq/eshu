@@ -116,16 +116,7 @@ func TestLatestGenerationCTEPreservesActiveGenerationPreference(t *testing.T) {
 func TestScopeGenerationsLatestLookupIndexExists(t *testing.T) {
 	t.Parallel()
 
-	var generations Definition
-	for _, def := range BootstrapDefinitions() {
-		if def.Name == "scope_generations" {
-			generations = def
-			break
-		}
-	}
-	if generations.Name == "" {
-		t.Fatal("scope_generations definition missing")
-	}
+	generations := Definition{Name: "scope_generations", SQL: baselineSQLForTest()}
 	for _, want := range []string{
 		"scope_generations_scope_latest_lookup_idx",
 		"(scope_id, ingested_at DESC, generation_id DESC)",

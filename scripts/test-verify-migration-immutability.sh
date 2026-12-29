@@ -5,15 +5,10 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 verifier="${repo_root}/scripts/verify-migration-immutability.sh"
 migrations_dir="go/internal/storage/postgres/migrations"
 
-# The real, restored 093 content -- read from this repo rather than
-# hand-copied, so the allowed-exception fixture below hashes to the exact
-# c95cae27... checksum verify-migration-immutability.sh allowlists, without
-# this test ever needing to know or repeat that hash itself.
-shipped_093="${repo_root}/${migrations_dir}/093_cross_scope_completion_queue.sql"
-if [ ! -f "${shipped_093}" ]; then
-  printf 'test-verify-migration-immutability: fixture source %s is missing\n' "${shipped_093}" >&2
-  exit 1
-fi
+# The real, restored 093 content hashes to the exact c95cae27... checksum
+# verify-migration-immutability.sh allowlists. Wave 2A squashed 093 away,
+# so extract its shipped bytes from the pre-squash base commit instead of
+# the working tree.
 
 tmp_root="$(mktemp -d)"
 # #8673: keep fixture repos out of the host git-ai daemon's Trace2 tracking.
@@ -27,6 +22,9 @@ trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 # Per-run output files live under this test's own mktemp -d, not a fixed
 # /tmp/... name, so two invocations of this self-test (e.g. two gates running
 # in parallel) never collide on the same path.
+shipped_093="${tmp_root}/093_cross_scope_completion_queue.sql"
+git -C "${repo_root}" show "5a383a71e4:${migrations_dir}/093_cross_scope_completion_queue.sql" >"${shipped_093}"
+
 out_file="${tmp_root}/verifier.out"
 err_file="${tmp_root}/verifier.err"
 
@@ -97,9 +95,11 @@ expect_pass "${added_repo}"
 
 # #7961 lock shape, seeded RED: shipped 169's exact bytes added as a new file
 # (ALTER TABLE then a backfill UPDATE) must fail, naming the file.
-shipped_169="${repo_root}/${migrations_dir}/169_content_files_generation_id.sql"
+# Wave 2A squashed shipped 169 away; inline its lock-shape form instead
+# of copying the (now retired) file.
 lock_shape_repo="$(init_repo lock-shape)"
-cp "${shipped_169}" "${lock_shape_repo}/${migrations_dir}/170_lock_shape.sql"
+printf -- 'ALTER TABLE widgets ADD COLUMN IF NOT EXISTS tag TEXT NULL;\nUPDATE widgets SET tag = %s WHERE tag IS NULL;\n' "'x'" \
+  >"${lock_shape_repo}/${migrations_dir}/170_lock_shape.sql"
 git -C "${lock_shape_repo}" add .
 git -C "${lock_shape_repo}" commit -q -m 'add 169-shaped 170'
 expect_fail "${lock_shape_repo}" "170_lock_shape.sql: table-locking DDL (ALTER TABLE)"
@@ -379,6 +379,44 @@ if ! rg -q --fixed-strings -- "shallow" "${err_file}"; then
   sed -n '1,60p' "${err_file}" >&2
   exit 1
 fi
+
+# Wave 2A one-time v1.0 squash exemption: exact shape passes (real
+# baseline bytes copied from this repo; base 558 carries the real 003
+# bytes), any deviation fails through the ordinary rules.
+squash_src_003="${repo_root}/${migrations_dir}/003_kubernetes_live_object_ownership_current.sql"
+make_squash_repo() {
+  local name="$1" tamper="$2"
+  local dir="${tmp_root}/${name}"
+  mkdir -p "${dir}/${migrations_dir}"
+  git -C "${dir}" init -q
+  git -C "${dir}" config user.email "test@example.invalid"
+  git -C "${dir}" config user.name "Eshu Test"
+  printf -- '-- 001 shipped migration\nCREATE TABLE widgets (id INT);\n' \
+    >"${dir}/${migrations_dir}/001_widgets.sql"
+  cp "${squash_src_003}" "${dir}/${migrations_dir}/558_kubernetes_live_object_ownership_current.sql"
+  git -C "${dir}" add .
+  git -C "${dir}" commit -q -m initial
+  git -C "${dir}" mv "${migrations_dir}/558_kubernetes_live_object_ownership_current.sql" \
+    "${migrations_dir}/003_kubernetes_live_object_ownership_current.sql"
+  git -C "${dir}" rm -q "${migrations_dir}/001_widgets.sql"
+  cp "${repo_root}/${migrations_dir}/001_baseline.sql" "${dir}/${migrations_dir}/001_baseline.sql"
+  cp "${repo_root}/${migrations_dir}/001_baseline.deferred.sql" "${dir}/${migrations_dir}/001_baseline.deferred.sql"
+  cp "${repo_root}/${migrations_dir}/002_baseline_public_only.sql" "${dir}/${migrations_dir}/002_baseline_public_only.sql"
+  if [ "${tamper}" = "002" ]; then
+    printf -- '\n-- tampered\n' >>"${dir}/${migrations_dir}/002_baseline_public_only.sql"
+  elif [ "${tamper}" = "keep" ]; then
+    git -C "${dir}" checkout -q HEAD -- "${migrations_dir}/001_widgets.sql"
+  fi
+  git -C "${dir}" add .
+  git -C "${dir}" commit -q -m squash
+  printf '%s\n' "${dir}"
+}
+squash_repo="$(make_squash_repo squash-ok none)"
+expect_pass "${squash_repo}"
+squash_tamper_repo="$(make_squash_repo squash-tampered 002)"
+expect_fail "${squash_tamper_repo}" "002_baseline_public_only.sql"
+squash_keep_repo="$(make_squash_repo squash-keep keep)"
+expect_fail "${squash_keep_repo}" "001_baseline.sql"
 
 "${repo_root}/scripts/test-verify-migration-immutability-merge-group.sh"
 printf 'test-verify-migration-immutability: all scenarios passed\n'
