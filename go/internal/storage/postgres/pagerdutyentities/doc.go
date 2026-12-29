@@ -11,8 +11,10 @@
 // both tables in a single transaction under a per-scope advisory lock keyed
 // via hashtextextended: it checks that the generation has not been superseded,
 // upserts entities and incidents in 500-row UNNEST batches guarded
-// monotonically by (fencing_token, observed_at), removes tombstoned rows under
-// the same fence, and prunes absent rows only for complete generations.
+// by the generation-aware fence (within one generation: fencing_token,
+// then observed_at; across generations: observed_at, then fencing_token,
+// then generation_id bytewise), removes tombstoned rows under the same
+// fence, and prunes absent rows only for complete generations.
 //
 // [Store.ProbeScope] is the #12436 zero-refresh probe: one statement with an
 // EXISTS on each table's scope_id-leading index plus the scope's

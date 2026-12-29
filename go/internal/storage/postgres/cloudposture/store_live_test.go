@@ -44,6 +44,8 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 		assertFindingPruneSourceServices(ctx, t, database)
 	})
 
+	t.Run("generation_aware_fencing", func(t *testing.T) { runCloudPostureGenerationFenceLive(ctx, t, database) })
+
 	// 1. PostureStore: round-trip, replay idempotency, complete prune, superseded skip,
 	// partial no-prune, non-superseded SQL fencing rejection, and empty complete prune.
 	pWrite1 := cloudposture.PostureGenerationWrite{

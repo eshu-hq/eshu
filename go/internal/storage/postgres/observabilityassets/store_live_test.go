@@ -111,6 +111,8 @@ func TestObservabilityAssetsStoreLiveRoundTripReplayAndFencing(t *testing.T) {
 	if count != 1 || title != "Checkout Latency v2" {
 		t.Fatalf("got count=%d title=%q, want 1 / Checkout Latency v2", count, title)
 	}
+
+	t.Run("generation_aware_fencing", func(t *testing.T) { runObservabilityGenerationFenceLive(ctx, t, db) })
 }
 
 func TestObservabilityAssetsStoreLivePartialNeverPrunesAndCascadeDeletes(t *testing.T) {

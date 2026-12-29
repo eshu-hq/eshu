@@ -13,9 +13,12 @@ type Object struct {
 	// collector's replay-stable identity for one live object.
 	ClusterID string
 	ObjectID  string
-	// FencingToken and ObservedAt order writes for the same key: a write
-	// replaces a stored row only with a higher FencingToken, or the same
-	// token and an ObservedAt no older than the stored one.
+	// GenerationID, FencingToken, and ObservedAt order writes for the
+	// same key under the generation-aware fence: within one generation
+	// the higher FencingToken wins, then ObservedAt; across generations
+	// the later ObservedAt wins, then FencingToken, then GenerationID.
+	// An empty GenerationID means the write's generation.
+	GenerationID string
 	FencingToken int64
 	ObservedAt   time.Time
 
@@ -50,7 +53,10 @@ type Object struct {
 // tombstoned fact). It removes the stored row only when the stored row is not
 // newer than the deletion under the same fencing rule upserts use.
 type Deletion struct {
-	ObjectID     string
+	ObjectID string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID string
 	FencingToken int64
 	ObservedAt   time.Time
 }
@@ -69,11 +75,13 @@ type GenerationWrite struct {
 	// forbidden warning and no quarantined fact. Only a complete generation
 	// prunes rows absent from it.
 	Complete bool
-	// FencingToken and PruneWatermark bound the prune under the fencing
-	// rule upserts and tombstones use: a row is pruned only when its
-	// (fencing_token, observed_at) is strictly lower than (FencingToken,
-	// PruneWatermark), so a late retry of an older complete generation
-	// cannot delete rows a newer generation wrote. FencingToken is honored
+	// FencingToken and PruneWatermark bound the prune under the
+	// generation-aware fencing rule upserts and tombstones use: a row is
+	// pruned only when the prune fence (GenerationID, FencingToken,
+	// PruneWatermark) strictly outranks it, so a newer generation on its
+	// first lease prunes rows an older retried generation left behind and
+	// a late retry of an older complete generation cannot delete rows a
+	// newer generation wrote. FencingToken is honored
 	// when HasFencingToken is true or the token is positive; a positive
 	// token is never discarded, so it cannot widen the prune.
 	FencingToken int64

@@ -28,7 +28,7 @@ func NewTrustedAdvisorStore(database db.ExecQueryer) *TrustedAdvisorStore {
 }
 
 // ReplaceChecksScopeGeneration applies one scope generation atomically into
-// cloud_trusted_advisor_checks_current with monotonic fencing and optional
+// cloud_trusted_advisor_checks_current with generation-aware fencing and optional
 // complete-generation pruning.
 func (s *TrustedAdvisorStore) ReplaceChecksScopeGeneration(ctx context.Context, write TrustedAdvisorCheckGenerationWrite) (WriteResult, error) {
 	if s == nil {
@@ -196,7 +196,7 @@ func execPruneTAChecks(ctx context.Context, tx db.Transaction, scopeID string, k
 	if fence.hasToken {
 		return tx.ExecContext(ctx, pruneAbsentTAChecksSQL,
 			scopeID, array.StringArray(providers), array.StringArray(dedups),
-			fence.token, fence.watermark,
+			fence.generationID, fence.token, fence.watermark,
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentTAChecksByWatermarkSQL,
@@ -209,7 +209,7 @@ func normalizeTACheckRows(scopeID, generationID string, in []TrustedAdvisorCheck
 	byKey := make(map[providerDedupKey]TrustedAdvisorCheckRow, len(in))
 	for i, r := range in {
 		r.ScopeID = scopeID
-		r.GenerationID = generationID
+		r.GenerationID = rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID).GenerationID
 		r.Provider = strings.TrimSpace(r.Provider)
 		r.DedupKey = strings.TrimSpace(r.DedupKey)
 		r.AccountID = strings.TrimSpace(r.AccountID)
@@ -225,10 +225,10 @@ func normalizeTACheckRows(scopeID, generationID string, in []TrustedAdvisorCheck
 		}
 		r.ObservedAt = r.ObservedAt.UTC()
 		key := providerDedupKey{r.Provider, r.DedupKey}
-		if prev, ok := byKey[key]; ok {
-			if prev.FencingToken > r.FencingToken || (prev.FencingToken == r.FencingToken && prev.ObservedAt.After(r.ObservedAt)) {
-				continue
-			}
+		if prev, ok := byKey[key]; ok && !fenceWinsOrEqual(
+			rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID),
+			rowFence(prev.GenerationID, prev.FencingToken, prev.ObservedAt, generationID)) {
+			continue
 		}
 		byKey[key] = r
 	}

@@ -3,8 +3,13 @@
 
 package cloudposture
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
+)
+
 // cloud_trusted_advisor_checks_current & cloud_trusted_advisor_resources_current SQL statements.
-const (
+// The upserts and prunes carry the generation-aware fence (fenced.WinsSQL).
+var (
 	upsertTAChecksSQL = `
 WITH input AS (
     SELECT *
@@ -62,9 +67,8 @@ ON CONFLICT (scope_id, provider, dedup_key) DO UPDATE SET
     fencing_token = EXCLUDED.fencing_token,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > cloud_trusted_advisor_checks_current.fencing_token
-   OR (EXCLUDED.fencing_token = cloud_trusted_advisor_checks_current.fencing_token
-       AND EXCLUDED.observed_at >= cloud_trusted_advisor_checks_current.observed_at)`
+WHERE ` + fenced.WinsSQL("cloud_trusted_advisor_checks_current.generation_id", "cloud_trusted_advisor_checks_current.fencing_token", "cloud_trusted_advisor_checks_current.observed_at",
+		"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
 	pruneAbsentTAChecksSQL = `
 DELETE FROM cloud_trusted_advisor_checks_current AS t
@@ -75,7 +79,8 @@ WHERE t.scope_id = $1
       WHERE t.provider = k.provider
         AND t.dedup_key = k.dedup_key
   )
-  AND (t.fencing_token < $4 OR (t.fencing_token = $4 AND t.observed_at < $5))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+		"$4", "$5", "$6", false)
 
 	pruneAbsentTAChecksByWatermarkSQL = `
 DELETE FROM cloud_trusted_advisor_checks_current AS t
@@ -142,9 +147,8 @@ ON CONFLICT (scope_id, provider, dedup_key) DO UPDATE SET
     fencing_token = EXCLUDED.fencing_token,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > cloud_trusted_advisor_resources_current.fencing_token
-   OR (EXCLUDED.fencing_token = cloud_trusted_advisor_resources_current.fencing_token
-       AND EXCLUDED.observed_at >= cloud_trusted_advisor_resources_current.observed_at)`
+WHERE ` + fenced.WinsSQL("cloud_trusted_advisor_resources_current.generation_id", "cloud_trusted_advisor_resources_current.fencing_token", "cloud_trusted_advisor_resources_current.observed_at",
+		"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
 	pruneAbsentTAResourcesSQL = `
 DELETE FROM cloud_trusted_advisor_resources_current AS t
@@ -155,7 +159,8 @@ WHERE t.scope_id = $1
       WHERE t.provider = k.provider
         AND t.dedup_key = k.dedup_key
   )
-  AND (t.fencing_token < $4 OR (t.fencing_token = $4 AND t.observed_at < $5))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+		"$4", "$5", "$6", false)
 
 	pruneAbsentTAResourcesByWatermarkSQL = `
 DELETE FROM cloud_trusted_advisor_resources_current AS t
@@ -169,8 +174,9 @@ WHERE t.scope_id = $1
   AND t.observed_at < $4`
 )
 
-// cloud_account_metadata_current SQL statements.
-const (
+// cloud_account_metadata_current SQL statements. The upsert and prune
+// carry the generation-aware fence (fenced.WinsSQL).
+var (
 	upsertAccountMetadataSQL = `
 WITH input AS (
     SELECT *
@@ -205,9 +211,8 @@ ON CONFLICT (scope_id, provider, account_id) DO UPDATE SET
     fencing_token = EXCLUDED.fencing_token,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > cloud_account_metadata_current.fencing_token
-   OR (EXCLUDED.fencing_token = cloud_account_metadata_current.fencing_token
-       AND EXCLUDED.observed_at >= cloud_account_metadata_current.observed_at)`
+WHERE ` + fenced.WinsSQL("cloud_account_metadata_current.generation_id", "cloud_account_metadata_current.fencing_token", "cloud_account_metadata_current.observed_at",
+		"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
 	pruneAbsentAccountMetadataSQL = `
 DELETE FROM cloud_account_metadata_current AS t
@@ -218,7 +223,8 @@ WHERE t.scope_id = $1
       WHERE t.provider = k.provider
         AND t.account_id = k.account_id
   )
-  AND (t.fencing_token < $4 OR (t.fencing_token = $4 AND t.observed_at < $5))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+		"$4", "$5", "$6", false)
 
 	pruneAbsentAccountMetadataByWatermarkSQL = `
 DELETE FROM cloud_account_metadata_current AS t

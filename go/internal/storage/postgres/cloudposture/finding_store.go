@@ -28,7 +28,7 @@ func NewFindingStore(database db.ExecQueryer) *FindingStore {
 }
 
 // ReplaceScopeGeneration applies one scope generation atomically into
-// cloud_vulnerability_findings with monotonic fencing and optional
+// cloud_vulnerability_findings with generation-aware fencing and optional
 // complete-generation pruning, limited to write.PruneSourceServices when that
 // is non-nil. The list is normalized first (see normalizePruneSources).
 func (s *FindingStore) ReplaceScopeGeneration(ctx context.Context, write FindingGenerationWrite) (WriteResult, error) {
@@ -241,7 +241,7 @@ func execPruneFindings(
 	if fence.hasToken {
 		return tx.ExecContext(ctx, pruneAbsentFindingsSQL,
 			scopeID, array.StringArray(providers), array.StringArray(sources), array.StringArray(dedups),
-			fence.token, fence.watermark, array.StringArray(pruneSources),
+			fence.generationID, fence.token, fence.watermark, array.StringArray(pruneSources),
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentFindingsByWatermarkSQL,
@@ -254,7 +254,7 @@ func normalizeFindingRows(scopeID, generationID string, in []FindingRow) ([]Find
 	byKey := make(map[findingKey]FindingRow, len(in))
 	for i, r := range in {
 		r.ScopeID = scopeID
-		r.GenerationID = generationID
+		r.GenerationID = rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID).GenerationID
 		r.Provider = strings.TrimSpace(r.Provider)
 		r.SourceService = strings.ToLower(strings.TrimSpace(r.SourceService))
 		r.DedupKey = strings.TrimSpace(r.DedupKey)
@@ -270,10 +270,10 @@ func normalizeFindingRows(scopeID, generationID string, in []FindingRow) ([]Find
 		}
 		r.ObservedAt = r.ObservedAt.UTC()
 		key := findingKey{r.Provider, r.SourceService, r.DedupKey}
-		if prev, ok := byKey[key]; ok {
-			if prev.FencingToken > r.FencingToken || (prev.FencingToken == r.FencingToken && prev.ObservedAt.After(r.ObservedAt)) {
-				continue
-			}
+		if prev, ok := byKey[key]; ok && !fenceWinsOrEqual(
+			rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID),
+			rowFence(prev.GenerationID, prev.FencingToken, prev.ObservedAt, generationID)) {
+			continue
 		}
 		byKey[key] = r
 	}

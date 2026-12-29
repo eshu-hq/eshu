@@ -3,6 +3,10 @@
 
 package kubernetes
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
+)
+
 // lockClusterSQL serializes every writer of one cluster's rows. The table's
 // primary key is (cluster_id, object_id), not scope-keyed, so two scopes that
 // observe the same cluster must take the same lock; keying the lock on the
@@ -29,11 +33,13 @@ WHERE scope_id = $1
   AND generation_id = $2`
 
 // upsertObjectsSQL is the single-statement batched upsert. The ON CONFLICT
-// WHERE clause is the monotonic fencing guard: a stored row is replaced only
-// by a strictly higher fencing_token, or the same token and an observed_at no
-// older than the stored one, so a stale retry never regresses newer state and
-// an identical replay converges.
-const upsertObjectsSQL = `
+// WHERE clause is the generation-aware fencing guard (fenced.WinsSQL):
+// within one generation the higher fencing_token wins, then observed_at;
+// across generations the later observed_at wins, then token, then
+// generation_id. A newer generation on its first lease therefore replaces
+// an older retried generation, a stale retry never regresses newer state,
+// and an identical replay converges.
+var upsertObjectsSQL = `
 WITH input AS (
     SELECT *
     FROM UNNEST(
@@ -102,20 +108,18 @@ ON CONFLICT (cluster_id, object_id) DO UPDATE SET
     metadata_summary = EXCLUDED.metadata_summary,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > kubernetes_live_objects_current.fencing_token
-   OR (EXCLUDED.fencing_token = kubernetes_live_objects_current.fencing_token
-       AND EXCLUDED.observed_at >= kubernetes_live_objects_current.observed_at)`
+WHERE ` + fenced.WinsSQL("kubernetes_live_objects_current.generation_id", "kubernetes_live_objects_current.fencing_token", "kubernetes_live_objects_current.observed_at",
+	"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
 // deleteTombstonesSQL removes rows for tombstoned objects under the same
 // fencing rule upserts use, so a deletion never removes a newer recreation.
-const deleteTombstonesSQL = `
+var deleteTombstonesSQL = `
 DELETE FROM kubernetes_live_objects_current AS t
-USING UNNEST($2::text[], $3::text[], $4::text[]) AS d(object_id, fencing_token_raw, observed_at_raw)
+USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[]) AS d(object_id, generation_id, fencing_token_raw, observed_at_raw)
 WHERE t.cluster_id = $1
   AND t.object_id = d.object_id
-  AND (t.fencing_token < d.fencing_token_raw::bigint
-       OR (t.fencing_token = d.fencing_token_raw::bigint
-           AND t.observed_at <= d.observed_at_raw::timestamptz))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"d.generation_id", "d.fencing_token_raw::bigint", "d.observed_at_raw::timestamptz", true)
 
 // generationCommitFenceSQL reads the highest claim fence recorded for the
 // generation's commits. MAX() returns one row, NULL when the generation was
@@ -129,19 +133,20 @@ WHERE generation_id = $1
   AND scope_id = $2`
 
 // pruneAbsentObjectsSQL removes this scope's rows for the cluster that a
-// complete generation did not observe. A row is pruned only when it is
-// strictly older than the generation under the same (fencing_token,
-// observed_at) ordering upserts and tombstones use, so rows a newer
-// generation wrote survive a late retry of an older one, and a newer
-// generation with a higher token prunes lower-token rows even when its
-// observed_at is not later than theirs. The (scope_id, cluster_id,
+// complete generation did not observe. A row is pruned only when the
+// prune fence ($4 generation_id, $5 fencing_token, $6 watermark) strictly
+// outranks it under the generation-aware rule upserts and tombstones use,
+// so a newer generation on its first lease prunes absent rows an older
+// retried generation left behind, while rows a newer generation wrote
+// survive a late retry of an older one. The (scope_id, cluster_id,
 // object_id) index serves the predicate.
-const pruneAbsentObjectsSQL = `
+var pruneAbsentObjectsSQL = `
 DELETE FROM kubernetes_live_objects_current
 WHERE scope_id = $1
   AND cluster_id = $2
   AND NOT (object_id = ANY($3::text[]))
-  AND (fencing_token < $4 OR (fencing_token = $4 AND observed_at < $5))`
+  AND ` + fenced.WinsSQL("generation_id", "fencing_token", "observed_at",
+	"$4", "$5", "$6", false)
 
 // pruneAbsentObjectsByWatermarkSQL is the prune for a complete generation
 // that has no fencing token at all: it loaded no facts and committed

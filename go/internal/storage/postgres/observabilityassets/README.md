@@ -11,7 +11,7 @@ service-graph edges.
 ## Ownership boundary
 
 Owns transactional SQL persistence, deduplication, deterministic batch ordering,
-monotonic fencing, tombstones, and complete-generation pruning for
+generation-aware fencing, tombstones, and complete-generation pruning for
 `observability_assets_current`. Decoding `observability.*` fact payloads and
 building allowlisted rows belong to `internal/reducer/obscoverage/assets`.
 
@@ -45,8 +45,9 @@ from `WriteResult`.
 
 - Uses `pg_advisory_xact_lock(hashtextextended('observability_assets_current|' || $1, 0))`
   (never `md5()`) so concurrent writers for one scope serialize without deadlock.
-- Upserts, tombstones, and prunes enforce monotonic `(fencing_token, observed_at)`
-  ordering so stale retries never regress newer state.
+- Upserts, tombstones, and prunes enforce generation-aware fencing: within one generation the higher `fencing_token` wins, then `observed_at`; across generations the later `observed_at` wins, then `fencing_token`, then `generation_id` (bytewise),
+  so stale retries never regress newer state and a newer generation on
+  its first lease outranks an older generation that retried.
 - Only complete generations prune absent rows; partial generations stay additive.
 - `scope_id` references `ingestion_scopes(scope_id) ON DELETE CASCADE`
   (retirement census phase 3).

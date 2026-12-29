@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
 
 // upsertBatchSize bounds one UNNEST upsert statement's row count.
@@ -57,7 +58,7 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 	if write.ScopeID == "" || write.GenerationID == "" || write.ClusterID == "" {
 		return WriteResult{}, fmt.Errorf("kubernetes live objects write requires scope_id, generation_id, and cluster_id")
 	}
-	objects, err := normalizeObjects(write.ClusterID, write.Objects)
+	objects, err := normalizeObjects(write.ClusterID, write.GenerationID, write.Objects)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -102,7 +103,7 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 	}
 	result.StaleSkipped = int64(len(objects)) - result.Upserted
 	if len(write.Deletions) > 0 {
-		deleted, err := execDeletions(txCtx, tx, write.ClusterID, write.Deletions)
+		deleted, err := execDeletions(txCtx, tx, write.ClusterID, write.GenerationID, write.Deletions)
 		if err != nil {
 			return WriteResult{}, err
 		}
@@ -128,7 +129,7 @@ func (s *Store) ReplaceClusterGeneration(ctx context.Context, write GenerationWr
 // normalizeObjects validates identity, deduplicates by object_id keeping the
 // row that wins the fencing rule (so one statement never updates a key twice),
 // and sorts by object_id so batches touch keys in a stable order.
-func normalizeObjects(clusterID string, objects []Object) ([]Object, error) {
+func normalizeObjects(clusterID string, generationID string, objects []Object) ([]Object, error) {
 	if len(objects) == 0 {
 		return nil, nil
 	}
@@ -145,7 +146,10 @@ func normalizeObjects(clusterID string, objects []Object) ([]Object, error) {
 		if obj.ObservedAt.IsZero() {
 			return nil, fmt.Errorf("kubernetes live object %q requires observed_at", obj.ObjectID)
 		}
-		if existing, ok := byID[obj.ObjectID]; ok && !newerThan(obj.FencingToken, obj.ObservedAt, existing.FencingToken, existing.ObservedAt) {
+		obj.GenerationID = rowFence(obj.GenerationID, obj.FencingToken, obj.ObservedAt, generationID).GenerationID
+		if existing, ok := byID[obj.ObjectID]; ok && !fenceWinsOrEqual(
+			rowFence(obj.GenerationID, obj.FencingToken, obj.ObservedAt, generationID),
+			rowFence(existing.GenerationID, existing.FencingToken, existing.ObservedAt, generationID)) {
 			continue
 		}
 		byID[obj.ObjectID] = obj
@@ -162,12 +166,22 @@ func normalizeObjects(clusterID string, objects []Object) ([]Object, error) {
 	return ordered, nil
 }
 
-// newerThan applies the table's fencing rule to two candidate writes.
-func newerThan(token int64, observed time.Time, otherToken int64, otherObserved time.Time) bool {
-	if token != otherToken {
-		return token > otherToken
-	}
-	return !observed.Before(otherObserved)
+// rowFence builds the generation-aware fence for one candidate row. An
+// empty generationID resolves to the write's generation, so a row binds
+// its own fact's generation when the caller stamps one.
+func rowFence(generationID string, token int64, observedAt time.Time, writeGenerationID string) fenced.Fence {
+	return fenced.Fence{
+		GenerationID: strings.TrimSpace(generationID),
+		Token:        token,
+		ObservedAt:   observedAt,
+	}.OrGeneration(writeGenerationID)
+}
+
+// fenceWinsOrEqual reports whether incoming outranks or equals existing
+// under the generation-aware fence, so an identical replay replaces the
+// prior candidate and converges.
+func fenceWinsOrEqual(incoming, existing fenced.Fence) bool {
+	return !existing.After(incoming)
 }
 
 func validateDeletions(deletions []Deletion) error {
@@ -197,7 +211,7 @@ func execUpsertBatch(ctx context.Context, exec db.Executor, write GenerationWrit
 			return 0, fmt.Errorf("marshal metadata_summary for %s: %w", o.ObjectID, err)
 		}
 		values := []string{
-			o.ObjectID, o.ClusterID, write.ScopeID, write.GenerationID, strconv.FormatInt(o.FencingToken, 10),
+			o.ObjectID, o.ClusterID, write.ScopeID, o.GenerationID, strconv.FormatInt(o.FencingToken, 10),
 			o.Namespace, o.Kind, o.APIVersion, o.GroupVersionResource, o.Name,
 			o.UID, o.ServiceAccount, o.NodeName, o.PodPhase, optionalInt(o.DesiredReplicas),
 			optionalInt(o.ReadyReplicas), optionalInt(o.AvailableReplicas), labels, jsonStrings(o.ImageRefs), jsonStrings(o.Hostnames),
@@ -223,16 +237,18 @@ func execUpsertBatch(ctx context.Context, exec db.Executor, write GenerationWrit
 	return affected, nil
 }
 
-func execDeletions(ctx context.Context, exec db.Executor, clusterID string, deletions []Deletion) (int64, error) {
+func execDeletions(ctx context.Context, exec db.Executor, clusterID string, generationID string, deletions []Deletion) (int64, error) {
 	ids := make(array.StringArray, len(deletions))
+	gens := make(array.StringArray, len(deletions))
 	tokens := make(array.StringArray, len(deletions))
 	observed := make(array.StringArray, len(deletions))
 	for i, d := range deletions {
 		ids[i] = strings.TrimSpace(d.ObjectID)
+		gens[i] = rowFence(d.GenerationID, d.FencingToken, d.ObservedAt, generationID).GenerationID
 		tokens[i] = strconv.FormatInt(d.FencingToken, 10)
 		observed[i] = d.ObservedAt.UTC().Format(time.RFC3339Nano)
 	}
-	res, err := exec.ExecContext(ctx, deleteTombstonesSQL, clusterID, ids, tokens, observed)
+	res, err := exec.ExecContext(ctx, deleteTombstonesSQL, clusterID, ids, gens, tokens, observed)
 	if err != nil {
 		return 0, fmt.Errorf("delete tombstoned kubernetes_live_objects_current rows: %w", err)
 	}
@@ -280,7 +296,7 @@ func execPrune(ctx context.Context, tx db.ExecQueryer, write GenerationWrite, ob
 			source = PruneFenceSourceWatermarkOnly
 		}
 	}
-	query, args := pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, token, watermark.UTC()}
+	query, args := pruneAbsentObjectsSQL, []any{write.ScopeID, write.ClusterID, ids, write.GenerationID, token, watermark.UTC()}
 	if source == PruneFenceSourceWatermarkOnly {
 		query, args = pruneAbsentObjectsByWatermarkSQL, []any{write.ScopeID, write.ClusterID, ids, watermark.UTC()}
 	}

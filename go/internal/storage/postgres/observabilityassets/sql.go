@@ -3,6 +3,10 @@
 
 package observabilityassets
 
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
+)
+
 // lockScopeSQL serializes writers for one scope_id using FIPS-safe 64-bit
 // hashtextextended (never md5).
 const lockScopeSQL = `SELECT pg_advisory_xact_lock(hashtextextended('observability_assets_current|' || $1, 0))`
@@ -38,9 +42,11 @@ FROM generation_commit_fences
 WHERE generation_id = $1
   AND scope_id = $2`
 
-// upsertAssetsSQL performs one batched UNNEST upsert guarded monotonically by
-// (fencing_token, observed_at).
-const upsertAssetsSQL = `
+// upsertAssetsSQL performs one batched UNNEST upsert guarded by the
+// generation-aware fence (fenced.WinsSQL): within one generation the
+// higher fencing_token wins, then observed_at; across generations the
+// later observed_at wins, then token, then generation_id.
+var upsertAssetsSQL = `
 WITH input AS (
     SELECT *
     FROM UNNEST(
@@ -99,27 +105,28 @@ ON CONFLICT (scope_id, asset_id) DO UPDATE SET
     metadata_summary = EXCLUDED.metadata_summary,
     observed_at = EXCLUDED.observed_at,
     updated_at = EXCLUDED.updated_at
-WHERE EXCLUDED.fencing_token > observability_assets_current.fencing_token
-   OR (EXCLUDED.fencing_token = observability_assets_current.fencing_token
-       AND EXCLUDED.observed_at >= observability_assets_current.observed_at)`
+WHERE ` + fenced.WinsSQL("observability_assets_current.generation_id", "observability_assets_current.fencing_token", "observability_assets_current.observed_at",
+	"EXCLUDED.generation_id", "EXCLUDED.fencing_token", "EXCLUDED.observed_at", true)
 
-// deleteTombstonesSQL removes tombstoned rows under the same monotonic fence.
-const deleteTombstonesSQL = `
+// deleteTombstonesSQL removes tombstoned rows under the same
+// generation-aware fence, so a deletion never removes a newer recreation.
+var deleteTombstonesSQL = `
 DELETE FROM observability_assets_current AS t
-USING UNNEST($2::text[], $3::text[], $4::text[]) AS d(asset_id, fencing_token_raw, observed_at_raw)
+USING UNNEST($2::text[], $3::text[], $4::text[], $5::text[]) AS d(asset_id, generation_id, fencing_token_raw, observed_at_raw)
 WHERE t.scope_id = $1
   AND t.asset_id = d.asset_id
-  AND (t.fencing_token < d.fencing_token_raw::bigint
-       OR (t.fencing_token = d.fencing_token_raw::bigint
-           AND t.observed_at <= d.observed_at_raw::timestamptz))`
+  AND ` + fenced.WinsSQL("t.generation_id", "t.fencing_token", "t.observed_at",
+	"d.generation_id", "d.fencing_token_raw::bigint", "d.observed_at_raw::timestamptz", true)
 
 // pruneAbsentAssetsSQL removes rows for scope_id absent from a complete
-// generation when strictly older under (fencing_token, observed_at).
-const pruneAbsentAssetsSQL = `
+// generation when the prune fence ($3 generation_id, $4 fencing_token,
+// $5 watermark) strictly outranks them under the generation-aware rule.
+var pruneAbsentAssetsSQL = `
 DELETE FROM observability_assets_current
 WHERE scope_id = $1
   AND NOT (asset_id = ANY($2::text[]))
-  AND (fencing_token < $3 OR (fencing_token = $3 AND observed_at < $4))`
+  AND ` + fenced.WinsSQL("generation_id", "fencing_token", "observed_at",
+	"$3", "$4", "$5", false)
 
 // pruneAbsentAssetsByWatermarkSQL handles an empty complete generation without
 // any fencing token when it is the scope's recorded active generation.

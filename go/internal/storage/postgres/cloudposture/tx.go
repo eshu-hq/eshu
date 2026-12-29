@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 )
 
 type scopeGenerationTx struct {
@@ -84,11 +85,30 @@ func activeGeneration(ctx context.Context, tx db.Transaction, scopeID string) (s
 }
 
 type pruneFence struct {
-	hasToken  bool
-	token     int64
-	watermark time.Time
-	source    string
-	skip      bool
+	generationID string
+	hasToken     bool
+	token        int64
+	watermark    time.Time
+	source       string
+	skip         bool
+}
+
+// rowFence builds the generation-aware fence for one candidate row. An
+// empty generationID resolves to the write's generation, so a row binds
+// its own fact's generation when the caller stamps one.
+func rowFence(generationID string, token int64, observedAt time.Time, writeGenerationID string) fenced.Fence {
+	return fenced.Fence{
+		GenerationID: strings.TrimSpace(generationID),
+		Token:        token,
+		ObservedAt:   observedAt,
+	}.OrGeneration(writeGenerationID)
+}
+
+// fenceWinsOrEqual reports whether incoming outranks or equals existing
+// under the generation-aware fence, so an identical replay replaces the
+// prior candidate and converges.
+func fenceWinsOrEqual(incoming, existing fenced.Fence) bool {
+	return !existing.After(incoming)
 }
 
 func resolvePruneFence(
@@ -115,10 +135,11 @@ func resolvePruneFence(
 
 	if hasToken {
 		return pruneFence{
-			hasToken:  true,
-			token:     token,
-			watermark: watermark,
-			source:    PruneFenceSourceBatch,
+			generationID: generationID,
+			hasToken:     true,
+			token:        token,
+			watermark:    watermark,
+			source:       PruneFenceSourceBatch,
 		}, nil
 	}
 
@@ -128,19 +149,21 @@ func resolvePruneFence(
 	}
 	if maxFence.Valid {
 		return pruneFence{
-			hasToken:  true,
-			token:     maxFence.Int64,
-			watermark: watermark,
-			source:    PruneFenceSourceCommitFence,
+			generationID: generationID,
+			hasToken:     true,
+			token:        maxFence.Int64,
+			watermark:    watermark,
+			source:       PruneFenceSourceCommitFence,
 		}, nil
 	}
 	if !isActiveGen {
 		return pruneFence{skip: true}, nil
 	}
 	return pruneFence{
-		hasToken:  false,
-		watermark: watermark,
-		source:    PruneFenceSourceGenWatermark,
+		generationID: generationID,
+		hasToken:     false,
+		watermark:    watermark,
+		source:       PruneFenceSourceGenWatermark,
 	}, nil
 }
 

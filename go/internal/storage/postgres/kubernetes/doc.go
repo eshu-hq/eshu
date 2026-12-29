@@ -6,10 +6,12 @@
 // 466). The kubernetes_namespace_materialization reducer domain projects
 // every kubernetes_live object fact of one cluster scope generation through
 // Store.ReplaceClusterGeneration, which holds a cluster-keyed advisory lock
-// for one transaction, skips a superseded generation, upserts rows under a
-// monotonic fencing guard, removes tombstoned objects under the same guard,
-// and prunes absent rows only for a complete snapshot, bounded by the same
-// (fencing_token, observed_at) order; an empty snapshot takes its fence from
+// for one transaction, skips a superseded generation, upserts rows under
+// the generation-aware fencing guard (within one generation:
+// fencing_token, then observed_at; across generations: observed_at, then
+// fencing_token, then generation_id bytewise), removes tombstoned objects
+// under the same guard, and prunes absent rows only for a complete
+// snapshot, bounded by the same order; an empty snapshot takes its fence from
 // generation_commit_fences, or, without one, prunes by its watermark alone
 // only when it is the scope's recorded active generation.
 //

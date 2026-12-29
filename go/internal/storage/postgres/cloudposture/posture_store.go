@@ -27,7 +27,7 @@ func NewPostureStore(database db.ExecQueryer) *PostureStore {
 }
 
 // ReplaceScopeGeneration applies one scope generation atomically into
-// cloud_vulnerability_posture_current with monotonic fencing and optional
+// cloud_vulnerability_posture_current with generation-aware fencing and optional
 // complete-generation pruning.
 func (s *PostureStore) ReplaceScopeGeneration(ctx context.Context, write PostureGenerationWrite) (WriteResult, error) {
 	if s == nil {
@@ -226,7 +226,7 @@ func execPrunePosture(ctx context.Context, tx db.Transaction, scopeID string, ke
 			scopeID, array.StringArray(providers), array.StringArray(sources),
 			array.StringArray(accounts), array.StringArray(regions),
 			array.StringArray(types), array.StringArray(ids),
-			fence.token, fence.watermark,
+			fence.generationID, fence.token, fence.watermark,
 		)
 	}
 	return tx.ExecContext(ctx, pruneAbsentPostureByWatermarkSQL,
@@ -241,7 +241,7 @@ func normalizePostureRows(scopeID, generationID string, in []PostureRow) ([]Post
 	byKey := make(map[postureKey]PostureRow, len(in))
 	for i, r := range in {
 		r.ScopeID = scopeID
-		r.GenerationID = generationID
+		r.GenerationID = rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID).GenerationID
 		r.Provider = strings.TrimSpace(r.Provider)
 		r.SourceService = strings.TrimSpace(r.SourceService)
 		r.AccountID = strings.TrimSpace(r.AccountID)
@@ -257,10 +257,10 @@ func normalizePostureRows(scopeID, generationID string, in []PostureRow) ([]Post
 		}
 		r.ObservedAt = r.ObservedAt.UTC()
 		key := postureKey{r.Provider, r.SourceService, r.AccountID, r.Region, r.ResourceType, r.ResourceID}
-		if prev, ok := byKey[key]; ok {
-			if prev.FencingToken > r.FencingToken || (prev.FencingToken == r.FencingToken && prev.ObservedAt.After(r.ObservedAt)) {
-				continue
-			}
+		if prev, ok := byKey[key]; ok && !fenceWinsOrEqual(
+			rowFence(r.GenerationID, r.FencingToken, r.ObservedAt, generationID),
+			rowFence(prev.GenerationID, prev.FencingToken, prev.ObservedAt, generationID)) {
+			continue
 		}
 		byKey[key] = r
 	}

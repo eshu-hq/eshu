@@ -25,7 +25,10 @@ const (
 
 // Asset is one allowlisted current-state row in observability_assets_current.
 type Asset struct {
-	AssetID           string
+	AssetID string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID      string
 	FencingToken      int64
 	AssetKind         string
 	Provider          string
@@ -52,7 +55,10 @@ type Asset struct {
 
 // Deletion is one tombstoned asset to remove under the fencing rule.
 type Deletion struct {
-	AssetID      string
+	AssetID string
+	// GenerationID is the generation that produced this row's fact;
+	// empty means the write's generation.
+	GenerationID string
 	FencingToken int64
 	ObservedAt   time.Time
 }

@@ -19,7 +19,7 @@ Persists and queries six indexed Postgres read models introduced by migration
 ## Ownership boundary
 
 Owns transactional SQL persistence, deduplication, deterministic batch
-ordering, monotonic `(fencing_token, observed_at)` fencing, complete-generation
+ordering, generation-aware fencing, complete-generation
 stale-row pruning, bounded reads, and account environment classification for
 these six tables. Decoding fact payloads and invoking these stores belong to
 reducer packages; HTTP/MCP response formatting belongs to query/API/MCP
@@ -70,9 +70,9 @@ structured completion logs from `WriteResult`.
 - Uses `pg_advisory_xact_lock(hashtextextended('<table_key>|' || $1, 0))`
   (never `md5()`) so concurrent writers for one scope serialize without
   deadlock.
-- Current-state upserts and complete-generation prunes enforce monotonic
-  `(fencing_token, observed_at)` ordering so late retries never regress newer
-  state.
+- Current-state upserts and complete-generation prunes enforce generation-aware fencing: within one generation the higher `fencing_token` wins, then `observed_at`; across generations the later `observed_at` wins, then `fencing_token`, then `generation_id` (bytewise),
+  so late retries never regress newer state and a newer generation on its
+  first lease outranks an older generation that retried.
 - Only complete generations prune absent rows; partial generations stay
   additive.
 - `FindingGenerationWrite.PruneSourceServices` limits a complete finding prune

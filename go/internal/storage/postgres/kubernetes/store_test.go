@@ -213,8 +213,8 @@ func TestReplaceClusterGenerationPrunesOnlyWhenComplete(t *testing.T) {
 		t.Fatalf("last statement = %q, want prune", prune)
 	}
 	args := fake.execArgs[len(fake.execArgs)-1]
-	if args[0] != "scope-1" || args[1] != "cluster-a" || args[3] != int64(7) {
-		t.Fatalf("prune args = %v, want scope-1 cluster-a ... token 7", args)
+	if args[0] != "scope-1" || args[1] != "cluster-a" || args[3] != "gen-2" || args[4] != int64(7) {
+		t.Fatalf("prune args = %v, want scope-1 cluster-a ... gen-2 token 7", args)
 	}
 	if result.Pruned != 3 || result.PruneStatus != PruneStatusApplied {
 		t.Fatalf("result = %+v, want pruned=3 applied", result)
@@ -246,8 +246,8 @@ func TestReplaceClusterGenerationEmptyCompleteUsesGenerationWatermark(t *testing
 		t.Fatalf("result = %+v, want prune applied from generation watermark", result)
 	}
 	args := found.execArgs[len(found.execArgs)-1]
-	if got, _ := args[4].(time.Time); !got.Equal(found.watermark[0]) {
-		t.Fatalf("prune watermark = %v, want %v", args[4], found.watermark[0])
+	if got, _ := args[5].(time.Time); !got.Equal(found.watermark[0]) {
+		t.Fatalf("prune watermark = %v, want %v", args[5], found.watermark[0])
 	}
 }
 
@@ -270,7 +270,7 @@ func TestReplaceClusterGenerationDeduplicatesKeepingNewest(t *testing.T) {
 	t.Parallel()
 	older := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC)
 	newer := older.Add(time.Minute)
-	ordered, err := normalizeObjects("cluster-a", []Object{
+	ordered, err := normalizeObjects("cluster-a", "gen-1", []Object{
 		{ClusterID: "cluster-a", ObjectID: "obj", Name: "old", ObservedAt: older},
 		{ClusterID: "cluster-a", ObjectID: "obj", Name: "new", ObservedAt: newer},
 		{ClusterID: "cluster-a", ObjectID: "obj", Name: "low-token", FencingToken: -1, ObservedAt: newer.Add(time.Hour)},

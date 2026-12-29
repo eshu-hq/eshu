@@ -130,6 +130,8 @@ func TestPagerDutyEntitiesStoreLiveRoundTripReplayAndPrune(t *testing.T) {
 		t.Fatalf("stale result = %+v, want Superseded=true", staleRes)
 	}
 
+	t.Run("generation_aware_fencing", func(t *testing.T) { runPagerDutyGenerationFenceLive(ctx, t, db) })
+
 	// Scope retirement cascades both tables.
 	mustExecPDSQL(ctx, t, db, "delete scope", `DELETE FROM ingestion_scopes WHERE scope_id = $1`, scopeID)
 	var entCount, incCount int

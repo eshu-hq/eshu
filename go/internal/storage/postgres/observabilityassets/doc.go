@@ -10,9 +10,11 @@
 // [Store.ReplaceScopeGeneration] applies one committed scope generation in a
 // single transaction under a per-scope advisory lock keyed via
 // hashtextextended: it checks that the generation has not been superseded,
-// upserts rows in 500-row UNNEST batches guarded monotonically by
-// (fencing_token, observed_at), removes tombstoned rows under the same fence,
-// and prunes absent rows only for complete generations.
+// upserts rows in 500-row UNNEST batches guarded by the generation-aware
+// fence (within one generation: fencing_token, then observed_at; across
+// generations: observed_at, then fencing_token, then generation_id
+// bytewise), removes tombstoned rows under the same fence, and prunes
+// absent rows only for complete generations.
 //
 // [Store.ProbeScope] is the #12436 zero-refresh probe: one statement with a
 // bounded EXISTS on a scope_id-leading index plus the scope's

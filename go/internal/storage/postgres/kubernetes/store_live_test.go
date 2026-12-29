@@ -105,6 +105,8 @@ func TestKubernetesObjectsStoreLiveRoundTripAndFencing(t *testing.T) {
 	if fmt.Sprint(before["a"]) != fmt.Sprint(after["a"]) {
 		t.Fatalf("replay changed row a: before=%+v after=%+v", before["a"], after["a"])
 	}
+
+	t.Run("generation_aware_fencing", func(t *testing.T) { runKubernetesGenerationFenceLive(ctx, t, db) })
 }
 
 func TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes(t *testing.T) {
@@ -197,6 +199,8 @@ func TestKubernetesObjectsStoreLiveTombstonesHonorFencing(t *testing.T) {
 	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"b"}) {
 		t.Fatalf("rows after tombstones = %v, want [b]", keys)
 	}
+
+	t.Run("generation_aware_fencing", func(t *testing.T) { runKubernetesTombstoneGenerationFenceLive(ctx, t, db) })
 }
 
 func TestKubernetesObjectsStoreLiveScopeDeleteCascades(t *testing.T) {
@@ -304,7 +308,7 @@ SELECT object_id FROM kubernetes_live_objects_current WHERE image_refs @> ARRAY[
 	}
 	defer func() { _ = tx.Rollback() }()
 	plan = explainK8sJSON(ctx, t, tx, "prune", pgkubernetes.PruneAbsentObjectsSQL,
-		"scope-1", "cluster-1", "{obj-00001,obj-00002}", int64(0), t1.Add(time.Second))
+		"scope-1", "cluster-1", "{obj-00001,obj-00002}", "gen-1", int64(0), t1.Add(time.Second))
 	assertNoSeqScan(t, "prune", plan)
 	assertUsesIndex(t, "prune", plan, "kubernetes_live_objects_current_scope_idx", "kubernetes_live_objects_current_pkey")
 	plan = explainK8sJSON(ctx, t, tx, "prune_watermark_only", pgkubernetes.PruneAbsentObjectsByWatermarkSQL,

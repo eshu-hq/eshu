@@ -165,7 +165,7 @@ func TestFindingStoreBindsPruneSourceServices(t *testing.T) {
 		for _, token := range []bool{true, false} {
 			statement, position, fence := pruneAbsentFindingsByWatermarkSQL, 6, "watermark"
 			if token {
-				statement, position, fence = pruneAbsentFindingsSQL, 7, "token"
+				statement, position, fence = pruneAbsentFindingsSQL, 8, "token"
 			}
 			t.Run(tt.name+" by "+fence, func(t *testing.T) {
 				t.Parallel()
