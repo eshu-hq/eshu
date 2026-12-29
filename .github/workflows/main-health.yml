@@ -7,9 +7,9 @@ name: Main Health
 # 15 minutes (and on manual dispatch), keeps exactly one pinned
 # `main is red @<sha>` issue in step with the verdict, posts a `main-health`
 # commit status, and closes the issue when main is green. Only jobs the registry
-# marks blocking make main red; advisory failures are listed. The scheduled
-# `Required Gates` ruleset verification (verify-live-ruleset) routes into the
-# same issue.
+# marks blocking make main red; advisory failures are listed. The
+# `Required Gates` ruleset verification (verify-live-ruleset, scheduled or
+# manually dispatched on main) routes into the same issue.
 #
 # Like required-gates.yml this is a trusted publisher: schedule and manual
 # dispatch always run the default-branch version, check out only the default
@@ -19,8 +19,8 @@ name: Main Health
 # list: scripts/lib/main-health-policy.sh reads it directly
 # (`main-health.sh --print-required`), and that test fails when the list drifts.
 # `Required Gates` itself is deliberately NOT in MAIN_HEALTH_WORKFLOWS: its
-# scheduled ruleset verification (cron 17 */6) is read on every 15-minute
-# evaluation instead.
+# ruleset verification (cron 17 */6 or workflow_dispatch on main) is read on
+# every 15-minute evaluation instead.
 #
 # Reading the result: this job succeeds whenever the evaluation completed,
 # red main or not, so the watcher never adds a red row of its own to main.

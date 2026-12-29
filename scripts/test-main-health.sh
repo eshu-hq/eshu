@@ -195,7 +195,7 @@ for concl in startup_failure timed_out cancelled; do
 	ruleset_run "${concl}"
 	run_watcher
 	check "P2-1: ruleset verification ${concl} with green CI: red" "$(ok out_has 'state=red.*ruleset_red=true')"
-	check "P2-1: ruleset ${concl}: the issue names the conclusion" "$(ok rg -qF "verify-live-ruleset** (scheduled \`Required Gates\`, conclusion \`${concl}\`" "${case_dir}/last-body.txt")"
+	check "P2-1: ruleset ${concl}: the issue names the conclusion" "$(ok rg -qF "verify-live-ruleset** (schedule \`Required Gates\`, conclusion \`${concl}\`" "${case_dir}/last-body.txt")"
 done
 new_case ruleset-none "${NEXT}"
 green_runs
@@ -251,15 +251,14 @@ wr_files="$(repo_root="${repo_root}" watcher_yml="${repo_root}/.github/workflows
 	bash -c '. "${repo_root}/scripts/lib/main-health-policy.sh"; workflow_run_files' 2>/dev/null || true)"
 check "real repo: workflow_run files include security-scan.yml" "$(printf '%s\n' "${wr_files}" | rg -qx 'security-scan.yml' && echo 0 || echo 1)"
 
-# 20. F1: the ruleset probe asks for one bounded page (10 runs) in one request
-#     (the paginated per_page=1 probe walked the whole history: 208 calls,
-#     57 s live), and a whole evaluation makes a bounded number of gh calls.
+# 20. F1: the ruleset probe asks for bounded pages (10 runs per allowlisted
+#     event; never paginated), and a whole evaluation makes bounded gh calls.
 new_case f1-bounded "${TIP}"
 green_runs
 run_watcher
-check "F1: ruleset probe asks for one bounded page (10 runs) in one request" "$(ok called '^api repos/eshu-hq/eshu/actions/workflows/required-gates.yml/runs\?.*per_page=10')"
+check "F1: ruleset probe asks for bounded pages (10 runs)" "$(ok called '^api repos/eshu-hq/eshu/actions/workflows/required-gates.yml/runs\?.*per_page=10')"
 check "F1: ruleset probe is never paginated" "$(ok not_called '--paginate.*required-gates.yml/runs')"
-check "F1: a green evaluation makes at most 8 gh calls" "$([ "$(wc -l <"${case_dir}/calls.log" | tr -d ' ')" -le 8 ] && echo 0 || echo 1)"
+check "F1: a green evaluation makes at most 9 gh calls" "$([ "$(wc -l <"${case_dir}/calls.log" | tr -d ' ')" -le 9 ] && echo 0 || echo 1)"
 check "P3-2: the status probe is one read of the combined status" "$(ok called "^api repos/eshu-hq/eshu/commits/${TIP}/status$")"
 check "P3-2: the per-status listing is never walked" "$(ok not_called 'commits/[0-9a-f]+/statuses')"
 

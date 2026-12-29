@@ -43,6 +43,7 @@ if [[ "${method}" != "GET" || "${path}" == graphql ]]; then
 	echo '{"number":99,"node_id":"N99","html_url":"https://github.example/eshu-hq/eshu/issues/99"}'
 	exit 0
 fi
+[[ -f "${FIXTURES}/read-fails" ]] && rg -qxF -- "${path}" "${FIXTURES}/read-fails" && exit 1
 case "${path}" in
 repos/*/commits/main) serve tip.json ;;
 repos/*/commits/*/status) jq '{state: "pending", statuses: .}' "${FIXTURES}/statuses.json" ;;
