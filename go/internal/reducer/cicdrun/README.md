@@ -157,6 +157,15 @@ identical.
   retained runs with the recomputed environment under each run fact's own
   fence. Its error fails the intent; its quarantine is deduplicated with the
   handler's.
+- **The declared environment skips blank observations.** A run carries one
+  `ci.environment_observation` per job, and jobs with no environment gate
+  report an empty name. `classifyCICDDeclaredEnvironment` takes the first
+  observation (load order: `observed_at`, `fact_id`) whose name
+  canonicalizes to non-empty and attributes that observation's fact ID. When
+  none resolves, `Environment` and `EnvironmentEvidence` both stay empty:
+  `declared` is never stamped beside a blank name. The deploy-event
+  path has the same guard, and the read-model projector already skipped
+  blank names.
 - **The cross-scope readiness signal is sampled BEFORE the cross-scope load,
   never after.** `Handle` calls `crossscope.CheckProducerReadinessBeforeLoad`
   with `readinessSampledAt` taken before `loadActiveCICDRunCorrelationFacts`

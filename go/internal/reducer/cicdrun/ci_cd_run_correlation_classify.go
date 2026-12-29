@@ -49,9 +49,9 @@ func classifyCICDRunEvidence(ev *cicdRunEvidence, imageIndex map[string][]cicdIm
 		decision.Environment = env
 		decision.EnvironmentEvidence = reducercontract.CICDRunCorrelationEnvironmentEvidenceDeployEvent
 		decision.EvidenceFactIDs = append(decision.EvidenceFactIDs, factID)
-	} else if len(ev.environmentsDecoded) > 0 {
-		decision.Environment = environment.Canonical(TrimmedCICDPtr(ev.environmentsDecoded[0].Environment))
-		decision.EvidenceFactIDs = append(decision.EvidenceFactIDs, ev.environments[0].FactID)
+	} else if env, factID, ok := classifyCICDDeclaredEnvironment(ev); ok {
+		decision.Environment = env
+		decision.EvidenceFactIDs = append(decision.EvidenceFactIDs, factID)
 		decision.EnvironmentEvidence = reducercontract.CICDRunCorrelationEnvironmentEvidenceDeclared
 	}
 	for _, trigger := range ev.triggers {
@@ -165,4 +165,32 @@ func defaultCICDRunAttempt(attempt string) string {
 		return "1"
 	}
 	return strings.TrimSpace(attempt)
+}
+
+// classifyCICDDeclaredEnvironment returns the first declared
+// ci.environment_observation whose environment canonicalizes to a non-empty
+// name, with that observation's own fact ID. ok is false when no observation
+// names an environment.
+//
+// A run carries one observation per job, and a build or test job with no
+// environment gate reports an empty environment. Taking the first observation
+// unconditionally let such a job mask the deploy job's real environment and
+// stamped environment_evidence=declared beside an empty name (#13512), which
+// claims a provenance the run does not have. The deploy-event path applies the
+// same non-empty guard (classifyCICDDeploymentEventEnvironment).
+//
+// "First" is load order, which the fact loader fixes as observed_at ASC,
+// fact_id ASC, so the choice stays deterministic across retries.
+func classifyCICDDeclaredEnvironment(ev *cicdRunEvidence) (env string, factID string, ok bool) {
+	for i, observation := range ev.environmentsDecoded {
+		canonical := environment.Canonical(TrimmedCICDPtr(observation.Environment))
+		if canonical == "" {
+			continue
+		}
+		if i < len(ev.environments) {
+			factID = ev.environments[i].FactID
+		}
+		return canonical, factID, true
+	}
+	return "", "", false
 }
