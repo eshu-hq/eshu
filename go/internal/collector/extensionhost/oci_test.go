@@ -30,7 +30,7 @@ func TestOCIRunnerCommandArgsIsDigestPinnedAndIsolated(t *testing.T) {
 	t.Parallel()
 
 	runner := OCIRunner{ImageRef: ociTestDigest, Env: []string{"SCORECARD_TOKEN=x"}}
-	args, err := runner.commandArgs()
+	args, err := runner.commandArgs(context.Background())
 	if err != nil {
 		t.Fatalf("commandArgs() error = %v, want nil", err)
 	}
@@ -64,7 +64,7 @@ func TestOCIRunnerCommandArgsRejectsUnpinnedImage(t *testing.T) {
 		"ghcr.io/eshu-hq/examples/scorecard-collector@sha256:short",
 	} {
 		runner := OCIRunner{ImageRef: image}
-		if _, err := runner.commandArgs(); err == nil {
+		if _, err := runner.commandArgs(context.Background()); err == nil {
 			t.Fatalf("commandArgs(%q) error = nil, want digest-pin rejection", image)
 		}
 	}

@@ -70,7 +70,7 @@ type OCIRunner struct {
 
 // RunCollector launches the digest-pinned artifact and decodes one SDK result.
 func (r OCIRunner) RunCollector(ctx context.Context, request Request) (sdkcollector.Result, error) {
-	args, err := r.commandArgsWithContext(ctx)
+	args, err := r.commandArgs(ctx)
 	if err != nil {
 		return sdkcollector.Result{}, err
 	}
@@ -102,7 +102,7 @@ func (r OCIRunner) RunCollector(ctx context.Context, request Request) (sdkcollec
 // result with its optional v1alpha3 page continuation. Legacy single-shot
 // output decodes with a nil page.
 func (r OCIRunner) RunPagedCollector(ctx context.Context, request Request) (CallResult, error) {
-	args, err := r.commandArgsWithContext(ctx)
+	args, err := r.commandArgs(ctx)
 	if err != nil {
 		return CallResult{}, err
 	}
@@ -140,11 +140,7 @@ func (r OCIRunner) runtime() string {
 // commandArgs builds the digest-pinned, isolated `run` argument vector. It
 // rejects any image reference that is not digest-pinned so a component can
 // never be launched from a mutable tag.
-func (r OCIRunner) commandArgs() ([]string, error) {
-	return r.commandArgsWithContext(context.Background())
-}
-
-func (r OCIRunner) commandArgsWithContext(ctx context.Context) ([]string, error) {
+func (r OCIRunner) commandArgs(ctx context.Context) ([]string, error) {
 	image := strings.TrimSpace(r.ImageRef)
 	if image == "" {
 		return nil, fmt.Errorf("%w: oci image reference is required", ErrRunnerConfig)
