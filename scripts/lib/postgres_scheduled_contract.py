@@ -242,7 +242,7 @@ PR_PATHS = {
     "go/go.mod",
     "go/go.sum",
     "go/internal/storage/postgres/schema*.go",
-    # Covers migrations 001/002/003/136 loaded by the freshness scale fixture (#12593).
+    # Covers 001_baseline.sql (secondary indexes and non-changed_since triggers dropped) + 7127 fixture (#12593).
     "go/internal/storage/postgres/migrations/**",
     "go/internal/storage/postgres/active_fact_reads.go",
     "go/internal/storage/postgres/alert_reconciliation_keys.go",

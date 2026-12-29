@@ -3,6 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 """Focused unit checks for scripts/lib/postgres_scheduled_workflow.py."""
 
+import ast
 import pathlib
 import re
 import sys
@@ -323,6 +324,31 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         moved = step.replace(block, "", 1).replace(build, build + block, 1)
         with self.assertRaisesRegex(ValueError, "command body for freshness_links_scale"):
             self._verify_freshness_scale(moved)
+
+    def test_freshness_scale_driver_drop_preamble_matches_workflow(self) -> None:
+        # Pin the local scale driver's DROP DO block against the CI workflow
+        # preamble so local and CI scale runs always measure the same store shape.
+        driver_path = (
+            ROOT / "go" / "internal" / "storage" / "postgres" / "freshness"
+            / "links" / "testdata" / "7127-link-writer-scale.py"
+        )
+        tree = ast.parse(driver_path.read_text(encoding="utf-8"), filename=str(driver_path))
+        driver_sql = None
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "DROP_FACT_RECORDS_SECONDARY_INDEXES_AND_TRIGGERS_SQL":
+                        driver_sql = ast.literal_eval(node.value)
+        self.assertIsNotNone(driver_sql, "driver DROP SQL constant missing")
+        drop_lines = [line for line in WORKFLOW.FRESHNESS_SCALE_PREAMBLE if "DO $do$" in line]
+        self.assertEqual(len(drop_lines), 1, "expected exactly one DROP DO line in FRESHNESS_SCALE_PREAMBLE")
+        match = re.search(r"-c '(DO \$do\$ .*? END \$do\$;)'", drop_lines[0])
+        self.assertIsNotNone(match, "failed to extract DROP DO SQL from FRESHNESS_SCALE_PREAMBLE")
+        def norm(s: str) -> str:
+            return " ".join(s.split())
+        self.assertEqual(norm(driver_sql), norm(match.group(1)))
+        # Planted drift must fail the normalized equality check.
+        self.assertNotEqual(norm(driver_sql.replace("DROP TRIGGER", "DROP INDEX", 1)), norm(match.group(1)))
 
     def test_partition_backfill_steps_retired_from_bulk_leg(self) -> None:
         steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
