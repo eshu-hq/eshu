@@ -24,15 +24,28 @@ import (
 // a written reason that the recorded values genuinely span 0..10000 seconds.
 var defaultBucketSecondsAllowlist = map[string]string{}
 
+// dynamicHistogramCallsiteAllowlist names the exact module-relative
+// "<slash-path>#<func>" callsites allowed to register a dynamic-name histogram
+// with explicit runtime bounds. Every other dynamic-name registration fails
+// closed because an empty bounds slice passed via WithExplicitBucketBoundaries
+// falls back to OTEL's millisecond-scaled default buckets at runtime.
+var dynamicHistogramCallsiteAllowlist = map[string]string{
+	"internal/collector/extensionhost/telemetry_replay.go#admitHistogram": "replays validated satellite HistogramDelta instruments; replayHistogram enforces len(h.Bounds) > 0 for *_seconds metrics at runtime before calling admitHistogram",
+}
+
 // histogramRegistration is one meter.Float64Histogram or meter.Int64Histogram call found in source.
 type histogramRegistration struct {
 	Name          string
 	File          string
+	Func          string
 	Line          int
 	HasBoundaries bool
-	// Unresolved is set when the instrument name is not a string literal or a
-	// package-level string constant, or when the options arrive as a spread
-	// slice; the guard cannot prove the boundaries in either case.
+	// DynamicName is true when the instrument name is not a string literal or
+	// a package-level string constant of the same package.
+	DynamicName bool
+	// SpreadOptions is true when options arrive as a spread slice (opts...).
+	SpreadOptions bool
+	// Unresolved is set when the scanner cannot prove the boundaries statically.
 	Unresolved string
 }
 
@@ -42,36 +55,53 @@ type histogramRegistration struct {
 // their values; see evalStringExpr for what folds.
 func scanHistogramRegistrations(fset *token.FileSet, file *ast.File, consts map[string]string) []histogramRegistration {
 	var out []histogramRegistration
-	ast.Inspect(file, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || (sel.Sel.Name != "Float64Histogram" && sel.Sel.Name != "Int64Histogram") || len(call.Args) == 0 {
-			return true
-		}
-		pos := fset.Position(call.Pos())
-		reg := histogramRegistration{File: pos.Filename, Line: pos.Line}
-		reg.Name = evalStringExpr(call.Args[0], file, consts)
-		for _, opt := range call.Args[1:] {
-			c, ok := opt.(*ast.CallExpr)
+	inspectNode := func(root ast.Node, funcName string) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
 			if !ok {
-				continue
+				return true
 			}
-			if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "WithExplicitBucketBoundaries" && len(c.Args) > 0 {
-				reg.HasBoundaries = true
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || (sel.Sel.Name != "Float64Histogram" && sel.Sel.Name != "Int64Histogram") || len(call.Args) == 0 {
+				return true
 			}
+			pos := fset.Position(call.Pos())
+			reg := histogramRegistration{
+				File: filepath.ToSlash(pos.Filename),
+				Func: funcName,
+				Line: pos.Line,
+			}
+			reg.Name = evalStringExpr(call.Args[0], file, consts)
+			for _, opt := range call.Args[1:] {
+				c, ok := opt.(*ast.CallExpr)
+				if !ok {
+					continue
+				}
+				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "WithExplicitBucketBoundaries" && len(c.Args) > 0 {
+					reg.HasBoundaries = true
+				}
+			}
+			if reg.Name == "" {
+				reg.DynamicName = true
+				reg.Unresolved = "instrument name is not a string literal or a package-level string constant of the same package (a parameter, local, or imported constant does not fold); register with a literal name"
+			}
+			if call.Ellipsis.IsValid() {
+				reg.SpreadOptions = true
+				reg.Unresolved = "options passed as a spread slice; boundaries not provable"
+			}
+			out = append(out, reg)
+			return true
+		})
+	}
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			if fn.Body != nil {
+				inspectNode(fn.Body, fn.Name.Name)
+			}
+			continue
 		}
-		if reg.Name == "" && !reg.HasBoundaries {
-			reg.Unresolved = "instrument name is not a string literal or a package-level string constant of the same package (a parameter, local, or imported constant does not fold); register with a literal name"
-		}
-		if call.Ellipsis.IsValid() {
-			reg.Unresolved = "options passed as a spread slice; boundaries not provable"
-		}
-		out = append(out, reg)
-		return true
-	})
+		inspectNode(decl, "")
+	}
 	return out
 }
 
@@ -136,12 +166,19 @@ func collectStringConsts(file *ast.File, consts map[string]string) {
 
 // defaultBucketSecondsViolations returns one message per _seconds histogram
 // registered without explicit boundaries and not allowlisted, plus one per
-// registration the scanner cannot resolve.
-func defaultBucketSecondsViolations(regs []histogramRegistration, allow map[string]string) []string {
+// registration the scanner cannot resolve (unless explicitly allowlisted by
+// exact file#func callsite with explicit runtime bucket boundaries).
+func defaultBucketSecondsViolations(regs []histogramRegistration, allow, dynamicAllow map[string]string) []string {
 	var out []string
 	for _, r := range regs {
 		loc := r.File + ":" + strconv.Itoa(r.Line)
 		if r.Unresolved != "" {
+			if r.DynamicName && !r.SpreadOptions && r.HasBoundaries && r.Func != "" {
+				callsite := filepath.ToSlash(r.File) + "#" + r.Func
+				if strings.TrimSpace(dynamicAllow[callsite]) != "" {
+					continue
+				}
+			}
 			out = append(out, loc+": cannot audit histogram registration: "+r.Unresolved)
 			continue
 		}
@@ -181,7 +218,11 @@ func scanModuleHistograms(t *testing.T, root string) []histogramRegistration {
 		if err != nil {
 			return err
 		}
-		file, err := parser.ParseFile(fset, path, src, 0)
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		file, err := parser.ParseFile(fset, filepath.ToSlash(rel), src, 0)
 		if err != nil {
 			return err
 		}
@@ -230,7 +271,7 @@ func TestSecondsHistogramsHaveExplicitBuckets(t *testing.T) {
 	if len(regs) < 50 {
 		t.Fatalf("scanner found only %d histogram registrations; module walk is broken", len(regs))
 	}
-	for _, v := range defaultBucketSecondsViolations(regs, defaultBucketSecondsAllowlist) {
+	for _, v := range defaultBucketSecondsViolations(regs, defaultBucketSecondsAllowlist, dynamicHistogramCallsiteAllowlist) {
 		t.Error(v)
 	}
 }
@@ -262,7 +303,7 @@ func register(meter metric.Meter) {
 	}
 	regs := scanParsedFiles(fset, []*ast.File{file})
 	allow := map[string]string{"eshu_dp_seeded_allowed_seconds": "values genuinely span hours"}
-	got := strings.Join(defaultBucketSecondsViolations(regs, allow), "\n")
+	got := strings.Join(defaultBucketSecondsViolations(regs, allow, nil), "\n")
 
 	for _, want := range []string{"eshu_dp_seeded_default_seconds", "eshu_dp_seeded_const_seconds", "eshu_dp_seeded_int_default_seconds", "cannot audit histogram registration"} {
 		if !strings.Contains(got, want) {
@@ -356,7 +397,12 @@ func register(meter metric.Meter) {
 
 import "go.opentelemetry.io/otel/metric"
 
-func registerDynamic(meter metric.Meter, name string, bounds []float64) {
+func registerDynamicEmptySlice(meter metric.Meter, name string) {
+	var empty []float64
+	meter.Float64Histogram(name, metric.WithExplicitBucketBoundaries(empty...))
+}
+
+func allowedDynamic(meter metric.Meter, name string, bounds []float64) {
 	meter.Float64Histogram(name, metric.WithExplicitBucketBoundaries(bounds...))
 }
 `,
@@ -370,10 +416,19 @@ func registerDynamic(meter metric.Meter, name string, bounds []float64) {
 		}
 		files = append(files, f)
 	}
-	got := defaultBucketSecondsViolations(scanParsedFiles(fset, files), nil)
+	dynamicAllow := map[string]string{
+		"pkg/replay/replay.go#allowedDynamic": "enforces non-empty runtime bounds before calling",
+	}
+	got := defaultBucketSecondsViolations(scanParsedFiles(fset, files), nil, dynamicAllow)
 	joined := strings.Join(got, "\n")
 
-	wantUnresolved := []string{"pkg/wrapper/wrapper.go:6", "pkg/user/user.go:9", "pkg/user/user.go:10", "pkg/local/local.go:8"}
+	wantUnresolved := []string{
+		"pkg/wrapper/wrapper.go:6",
+		"pkg/user/user.go:9",
+		"pkg/user/user.go:10",
+		"pkg/local/local.go:8",
+		"pkg/replay/replay.go:7",
+	}
 	for _, loc := range wantUnresolved {
 		if !strings.Contains(joined, loc+": cannot audit histogram registration") {
 			t.Errorf("%s should be unresolved (fail closed); violations:\n%s", loc, joined)
@@ -388,7 +443,7 @@ func registerDynamic(meter metric.Meter, name string, bounds []float64) {
 			t.Errorf("missing violation %q; violations:\n%s", want, joined)
 		}
 	}
-	if strings.Contains(joined, "pkg/replay/replay.go") {
-		t.Errorf("dynamic histogram with explicit WithExplicitBucketBoundaries should pass; violations:\n%s", joined)
+	if strings.Contains(joined, "pkg/replay/replay.go:11") {
+		t.Errorf("exact allowlisted dynamic callsite should pass; violations:\n%s", joined)
 	}
 }

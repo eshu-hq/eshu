@@ -216,3 +216,22 @@ func TestTelemetryCoverageDetectsRegistryDriftWhenSpecsPresent(t *testing.T) {
 		t.Fatalf("drifted stderr missing registry path:\n%s", gateStderr)
 	}
 }
+
+func TestCollectMetricRegistryReturnsWalkAndReadErrors(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("chmod 000 does not restrict root reads")
+	}
+
+	dir := initRegistryFixtureRepo(t)
+	unreadableFile := filepath.Join(dir, "go/internal/telemetry/unreadable.go")
+	writeTestFile(t, unreadableFile, "package telemetry\n")
+	if err := os.Chmod(unreadableFile, 0o000); err != nil {
+		t.Fatalf("chmod unreadable file: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unreadableFile, 0o600) })
+
+	if _, err := CollectMetricRegistry(dir); err == nil {
+		t.Fatal("CollectMetricRegistry() error = nil on unreadable .go file, want non-nil error")
+	}
+}

@@ -264,6 +264,7 @@
     "eshu_dp_entity_context_resolution_total",
     "eshu_dp_evidence_facts_discovered_total",
     "eshu_dp_extension_execution_aborts_total",
+    "eshu_dp_extensionhost_collector_telemetry_drops_total",
     "eshu_dp_fact_emit_duration_seconds",
     "eshu_dp_fact_id_scope_conflicts_total",
     "eshu_dp_facts_committed_total",

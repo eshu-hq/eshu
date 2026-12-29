@@ -7,7 +7,6 @@ import (
 	"context"
 	"strings"
 
-	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -69,16 +68,34 @@ func envKeySet(entries []string) map[string]struct{} {
 	return keys
 }
 
+func scrubbedKeySet(scrub []string) map[string]struct{} {
+	if len(scrub) == 0 {
+		return nil
+	}
+	keys := make(map[string]struct{}, len(scrub))
+	for _, name := range scrub {
+		if trimmed := strings.TrimSpace(name); trimmed != "" {
+			keys[trimmed] = struct{}{}
+		}
+	}
+	return keys
+}
+
 // buildProcessEnv constructs the child environment for ProcessRunner.
 // Precedence:
-//  1. ScrubEnv always removes matching names from inherited host environ.
+//  1. ScrubEnv always removes matching names from inherited host environ and
+//     also suppresses host-injected TRACEPARENT/TRACESTATE when explicitly named.
 //  2. Non-allowlisted inherited OTEL_EXPORTER_OTLP_* vars (such as *_HEADERS)
 //     are withheld so host OTLP credentials never leak into satellites.
-//  3. Active W3C TRACEPARENT (and TRACESTATE when non-empty) from ctx replace
-//     any inherited trace variables across all SDK protocol versions.
-//  4. Explicit runner Env entries always win over inherited and injected values.
+//  3. Inherited TRACEPARENT and TRACESTATE are always stripped so stale ambient
+//     host trace vars never leak into untraced children; when ctx carries a
+//     valid span, active W3C TRACEPARENT (and TRACESTATE when non-empty) are
+//     injected across all SDK protocol versions unless suppressed by ScrubEnv.
+//  4. Explicit runner Env entries always win over inherited, scrubbed, and
+//     injected values.
 func buildProcessEnv(ctx context.Context, environ, scrub, explicit []string) []string {
 	base := scrubbedEnviron(environ, scrub)
+	scrubKeys := scrubbedKeySet(scrub)
 	explicitKeys := envKeySet(explicit)
 	tc := sdkotel.InjectTraceContext(ctx)
 
@@ -89,7 +106,7 @@ func buildProcessEnv(ctx context.Context, environ, scrub, explicit []string) []s
 			if strings.HasPrefix(name, otlpEnvPrefix) && !isAllowedOTLPEnvVar(name) {
 				continue
 			}
-			if tc != nil && (name == envTraceparent || name == envTracestate) {
+			if name == envTraceparent || name == envTracestate {
 				continue
 			}
 			if _, overridden := explicitKeys[name]; overridden {
@@ -100,12 +117,16 @@ func buildProcessEnv(ctx context.Context, environ, scrub, explicit []string) []s
 	}
 
 	if tc != nil {
-		if _, overridden := explicitKeys[envTraceparent]; !overridden {
-			kept = append(kept, envTraceparent+"="+tc.Traceparent)
+		if _, scrubbed := scrubKeys[envTraceparent]; !scrubbed {
+			if _, overridden := explicitKeys[envTraceparent]; !overridden {
+				kept = append(kept, envTraceparent+"="+tc.Traceparent)
+			}
 		}
 		if tc.Tracestate != "" {
-			if _, overridden := explicitKeys[envTracestate]; !overridden {
-				kept = append(kept, envTracestate+"="+tc.Tracestate)
+			if _, scrubbed := scrubKeys[envTracestate]; !scrubbed {
+				if _, overridden := explicitKeys[envTracestate]; !overridden {
+					kept = append(kept, envTracestate+"="+tc.Tracestate)
+				}
 			}
 		}
 	}
@@ -150,29 +171,6 @@ func buildOCIEnvArgs(ctx context.Context, getenv func(string) string, explicit [
 		}
 	}
 	return args
-}
-
-// protocolSupportsWireTraceContext reports whether the collector SDK wire
-// protocol admits Request.TraceContext. Legacy v1alpha1 and v1alpha2 decoders
-// use DisallowUnknownFields() and reject unknown top-level keys; those
-// collectors receive W3C trace context solely via TRACEPARENT/TRACESTATE env.
-func protocolSupportsWireTraceContext(protocolVersion string) bool {
-	return protocolVersion == sdkcollector.ProtocolVersionV1Alpha3 ||
-		protocolVersion == sdkcollector.ProtocolVersionV1Alpha4
-}
-
-// injectRequestTraceContext populates request.TraceContext from ctx only when
-// the negotiated protocol admits the field; on legacy protocols it clears the
-// field so wire JSON stays strictly backward compatible.
-func injectRequestTraceContext(ctx context.Context, request *Request) {
-	if request == nil {
-		return
-	}
-	if !protocolSupportsWireTraceContext(request.ProtocolVersion) {
-		request.TraceContext = nil
-		return
-	}
-	request.TraceContext = sdkotel.InjectTraceContext(ctx)
 }
 
 func (s *Source) startRunClaimSpan(ctx context.Context, request Request) (context.Context, trace.Span) {

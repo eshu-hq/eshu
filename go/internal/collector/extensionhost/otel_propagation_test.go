@@ -4,6 +4,7 @@
 package extensionhost
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
+	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 	"go.opentelemetry.io/otel/codes"
@@ -22,6 +24,18 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 )
+
+// preV050StrictRequest mirrors the eshu-sdk/collector <= v0.4.1 wire Request
+// shape (no trace_context field). Decoding with DisallowUnknownFields proves
+// wire JSON emitted by extensionhost stays 100% compatible with pre-v0.5.0
+// satellites across every protocol version.
+type preV050StrictRequest struct {
+	ProtocolVersion string                `json:"protocol_version"`
+	Claim           sdkcollector.Claim    `json:"claim"`
+	Contract        sdkcollector.Contract `json:"contract"`
+	Config          map[string]any        `json:"config,omitempty"`
+	Continuation    *PageContinuation     `json:"continuation,omitempty"`
+}
 
 type traceCapturingRunner struct {
 	result      sdkcollector.Result
@@ -43,21 +57,18 @@ func (r *traceCapturingRunner) RunCollector(ctx context.Context, request Request
 	return r.result, nil
 }
 
-func TestSourceTraceContextWireGatingByProtocol(t *testing.T) {
+func TestSourceRunClaimOmitsWireTraceContextAndDecodesUnderPreV050StrictDecoder(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		protocol string
-		wantWire bool
-	}{
-		{protocol: component.CollectorSDKProtocolV1Alpha1, wantWire: false},
-		{protocol: component.CollectorSDKProtocolV1Alpha2, wantWire: false},
-		{protocol: component.CollectorSDKProtocolV1Alpha3, wantWire: true},
-		{protocol: component.CollectorSDKProtocolV1Alpha4, wantWire: true},
+	protocols := []string{
+		component.CollectorSDKProtocolV1Alpha1,
+		component.CollectorSDKProtocolV1Alpha2,
+		component.CollectorSDKProtocolV1Alpha3,
+		component.CollectorSDKProtocolV1Alpha4,
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.protocol, func(t *testing.T) {
+	for _, protocol := range protocols {
+		t.Run(protocol, func(t *testing.T) {
 			t.Parallel()
 
 			exporter := tracetest.NewInMemoryExporter()
@@ -66,13 +77,10 @@ func TestSourceTraceContextWireGatingByProtocol(t *testing.T) {
 
 			item := testWorkItem()
 			manifest := testManifest()
-			manifest.Spec.Runtime.SDKProtocol = tc.protocol
+			manifest.Spec.Runtime.SDKProtocol = protocol
 
-			// v1alpha4 is a streaming protocol in the SDK validator, so test
-			// runClaim directly for wire/span behavior across all four
-			// protocols without coupling to single-shot Result validation.
 			result := completeResult(item, testSDKFact(item))
-			result.ProtocolVersion = tc.protocol
+			result.ProtocolVersion = protocol
 			runner := &traceCapturingRunner{result: result}
 
 			source, err := NewSource(Config{
@@ -86,7 +94,7 @@ func TestSourceTraceContextWireGatingByProtocol(t *testing.T) {
 				Tracer:              tp.Tracer("test-extensionhost"),
 			})
 			if err != nil {
-				t.Fatalf("NewSource(%s) error = %v, want nil", tc.protocol, err)
+				t.Fatalf("NewSource(%s) error = %v, want nil", protocol, err)
 			}
 
 			req, _, err := source.buildRequestWithDeadline(context.Background(), item, item.LeaseExpiresAt)
@@ -95,8 +103,9 @@ func TestSourceTraceContextWireGatingByProtocol(t *testing.T) {
 			}
 
 			var relay claimRelay
-			if _, _, err := source.runClaim(context.Background(), req, &relay); err != nil {
-				t.Fatalf("runClaim(%s) error = %v, want nil", tc.protocol, err)
+			parentCtx, _, _ := testTraceSpanContext(t)
+			if _, _, err := source.runClaim(parentCtx, req, &relay); err != nil {
+				t.Fatalf("runClaim(%s) error = %v, want nil", protocol, err)
 			}
 
 			spans := exporter.GetSpans()
@@ -114,31 +123,26 @@ func TestSourceTraceContextWireGatingByProtocol(t *testing.T) {
 			for _, kv := range span.Attributes {
 				attrs[string(kv.Key)] = kv.Value.AsString()
 			}
-			if len(attrs) != 2 || attrs["collector_kind"] != string(item.CollectorKind) || attrs["protocol_version"] != tc.protocol {
+			if len(attrs) != 2 || attrs["collector_kind"] != string(item.CollectorKind) || attrs["protocol_version"] != protocol {
 				t.Fatalf("span attributes = %v, want bounded {collector_kind, protocol_version} only", attrs)
 			}
 			if !runner.seenSpanCtx.IsValid() || runner.seenSpanCtx.TraceID() != span.SpanContext.TraceID() || runner.seenSpanCtx.SpanID() != span.SpanContext.SpanID() {
 				t.Fatalf("runner ctx span = %v, want active span %v", runner.seenSpanCtx, span.SpanContext)
 			}
 
-			if tc.wantWire {
-				if runner.seenRequest.TraceContext == nil {
-					t.Fatalf("%s: Request.TraceContext = nil, want populated", tc.protocol)
-				}
-				wantTP := "00-" + span.SpanContext.TraceID().String() + "-" + span.SpanContext.SpanID().String() + "-01"
-				if runner.seenRequest.TraceContext.Traceparent != wantTP {
-					t.Fatalf("%s: Traceparent = %q, want %q", tc.protocol, runner.seenRequest.TraceContext.Traceparent, wantTP)
-				}
-				if !strings.Contains(string(runner.seenJSON), `"trace_context"`) {
-					t.Fatalf("%s: marshaled JSON missing trace_context: %s", tc.protocol, runner.seenJSON)
-				}
-			} else {
-				if runner.seenRequest.TraceContext != nil {
-					t.Fatalf("%s: Request.TraceContext = %+v, want nil", tc.protocol, runner.seenRequest.TraceContext)
-				}
-				if strings.Contains(string(runner.seenJSON), `"trace_context"`) {
-					t.Fatalf("%s: marshaled JSON must omit trace_context: %s", tc.protocol, runner.seenJSON)
-				}
+			// Wire JSON must never carry trace_context and must decode cleanly
+			// under a pre-v0.5.0 DisallowUnknownFields() decoder.
+			if strings.Contains(string(runner.seenJSON), `"trace_context"`) {
+				t.Fatalf("%s: marshaled wire JSON must omit trace_context: %s", protocol, runner.seenJSON)
+			}
+			var legacy preV050StrictRequest
+			dec := json.NewDecoder(bytes.NewReader(runner.seenJSON))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&legacy); err != nil {
+				t.Fatalf("%s: pre-v0.5.0 strict decode failed: %v\njson: %s", protocol, err, runner.seenJSON)
+			}
+			if legacy.ProtocolVersion != protocol {
+				t.Fatalf("decoded protocol_version = %q, want %q", legacy.ProtocolVersion, protocol)
 			}
 		})
 	}
@@ -183,24 +187,28 @@ func TestSourceRunClaimSpanRecordsErrorStatus(t *testing.T) {
 	}
 }
 
-func TestSourceEndToEndProcessRunnerTraceContextProtocolGating(t *testing.T) {
+func TestSourceEndToEndProcessRunnerPreV050CompatAndEnvTracePropagation(t *testing.T) {
 	if os.Getenv("ESHU_EXTENSIONHOST_PROCESS_HELPER") == "trace_probe" {
 		raw, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			t.Fatalf("ReadAll(stdin): %v", err)
 		}
-		var req Request
-		if err := json.Unmarshal(raw, &req); err != nil {
-			t.Fatalf("Unmarshal(stdin): %v", err)
+		// Decode strictly using the pre-v0.5.0 Request shape (no trace_context field).
+		var req preV050StrictRequest
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil {
+			t.Fatalf("strict pre-v0.5.0 decode failed: %v", err)
 		}
+		extractedCtx := sdkotel.ExtractTraceContext(context.Background(), nil)
+		extractedSC := trace.SpanContextFromContext(extractedCtx)
 		probe := map[string]any{
 			"has_wire_trace_context": strings.Contains(string(raw), `"trace_context"`),
 			"env_traceparent":        os.Getenv("TRACEPARENT"),
 			"env_tracestate":         os.Getenv("TRACESTATE"),
-		}
-		if req.TraceContext != nil {
-			probe["wire_traceparent"] = req.TraceContext.Traceparent
-			probe["wire_tracestate"] = req.TraceContext.Tracestate
+			"extracted_trace_id":     extractedSC.TraceID().String(),
+			"extracted_span_id":      extractedSC.SpanID().String(),
+			"extracted_tracestate":   extractedSC.TraceState().String(),
 		}
 		out, _ := json.Marshal(probe)
 		if err := os.WriteFile(os.Getenv("ESHU_TEST_TRACE_PROBE"), out, 0o600); err != nil {
@@ -217,21 +225,18 @@ func TestSourceEndToEndProcessRunnerTraceContextProtocolGating(t *testing.T) {
 		os.Exit(0)
 	}
 
-	for _, tc := range []struct {
-		protocol string
-		wantWire bool
-	}{
-		{protocol: component.CollectorSDKProtocolV1Alpha1, wantWire: false},
-		{protocol: component.CollectorSDKProtocolV1Alpha3, wantWire: true},
+	for _, protocol := range []string{
+		component.CollectorSDKProtocolV1Alpha1,
+		component.CollectorSDKProtocolV1Alpha3,
 	} {
-		t.Run(tc.protocol, func(t *testing.T) {
+		t.Run(protocol, func(t *testing.T) {
 			exporter := tracetest.NewInMemoryExporter()
 			tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 			defer func() { _ = tp.Shutdown(context.Background()) }()
 
 			probeFile := filepath.Join(t.TempDir(), "probe.json")
 			manifest := testManifest()
-			manifest.Spec.Runtime.SDKProtocol = tc.protocol
+			manifest.Spec.Runtime.SDKProtocol = protocol
 
 			source, err := NewSource(Config{
 				Manifest:            manifest,
@@ -241,7 +246,7 @@ func TestSourceEndToEndProcessRunnerTraceContextProtocolGating(t *testing.T) {
 				Config:              map[string]any{"fixture": "scorecard"},
 				Runner: ProcessRunner{
 					Command: os.Args[0],
-					Args:    []string{"-test.run=TestSourceEndToEndProcessRunnerTraceContextProtocolGating"},
+					Args:    []string{"-test.run=TestSourceEndToEndProcessRunnerPreV050CompatAndEnvTracePropagation"},
 					Env: []string{
 						"ESHU_EXTENSIONHOST_PROCESS_HELPER=trace_probe",
 						"ESHU_TEST_TRACE_PROBE=" + probeFile,
@@ -265,7 +270,9 @@ func TestSourceEndToEndProcessRunnerTraceContextProtocolGating(t *testing.T) {
 			if len(spans) != 1 {
 				t.Fatalf("spans = %d, want 1", len(spans))
 			}
-			wantTP := "00-" + spans[0].SpanContext.TraceID().String() + "-" + spans[0].SpanContext.SpanID().String() + "-01"
+			wantTraceID := spans[0].SpanContext.TraceID().String()
+			wantSpanID := spans[0].SpanContext.SpanID().String()
+			wantTP := "00-" + wantTraceID + "-" + wantSpanID + "-01"
 
 			raw, err := os.ReadFile(probeFile)
 			if err != nil {
@@ -275,22 +282,20 @@ func TestSourceEndToEndProcessRunnerTraceContextProtocolGating(t *testing.T) {
 			if err := json.Unmarshal(raw, &got); err != nil {
 				t.Fatalf("Unmarshal(probe): %v", err)
 			}
+			if got["has_wire_trace_context"] != false {
+				t.Fatalf("has_wire_trace_context = %v, want false", got["has_wire_trace_context"])
+			}
 			if got["env_traceparent"] != wantTP {
 				t.Fatalf("child env TRACEPARENT = %v, want %q", got["env_traceparent"], wantTP)
 			}
 			if got["env_tracestate"] != wantTS {
 				t.Fatalf("child env TRACESTATE = %v, want %q", got["env_tracestate"], wantTS)
 			}
-			if got["has_wire_trace_context"] != tc.wantWire {
-				t.Fatalf("has_wire_trace_context = %v, want %v", got["has_wire_trace_context"], tc.wantWire)
+			if got["extracted_trace_id"] != wantTraceID || got["extracted_span_id"] != wantSpanID {
+				t.Fatalf("sdkotel.ExtractTraceContext = (%v, %v), want (%q, %q)", got["extracted_trace_id"], got["extracted_span_id"], wantTraceID, wantSpanID)
 			}
-			if tc.wantWire {
-				if got["wire_traceparent"] != wantTP {
-					t.Fatalf("wire traceparent = %v, want %q", got["wire_traceparent"], wantTP)
-				}
-				if got["wire_tracestate"] != wantTS {
-					t.Fatalf("wire tracestate = %v, want %q", got["wire_tracestate"], wantTS)
-				}
+			if got["extracted_tracestate"] != wantTS {
+				t.Fatalf("sdkotel.ExtractTraceContext tracestate = %v, want %q", got["extracted_tracestate"], wantTS)
 			}
 		})
 	}

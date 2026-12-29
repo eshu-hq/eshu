@@ -6,6 +6,7 @@ package telemetrycov
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -87,7 +88,13 @@ func CollectMetricRegistry(repoRoot string) (MetricRegistry, error) {
 	for _, root := range []string{"go", "sdk", "examples"} {
 		dir := filepath.Join(repoRoot, root)
 		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return MetricRegistry{}, fmt.Errorf("stat %s for metric registry: %w", root, err)
+		}
+		if !info.IsDir() {
 			continue
 		}
 		if err := walkMetricRegistryDir(dir, dpSeen, runtimeSeen); err != nil {
@@ -105,14 +112,14 @@ func CollectMetricRegistry(repoRoot string) (MetricRegistry, error) {
 func walkMetricRegistryDir(dir string, dpSeen, runtimeSeen map[string]struct{}) error {
 	rootFS, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil
+		return fmt.Errorf("open root %s: %w", dir, err)
 	}
 	defer func() { _ = rootFS.Close() }()
 
 	filesByDir := make(map[string][][]byte)
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			return nil
+			return fmt.Errorf("walk %s: %w", p, walkErr)
 		}
 		name := d.Name()
 		if d.IsDir() {
@@ -126,11 +133,11 @@ func walkMetricRegistryDir(dir string, dpSeen, runtimeSeen map[string]struct{}) 
 		}
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
-			return nil
+			return fmt.Errorf("relative path for %s: %w", p, err)
 		}
 		raw, err := rootFS.ReadFile(rel)
 		if err != nil {
-			return nil
+			return fmt.Errorf("read %s: %w", rel, err)
 		}
 		pkgDir := filepath.Dir(rel)
 		filesByDir[pkgDir] = append(filesByDir[pkgDir], raw)

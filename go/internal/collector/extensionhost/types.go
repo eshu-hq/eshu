@@ -27,13 +27,12 @@ type Request struct {
 	// continuation calls. It is absent on the first call (which stays
 	// byte-identical to the legacy request) and on every call to a
 	// satellite that never paginates, so older satellites never observe it.
+	//
+	// W3C Trace Context is propagated exclusively via TRACEPARENT/TRACESTATE
+	// environment variables (not on the wire JSON Request) so pre-v0.5.0
+	// satellites that decode Request with DisallowUnknownFields() remain
+	// strictly backwards-compatible across all protocol versions.
 	Continuation *PageContinuation `json:"continuation,omitempty"`
-	// TraceContext carries optional W3C Trace Context headers propagated from
-	// the host span into a short-lived stdio collector on collector-sdk/v1alpha3
-	// and collector-sdk/v1alpha4 only. Legacy v1alpha1/v1alpha2 requests leave
-	// this nil so strict decoders never fail; TRACEPARENT/TRACESTATE are always
-	// forwarded via process/container env for universal compatibility.
-	TraceContext *sdkcollector.TraceContext `json:"trace_context,omitempty"`
 }
 
 // Runner executes one extension invocation for an already-claimed work item.

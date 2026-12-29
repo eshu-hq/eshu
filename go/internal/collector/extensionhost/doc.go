@@ -148,15 +148,24 @@
 // OpenTelemetry propagation and satellite telemetry replay: runClaim wraps
 // satellite execution in an extensionhost.run_claim span carrying only bounded
 // collector_kind and protocol_version attributes. W3C Trace Context headers are
-// always forwarded to child processes and OCI containers via TRACEPARENT and
-// TRACESTATE environment variables across every SDK protocol, while
-// Request.TraceContext is populated only on collector-sdk/v1alpha3 and
-// collector-sdk/v1alpha4 so legacy v1alpha1/v1alpha2 strict decoders never
-// fail. Both ProcessRunner and OCIRunner forward only allowlisted non-secret
-// OTEL_EXPORTER_OTLP_* variables (excluding *_HEADERS unless explicitly set in
-// Env, with ScrubEnv taking precedence over inherited env in ProcessRunner).
-// Paged v1alpha3 reassembly merges Result.Telemetry across every page without
-// dropping non-final pages, and TelemetryReplayer replays validated eshu_dp_*
-// counter and histogram deltas into core's cumulative MeterProvider under
-// closed cardinality caps without ever failing a claim.
+// propagated exclusively via TRACEPARENT and TRACESTATE environment variables
+// across every SDK protocol (v1alpha1 through v1alpha4) so wire Request JSON
+// remains backwards-compatible with pre-v0.5.0 strict decoders
+// (DisallowUnknownFields). Both ProcessRunner and OCIRunner forward only
+// allowlisted non-secret OTEL_EXPORTER_OTLP_* variables (excluding *_HEADERS
+// unless explicitly set in Env); ProcessRunner also strips stale inherited
+// TRACEPARENT/TRACESTATE when the call context has no active span and respects
+// ScrubEnv consistently while explicit Env always wins. Paged v1alpha3
+// reassembly merges Result.Telemetry across every page without dropping
+// non-final pages. TelemetryReplayer replays validated eshu_dp_* counter and
+// histogram deltas into core's cumulative MeterProvider under closed
+// instrument/series cardinality caps, class-based label-key and URL/IP/hostname
+// value filters, negative-value/bounds checks, and per-histogram bounds-match
+// enforcement without ever failing a claim. Single-bucket histogram deltas
+// replay the exact mean (preserving count, sum, and bucket counts); multi-bucket
+// deltas approximate observations with deterministic per-bucket representative
+// values and cap each delta at 4096 observations. All drops and truncations
+// increment eshu_dp_extensionhost_collector_telemetry_drops_total{reason} using
+// the closed reason set (invalid_snapshot, series_cap, instrument_cap,
+// forbidden_label, bounds_mismatch, negative_value, count_truncated).
 package extensionhost

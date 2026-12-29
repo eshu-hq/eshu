@@ -261,7 +261,6 @@ func (s *Source) nextClaimed(
 func (s *Source) runClaim(ctx context.Context, request Request, relay *claimRelay) (res sdkcollector.Result, cursor *ScopeCursorUpdate, err error) {
 	ctx, span := s.startRunClaimSpan(ctx, request)
 	defer func() { finishRunClaimSpan(span, err) }()
-	injectRequestTraceContext(ctx, &request)
 	if paged, ok := s.runner.(PagedRunner); ok {
 		return s.collectPagesWithCursor(ctx, paged, request, relay)
 	}

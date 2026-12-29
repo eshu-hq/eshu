@@ -5,10 +5,8 @@ package extensionhost
 
 import (
 	"context"
-	"maps"
 	"math"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -36,34 +34,44 @@ const (
 	DefaultMaxReplayedTotalSeries = 2048
 
 	maxHistogramReplayObservations uint64 = 4096
+
+	// Closed drop/truncation reasons for
+	// eshu_dp_extensionhost_collector_telemetry_drops_total{reason}.
+	telemetryDropReasonInvalidSnapshot = "invalid_snapshot"
+	telemetryDropReasonSeriesCap       = "series_cap"
+	telemetryDropReasonInstrumentCap   = "instrument_cap"
+	telemetryDropReasonForbiddenLabel  = "forbidden_label"
+	telemetryDropReasonBoundsMismatch  = "bounds_mismatch"
+	telemetryDropReasonNegativeValue   = "negative_value"
+	telemetryDropReasonCountTruncated  = "count_truncated"
 )
 
-// forbiddenReplayLabelKeys blocks high-cardinality identity/URL keys from ever
-// entering core's cumulative MeterProvider via replayed satellite telemetry.
-var forbiddenReplayLabelKeys = map[string]struct{}{
-	"scope_id":      {},
-	"work_item_id":  {},
-	"generation_id": {},
-	"instance_id":   {},
-	"source_run_id": {},
-	"repository_id": {},
-	"url":           {},
-	"file_path":     {},
+type registeredHistogram struct {
+	inst   metric.Float64Histogram
+	bounds []float64
 }
 
 // TelemetryReplayer replays validated sdkcollector.Result.Telemetry counter
 // and histogram deltas from short-lived stdio satellites into core's
-// cumulative OTEL MeterProvider with strict prefix, label, and closed
-// cardinality bounds. It is safe for concurrent use and never fails a claim.
+// cumulative OTEL MeterProvider with strict prefix, label, bounds, and closed
+// cardinality limits. Dropped or truncated observations increment the bounded
+// eshu_dp_extensionhost_collector_telemetry_drops_total{reason} counter.
+//
+// Histogram replay approximation: single-bucket deltas replay the exact mean
+// (preserving bucket counts, total count, and sum); multi-bucket deltas replay
+// deterministic per-bucket representative values and cap each delta at 4096
+// replayed observations (recording count_truncated when capped). It is safe
+// for concurrent use and never fails a claim.
 type TelemetryReplayer struct {
 	meter              metric.Meter
+	drops              metric.Int64Counter
 	maxInstruments     int
 	maxSeriesPerMetric int
 	maxTotalSeries     int
 
 	mu          sync.Mutex
 	counters    map[string]metric.Float64Counter
-	histograms  map[string]metric.Float64Histogram
+	histograms  map[string]registeredHistogram
 	seenSeries  map[string]map[string]struct{}
 	totalSeries int
 }
@@ -93,30 +101,38 @@ func NewTelemetryReplayerWithCaps(meter metric.Meter, maxInstruments, maxSeriesP
 	if meter == nil {
 		meter = otel.GetMeterProvider().Meter(CollectorTelemetryMeterName)
 	}
+	drops, _ := meter.Int64Counter(
+		"eshu_dp_extensionhost_collector_telemetry_drops_total",
+		metric.WithDescription("Dropped or truncated satellite Result.Telemetry counter/histogram deltas during extension-host cumulative replay, by closed reason (invalid_snapshot, series_cap, instrument_cap, forbidden_label, bounds_mismatch, negative_value, count_truncated)"),
+	)
 	return &TelemetryReplayer{
 		meter:              meter,
+		drops:              drops,
 		maxInstruments:     defaultCap(maxInstruments, DefaultMaxReplayedInstruments),
 		maxSeriesPerMetric: defaultCap(maxSeriesPerMetric, DefaultMaxReplayedSeriesPerMetric),
 		maxTotalSeries:     defaultCap(maxTotalSeries, DefaultMaxReplayedTotalSeries),
 		counters:           make(map[string]metric.Float64Counter),
-		histograms:         make(map[string]metric.Float64Histogram),
+		histograms:         make(map[string]registeredHistogram),
 		seenSeries:         make(map[string]map[string]struct{}),
 	}
 }
 
 // Replay ingests a validated collector Telemetry snapshot into the cumulative
 // MeterProvider. Invalid snapshots, non-eshu_dp_* metric names, forbidden or
-// sensitive labels, and series beyond configured cardinality caps are skipped
-// silently so replay errors never fail a collector claim.
+// sensitive labels, negative values/bounds, mismatched histogram bounds, and
+// series beyond configured cardinality caps are dropped and counted on
+// eshu_dp_extensionhost_collector_telemetry_drops_total{reason} so replay
+// errors never fail a collector claim.
 func (r *TelemetryReplayer) Replay(ctx context.Context, tel *sdkcollector.Telemetry) {
 	if r == nil || tel == nil || r.meter == nil {
 		return
 	}
-	if err := tel.Validate(); err != nil {
-		return
-	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if err := tel.Validate(); err != nil {
+		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
+		return
 	}
 
 	for _, c := range tel.Counters {
@@ -127,51 +143,109 @@ func (r *TelemetryReplayer) Replay(ctx context.Context, tel *sdkcollector.Teleme
 	}
 }
 
+func (r *TelemetryReplayer) recordDrop(ctx context.Context, reason string) {
+	if r == nil || r.drops == nil || reason == "" {
+		return
+	}
+	r.drops.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+}
+
 func (r *TelemetryReplayer) replayCounter(ctx context.Context, c sdkcollector.CounterDelta) {
-	if !isReplayableMetricName(c.Name) || !isReplayableLabels(c.Labels) {
+	if !isReplayableMetricName(c.Name) {
+		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
 		return
 	}
-	if c.Value <= 0 || math.IsNaN(c.Value) || math.IsInf(c.Value, 0) {
+	if !isReplayableLabels(c.Labels) {
+		r.recordDrop(ctx, telemetryDropReasonForbiddenLabel)
 		return
 	}
-	counter, ok := r.admitCounter(c.Name, c.Unit, c.Labels)
-	if !ok {
+	if math.IsNaN(c.Value) || math.IsInf(c.Value, 0) {
+		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
+		return
+	}
+	if c.Value < 0 {
+		r.recordDrop(ctx, telemetryDropReasonNegativeValue)
+		return
+	}
+	if c.Value == 0 {
+		return
+	}
+	counter, dropReason := r.admitCounter(c.Name, c.Unit, c.Labels)
+	if dropReason != "" {
+		r.recordDrop(ctx, dropReason)
 		return
 	}
 	counter.Add(ctx, c.Value, metric.WithAttributes(labelsToAttributes(c.Labels)...))
 }
 
 func (r *TelemetryReplayer) replayHistogram(ctx context.Context, h sdkcollector.HistogramDelta) {
-	if !isReplayableMetricName(h.Name) || !isReplayableLabels(h.Labels) {
+	if !isReplayableMetricName(h.Name) {
+		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
+		return
+	}
+	if !isReplayableLabels(h.Labels) {
+		r.recordDrop(ctx, telemetryDropReasonForbiddenLabel)
+		return
+	}
+	if math.IsNaN(h.Sum) || math.IsInf(h.Sum, 0) || len(h.BucketCounts) != len(h.Bounds)+1 {
+		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
+		return
+	}
+	if h.Sum < 0 {
+		r.recordDrop(ctx, telemetryDropReasonNegativeValue)
+		return
+	}
+	for i, b := range h.Bounds {
+		if math.IsNaN(b) || math.IsInf(b, 0) || (i > 0 && b <= h.Bounds[i-1]) {
+			r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
+			return
+		}
+		if b < 0 {
+			r.recordDrop(ctx, telemetryDropReasonNegativeValue)
+			return
+		}
+	}
+	if strings.HasSuffix(h.Name, "_seconds") && len(h.Bounds) == 0 {
+		r.recordDrop(ctx, telemetryDropReasonInvalidSnapshot)
 		return
 	}
 	if h.Count == 0 {
 		return
 	}
-	if strings.HasSuffix(h.Name, "_seconds") && len(h.Bounds) == 0 {
+	hist, dropReason := r.admitHistogram(h.Name, h.Unit, h.Bounds, h.Labels)
+	if dropReason != "" {
+		r.recordDrop(ctx, dropReason)
 		return
 	}
-	hist, ok := r.admitHistogram(h.Name, h.Unit, h.Bounds, h.Labels)
-	if !ok {
-		return
+	truncated, negative := recordHistogramDelta(ctx, hist, h, labelsToAttributes(h.Labels))
+	if negative {
+		r.recordDrop(ctx, telemetryDropReasonNegativeValue)
 	}
-	recordHistogramDelta(ctx, hist, h, labelsToAttributes(h.Labels))
+	if truncated {
+		r.recordDrop(ctx, telemetryDropReasonCountTruncated)
+	}
 }
 
-func (r *TelemetryReplayer) admitCounter(name, unit string, labels map[string]string) (metric.Float64Counter, bool) {
+func (r *TelemetryReplayer) admitCounter(name, unit string, labels map[string]string) (metric.Float64Counter, string) {
 	seriesKey := canonicalTelemetryLabelsKey(labels)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if !r.admitSeriesLocked(name, seriesKey) {
-		return nil, false
+	if _, isHist := r.histograms[name]; isHist {
+		return nil, telemetryDropReasonInvalidSnapshot
 	}
 	if existing, ok := r.counters[name]; ok {
-		return existing, true
+		if !r.admitSeriesLocked(name, seriesKey) {
+			return nil, telemetryDropReasonSeriesCap
+		}
+		return existing, ""
 	}
 	if len(r.counters)+len(r.histograms) >= r.maxInstruments {
-		return nil, false
+		return nil, telemetryDropReasonInstrumentCap
+	}
+	if !r.canAdmitSeriesLocked(name, seriesKey) {
+		return nil, telemetryDropReasonSeriesCap
 	}
 	var opts []metric.Float64CounterOption
 	if unit != "" {
@@ -179,26 +253,36 @@ func (r *TelemetryReplayer) admitCounter(name, unit string, labels map[string]st
 	}
 	inst, err := r.meter.Float64Counter(name, opts...)
 	if err != nil {
-		return nil, false
+		return nil, telemetryDropReasonInvalidSnapshot
 	}
 	r.counters[name] = inst
-	return inst, true
+	r.commitSeriesLocked(name, seriesKey)
+	return inst, ""
 }
 
-func (r *TelemetryReplayer) admitHistogram(name, unit string, bounds []float64, labels map[string]string) (metric.Float64Histogram, bool) {
+func (r *TelemetryReplayer) admitHistogram(name, unit string, bounds []float64, labels map[string]string) (metric.Float64Histogram, string) {
 	seriesKey := canonicalTelemetryLabelsKey(labels)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if !r.admitSeriesLocked(name, seriesKey) {
-		return nil, false
+	if _, isCounter := r.counters[name]; isCounter {
+		return nil, telemetryDropReasonInvalidSnapshot
 	}
 	if existing, ok := r.histograms[name]; ok {
-		return existing, true
+		if !slices.Equal(existing.bounds, bounds) {
+			return nil, telemetryDropReasonBoundsMismatch
+		}
+		if !r.admitSeriesLocked(name, seriesKey) {
+			return nil, telemetryDropReasonSeriesCap
+		}
+		return existing.inst, ""
 	}
 	if len(r.counters)+len(r.histograms) >= r.maxInstruments {
-		return nil, false
+		return nil, telemetryDropReasonInstrumentCap
+	}
+	if !r.canAdmitSeriesLocked(name, seriesKey) {
+		return nil, telemetryDropReasonSeriesCap
 	}
 	var (
 		inst metric.Float64Histogram
@@ -210,15 +294,18 @@ func (r *TelemetryReplayer) admitHistogram(name, unit string, bounds []float64, 
 		inst, err = r.meter.Float64Histogram(name, metric.WithExplicitBucketBoundaries(bounds...))
 	}
 	if err != nil {
-		return nil, false
+		return nil, telemetryDropReasonInvalidSnapshot
 	}
-	r.histograms[name] = inst
-	return inst, true
+	r.histograms[name] = registeredHistogram{
+		inst:   inst,
+		bounds: slices.Clone(bounds),
+	}
+	r.commitSeriesLocked(name, seriesKey)
+	return inst, ""
 }
 
-func (r *TelemetryReplayer) admitSeriesLocked(metricName, labelKey string) bool {
-	perMetric := r.seenSeries[metricName]
-	if perMetric != nil {
+func (r *TelemetryReplayer) canAdmitSeriesLocked(metricName, labelKey string) bool {
+	if perMetric := r.seenSeries[metricName]; perMetric != nil {
 		if _, seen := perMetric[labelKey]; seen {
 			return true
 		}
@@ -226,54 +313,29 @@ func (r *TelemetryReplayer) admitSeriesLocked(metricName, labelKey string) bool 
 			return false
 		}
 	}
-	if r.totalSeries >= r.maxTotalSeries {
-		return false
-	}
-	if perMetric == nil {
-		if len(r.seenSeries) >= r.maxInstruments {
-			return false
+	return r.totalSeries < r.maxTotalSeries
+}
+
+func (r *TelemetryReplayer) commitSeriesLocked(metricName, labelKey string) {
+	perMetric := r.seenSeries[metricName]
+	if perMetric != nil {
+		if _, seen := perMetric[labelKey]; seen {
+			return
 		}
+	} else {
 		perMetric = make(map[string]struct{})
 		r.seenSeries[metricName] = perMetric
 	}
 	perMetric[labelKey] = struct{}{}
 	r.totalSeries++
-	return true
 }
 
-func isReplayableMetricName(name string) bool {
-	return strings.HasPrefix(name, replayedMetricPrefix) && len(name) > len(replayedMetricPrefix)
-}
-
-func isReplayableLabels(labels map[string]string) bool {
-	if len(labels) > sdkcollector.MaxTelemetryLabels {
+func (r *TelemetryReplayer) admitSeriesLocked(metricName, labelKey string) bool {
+	if !r.canAdmitSeriesLocked(metricName, labelKey) {
 		return false
 	}
-	for k := range labels {
-		if _, forbidden := forbiddenReplayLabelKeys[k]; forbidden {
-			return false
-		}
-		if sdkcollector.IsSensitiveKeyName(k) {
-			return false
-		}
-	}
+	r.commitSeriesLocked(metricName, labelKey)
 	return true
-}
-
-func labelsToAttributes(labels map[string]string) []attribute.KeyValue {
-	if len(labels) == 0 {
-		return nil
-	}
-	keys := make([]string, 0, len(labels))
-	for k := range labels {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	attrs := make([]attribute.KeyValue, 0, len(keys))
-	for _, k := range keys {
-		attrs = append(attrs, attribute.String(k, labels[k]))
-	}
-	return attrs
 }
 
 func recordHistogramDelta(
@@ -281,20 +343,20 @@ func recordHistogramDelta(
 	hist metric.Float64Histogram,
 	h sdkcollector.HistogramDelta,
 	attrs []attribute.KeyValue,
-) {
+) (truncated bool, negative bool) {
 	attrOpt := metric.WithAttributes(attrs...)
 
 	// When every observation landed in a single bucket (or the histogram has
-	// no explicit bounds) and the mean fits that bucket, replaying the mean
-	// preserves bucket counts, total count, and sum simultaneously.
+	// no explicit bounds) and the non-negative mean fits that bucket,
+	// replaying the mean preserves bucket counts, total count, and sum.
 	if bucketIdx, single := singleOccupiedBucket(h.BucketCounts); single {
 		mean := h.Sum / float64(h.Count)
-		if !math.IsNaN(mean) && !math.IsInf(mean, 0) && valueFitsBucket(h.Bounds, bucketIdx, mean) {
+		if mean >= 0 && !math.IsNaN(mean) && !math.IsInf(mean, 0) && valueFitsBucket(h.Bounds, bucketIdx, mean) {
 			n := min(h.Count, maxHistogramReplayObservations)
 			for range n {
 				hist.Record(ctx, mean, attrOpt)
 			}
-			return
+			return h.Count > maxHistogramReplayObservations, false
 		}
 	}
 
@@ -304,195 +366,16 @@ func recordHistogramDelta(
 			continue
 		}
 		sample := bucketRepresentativeValue(h.Bounds, i)
+		if sample < 0 || math.IsNaN(sample) || math.IsInf(sample, 0) {
+			return false, true
+		}
 		for range count {
 			if recorded >= maxHistogramReplayObservations {
-				return
+				return true, false
 			}
 			hist.Record(ctx, sample, attrOpt)
 			recorded++
 		}
 	}
-}
-
-func singleOccupiedBucket(bucketCounts []uint64) (int, bool) {
-	found := -1
-	for i, count := range bucketCounts {
-		if count == 0 {
-			continue
-		}
-		if found >= 0 {
-			return -1, false
-		}
-		found = i
-	}
-	return found, found >= 0
-}
-
-func valueFitsBucket(bounds []float64, bucketIdx int, v float64) bool {
-	if len(bounds) == 0 {
-		return true
-	}
-	if bucketIdx == 0 {
-		return v <= bounds[0]
-	}
-	if bucketIdx == len(bounds) {
-		return v > bounds[len(bounds)-1]
-	}
-	return v > bounds[bucketIdx-1] && v <= bounds[bucketIdx]
-}
-
-func bucketRepresentativeValue(bounds []float64, bucketIdx int) float64 {
-	if len(bounds) == 0 {
-		return 0
-	}
-	if bucketIdx == 0 {
-		b0 := bounds[0]
-		if b0 > 0 {
-			return b0 / 2
-		}
-		return b0
-	}
-	if bucketIdx >= len(bounds) {
-		last := bounds[len(bounds)-1]
-		switch {
-		case last > 0:
-			next := last * 1.5
-			if !math.IsInf(next, 0) && next > last {
-				return next
-			}
-			return math.Nextafter(last, math.Inf(1))
-		case last < 0:
-			return 0
-		default:
-			return 1
-		}
-	}
-	lo, hi := bounds[bucketIdx-1], bounds[bucketIdx]
-	mid := lo + (hi-lo)/2
-	if mid > lo && mid <= hi {
-		return mid
-	}
-	return hi
-}
-
-// mergeTelemetryDeltas combines validated Telemetry deltas from multiple
-// collector-sdk/v1alpha3 pages into one bounded Telemetry snapshot so
-// non-final page metrics are never dropped on reassembly.
-func mergeTelemetryDeltas(dst, src *sdkcollector.Telemetry) *sdkcollector.Telemetry {
-	if src == nil {
-		return dst
-	}
-	if dst == nil {
-		dst = &sdkcollector.Telemetry{}
-	}
-
-	counterIdx := make(map[string]int, len(dst.Counters))
-	for i, c := range dst.Counters {
-		counterIdx[canonicalTelemetrySeriesKey(c.Name, c.Labels)] = i
-	}
-	histIdx := make(map[string]int, len(dst.Histograms))
-	for i, h := range dst.Histograms {
-		histIdx[canonicalTelemetrySeriesKey(h.Name, h.Labels)] = i
-	}
-
-	for _, c := range src.Counters {
-		if math.IsNaN(c.Value) || math.IsInf(c.Value, 0) || c.Value < 0 {
-			continue
-		}
-		key := canonicalTelemetrySeriesKey(c.Name, c.Labels)
-		if idx, exists := counterIdx[key]; exists {
-			sum := dst.Counters[idx].Value + c.Value
-			if !math.IsInf(sum, 0) && !math.IsNaN(sum) {
-				dst.Counters[idx].Value = sum
-			}
-			continue
-		}
-		if len(dst.Counters)+len(dst.Histograms) >= sdkcollector.MaxTelemetrySeries {
-			continue
-		}
-		counterIdx[key] = len(dst.Counters)
-		dst.Counters = append(dst.Counters, sdkcollector.CounterDelta{
-			Name:   c.Name,
-			Unit:   c.Unit,
-			Labels: maps.Clone(c.Labels),
-			Value:  c.Value,
-		})
-	}
-
-	for _, h := range src.Histograms {
-		key := canonicalTelemetrySeriesKey(h.Name, h.Labels)
-		if idx, exists := histIdx[key]; exists {
-			existing := &dst.Histograms[idx]
-			if !slices.Equal(existing.Bounds, h.Bounds) || len(existing.BucketCounts) != len(h.BucketCounts) {
-				continue
-			}
-			if h.Count > math.MaxUint64-existing.Count {
-				continue
-			}
-			sum := existing.Sum + h.Sum
-			if math.IsInf(sum, 0) || math.IsNaN(sum) {
-				continue
-			}
-			existing.Count += h.Count
-			existing.Sum = sum
-			for i := range existing.BucketCounts {
-				existing.BucketCounts[i] += h.BucketCounts[i]
-			}
-			continue
-		}
-		if len(dst.Counters)+len(dst.Histograms) >= sdkcollector.MaxTelemetrySeries {
-			continue
-		}
-		histIdx[key] = len(dst.Histograms)
-		dst.Histograms = append(dst.Histograms, sdkcollector.HistogramDelta{
-			Name:         h.Name,
-			Unit:         h.Unit,
-			Labels:       maps.Clone(h.Labels),
-			Bounds:       slices.Clone(h.Bounds),
-			BucketCounts: slices.Clone(h.BucketCounts),
-			Count:        h.Count,
-			Sum:          h.Sum,
-		})
-	}
-
-	if len(dst.Counters) == 0 && len(dst.Histograms) == 0 {
-		return nil
-	}
-	sort.Slice(dst.Counters, func(i, j int) bool {
-		return canonicalTelemetrySeriesKey(dst.Counters[i].Name, dst.Counters[i].Labels) <
-			canonicalTelemetrySeriesKey(dst.Counters[j].Name, dst.Counters[j].Labels)
-	})
-	sort.Slice(dst.Histograms, func(i, j int) bool {
-		return canonicalTelemetrySeriesKey(dst.Histograms[i].Name, dst.Histograms[i].Labels) <
-			canonicalTelemetrySeriesKey(dst.Histograms[j].Name, dst.Histograms[j].Labels)
-	})
-	return dst
-}
-
-func canonicalTelemetrySeriesKey(name string, labels map[string]string) string {
-	if len(labels) == 0 {
-		return name
-	}
-	return name + "\x00" + canonicalTelemetryLabelsKey(labels)
-}
-
-func canonicalTelemetryLabelsKey(labels map[string]string) string {
-	if len(labels) == 0 {
-		return ""
-	}
-	keys := make([]string, 0, len(labels))
-	for k := range labels {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var b strings.Builder
-	for i, k := range keys {
-		if i > 0 {
-			b.WriteByte('\x00')
-		}
-		b.WriteString(k)
-		b.WriteByte('=')
-		b.WriteString(labels[k])
-	}
-	return b.String()
+	return false, false
 }
