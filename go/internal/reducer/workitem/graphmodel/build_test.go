@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	contractworkitem "github.com/eshu-hq/eshu/go/internal/contract/model/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 )
@@ -57,7 +58,7 @@ func TestBuildGraphMapsExactJiraEvidenceToEdges(t *testing.T) {
 	}
 	var keys []string
 	for _, e := range node.Edges {
-		keys = append(keys, EdgeKey(e))
+		keys = append(keys, contractworkitem.EdgeKey(e))
 	}
 	want := []string{"BLOCKS|in|PROJ-2", "BLOCKS|out|PROJ-9", "RELATES_TO|in|PROJ-3", "RELATES_TO|out|PROJ-7"}
 	if !slices.Equal(keys, want) {

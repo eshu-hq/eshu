@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
@@ -457,13 +455,4 @@ func repositoryGraphIDsFromEnvelopes(envelopes []facts.Envelope) []string {
 	}
 	sort.Strings(repoIDs)
 	return repoIDs
-}
-
-// IsWorkloadRunsOnReplayGroup recognizes the materializer's exact atomic
-// legacy-cleanup, keyed-identity, and owned-tuple write sequence. It
-// delegates to the Layer 0 contract predicate: the reducer's RUNS_ON
-// templates alias the contract's, so both predicates recognize the same
-// groups and there is exactly one recognition implementation.
-func IsWorkloadRunsOnReplayGroup(group []contractwrite.Statement) bool {
-	return contractwrite.IsWorkloadRunsOnReplayGroup(group)
 }

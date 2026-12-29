@@ -5,12 +5,6 @@ package graphmodel
 
 import contractworkitem "github.com/eshu-hq/eshu/go/internal/contract/model/workitem"
 
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"strings"
-)
-
 // Labels and relationship types this package owns (#12263).
 const (
 	// LabelWorkItem is the node label for one Jira issue. It is MERGEd on uid
@@ -102,16 +96,16 @@ type Writer = contractworkitem.Writer
 
 // NodeUID is the WorkItem uid: a sha256 over the read model's own key
 // (scope, provider, provider_work_item_id). One Jira site maps to one scope,
-// so the uid is stable across work_item_key renames.
+// so the uid is stable across work_item_key renames. It delegates to
+// contract/model/workitem, the single implementation.
 func NodeUID(scopeID, provider, providerWorkItemID string) string {
-	sum := sha256.Sum256([]byte(LabelWorkItem + "\x00" + scopeID + "\x00" + provider + "\x00" + providerWorkItemID))
-	return "work_item:" + hex.EncodeToString(sum[:])
+	return contractworkitem.NodeUID(scopeID, provider, providerWorkItemID)
 }
 
 // IncidentUID is the uid the #12236 PagerDuty topology writer gives an
 // Incident node for providerIncidentID (reducer/incident pagerdutyNodeUID).
-// A test in reducer/incident pins the two equal.
+// A test in reducer/incident pins the two equal. It delegates to
+// contract/model/workitem, the single implementation.
 func IncidentUID(providerIncidentID string) string {
-	sum := sha256.Sum256([]byte(AnchorIncident + "|pagerduty|" + strings.TrimSpace(providerIncidentID)))
-	return hex.EncodeToString(sum[:])
+	return contractworkitem.IncidentUID(providerIncidentID)
 }

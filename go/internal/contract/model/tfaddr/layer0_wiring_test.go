@@ -14,17 +14,13 @@ func TestLayer0TfaddrContract(t *testing.T) {
 	if _, ok := ResourceAddressKey(""); ok {
 		t.Fatalf("ResourceAddressKey empty must return false")
 	}
-	types := AllowlistResourceTypes()
-	if len(types) == 0 {
-		t.Fatalf("AllowlistResourceTypes must not be empty")
-	}
-	allow := AllowlistFor(types[0])
+	allow := AllowlistFor("aws_lb_target_group")
 	if len(allow) == 0 {
-		t.Fatalf("AllowlistFor(%q) must not be empty", types[0])
+		t.Fatalf(`AllowlistFor("aws_lb_target_group") must not be empty`)
 	}
 	var r ResourceRow
 	r.Address = "module.app.aws_instance.web"
-	r.ResourceType = types[0]
+	r.ResourceType = "aws_lb_target_group"
 	if r.Address == "" || r.ResourceType == "" {
 		t.Fatalf("ResourceRow must carry fields")
 	}

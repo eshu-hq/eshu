@@ -224,9 +224,6 @@ func issueLinkEdges(self string, links []pgworkitem.IssueLink) ([]Edge, int) {
 
 func edgeKey(e Edge) string { return e.Type + "|" + string(e.Direction) + "|" + e.TargetKey }
 
-// EdgeKey is the keep-list identity the writer compares stored edges with.
-func EdgeKey(e Edge) string { return edgeKey(e) }
-
 // nodeProperties is the WorkItem property set. It is the read model's own
 // non-personal columns: assignee and reporter identity are never stored.
 func nodeProperties(item pgworkitem.WorkItem, key, parent string) map[string]any {

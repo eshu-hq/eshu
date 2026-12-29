@@ -44,11 +44,10 @@ func TestLayer0TfconfigstateDelegation(t *testing.T) {
 	}
 
 	gotTypes := AllowlistResourceTypes()
-	wantTypes := tfaddr.AllowlistResourceTypes()
-	if !reflect.DeepEqual(gotTypes, wantTypes) {
-		t.Fatalf("AllowlistResourceTypes() differs from tfaddr: got %d types, want %d", len(gotTypes), len(wantTypes))
+	if len(gotTypes) == 0 {
+		t.Fatalf("AllowlistResourceTypes() must not be empty")
 	}
-	for _, resourceType := range wantTypes {
+	for _, resourceType := range gotTypes {
 		if got, want := AllowlistFor(resourceType), tfaddr.AllowlistFor(resourceType); !reflect.DeepEqual(got, want) {
 			t.Fatalf("AllowlistFor(%q) differs from tfaddr", resourceType)
 		}

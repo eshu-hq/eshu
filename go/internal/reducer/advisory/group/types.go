@@ -5,30 +5,23 @@ package group
 
 import contractadvisory "github.com/eshu-hq/eshu/go/internal/contract/model/advisory"
 
-import "strings"
-
 // EntityKeyPrefix prefixes the entity keys that name advisory groups. The
 // projection handler derives group ids from these keys with
 // GroupIDFromEntityKey; the graph writer never sees the prefixed form.
-const EntityKeyPrefix = "advisory_group:"
+const EntityKeyPrefix = contractadvisory.EntityKeyPrefix
 
-// EntityKey returns the entity key naming groupID on a projection intent.
+// EntityKey returns the entity key naming groupID on a projection intent. It
+// delegates to contract/model/advisory, the single implementation.
 func EntityKey(groupID string) string {
-	return EntityKeyPrefix + groupID
+	return contractadvisory.EntityKey(groupID)
 }
 
 // GroupIDFromEntityKey strips EntityKeyPrefix from key and reports whether
 // the prefix was present. The empty remainder is rejected: a bare prefix
-// names no group.
+// names no group. It delegates to contract/model/advisory, the single
+// implementation.
 func GroupIDFromEntityKey(key string) (string, bool) {
-	if !strings.HasPrefix(key, EntityKeyPrefix) {
-		return "", false
-	}
-	id := strings.TrimPrefix(key, EntityKeyPrefix)
-	if strings.TrimSpace(id) == "" {
-		return "", false
-	}
-	return id, true
+	return contractadvisory.GroupIDFromEntityKey(key)
 }
 
 // Edge is one advisory-group membership: the repository and package the

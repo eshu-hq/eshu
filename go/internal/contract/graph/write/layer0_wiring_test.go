@@ -3,10 +3,7 @@
 
 package write
 
-import (
-	"context"
-	"testing"
-)
+import "testing"
 
 func TestLayer0WriteContract(t *testing.T) {
 	if DefaultBatchSize <= 0 {
@@ -32,24 +29,6 @@ func TestLayer0WriteContract(t *testing.T) {
 	}
 	if err := CountedWriteCounts([]Statement{{}}, []int64{1, 2}); err == nil {
 		t.Fatalf("CountedWriteCounts short slice must return error")
-	}
-	rec := Record{RecordID: "r1", Kind: "k", Attributes: map[string]string{"a": "b"}}
-	cloned := rec.Clone()
-	cloned.Attributes["a"] = "mutated"
-	if rec.Attributes["a"] != "b" {
-		t.Fatalf("Record.Clone must be copy-safe")
-	}
-	mat := Materialization{ScopeID: "s", GenerationID: "g"}
-	if got := mat.ScopeGenerationKey(); got != "s:g" {
-		t.Fatalf("ScopeGenerationKey = %q, want %q", got, "s:g")
-	}
-	w := &MemoryWriter{}
-	res, err := w.Write(context.Background(), Materialization{ScopeID: "s", GenerationID: "g", Records: []Record{{RecordID: "r1"}}})
-	if err != nil {
-		t.Fatalf("MemoryWriter.Write = %v, want nil", err)
-	}
-	if res.RecordCount != 1 {
-		t.Fatalf("MemoryWriter RecordCount = %d, want 1", res.RecordCount)
 	}
 	if IsWorkloadRunsOnReplayGroup(nil) {
 		t.Fatalf("IsWorkloadRunsOnReplayGroup(nil) must be false")

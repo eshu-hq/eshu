@@ -12,6 +12,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contractcanonical "github.com/eshu-hq/eshu/go/internal/contract/canonical"
 )
 
 // boundaryName draws either a short identifier or a byte length straddling
@@ -20,7 +21,7 @@ import (
 func boundaryName(t *rapid.T, label string) string {
 	t.Helper()
 	if rapid.Bool().Draw(t, label+"-long") {
-		return strings.Repeat("k", rapid.IntRange(MaxIndexedKeyBytes-10, MaxIndexedKeyBytes+10).Draw(t, label+"-len"))
+		return strings.Repeat("k", rapid.IntRange(contractcanonical.MaxIndexedKeyBytes-10, contractcanonical.MaxIndexedKeyBytes+10).Draw(t, label+"-len"))
 	}
 	return rapid.StringMatching(`[A-Za-z0-9_/.]{0,24}`).Draw(t, label+"-short")
 }
@@ -157,8 +158,8 @@ func TestDropOversizedIndexKeysIdempotent(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
 		mat := testMaterialization(t)
-		once, droppedOnce := DropOversizedIndexKeys(mat)
-		twice, droppedTwice := DropOversizedIndexKeys(once)
+		once, droppedOnce := contractcanonical.DropOversizedIndexKeys(mat)
+		twice, droppedTwice := contractcanonical.DropOversizedIndexKeys(once)
 		if !reflect.DeepEqual(once, twice) {
 			t.Fatalf("DropOversizedIndexKeys not idempotent:\nfirst:  %#v\nsecond: %#v", once, twice)
 		}
@@ -197,8 +198,8 @@ func TestDropOversizedIndexKeysPermutationInvariant(t *testing.T) {
 		slices.Reverse(reversed.Imports)
 		slices.Reverse(reversed.ClassMembers)
 		slices.Reverse(reversed.NestedFuncs)
-		kept, dropped := DropOversizedIndexKeys(mat)
-		keptReversed, droppedReversed := DropOversizedIndexKeys(reversed)
+		kept, dropped := contractcanonical.DropOversizedIndexKeys(mat)
+		keptReversed, droppedReversed := contractcanonical.DropOversizedIndexKeys(reversed)
 		if !slices.Equal(keptModuleKeys(kept), keptModuleKeys(keptReversed)) {
 			t.Fatalf("surviving modules depend on row order:\nforward: %q\nreversed: %q",
 				keptModuleKeys(kept), keptModuleKeys(keptReversed))
