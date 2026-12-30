@@ -39,13 +39,20 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   `NativeRepositorySelector` while honoring explicit fleet and per-repository
   reindex watermarks), and host-side `githost/preparse` skip/reproject
   execution.
-- **Git lock recovery**: Stale `.lock` files under a managed checkout's git
-  directory (`.git/shallow.lock`, `.git/index.lock`, `.git/HEAD.lock`,
-  `.git/packed-refs.lock`, `.git/refs/**/*.lock`, and linked-worktree locks)
-  aged past 5 minutes are validated against path escapes and symlinks, removed
-  with a `WARN` `"git stale lock removed"` log, and retried across fetch,
-  checkout, symbolic-ref, and worktree operations; killed fetch attempts clear
-  newly created `.lock` files before retrying while preserving older locks.
+- **Git lock recovery**: Stale `.lock` files aged past 5 minutes are removed
+  with a `WARN` `"git stale lock removed"` log and retried across fetch,
+  checkout, symbolic-ref, and worktree operations. Standard checkouts enforce
+  strict containment inside `.git/`; linked worktrees enforce dual containment
+  inside the per-worktree `gitdir` (`index.lock`, `HEAD.lock`, `shallow.lock`,
+  etc.) and the validated secondary `commondir` resolved relative to `gitdir`
+  per `gitrepository-layout(5)` for shared locks (`refs/**/*.lock`,
+  `packed-refs.lock`, `shallow.lock`, etc., excluding sibling `worktrees/**`
+  and main-checkout `index.lock`/`HEAD.lock`). Symlinked `.git`/`commondir`
+  pointer files, symlinked directories or lock files, and escaping paths fail
+  closed. Killed fetch attempts sweep newly created `.lock` files across the
+  validated root(s) before retrying while preserving older locks. Both paths
+  require the single-writer-per-checkout invariant (no concurrent live `git`
+  writer on the same checkout or shared `commondir`).
 - **Streaming orchestration**: `GitSource` runs largest-first two-lane worker
   scheduling (`SnapshotWorkers`, `LargeRepoThreshold`,
   `LargeRepoMaxConcurrent`, `StreamBuffer`) using `len(repo.FileTargets)`
