@@ -55,22 +55,22 @@ run_gate() {
   printf '%s' "$rc"
 }
 
-# 1. RED: the stutter shape -- a staged rename landing entity/entity_checks.go
-# (same class as the #6736 entity/entity_intents.go miss).
+# 1. RED: the stutter shape -- a staged rename landing entity/module_checks.go
+# (same class as the #6736 module/module_intents.go miss).
 repo="$(new_repo)"
-mkdir -p "$repo/go/internal/projector/semanticentity" "$repo/go/internal/projector/semantic"
-printf 'package semanticentity\n' > "$repo/go/internal/projector/semanticentity/entity_checks.go"
+mkdir -p "$repo/go/internal/projector/semanticmodule" "$repo/go/internal/projector/semantic"
+printf 'package semanticmodule\n' > "$repo/go/internal/projector/semanticmodule/module_checks.go"
 export ESHU_STUTTER_REPO_ROOT="$repo"
 git -C "$repo" add -A && git -C "$repo" commit -qm base
-mkdir -p "$repo/go/internal/projector/semantic/entity"
-git -C "$repo" mv go/internal/projector/semanticentity/entity_checks.go go/internal/projector/semantic/entity/entity_checks.go
+mkdir -p "$repo/go/internal/projector/semantic/module"
+git -C "$repo" mv go/internal/projector/semanticmodule/module_checks.go go/internal/projector/semantic/module/module_checks.go
 rc="$(run_gate --staged)"
 check "staged rename into stuttering nest is RED" 1 "$rc"
 
 # 2. RED: a plain staged add of a stuttering new file.
 repo2="$(new_repo)"
-mkdir -p "$repo2/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo2/go/internal/projector/semantic/entity/entity_checks.go"
+mkdir -p "$repo2/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo2/go/internal/projector/semantic/module/module_checks.go"
 export ESHU_STUTTER_REPO_ROOT="$repo2"
 git -C "$repo2" add -A
 rc="$(run_gate --staged)"
@@ -86,12 +86,12 @@ git -C "$repo3" add -A
 rc="$(run_gate --staged)"
 check "package-root stem==leaf is GREEN" 0 "$rc"
 
-# 4. GREEN: exact-word rule does not stem -- satisfied_by under satisfaction/.
+# 4. GREEN: exact-word rule does not stem -- satisfied_by under fulfillment/.
 repo4="$(new_repo)"
-mkdir -p "$repo4/go/internal/projector/crossplane/satisfaction"
-printf 'package satisfaction\n' > "$repo4/go/internal/projector/crossplane/satisfaction/satisfied_by_intents.go"
-printf 'package satisfaction\n' > "$repo4/go/internal/projector/crossplane/satisfaction/doc.go"
-printf 'not go\n' > "$repo4/go/internal/projector/crossplane/satisfaction/notes.txt"
+mkdir -p "$repo4/go/internal/projector/crossplane/fulfillment"
+printf 'package fulfillment\n' > "$repo4/go/internal/projector/crossplane/fulfillment/satisfied_by_intents.go"
+printf 'package fulfillment\n' > "$repo4/go/internal/projector/crossplane/fulfillment/doc.go"
+printf 'not go\n' > "$repo4/go/internal/projector/crossplane/fulfillment/notes.txt"
 export ESHU_STUTTER_REPO_ROOT="$repo4"
 git -C "$repo4" add -A
 rc="$(run_gate --staged)"
@@ -99,23 +99,23 @@ check "near-miss stem plus doc.go plus non-go are GREEN" 0 "$rc"
 
 # 5. GREEN: clean staged set passes; --files mode flags the same RED shape.
 repo5="$(new_repo)"
-mkdir -p "$repo5/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo5/go/internal/projector/semantic/entity/intents.go"
+mkdir -p "$repo5/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo5/go/internal/projector/semantic/module/intents.go"
 export ESHU_STUTTER_REPO_ROOT="$repo5"
 git -C "$repo5" add -A
 rc="$(run_gate --staged)"
 check "de-stuttered intents.go is GREEN" 0 "$rc"
-rc="$(run_gate --files go/internal/projector/semantic/entity/intents.go)"
+rc="$(run_gate --files go/internal/projector/semantic/module/intents.go)"
 check "--files clean path is GREEN" 0 "$rc"
 
 # 6. RED via --range: the stutter lands in a commit on top of base.
 repo6="$(new_repo)"
 mkdir -p "$repo6/go/internal/projector/semantic"
-printf 'package semanticentity\n' > "$repo6/go/internal/projector/semanticentity.go"
+printf 'package semanticmodule\n' > "$repo6/go/internal/projector/semanticmodule.go"
 export ESHU_STUTTER_REPO_ROOT="$repo6"
 git -C "$repo6" add -A && git -C "$repo6" commit -qm base
-mkdir -p "$repo6/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo6/go/internal/projector/semantic/entity/entity_checks.go"
+mkdir -p "$repo6/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo6/go/internal/projector/semantic/module/module_checks.go"
 git -C "$repo6" add -A && git -C "$repo6" commit -qm stutter
 rc="$(run_gate --range HEAD~1)"
 check "--range over stutter commit is RED" 1 "$rc"
@@ -124,17 +124,17 @@ check "--range over stutter commit is RED" 1 "$rc"
 repo7="$(new_repo)"
 export ESHU_STUTTER_REPO_ROOT="$repo7"
 git -C "$repo7" commit -q --allow-empty -m base
-mkdir -p "$repo7/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo7/go/internal/projector/semantic/entity/intents.go"
+mkdir -p "$repo7/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo7/go/internal/projector/semantic/module/intents.go"
 git -C "$repo7" add -A && git -C "$repo7" commit -qm clean
 rc="$(run_gate --range HEAD~1)"
 check "--range over clean commit is GREEN" 0 "$rc"
 
-# 8. RED: trailing segment repeats the leaf (entity/foo_entity.go). The
+# 8. RED: trailing segment repeats the leaf (module/foo_module.go). The
 # segment splitter must see the final segment, not drop it.
 repo8="$(new_repo)"
-mkdir -p "$repo8/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo8/go/internal/projector/semantic/entity/foo_entity.go"
+mkdir -p "$repo8/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo8/go/internal/projector/semantic/module/foo_module.go"
 export ESHU_STUTTER_REPO_ROOT="$repo8"
 git -C "$repo8" add -A
 rc="$(run_gate --staged)"
@@ -169,8 +169,8 @@ git -C "$repo11" commit -q --allow-empty -m base
 orphan="$(git -C "$repo11" rev-parse HEAD)"
 git -C "$repo11" checkout -q --orphan stray
 git -C "$repo11" rm -qf . 2>/dev/null || true
-mkdir -p "$repo11/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo11/go/internal/projector/semantic/entity/entity_checks.go"
+mkdir -p "$repo11/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo11/go/internal/projector/semantic/module/module_checks.go"
 git -C "$repo11" add -A && git -C "$repo11" commit -qm stray
 set +e
 out="$(bash "$gate" --range "$orphan" 2>&1)"
@@ -184,16 +184,16 @@ esac
 
 # 12b. Bare positional args honor files mode (no silent range scan).
 repo12b="$(new_repo)"
-mkdir -p "$repo12b/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo12b/go/internal/projector/semantic/entity/entity_checks.go"
+mkdir -p "$repo12b/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo12b/go/internal/projector/semantic/module/module_checks.go"
 export ESHU_STUTTER_REPO_ROOT="$repo12b"
 set +e
-out="$(bash "$gate" go/internal/projector/semantic/entity/entity_checks.go 2>&1)"
+out="$(bash "$gate" go/internal/projector/semantic/module/module_checks.go 2>&1)"
 rc=$?
 set -e
 check "bare positional arg scans the named file RED" 1 "$rc"
 case "$out" in
-  *go/internal/projector/semantic/entity/entity_checks.go*) printf 'ok   bare-arg diagnostic names the path\n' ;;
+  *go/internal/projector/semantic/module/module_checks.go*) printf 'ok   bare-arg diagnostic names the path\n' ;;
   *) printf 'FAIL bare-arg diagnostic names the path: got %q\n' "$out" >&2; failures=$((failures + 1)) ;;
 esac
 
@@ -202,12 +202,12 @@ repo12="$(new_repo)"
 export ESHU_STUTTER_REPO_ROOT="$repo12"
 export ESHU_STUTTER_UPSTREAM="HEAD~1"
 git -C "$repo12" commit -q --allow-empty -m base
-mkdir -p "$repo12/go/internal/projector/semantic/entity"
-printf 'package entity\n' > "$repo12/go/internal/projector/semantic/entity/entity_checks.go"
+mkdir -p "$repo12/go/internal/projector/semantic/module"
+printf 'package module\n' > "$repo12/go/internal/projector/semantic/module/module_checks.go"
 git -C "$repo12" add -A && git -C "$repo12" commit -qm stutter
 rc="$(run_gate)"
 check "default mode over committed stutter is RED" 1 "$rc"
-git -C "$repo12" mv go/internal/projector/semantic/entity/entity_checks.go go/internal/projector/semantic/entity/intents.go
+git -C "$repo12" mv go/internal/projector/semantic/module/module_checks.go go/internal/projector/semantic/module/intents.go
 git -C "$repo12" commit -qm destutter
 rc="$(run_gate)"
 check "default mode over clean tree is GREEN" 0 "$rc"
@@ -466,8 +466,7 @@ repo_root="$(cd "${script_dir}/.." && pwd)"
 . "${repo_root}/scripts/lib/test-verify-filename-stutter-dir-cases.sh"
 
 
-if [ "$failures" != "0" ]; then
-  printf 'test-verify-filename-stutter: %d case(s) failed\n' "$failures" >&2
-  exit 1
-fi
+# shellcheck source=lib/test-verify-filename-stutter-collapse-cases.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/test-verify-filename-stutter-collapse-cases.sh"
+if [ "$failures" != "0" ]; then printf 'test-verify-filename-stutter: %d case(s) failed\n' "$failures" >&2; exit 1; fi
 printf 'test-verify-filename-stutter: all cases pass\n'

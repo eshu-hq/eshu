@@ -24,7 +24,7 @@ import (
 	projectorcontract "github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
-	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic/entity"
+	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/scope"

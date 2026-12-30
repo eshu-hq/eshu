@@ -132,8 +132,11 @@ const (
 	// retired once eshu-mcp gained --transport stdio --local-sqlite.
 	retiredLocalMCPImportPrefix = "github.com/eshu-hq/eshu/go/internal/localmcp"
 
+	// Wave 0 lane 0C (#13610) deleted the doc-only namespace stubs it
+	// absorbed under go/internal/projector/, leaving go/internal/projector/cloud
+	// as the only remaining namespace package there (10 remain across go/).
 	minReducerSubdirs     = 28
-	minNamespacePackages  = 12
+	minNamespacePackages  = 10
 	minProjectorSinglePkg = 11
 )
 
@@ -204,12 +207,20 @@ func retiredImportPrefixes(dirs []string) []string {
 var (
 	namespaceDocMarker = regexp.MustCompile(`(?i)\b(?:documentation(?:-only)?\s+namespace|namespace-only|path\s+namespace|projector\s+namespace|this\s+namespace\s+owns\s+no)\b`)
 
+	// Wave 0 lane 0C (#13610) collapsed the deep stub chains under
+	// go/internal/projector into shallow domain packages; the merged
+	// code, iam, incident, and observability packages each export one
+	// Build function per absorbed family and are multi-builder leaves.
 	projectorMultiBuilderLeaves = map[string]bool{
 		"go/internal/projector/cloud/aws/ec2": true,
+		"go/internal/projector/cloud/aws/iam": true,
 		"go/internal/projector/cloud/aws/s3":  true,
 		"go/internal/projector/cloud/azure":   true,
 		"go/internal/projector/cloud/gcp":     true,
+		"go/internal/projector/code":          true,
+		"go/internal/projector/incident":      true,
 		"go/internal/projector/kubernetes":    true,
+		"go/internal/projector/observability": true,
 		"go/internal/projector/security":      true,
 	}
 )

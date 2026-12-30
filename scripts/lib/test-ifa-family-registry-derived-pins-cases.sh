@@ -412,5 +412,9 @@ run_ifa_family_registry_fixture_wiring_cases() {
 			|| fail "advisory_group citation in ${advisory_meta} does not point at supply/winners/advisory_group_reader.go"
 	done
 
+	# Confirm built_from row cites the collapsed projector/container package path (#13610).
+	rg -q 'go/internal/projector/container/' "${repo_root}/scripts/lib/ifa_family_registry/rows/23_built_from.sh" \
+		|| fail "built_from row does not point at collapsed go/internal/projector/container/"
+
 	printf 'fixture wiring: %d family/ies confirmed CASSETTE_VAR/EXPECTED_VAR resolve to an existing on-disk fixture\n' "${checked}"
 }

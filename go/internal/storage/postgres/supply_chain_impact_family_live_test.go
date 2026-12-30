@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	projectorimpact "github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact"
+	projectorimpact "github.com/eshu-hq/eshu/go/internal/projector/supply"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"

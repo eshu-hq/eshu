@@ -13,7 +13,7 @@ import (
 )
 
 // This test remains at root after the builder moved into
-// internal/projector/code/interproc/evidence because it asserts root's dispatcher
+// internal/projector/code because it asserts root's dispatcher
 // wiring through appendScopeGenerationReducerIntents, not the builder in
 // isolation. The marker case for both #2919 retraction domains lives in
 // code_taint_evidence_projection_test.go.

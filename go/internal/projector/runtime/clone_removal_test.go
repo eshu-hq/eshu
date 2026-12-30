@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic/entity"
+	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

@@ -164,7 +164,7 @@ func TestSBOMDocumentRemovalRetractsOwnAndReopensForeignHolders(t *testing.T) {
 
 			// Generation 2: SBOM scope removes its components (document-only or empty).
 			// Projector intent admission for both shapes is pinned in
-			// projector/supply/chain/impact/intents_test.go and
+			// projector/supply/intents_test.go and
 			// projector/runtime/supply_chain_impact_projection_test.go; here we drive
 			// the resulting supply_chain_impact pass end-to-end through the reducer
 			// writer and holder fan-out into the reopened foreign vulnerability scope.

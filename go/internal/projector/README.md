@@ -197,10 +197,10 @@ CloudResource substrate before projecting exact workload-anchored `USES` edges.
 Workload endpoints are still exact `MATCH` anchors in the graph writer; missing
 or unmaterialized workload instances leave the row unwritten rather than
 fabricating a relationship. The projector never writes those service/cloud
-relationships itself; see [workload-cloud-relationship architecture](workload/cloud/README.md).
+relationships itself; see [workload-cloud-relationship architecture](workload/README.md).
 Provider-neutral multi-cloud runtime drift follows a related but distinct rule.
 When a generation contains one or more `gcp_cloud_resource` or
-`azure_cloud_resource` facts, `multidrift.BuildReducerIntent` ([architecture](cloud/runtime/drift/multi/README.md)) emits
+`azure_cloud_resource` facts, `multidrift.BuildReducerIntent` ([architecture](cloud/runtime/README.md)) emits
 one `multi_cloud_runtime_drift` reducer intent for the scope/generation so the
 reducer can run the bounded `cloud_resource_uid` join shared with the AWS drift
 path. `aws_resource` facts alone do NOT trigger this intent: AWS runtime drift
@@ -247,8 +247,8 @@ handful of kinds looks them up directly instead of walking every fact in the
 generation. `inputFacts` is immutable once a scope generation is claimed for
 projection, so sharing one read-only index across all 58 probes is
 concurrency-safe. Probes that pick their anchor fact from more than one
-candidate kind (e.g. `impact.BuildSupplyChainImpactReducerIntent`,
-`identity.BuildContainerImageIdentityReducerIntent`) use the index's
+candidate kind (e.g. `supply.BuildSupplyChainImpactReducerIntent`,
+`container.BuildContainerImageIdentityReducerIntent`) use the index's
 `firstAcrossKinds` helper or the seam's `FirstMatchingKindPredicate`, which preserve the
 exact same "earliest fact in original `inputFacts` order" anchor selection the
 old full scan made — not "earliest fact of the first-checked kind" — so anchor
@@ -256,8 +256,8 @@ old full scan made — not "earliest fact of the first-checked kind" — so anch
 Root assembly constructs one concrete `intent.FactLookup` per generation and
 retains a compatibility wrapper for unmoved family builders. The extracted
 `internal/projector/cloud/azure`, `internal/projector/cloud/aws/ec2`, `internal/projector/cloud/gcp`,
-`internal/projector/kubernetes`, `internal/projector/cloud/aws/rds`, `internal/projector/cloud/aws/s3`, `internal/projector/security`, `internal/projector/workload/cloud`, `internal/projector/incident/routing`, `internal/projector/cloud/aws/relationship`, `internal/projector/cloud/aws/image`, `internal/projector/cloud/tfstate`, `internal/projector/cloud/aws/iam/trust`, `internal/projector/cloud/aws/iam/perform`, `internal/projector/cloud/aws/iam/escalation`, `internal/projector/package/source`, `internal/projector/cloud/inventory`, `internal/projector/code/taint/evidence`, `internal/projector/code/interproc/evidence`, `internal/projector/code/function/summary`, `internal/projector/sbom/attestation`, `internal/projector/service/catalog`, `internal/projector/access/posture`, `internal/projector/observability/coverage`, `internal/projector/cloud/aws/iam/instance/profile`, `internal/projector/cicd/run/correlation`, `internal/projector/container/image/identity`, `internal/projector/supply/chain/impact`, `internal/projector/crossplane/satisfaction`, `internal/projector/cloud/runtime/drift/multi`, `internal/projector/cloud/aws/runtime/drift`, `internal/projector/cloud/aws/resource`, `internal/projector/cloud/dns`, `internal/projector/cloud/aws/ssm`, `internal/projector/documentation`, `internal/projector/workitem`, and `internal/projector/cloud/aws/ownership`
-families import that neutral lookup (semantic/entity does not: it is per-fact);
+`internal/projector/kubernetes`, `internal/projector/cloud/aws/rds`, `internal/projector/cloud/aws/s3`, `internal/projector/security`, `internal/projector/workload`, `internal/projector/incident`, `internal/projector/cloud/aws/relationship`, `internal/projector/cloud/aws/image`, `internal/projector/cloud/tfstate`, `internal/projector/cloud/aws/iam`, `internal/projector/packages`, `internal/projector/cloud/inventory`, `internal/projector/code`, `internal/projector/sbom`, `internal/projector/service`, `internal/projector/access`, `internal/projector/observability`, `internal/projector/cloud/aws/iam`, `internal/projector/cicd`, `internal/projector/container`, `internal/projector/supply`, `internal/projector/crossplane`, `internal/projector/cloud/runtime`, `internal/projector/cloud/aws`, `internal/projector/cloud/aws/resource`, `internal/projector/cloud/dns`, `internal/projector/cloud/aws/ssm`, `internal/projector/documentation`, `internal/projector/workitem`, and `internal/projector/cloud/aws/ownership`
+families import that neutral lookup (semantic does not: it is per-fact);
 remaining root builders keep using the private forwarders until they move.
 `ReducerIntent` in the root package is a type alias, so existing writer and
 command wiring remains source-compatible.
@@ -279,25 +279,25 @@ cross-scope joins, posture derivation, and canonical edge projection. Key
 extracted builder packages (`internal/projector/...`) cover:
 
 - **AWS cloud** (`cloud/aws/rds`, `cloud/aws/ec2`, `cloud/aws/s3`,
-  `cloud/aws/relationship`, `cloud/aws/runtime/drift`, `workload/cloud`):
+  `cloud/aws/relationship`, `cloud/aws` drift, `workload`):
   RDS/EC2/S3 posture, exposure, external-principal grants, `LOGS_TO`,
   `USES_PROFILE`, `USES`, and ARN drift. Posture/exposure intents share the
   relevant CloudResource acceptance key (`aws_resource_materialization:<scope>`
   or `ec2_instance_node_materialization:<scope>`) so the reducer waits for the
   canonical-nodes phase.
 - **GCP, Azure, and multi-cloud** (`cloud/gcp`, `cloud/azure`,
-  `cloud/runtime/drift/multi`): resource/relationship materialization and
+  `cloud/runtime`): resource/relationship materialization and
   provider-neutral drift (`aws_resource` stays exclusively on the AWS drift
   domain).
 - **Kubernetes live** (`kubernetes`): correlation, workload nodes, `RUNS_IMAGE`,
   and complete-snapshot namespace retraction (partial empty snapshots never
   retract).
-- **Supply chain & CI/CD** (`container/image/identity`, `cicd/run/correlation`,
-  `sbom/attestation`, `package/source`, `supply/chain/impact`): digest-first
+- **Supply chain & CI/CD** (`container`, `cicd`,
+  `sbom`, `packages`, `supply`): digest-first
   image identity (including `.github/workflows/*.yml|yaml` file tombstones),
   run/artifact correlation, SBOM/attestation attachment, and package hints.
-- **Catalog, security, incidents, observability** (`service/catalog`,
-  `security`, `incident/routing`, `observability/coverage`): schema-gated
+- **Catalog, security, incidents, observability** (`service`,
+  `security`, `incident`, `observability`): schema-gated
   trigger selection only; the projector never derives access paths, incident
   truth, or telemetry health.
 

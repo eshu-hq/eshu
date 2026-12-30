@@ -66,13 +66,13 @@
 // OCI, Git (including static workflow-image evidence), AWS, Azure, and GCP
 // image-reference evidence emits one container_image_identity reducer
 // intent per scope generation via
-// identity.BuildContainerImageIdentityReducerIntent; the
+// container.BuildContainerImageIdentityReducerIntent; the
 // reducer owns the cross-source join.
 // AWS resource observations stay source-local until
 // awsdrift.BuildReducerIntent emits one
 // aws_cloud_runtime_drift reducer intent for the AWS scope generation; the
 // reducer owns ARN joins and unmanaged/orphan admission. That reducer-intent
-// builder lives in the internal/projector/cloud/aws/runtime/drift child package.
+// builder lives in the internal/projector/cloud/aws child package.
 // GCP and Azure cloud resource observations emit one multi_cloud_runtime_drift
 // reducer intent via
 // multidrift.BuildReducerIntent (issue
@@ -82,7 +82,7 @@
 // loader also resolves before publication.
 // Direct code_interproc_evidence facts emit direct interproc reducer intents;
 // code_function_summary facts emit summary persistence intents via
-// internal/projector/code/function/summary, and the reducer runs fixpoint
+// internal/projector/code, and the reducer runs fixpoint
 // TAINT_FLOWS_TO projection only after its durable summary/source/graph-id
 // stores are updated.
 // RDS posture observations emit one rds_posture_materialization reducer intent;
@@ -101,26 +101,26 @@
 // and internet-exposure reducer-intent builders live in the
 // internal/projector/cloud/aws/s3 child package; the reducer owns edge and posture
 // projection. The workload-cloud-relationship reducer-intent builder lives in
-// the internal/projector/workload/cloud child package; the reducer owns
+// the internal/projector/workload child package; the reducer owns
 // workload-endpoint resolution and USES edge projection. The incident-routing
-// reducer-intent builder lives in the internal/projector/incident/routing child
+// reducer-intent builder lives in the internal/projector/incident child
 // package; the reducer owns routing comparison and IncidentRoutingEvidence
 // projection. The AWS relationship reducer-intent builder lives in the
 // internal/projector/cloud/aws/relationship child package; the reducer owns the
 // bounded relationship join, the canonical-nodes readiness gate, and edge
 // projection. The IAM CAN_ASSUME reducer-intent builder and its
-// aws_iam_permission decode wrapper live in the internal/projector/cloud/aws/iam/trust
+// aws_iam_permission decode wrapper live in the internal/projector/cloud/aws/iam
 // child package; the reducer owns principal resolution, the canonical-nodes
 // readiness gate, and trust-edge projection.
 // Package-registry identity emits package source-correlation and
 // supply_chain_impact reducer intents so manifest-backed consumption and
 // vulnerability findings can catch up when package evidence arrives after
 // source intelligence. The package-source-correlation reducer-intent builder
-// lives in the internal/projector/package/source child package; the reducer
+// lives in the internal/projector/packages child package; the reducer
 // owns hint classification and consumption admission. The
 // supply-chain-impact reducer-intent builder lives in the
-// internal/projector/supply/chain/impact child package via
-// impact.BuildSupplyChainImpactReducerIntent; the reducer owns the
+// internal/projector/supply child package via
+// supply.BuildSupplyChainImpactReducerIntent; the reducer owns the
 // cross-source vulnerability-to-package-to-deployment join.
 // When a Postgres-backed runtime configures PackageRegistryIdentityLocker,
 // package-registry canonical writes also take transaction-scoped package UID
@@ -130,7 +130,7 @@
 // SBOM and attestation documents emit sbom_attestation_attachment reducer
 // intents; source-local components enrich the reducer decision but do not attach
 // themselves to images in the projector. That reducer-intent builder lives in
-// the internal/projector/sbom/attestation child package; the reducer owns
+// the internal/projector/sbom child package; the reducer owns
 // subject-digest admission and attachment writes.
 // PagerDuty incident and incident-routing facts emit one
 // incident_routing_materialization reducer intent; declared/applied/live routing

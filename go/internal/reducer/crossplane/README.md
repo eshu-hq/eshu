@@ -42,7 +42,7 @@ confirmation that gates the redrive ledger write.
 durable redrive ledger and cross-scope redrive sweep
 (`internal/storage/postgres/crossplane/*.go`), or the
 projector-side intent trigger that enqueues this domain's intent
-(`internal/projector/crossplane/satisfaction`).
+(`internal/projector/crossplane`).
 
 ## Exported surface
 
@@ -129,7 +129,7 @@ read with a retryable error instead. See
 
 ## Related docs
 
-- `go/internal/projector/crossplane/satisfaction/README.md` — the projector-side intent trigger this package's handler consumes
+- `go/internal/projector/crossplane/README.md` — the projector-side intent trigger this package's handler consumes
 - `go/internal/storage/cypher/crossplane_satisfied_by_edge_writer.go` — the concrete graph write this package's `CrossplaneSatisfiedByEdgeWriter` port wraps
 - `go/internal/storage/postgres/README.md` — the cross-scope redrive ledger and sweep
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for this domain

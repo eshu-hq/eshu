@@ -108,7 +108,7 @@ reopens, and risking round-cap truncation.
 ### Decision 4 — AC #5 (`sbom.document` Removal) and Rollback
 
 - `sbom.document` is absent from `candidateFactKinds` in
-  `go/internal/projector/supply/chain/impact/intents.go`. A characterization
+  `go/internal/projector/supply/intents.go`. A characterization
   test pins this behavior in `intents_test.go`, and the fix is tracked in
   `#11689` rather than widening `#11097`.
 - **One-line rollback:** Remove `PackageExpansionBound` in

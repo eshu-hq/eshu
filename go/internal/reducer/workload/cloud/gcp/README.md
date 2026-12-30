@@ -25,7 +25,7 @@ Rows use `relationship_basis=gcp_resource_label_anchor`,
 
 ## Wiring
 
-`projector/workload/cloud` enqueues the intent with entity key
+`projector/workload` enqueues the intent with entity key
 `gcp_resource_materialization:<scope>`, so the handler waits for the GCP
 CloudResource nodes before it writes.
 

@@ -5,47 +5,40 @@ package runtime
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/projector/access/posture"
-	"github.com/eshu-hq/eshu/go/internal/projector/cicd/run/correlation"
+	"github.com/eshu-hq/eshu/go/internal/projector/access"
+	"github.com/eshu-hq/eshu/go/internal/projector/cicd"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ec2"
-	iamescalation "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/escalation"
-	iamprofile "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/instance/profile"
-	iamperform "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/perform"
-	iamtrust "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/trust"
+	iam "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam"
 	awsimage "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/image"
 	awsownership "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ownership"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/rds"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/relationship"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/resource"
-	awsdrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/runtime/drift"
 	"github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/s3"
 	projectorssm "github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ssm"
 	projectorazure "github.com/eshu-hq/eshu/go/internal/projector/cloud/azure"
 	projectordns "github.com/eshu-hq/eshu/go/internal/projector/cloud/dns"
 	projectorgcp "github.com/eshu-hq/eshu/go/internal/projector/cloud/gcp"
 	inventory "github.com/eshu-hq/eshu/go/internal/projector/cloud/inventory"
-	multidrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime/drift/multi"
+	multidrift "github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime"
 	projectortfstate "github.com/eshu-hq/eshu/go/internal/projector/cloud/tfstate"
 	projectorcloudflare "github.com/eshu-hq/eshu/go/internal/projector/cloudflare"
-	summary "github.com/eshu-hq/eshu/go/internal/projector/code/function/summary"
-	interproc "github.com/eshu-hq/eshu/go/internal/projector/code/interproc/evidence"
-	taint "github.com/eshu-hq/eshu/go/internal/projector/code/taint/evidence"
-	containerimageidentity "github.com/eshu-hq/eshu/go/internal/projector/container/image/identity"
-	projectorcrossplanesatisfaction "github.com/eshu-hq/eshu/go/internal/projector/crossplane/satisfaction"
+	projectorcode "github.com/eshu-hq/eshu/go/internal/projector/code"
+	containerimageidentity "github.com/eshu-hq/eshu/go/internal/projector/container"
+	projectorcrossplanesatisfaction "github.com/eshu-hq/eshu/go/internal/projector/crossplane"
 	docintent "github.com/eshu-hq/eshu/go/internal/projector/documentation"
-	incidentcorrelation "github.com/eshu-hq/eshu/go/internal/projector/incident/correlation"
-	"github.com/eshu-hq/eshu/go/internal/projector/incident/routing"
+	"github.com/eshu-hq/eshu/go/internal/projector/incident"
 	projectorkubernetes "github.com/eshu-hq/eshu/go/internal/projector/kubernetes"
-	"github.com/eshu-hq/eshu/go/internal/projector/observability/coverage"
-	"github.com/eshu-hq/eshu/go/internal/projector/observability/coverage/materialization"
-	packagesource "github.com/eshu-hq/eshu/go/internal/projector/package/source"
-	"github.com/eshu-hq/eshu/go/internal/projector/sbom/attestation"
+	"github.com/eshu-hq/eshu/go/internal/projector/observability"
+	packagesource "github.com/eshu-hq/eshu/go/internal/projector/packages"
+	"github.com/eshu-hq/eshu/go/internal/projector/sbom"
 	projectorsecurity "github.com/eshu-hq/eshu/go/internal/projector/security"
-	"github.com/eshu-hq/eshu/go/internal/projector/service/catalog"
-	"github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact"
-	projectortfcatalog "github.com/eshu-hq/eshu/go/internal/projector/terraform/catalog"
+	"github.com/eshu-hq/eshu/go/internal/projector/service"
+	"github.com/eshu-hq/eshu/go/internal/projector/supply"
+	projectortfcatalog "github.com/eshu-hq/eshu/go/internal/projector/terraform"
 	projectorworkitem "github.com/eshu-hq/eshu/go/internal/projector/workitem"
-	workload "github.com/eshu-hq/eshu/go/internal/projector/workload/cloud"
+	workload "github.com/eshu-hq/eshu/go/internal/projector/workload"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -98,7 +91,7 @@ func appendScopeGenerationReducerIntents(
 	add(projectorcloudflare.BuildCloudflareResourceMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(docintent.BuildMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
 	add(projectorworkitem.BuildReadModelReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup))
-	if intent, ok := materialization.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
+	if intent, ok := observability.BuildObservabilityCoverageMaterializationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}
 	// #12436: each read-model lane's single builder emits either its
@@ -106,27 +99,27 @@ func appendScopeGenerationReducerIntents(
 	// eligible collector with zero lane facts, a zero-refresh intent. Mutual
 	// exclusion is enforced inside the leaf so both never emit for the same
 	// generation (they share one work_item_id: same Domain and EntityKey).
-	add(coverage.BuildObservabilityCoverageCorrelationReducerIntent(scopeValue, generation, index.lookup))
-	add(routing.BuildReducerIntent(scopeValue, generation, index.lookup))
-	if intent, ok := incidentcorrelation.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	add(observability.BuildObservabilityCoverageCorrelationReducerIntent(scopeValue, generation, index.lookup))
+	add(incident.BuildIncidentRoutingReducerIntent(scopeValue, generation, index.lookup))
+	if intent, ok := incident.BuildIncidentCorrelationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := taint.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := projectorcode.BuildTaintEvidenceReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := interproc.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := projectorcode.BuildInterprocEvidenceReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := summary.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := projectorcode.BuildFunctionSummaryReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := iamtrust.BuildIAMCanAssumeMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := iam.BuildIAMCanAssumeMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := iamperform.BuildIAMCanPerformMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := iam.BuildIAMCanPerformMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := iamescalation.BuildIAMEscalationMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := iam.BuildIAMEscalationMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
 	if intent, ok := s3.BuildLogsToMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
@@ -147,7 +140,7 @@ func appendScopeGenerationReducerIntents(
 	if intent, ok := ec2.BuildUsesProfileMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := iamprofile.BuildIAMInstanceProfileRoleMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := iam.BuildIAMInstanceProfileRoleMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
 	if intent, ok := ec2.BuildInternetExposureMaterializationReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
@@ -162,19 +155,19 @@ func appendScopeGenerationReducerIntents(
 	if intent, ok := containerimageidentity.BuildContainerImageIdentityReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := correlation.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := cicd.BuildReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := attestation.BuildSBOMAttestationAttachmentReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := sbom.BuildSBOMAttestationAttachmentReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := catalog.BuildServiceCatalogCorrelationReducerIntent(scopeValue, generation, index.lookup); ok {
+	if intent, ok := service.BuildServiceCatalogCorrelationReducerIntent(scopeValue, generation, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := posture.BuildSecretsIAMTrustChainReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := access.BuildSecretsIAMTrustChainReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
-	if intent, ok := impact.BuildSupplyChainImpactReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
+	if intent, ok := supply.BuildSupplyChainImpactReducerIntent(scopeValue.ScopeID, generation.GenerationID, index.lookup); ok {
 		intents = append(intents, intent)
 	}
 	intents = append(intents, projectorsecurity.BuildSecurityAlertReconciliationReducerIntents(scopeValue, generation, index.lookup)...)

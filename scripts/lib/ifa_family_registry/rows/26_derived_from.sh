@@ -41,7 +41,7 @@ IFA_FAMILY_BLOCKER_KIND[derived_from]="statement_hold"
 IFA_FAMILY_WAIT_STAGE[derived_from]="statement"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from BuildContainerImageIdentityReducerIntent
-# (go/internal/projector/container/image/identity/intents.go:66), and
+# (go/internal/projector/container/intents.go:66), and
 # corroborated by the domain definition (DomainContainerImageIdentity in
 # go/internal/reducer/contract/domain.go:55). Rendezvous only: the live
 # cell asserts the domain through the registry loop's own non-vacuity

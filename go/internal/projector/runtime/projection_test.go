@@ -20,7 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic/entity"
+	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/scope"

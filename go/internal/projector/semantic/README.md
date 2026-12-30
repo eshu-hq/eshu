@@ -1,14 +1,112 @@
-# Semantic Projector Namespace
+# Semantic-entity projector intents
 
 ## Purpose
 
-Groups source-local semantic-entity projector families.
+This package decides whether one `content_entity` fact carries enough
+semantic structure to be worth materializing, and builds the
+`semantic_entity_materialization` reducer intent when it does. Admission is
+entity type first — `Annotation`, `Typedef`, `TypeAlias`, `Component`,
+`Module`, `ImplBlock`, `Protocol`, `ProtocolImplementation` are semantic on
+their own — then a set of per-language predicates that admit callables and
+language-specific shapes carrying real metadata. A plain Go `func` with no
+docstring, receiver, decorator or type parameter produces no intent. A bare
+TypeScript ES module does not behave that way: `Module` is in the closed
+`semanticEntityReducerTypes` set, and the per-language predicates run only for
+types absent from that set (`intents.go:61`), so a module short-circuits
+past `isTypeScriptModuleSemanticEntity` and is admitted unconditionally. That
+is the preserved pre-extraction behaviour.
 
 ## Ownership boundary
 
-Leaf packages own intent construction. Root `projector` owns assembly,
-queueing, telemetry, and graph writes.
+The package owns trigger selection and the reducer-intent value for this one
+domain. Root `internal/projector` owns the per-fact loop that calls it,
+scope-generation boundary and schema-version validation, intent ordering,
+queue writes, retries, and telemetry. The reducer's
+`DomainSemanticEntityMaterialization` handler
+(`go/internal/reducer/code/semantic/materialization*.go`) owns the entity
+rows and graph writes; it re-applies its own language predicates, some of
+which share names with the ones here
+(`isElixirModuleAttributeSemanticEntity`,
+`isTypeScriptJSXComponentTypeAssertionSemanticEntity`) — those are separate
+implementations in a separate package, not shared code.
+
+## Exported surface
+
+- `BuildSemanticEntityReducerIntent` builds the
+  `semantic_entity_materialization` intent for a single `content_entity`
+  fact.
+
+That is the whole exported surface: one function, no exported types. See
+`doc.go` for the godoc contract.
+
+## Dependencies
+
+The builder depends on `internal/facts` for the envelope,
+`internal/projector/intent` for `ReducerIntent`, and `internal/reducer` for
+the domain constant. It must not import the root `projector` package — root
+imports this package to dispatch to it, so the reverse import would cycle.
+
+Unlike the scope-generation families it does **not** take an
+`intent.FactLookup`: root calls it once per input fact from
+`buildProjection`, so its input is a single `facts.Envelope`.
+
+Payload reads go through package-local helpers in `payload.go`.
+`payloadString`/`asString` are a copy of root's `payload.go` helpers of the
+same name (kept in sync by hand, since the import direction is closed); the
+`payloadMetadata*` readers and `payloadStringSlice` moved here wholesale
+because root had no other caller for them.
+
+## Telemetry
+
+This package emits no signal directly. Root intent enqueue remains covered by `eshu_dp_reducer_intents_enqueued_total` and `eshu_dp_projector_run_duration_seconds`; the reducer handler that consumes the intent keeps `eshu_dp_reducer_executions_total` and `eshu_dp_reducer_run_duration_seconds`.
+
+## Gotchas / invariants
+
+- **This builder runs per fact, not per scope generation.** Every sibling
+  family under `internal/projector` returns at most one intent per
+  generation from `appendScopeGenerationReducerIntents`. This one is called
+  from root's `buildProjection` per-fact loop (`../runtime/projection.go`) and can
+  return an intent for many facts in the same generation. They all share the
+  `repo:<repo_id>` entity key, so root's deterministic sort and the
+  reducer's per-key claim collapse them into one unit of work — but
+  `result.Intents.Count` does NOT count each one: it is the enqueue
+    INSERT's `RowsAffected`, not `len(intents)` (`../runtime/projection.go`).
+    Accepted facts sharing a repository yield the same work-item ID, so
+    `ON CONFLICT DO NOTHING` collapses them and the count is normally one.
+- `SourceSystem` is the raw `fact.SourceRef.SourceSystem`, **not** the
+  two-tier trimmed `projectorintent.SourceSystem` fallback the
+  scope-generation families use. That difference is the preserved
+  pre-extraction behavior; do not "fix" it to match the siblings without
+  deciding what a fact with an empty `SourceRef` should be labelled.
+- A blank or whitespace-only `repo_id` rejects the fact. The entity key is
+  the repository acceptance unit, so there is nothing to key on without it.
+- `entity_type` is read from the flat payload only. The `entity_kind`
+  fallback that `projector.buildContentEntityRecord` and the
+  `crossplane/satisfaction` trigger use is **not** applied here — this
+  predicate has always read `entity_type` alone.
+- The `payloadMetadata*` readers check the flat payload key first and fall
+  back to the nested `entity_metadata` map, because parser adapters emit
+  metadata both ways. `payloadMetadataBool` accepts only a real `bool`; a
+  `"true"` string is not coerced, unlike root's `payloadBoolPtr`.
+- `semanticEntityFactKind` duplicates root's `FactKindParsedEntityObserved`
+  (`"content_entity"`, `../decode/fact_kind.go`) as a literal rather than an
+  import, because root imports this package and the reverse direction would
+  cycle.
 
 ## Related docs
 
 - [Projector architecture](../README.md)
+- [Intent contract](../intent/README.md)
+- [Elixir language support](../../../../docs/public/languages/elixir.md) —
+  cites this package's Elixir tests as parity evidence
+
+The four moved test files are the builder-level coverage and they moved
+verbatim apart from the package clause and the now-exported call. Root keeps
+the integration coverage that goes through the dispatcher:
+`TestRuntimeProjectEnqueuesSemanticEntityMaterializationForAnnotationTypedefTypeAliasComponentAndFunction`
+and `TestBuildReducerIntentQueuesJavaScriptCallableSemanticEntities` in
+`../runtime/projection_test.go`, plus the mutation-safety and clone-vs-borrow
+equivalence tests in `../runtime/clone_removal_test.go`, which exercise this
+builder through `buildProjection`. The root fan-out parity fixture
+(`../runtime/scope_generation_intents_fanout_parity_test.go`) does NOT mention this
+domain and never did — it only covers `appendScopeGenerationReducerIntents`.

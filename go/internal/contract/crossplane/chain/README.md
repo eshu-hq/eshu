@@ -46,5 +46,5 @@ or entities.
 ## Related docs
 
 - `go/internal/reducer/crossplane/README.md`
-- `go/internal/projector/crossplane/satisfaction/README.md`
+- `go/internal/projector/crossplane/README.md`
 - `go/internal/storage/postgres/crossplane/README.md`

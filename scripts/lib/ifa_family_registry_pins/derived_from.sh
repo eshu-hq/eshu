@@ -22,7 +22,7 @@ IFA_FAMILY_PIN_BLOCKER_KIND="statement_hold"
 IFA_FAMILY_PIN_WAIT_STAGE="statement"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from BuildContainerImageIdentityReducerIntent
-# (go/internal/projector/container/image/identity/intents.go:66), and
+# (go/internal/projector/container/intents.go:66), and
 # corroborated by the domain definition (DomainContainerImageIdentity in
 # go/internal/reducer/contract/domain.go:55).
 IFA_FAMILY_PIN_WAIT_KEY="container_image_identity"

@@ -27,7 +27,7 @@ presented as managed. `MultiCloudRuntimeDriftHandler` writes
 additive: it registers only when both a `MultiCloudRuntimeDriftEvidenceLoader`
 and writer are wired.
 
-`go/internal/projector/cloud/runtime/drift/multi`'s
+`go/internal/projector/cloud/runtime`'s
 `BuildReducerIntent` enqueues this domain when a scope
 generation carries `gcp_cloud_resource` or
 `azure_cloud_resource` facts (before that fix it was registered but
