@@ -308,8 +308,9 @@ EOF
 # the live Neo4j proof for staged repository retirement graph retraction and 2z residue census; Neo4j-only)
 # (#13261: -60 runs [20 nornicdb + 40 neo4j] after retiring go/internal/query/ live tests;
 # the NornicDB purge then retired the 14-run nornicdb leg: only the neo4j plan remains)
+# (#13586: +1 neo4j ledger row for internal/storage/cypher/kubernetes/topology/absent_retract_and_env_lookup_live_test.go)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan[@]}" == "63" ]] || fail "planned runs ${#plan[@]}, want 63 neo4j"
+[[ "${#plan[@]}" == "64" ]] || fail "planned runs ${#plan[@]}, want 64 neo4j"
 printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|' ||
 	fail "neo4j plan holds no neo4j runs"
 printf '%s\n' "${plan[@]}" | rg -q -v '^neo4j\|' &&

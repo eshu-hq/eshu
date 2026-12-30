@@ -102,7 +102,7 @@ func collectKnownClusterIDs(
 // token appears or two different canonical environments appear.
 func extractClusterEnvironment(clusterID string) (string, bool) {
 	parts := strings.FieldsFunc(strings.ToLower(strings.TrimSpace(clusterID)), func(r rune) bool {
-		return r == '-' || r == '_' || r == '.' || r == '/'
+		return strings.ContainsRune("-_./", r)
 	})
 	matched := ""
 	for _, part := range parts {
@@ -123,7 +123,7 @@ func extractClusterEnvironment(clusterID string) (string, bool) {
 
 func trailingEnvToken(name string) (string, bool) {
 	parts := strings.FieldsFunc(strings.ToLower(strings.TrimSpace(name)), func(r rune) bool {
-		return r == '-' || r == '_'
+		return strings.ContainsRune("-_", r)
 	})
 	if len(parts) == 0 {
 		return "", false

@@ -143,7 +143,7 @@ func resolveArgoSyncs(
 				continue
 			}
 			isExplicit := (app.DestinationClusterID != "" && app.DestinationClusterID == w.ClusterID) ||
-				(w.ClusterID != "" && destNameCluster != "" && strings.EqualFold(destNameCluster, w.ClusterID)) ||
+				(destNameCluster != "" && strings.EqualFold(destNameCluster, w.ClusterID)) ||
 				(app.DestinationServer == "" && app.DestinationClusterID == "" && app.DestinationName == "" && app.ClusterID == w.ClusterID)
 			if isExplicit {
 				explicit = append(explicit, app)
