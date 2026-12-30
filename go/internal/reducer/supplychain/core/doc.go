@@ -11,12 +11,12 @@
 // the tree are deleted rather than kept as dead shims (#13610).
 //
 // Most of this package's test files exercise sibling behavior through the
-// facade, but they share one helper graph rooted in impact_test.go and the
-// other fixture files, and _test.go helpers are not importable across
-// packages, so the suite stays here until the sanctioned follow-up lane
-// extracts shared helpers into a supplychain/testutil package in
-// per-sibling slices (#13610). Tests of this package's own handler and
-// evidence loading belong here permanently.
+// facade, but a go/types census shows 331 of 340 internal test files form one
+// shared-helper component rooted in impact_test.go and the other fixture files,
+// and _test.go helpers are not importable across packages, so the suite stays
+// here until the sanctioned follow-up lane extracts shared helpers into a
+// supplychain/testutil package in per-sibling slices (#13628). Tests of this
+// package's own handler and evidence loading belong here permanently.
 //
 // The family reads vulnerability-intelligence facts (CVE, affected package /
 // product, OS package, EPSS, KEV, suppression), package-registry and
