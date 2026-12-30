@@ -70,3 +70,10 @@ func testSecurityAlertConfig() string {
 		}]
 	}`
 }
+
+func TestParseSecurityAlertRuntimeTargetsRejectsInvalidVulnconfig(t *testing.T) {
+	t.Parallel()
+	if _, err := parseSecurityAlertRuntimeTargets(`{"targets":[]}`); err == nil {
+		t.Fatal("parseSecurityAlertRuntimeTargets(empty targets) = nil, want validation error from vulnconfig")
+	}
+}

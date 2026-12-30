@@ -120,3 +120,14 @@ func TestValidateCompleteClaimMutation(t *testing.T) {
 		t.Fatal("invalid base mutation = nil, want error")
 	}
 }
+
+// TestValidateClaimMutationRejectsControlCharsInFailureOperation exercises
+// claimplane.ValidateClaimFailureOperation through ValidateClaimMutation.
+func TestValidateClaimMutationRejectsControlCharsInFailureOperation(t *testing.T) {
+	t.Parallel()
+	m := validClaimMutation()
+	m.FailureOperation = "commit\nspoof"
+	if err := pgshared.ValidateClaimMutation(m); err == nil {
+		t.Fatal("ValidateClaimMutation(newline in failure_operation) = nil, want error")
+	}
+}
