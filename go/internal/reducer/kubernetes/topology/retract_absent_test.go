@@ -5,12 +5,14 @@ package topology
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 )
 
@@ -323,4 +325,101 @@ func TestHandlerPartialSnapshotFailsClosedOnQuarantinesEmptyAppsOrClusterMismatc
 			t.Fatalf("EvidenceSummary = %q, want reconciliation=by_source", res.EvidenceSummary)
 		}
 	})
+}
+
+func TestQuarantinedNodeLabelsMapsEveryFactKind(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		factKind  string
+		wantLabel string
+	}{
+		{cloud.KubernetesServiceFactKind, serviceLabel},
+		{cloud.KubernetesIngressFactKind, ingressLabel},
+		{cloud.KubernetesNodeFactKind, nodeLabel},
+		{cloud.KubernetesPersistentVolumeClaimFactKind, pvcLabel},
+		{cloud.KubernetesPersistentVolumeFactKind, pvcLabel},
+		{cloud.KubernetesSecretMetadataFactKind, secretLabel},
+		{cloud.KubernetesExternalSecretFactKind, externalSecretLabel},
+		{cloud.KubernetesGatewayRouteFactKind, gatewayRouteLabel},
+		{cloud.KubernetesGitOpsApplicationFactKind, gitOpsApplicationLabel},
+		{cloud.KubernetesPlatformResourceFactKind, crossplaneResourceLabel},
+	}
+	for _, tc := range cases {
+		blocked, blockAll := quarantinedNodeLabels([]factdecode.QuarantinedFact{{FactKind: tc.factKind}})
+		if blockAll || !blocked[tc.wantLabel] || len(blocked) != 1 {
+			t.Fatalf("factKind %q: got blocked=%v blockAll=%v, want only %q", tc.factKind, blocked, blockAll, tc.wantLabel)
+		}
+	}
+	if _, blockAll := quarantinedNodeLabels([]factdecode.QuarantinedFact{{FactKind: cloud.KubernetesWarningFactKind}}); !blockAll {
+		t.Fatal("warning quarantine must block all labels")
+	}
+	if _, blockAll := quarantinedNodeLabels([]factdecode.QuarantinedFact{{FactKind: "unknown.kind"}}); !blockAll {
+		t.Fatal("unknown quarantine must block all labels")
+	}
+}
+
+type failingRetractWriter struct {
+	retractEdgesErr         error
+	retractNodesErr         error
+	retractEdgesBySourceErr error
+}
+
+func (w *failingRetractWriter) WriteKubernetesTopologyNodes(context.Context, string, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (w *failingRetractWriter) WriteKubernetesTopologyEdges(context.Context, []map[string]any, string, string, string) error {
+	return nil
+}
+
+func (w *failingRetractWriter) RetractStaleKubernetesTopologyEdges(context.Context, string, string, string, string) error {
+	return w.retractEdgesErr
+}
+
+func (w *failingRetractWriter) RetractStaleKubernetesTopologyEdgesBySources(context.Context, string, map[string][]string, string, string) error {
+	return w.retractEdgesBySourceErr
+}
+
+func (w *failingRetractWriter) RetractStaleKubernetesTopologyNodes(context.Context, string, string, string) error {
+	return w.retractNodesErr
+}
+
+type failingPartialAbsentWriter struct {
+	failingRetractWriter
+	absentErr error
+}
+
+func (w *failingPartialAbsentWriter) RetractAbsentKubernetesTopologyNodesInLabel(context.Context, string, string, []string, string) error {
+	return w.absentErr
+}
+
+func TestReconcileTopologyNodesAndEdgesWrapsErrors(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("boom-retract")
+	intent := topologyIntent(map[string]any{"reconcile_complete": true, "cluster_id": "hub-qa"})
+	snap := Snapshot{
+		Nodes: map[string][]map[string]any{
+			gitOpsApplicationLabel: {{"uid": "app-1", "cluster_id": "hub-qa"}},
+		},
+		Sources: map[string][]string{gitOpsApplicationLabel: {"app-1"}},
+	}
+
+	if _, _, err := (Handler{Writer: &failingRetractWriter{retractEdgesErr: sentinel}}).
+		reconcileTopologyNodesAndEdges(t.Context(), intent, snap, snapshotScope{clusterID: "hub-qa", reconcileComplete: true, complete: true}); !errors.Is(err, sentinel) {
+		t.Fatalf("edges retract err = %v, want wrapped %v", err, sentinel)
+	}
+	if _, _, err := (Handler{Writer: &failingRetractWriter{retractNodesErr: sentinel}}).
+		reconcileTopologyNodesAndEdges(t.Context(), intent, snap, snapshotScope{clusterID: "hub-qa", reconcileComplete: true, complete: true}); !errors.Is(err, sentinel) {
+		t.Fatalf("nodes retract err = %v, want wrapped %v", err, sentinel)
+	}
+	if _, _, err := (Handler{Writer: &failingRetractWriter{retractEdgesBySourceErr: sentinel}}).
+		reconcileTopologyNodesAndEdges(t.Context(), intent, snap, snapshotScope{clusterID: "hub-qa"}); !errors.Is(err, sentinel) {
+		t.Fatalf("edges-by-source retract err = %v, want wrapped %v", err, sentinel)
+	}
+	if _, _, err := (Handler{Writer: &failingPartialAbsentWriter{absentErr: sentinel}}).
+		reconcileTopologyNodesAndEdges(t.Context(), intent, snap, snapshotScope{clusterID: "hub-qa"}); !errors.Is(err, sentinel) {
+		t.Fatalf("partial absent retract err = %v, want wrapped %v", err, sentinel)
+	}
 }

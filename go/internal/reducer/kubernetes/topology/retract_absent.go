@@ -207,11 +207,6 @@ func canRetractPartialGitOpsApps(snapshot Snapshot) bool {
 	if blockAll || blocked[gitOpsApplicationLabel] {
 		return false
 	}
-	for _, q := range snapshot.Quarantined {
-		if q.FactKind == cloud.KubernetesWarningFactKind {
-			return false
-		}
-	}
 	for _, w := range snapshot.Warnings {
 		if !warningAllowsPartialGitOpsRetract(w) {
 			return false
