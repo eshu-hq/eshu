@@ -19,7 +19,7 @@ const (
 	adminSetupReopenEnv            = "ESHU_AUTH_SETUP_REOPEN"
 	adminReopenSetupSuccessMessage = "first-run setup reopened (audited as setup_reopened)\n" +
 		"Next step: if ESHU_SETUP_TOKEN[_FILE] is not configured, run " +
-		"`eshu admin reset-initial-credential --username <current-username>` " +
+		"`eshu-admin reset-initial-credential --username <current-username>` " +
 		"to issue a fresh bootstrap credential, then complete setup in the /setup " +
 		"wizard — do NOT sign in via /login with the reset credential, because /login " +
 		"consumes and re-seals the bootstrap credential."
@@ -27,11 +27,7 @@ const (
 
 type adminReopenSetupRunner func(ctx context.Context, allowReopen, confirm bool) error
 
-func init() {
-	adminCmd.AddCommand(newAdminReopenSetupCmd())
-}
-
-// newAdminReopenSetupCmd builds `eshu admin reopen-setup --confirm`
+// newAdminReopenSetupCmd builds `eshu-admin reopen-setup --confirm`
 // (issue #12776). Both ESHU_AUTH_SETUP_REOPEN=true and --confirm are required;
 // policy enforcement lives in admin.ReopenSetup so refused attempts against a
 // configured Postgres DSN also record a durable setup_reopen_denied audit row.
@@ -48,7 +44,7 @@ func newAdminReopenSetupCmdWithRunner(runner adminReopenSetupRunner) *cobra.Comm
 			"durable setup_reopened governance audit event. Fails closed unless " +
 			"ESHU_AUTH_SETUP_REOPEN=true is set in the environment AND --confirm is passed. " +
 			"When ESHU_SETUP_TOKEN[_FILE] is not configured, run " +
-			"`eshu admin reset-initial-credential --username <current-username>` next " +
+			"`eshu-admin reset-initial-credential --username <current-username>` next " +
 			"to issue a fresh bootstrap credential, then complete setup in the /setup " +
 			"wizard — do NOT sign in via /login with the reset credential, because /login " +
 			"consumes and re-seals the bootstrap credential.",

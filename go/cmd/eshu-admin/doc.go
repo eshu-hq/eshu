@@ -13,7 +13,14 @@
 //
 // The binary registers the `--database` persistent flag, `--version`/`-v`,
 // and the retained core command surface:
-//   - admin/operator workflows (`admin collector-failure|facts|initial-credential|nvd-baseline|reindex|reopen-setup|repository|reset-initial-credential|scope|tuning-report`)
+//   - operator workflows registered at the top level
+//     (`collector-failure|facts|initial-credential|nvd-baseline|reindex|reopen-setup|repository|reset-initial-credential|scope|tuning-report`),
+//     with the same tree kept under a hidden `admin` alias so the old
+//     `eshu-admin admin ...` paths keep working
+//   - `status [--format text|json]`, the one-shot status report renderer
+//     that used to ship as the standalone eshu-admin-status binary; it opens
+//     Postgres through the runtime config helpers and prints the shared
+//     status report
 //   - local component extension-host and core admission/grant/conformance
 //     commands (`component init collector|inspect|verify|install|conform|index verify|list|enable|disable|uninstall|export-instances|grant|revoke-grant|grants|inventory|diagnostics|extraction-readiness|schema-versions`)
 //     including grant-gated manifest inspection, verification, and

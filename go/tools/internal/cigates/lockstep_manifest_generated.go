@@ -32,8 +32,6 @@ var lockstepDocsPaths = []string{
 	"docs/public/reference/security-intelligence-source-coverage.md",
 	"docs/public/reference/telemetry/metrics.md",
 	"go/cmd/README.md",
-	"go/cmd/eshu-admin/cli_extraction_inventory.md",
-	"go/cmd/eshu-admin/testdata/8874-eshu-cli-contract.md",
 	"go/internal/collector/README.md",
 	"go/internal/content/artifacts/README.md",
 	"go/internal/facts/FACT_KIND_REGISTRIES.md",

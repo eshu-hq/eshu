@@ -34,7 +34,6 @@ env_gated:
   - github.com/eshu-hq/eshu/go/internal/runtime
   - github.com/eshu-hq/eshu/go/internal/storage/postgres
 packages:
-  github.com/eshu-hq/eshu/go/cmd/admin-status: 56
   github.com/eshu-hq/eshu/go/cmd/bootstrap-data-plane: 76
   github.com/eshu-hq/eshu/go/cmd/bootstrap-index: 68
   github.com/eshu-hq/eshu/go/tools/cmd/capability-inventory: 78

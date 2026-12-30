@@ -373,7 +373,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"specs/remote-validation-frozen.txt",
 		"examples/supply-chain-demo/sbom/app.cdx.json",
 		"specs/parser-backing-ledger.v1.yaml", ".github/workflows/test.yml",
-		"AGENTS.md", "go/cmd/eshu-admin/cli_extraction_inventory.md",
+		"AGENTS.md", "go/cmd/README.md",
 	} {
 		if !matchesGoRace(path) {
 			t.Errorf("go_race filter unexpectedly skipped %q", path)

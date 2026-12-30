@@ -153,7 +153,7 @@ have committed:
 
 - **SAML login / logout / workspace switch / setup admin / sign-in policy update:** safe to retry (unused AuthnRequest expires in 5 min; logout retry returning `401` means already revoked; policy update is an idempotent upsert).
 - **SAML ACS / OIDC & GitHub callbacks / browser-session:** one-time AuthnRequest or login state is spent before session write, so retries return `401`/`403` (restart login). A committed session whose secret never reached the client is unusable.
-- **Setup MFA:** session cookie is issued before atomic recovery-code write and bootstrap consumption. A cancel during commit can seal setup (`410` on retry) without showing recovery codes; run `eshu admin reset-initial-credential` ([User management runbook](../../operate/first-run-setup-and-sso.md#current-boundary-and-public-safe-rules)).
+- **Setup MFA:** session cookie is issued before atomic recovery-code write and bootstrap consumption. A cancel during commit can seal setup (`410` on retry) without showing recovery codes; run `eshu reset-initial-credential` ([User management runbook](../../operate/first-run-setup-and-sso.md#current-boundary-and-public-safe-rules)).
 - **Audit trail on `499`:** SAML ACS, SSO callbacks, setup credential/owner checks, and sign-in policy updates append governance audits on the request context; a canceled context rejects the append. Sign-in policy updates log `governance audit append failed` at ERROR; SAML, SSO callbacks, and setup audits discard append errors without logging.
 
 ## Identity route failures

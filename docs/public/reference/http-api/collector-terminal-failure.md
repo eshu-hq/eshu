@@ -206,7 +206,7 @@ POST /api/v0/admin/collector-failures/acknowledge
 ```
 
 ```bash
-eshu admin collector-failure acknowledge --collector-kind security_alert \
+eshu collector-failure acknowledge --collector-kind security_alert \
   --instance ID --scope SCOPE --reason "repository deleted upstream"
 ```
 
@@ -231,7 +231,7 @@ POST /api/v0/admin/collector-failures/query
 ```
 
 ```bash
-eshu admin collector-failure list --collector-kind security_alert --instance ID
+eshu collector-failure list --collector-kind security_alert --instance ID
 ```
 
 Each item is a scope with its newest unresolved failure inside the instance's

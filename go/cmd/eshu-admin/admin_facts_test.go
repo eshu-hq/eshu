@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// adminFactsRequest runs one `eshu admin facts <name>` command with the given
+// adminFactsRequest runs one `eshu-admin facts <name>` command with the given
 // flags against a stub API and returns the request path and decoded JSON body
 // it sent. The commands are package-level, so flags are reset afterwards and
 // the caller holds lockCommandTree.
@@ -35,13 +35,13 @@ func adminFactsRequest(t *testing.T, name string, flags map[string]string) (stri
 	t.Setenv("ESHU_SERVICE_URL", server.URL)
 
 	var cmd *cobra.Command
-	for _, c := range adminFactsCmd.Commands() {
+	for _, c := range newAdminFactsCmd().Commands() {
 		if c.Name() == name {
 			cmd = c
 		}
 	}
 	if cmd == nil {
-		t.Fatalf("admin facts %s is not registered", name)
+		t.Fatalf("facts %s is not registered", name)
 	}
 	t.Cleanup(func() {
 		cmd.Flags().VisitAll(func(f *pflag.Flag) {
@@ -59,7 +59,7 @@ func adminFactsRequest(t *testing.T, name string, flags map[string]string) (stri
 }
 
 // TestAdminFactsFlagsReachTheHandlerBody pins the flag-to-field mapping of the
-// four `eshu admin facts` commands whose bodies once used keys the handlers do
+// four `eshu-admin facts` commands whose bodies once used keys the handlers do
 // not read (#11763).
 func TestAdminFactsFlagsReachTheHandlerBody(t *testing.T) {
 	lockCommandTree(t)
@@ -102,7 +102,7 @@ func TestAdminFactsFlagsReachTheHandlerBody(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path, body, err := adminFactsRequest(t, tc.command, tc.flags)
 			if err != nil {
-				t.Fatalf("admin facts %s error = %v", tc.command, err)
+				t.Fatalf("facts %s error = %v", tc.command, err)
 			}
 			if path != tc.wantPath {
 				t.Fatalf("path = %q, want %q", path, tc.wantPath)
@@ -139,10 +139,10 @@ func TestAdminFactsRemovedFlagsStayRemoved(t *testing.T) {
 		"skip":        {"work-item-id"},
 		"backfill":    {"repository-id", "source-run-id"},
 	}
-	for _, c := range adminFactsCmd.Commands() {
+	for _, c := range newAdminFactsCmd().Commands() {
 		for _, flag := range removed[c.Name()] {
 			if c.Flags().Lookup(flag) != nil {
-				t.Errorf("admin facts %s still defines --%s, which its handler does not read", c.Name(), flag)
+				t.Errorf("facts %s still defines --%s, which its handler does not read", c.Name(), flag)
 			}
 		}
 	}

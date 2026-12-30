@@ -11,9 +11,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var adminScopeCmd = &cobra.Command{
-	Use:   "scope",
-	Short: "Standalone collector scope retirement administration",
+func newAdminScopeCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "scope",
+		Short: "Standalone collector scope retirement administration",
+	}
+	cmd.AddCommand(newAdminScopeRetireCmd())
+	cmd.AddCommand(newAdminScopeRetireStatusCmd())
+	return cmd
 }
 
 func newAdminScopeRetireCmd() *cobra.Command {

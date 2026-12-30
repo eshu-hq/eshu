@@ -17,141 +17,70 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The `eshu admin` command tree. This file owns only process wiring: the
+// The administrative command tree. This file owns only process wiring: the
 // cobra commands, their flags, reading those flags, building the *APIClient,
 // and printing the decoded response. What each subcommand actually asks the
 // API for -- endpoint, request body, and the replay safety checks -- lives in
 // go/internal/cli/admin, which go/cmd/eshu-admin cannot host because this is
 // `package main` and cannot grow subdirectories (issue #6059, epic #6053).
+//
+// Administrative commands register directly on the root (`eshu-admin facts`,
+// `eshu-admin reindex`, and so on). The hidden `admin` command below carries
+// a second, identical copy of the same tree so scripts and runbooks written
+// against the old `eshu-admin admin ...` paths keep working. Each builder
+// returns a fresh command tree because a cobra command can have only one
+// parent.
 
 var adminCmd = &cobra.Command{
-	Use:   "admin",
-	Short: "Administrative operations",
-}
-
-var adminFactsCmd = &cobra.Command{
-	Use:   "facts",
-	Short: "Fact work item administration",
-}
-
-var adminRepositoryCmd = &cobra.Command{
-	Use:   "repository",
-	Short: "Repository retirement administration",
+	Use:    "admin",
+	Short:  "Administrative operations",
+	Hidden: true,
 }
 
 func init() {
 	rootCmd.AddCommand(adminCmd)
-	adminCmd.AddCommand(adminFactsCmd)
-	adminCmd.AddCommand(adminRepositoryCmd)
-	adminCmd.AddCommand(adminScopeCmd)
+	registerAdminCommands(rootCmd)
+	registerAdminCommands(adminCmd)
+	rootCmd.AddCommand(newStatusCmd())
+}
 
-	adminCmd.AddCommand(newAdminReindexCmd())
-	adminRepositoryCmd.AddCommand(newAdminRepositoryRetireCmd())
-	adminScopeCmd.AddCommand(newAdminScopeRetireCmd())
-	adminScopeCmd.AddCommand(newAdminScopeRetireStatusCmd())
+// registerAdminCommands attaches one fresh copy of every administrative
+// command to parent.
+func registerAdminCommands(parent *cobra.Command) {
+	parent.AddCommand(
+		newAdminCollectorFailureCmd(),
+		newAdminFactsCmd(),
+		newAdminInitialCredentialCmd(),
+		newAdminNVDBaselineCmd(),
+		newAdminReindexCmd(),
+		newAdminReopenSetupCmd(),
+		newAdminRepositoryCmd(),
+		newAdminResetInitialCredentialCmd(),
+		newAdminScopeCmd(),
+		newAdminTuningReportCmd(),
+	)
+}
 
-	// admin tuning-report
-	tuningCmd := &cobra.Command{
+func newAdminRepositoryCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "repository",
+		Short: "Repository retirement administration",
+	}
+	cmd.AddCommand(newAdminRepositoryRetireCmd())
+	return cmd
+}
+
+func newAdminTuningReportCmd() *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "tuning-report",
 		Short: "Show shared-projection tuning report",
 		RunE:  runAdminTuningReport,
 	}
-	addRemoteFlags(tuningCmd)
-	adminCmd.AddCommand(tuningCmd)
-
-	// admin facts list
-	factsListCmd := &cobra.Command{
-		Use:   "list",
-		Short: "List fact work items",
-		RunE:  runAdminFactsList,
-	}
-	factsListCmd.Flags().String("status", "", "Filter by status")
-	factsListCmd.Flags().String("scope-id", "", "Filter by ingestion scope ID")
-	factsListCmd.Flags().String("stage", "", "Filter by stage (projector|reducer)")
-	factsListCmd.Flags().String("failure-class", "", "Filter by failure class")
-	factsListCmd.Flags().Int("limit", 50, "Maximum results")
-	addRemoteFlags(factsListCmd)
-	adminFactsCmd.AddCommand(factsListCmd)
-
-	// admin facts decisions
-	decisionsCmd := &cobra.Command{
-		Use:   "decisions",
-		Short: "List projection decisions",
-		RunE:  runAdminFactsDecisions,
-	}
-	decisionsCmd.Flags().String("repository-id", "", "Required: repository ID")
-	decisionsCmd.Flags().String("source-run-id", "", "Required: source run ID")
-	decisionsCmd.Flags().Int("limit", 50, "Maximum results")
-	addRemoteFlags(decisionsCmd)
-	adminFactsCmd.AddCommand(decisionsCmd)
-
-	// admin facts replay
-	replayCmd := &cobra.Command{
-		Use:   "replay",
-		Short: "Replay failed work items back to pending",
-		RunE:  runAdminFactsReplay,
-	}
-	replayCmd.Flags().String("work-item-id", "", "Specific work item ID")
-	replayCmd.Flags().String("scope-id", "", "Filter by ingestion scope ID")
-	replayCmd.Flags().String("stage", "", "Filter by stage (projector|reducer)")
-	replayCmd.Flags().String("failure-class", "", "Filter by failure class")
-	replayCmd.Flags().String("reason", "", "Required: why this replay is safe")
-	replayCmd.Flags().String("idempotency-key", "", "Idempotency key; one is generated when empty")
-	replayCmd.Flags().Bool("force", false, "Replay unsafe failure classes after addressing the cause")
-	replayCmd.Flags().Int("limit", 25, "Maximum items to replay")
-	addRemoteFlags(replayCmd)
-	adminFactsCmd.AddCommand(replayCmd)
-
-	// admin facts dead-letter
-	deadLetterCmd := &cobra.Command{
-		Use:   "dead-letter",
-		Short: "Move work items to terminal failed state (needs --work-item-id, --scope-id, or --stage)",
-		RunE:  runAdminFactsDeadLetter,
-	}
-	deadLetterCmd.Flags().String("work-item-id", "", "Specific work item ID")
-	deadLetterCmd.Flags().String("scope-id", "", "Select by ingestion scope ID")
-	deadLetterCmd.Flags().String("stage", "", "Select by stage (projector|reducer)")
-	deadLetterCmd.Flags().String("failure-class", "", "Select by failure class")
-	deadLetterCmd.Flags().String("note", "", "Operator note")
-	deadLetterCmd.Flags().Int("limit", 0, "Maximum items to dead-letter; the API defaults to 100 when 0")
-	addRemoteFlags(deadLetterCmd)
-	adminFactsCmd.AddCommand(deadLetterCmd)
-
-	// admin facts skip
-	skipCmd := &cobra.Command{
-		Use:   "skip",
-		Short: "Skip one repository's pending, retrying, or failed work items",
-		RunE:  runAdminFactsSkip,
-	}
-	skipCmd.Flags().String("repository-id", "", "Required: repository ID, scope ID, or source key")
-	skipCmd.Flags().String("note", "", "Operator note")
-	addRemoteFlags(skipCmd)
-	adminFactsCmd.AddCommand(skipCmd)
-
-	// admin facts backfill
-	backfillCmd := &cobra.Command{
-		Use:   "backfill",
-		Short: "Create a fact backfill request (needs --scope-id or --generation-id)",
-		RunE:  runAdminFactsBackfill,
-	}
-	backfillCmd.Flags().String("scope-id", "", "Ingestion scope ID to backfill")
-	backfillCmd.Flags().String("generation-id", "", "Scope generation ID to backfill")
-	backfillCmd.Flags().String("note", "", "Operator note")
-	addRemoteFlags(backfillCmd)
-	adminFactsCmd.AddCommand(backfillCmd)
-
-	// admin facts replay-events
-	replayEventsCmd := &cobra.Command{
-		Use:   "replay-events",
-		Short: "List replay audit events",
-		RunE:  runAdminFactsReplayEvents,
-	}
-	replayEventsCmd.Flags().Int("limit", 50, "Maximum results")
-	addRemoteFlags(replayEventsCmd)
-	adminFactsCmd.AddCommand(replayEventsCmd)
+	addRemoteFlags(cmd)
+	return cmd
 }
 
-// newAdminReindexCmd builds `eshu admin reindex`.
+// newAdminReindexCmd builds `eshu-admin reindex`.
 func newAdminReindexCmd() *cobra.Command {
 	reindexCmd := &cobra.Command{
 		Use:   "reindex",
@@ -166,7 +95,7 @@ func newAdminReindexCmd() *cobra.Command {
 	return reindexCmd
 }
 
-// newAdminRepositoryRetireCmd builds `eshu admin repository retire`.
+// newAdminRepositoryRetireCmd builds `eshu-admin repository retire`.
 func newAdminRepositoryRetireCmd() *cobra.Command {
 	retireCmd := &cobra.Command{
 		Use:   "retire",
@@ -364,7 +293,7 @@ func runAdminFactsReplayEvents(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// eshu-admin admin initial-credential / reset-initial-credential (epic #4962,
+// eshu-admin initial-credential / reset-initial-credential (epic #4962,
 // issue #4963).
 //
 // This file is the process wiring for both subcommands: it opens the direct
@@ -382,14 +311,15 @@ const (
 	adminCredentialDSNEnv = "ESHU_POSTGRES_DSN" // #nosec G101 -- environment variable name, not a credential
 )
 
-func init() {
-	initialCredentialCmd := &cobra.Command{
+func newAdminInitialCredentialCmd() *cobra.Command {
+	return &cobra.Command{
 		Use:   "initial-credential",
 		Short: "Retrieve the one-time generated bootstrap admin credential",
 		RunE:  runAdminInitialCredential,
 	}
-	adminCmd.AddCommand(initialCredentialCmd)
+}
 
+func newAdminResetInitialCredentialCmd() *cobra.Command {
 	resetInitialCredentialCmd := &cobra.Command{
 		Use:   "reset-initial-credential",
 		Short: "Regenerate and reseal the bootstrap admin credential",
@@ -402,7 +332,7 @@ func init() {
 		RunE: runAdminResetInitialCredential,
 	}
 	resetInitialCredentialCmd.Flags().String("username", "", "Username to seal into the new credential bundle; required only if the prior credential cannot be recovered to carry it forward")
-	adminCmd.AddCommand(resetInitialCredentialCmd)
+	return resetInitialCredentialCmd
 }
 
 func runAdminInitialCredential(cmd *cobra.Command, _ []string) error {

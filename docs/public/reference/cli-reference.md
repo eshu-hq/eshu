@@ -47,8 +47,8 @@ eshu analyze callers process_payment
 eshu config set ESHU_SERVICE_URL https://eshu.qa.example.test
 eshu config set ESHU_API_KEY your-token-here
 eshu index-status
-eshu admin facts list --status failed
-eshu admin facts replay --work-item-id fact-work-123 --reason "dependency restored"
+eshu facts list --status failed
+eshu facts replay --work-item-id fact-work-123 --reason "dependency restored"
 ```
 
 ## Command Families
@@ -80,7 +80,7 @@ Maintainer benchmark commands (`demo-benchmark`, `first-run-benchmark`, `answer-
 | `eshu list` | Reads current repositories from the configured HTTP API (never inspects local files). |
 | `eshu watch [path]` | Foreground local-host watch supervisor: bootstraps missing index state, then debounces file events into repo-level reindexing. |
 
-Eshu skips `.git`, `.terraform`, `.terragrunt-cache`, `.pulumi`, `.crossplane`, `.serverless`, `.aws-sam`, `cdk.out`, `vendor/`, `node_modules/`, `site-packages/`, and `deps/` by default; use [.eshuignore](../use/index-repositories.md#exclude-local-noise) for project exclusions. Local launcher state lives under `ESHU_HOME/state/go-bootstrap-index/`; workspace state lives under `${ESHU_HOME}/local/workspaces/<workspace_id>/` ([Local Data Root Spec](local-data-root-spec.md)). For fleet-wide re-parsing, use `eshu admin reindex [--repository <selector>]` ([Reconciliation Sweep](reconciliation-sweep.md#reindex-requests)).
+Eshu skips `.git`, `.terraform`, `.terragrunt-cache`, `.pulumi`, `.crossplane`, `.serverless`, `.aws-sam`, `cdk.out`, `vendor/`, `node_modules/`, `site-packages/`, and `deps/` by default; use [.eshuignore](../use/index-repositories.md#exclude-local-noise) for project exclusions. Local launcher state lives under `ESHU_HOME/state/go-bootstrap-index/`; workspace state lives under `${ESHU_HOME}/local/workspaces/<workspace_id>/` ([Local Data Root Spec](local-data-root-spec.md)). For fleet-wide re-parsing, use `eshu reindex [--repository <selector>]` ([Reconciliation Sweep](reconciliation-sweep.md#reindex-requests)).
 
 ## Code Analysis and Search
 
@@ -101,7 +101,7 @@ Analysis and search commands query the indexed API surface; they never scan the 
 
 ## Admin Facts Selectors
 
-Each `eshu admin facts` flag maps directly to one admin API body field (unlisted fields are not accepted):
+Each `eshu facts` flag maps directly to one admin API body field (unlisted fields are not accepted):
 
 | Command | Flags | Body fields |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Each `eshu admin facts` flag maps directly to one admin API body field (unlisted
 
 ## Compatibility Stubs
 
-Legacy commands (`clean`, `delete`, `add-package`, `unwatch`, `watching`, `ecosystem index|status`, `workspace plan|sync|index`) remain as stubs printing replacement guidance. Use Go admin/runtime commands, `eshu index` / `eshu admin reindex`, or `eshu component` instead.
+Legacy commands (`clean`, `delete`, `add-package`, `unwatch`, `watching`, `ecosystem index|status`, `workspace plan|sync|index`) remain as stubs printing replacement guidance. Use Go admin/runtime commands, `eshu index` / `eshu reindex`, or `eshu component` instead.
 
 ## Vulnerability Scanning
 

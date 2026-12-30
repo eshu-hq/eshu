@@ -227,7 +227,7 @@ identity.
 
 ## Reindex requests
 
-`POST /api/v0/admin/reindex` (or `eshu admin reindex`) forces a full re-parse
+`POST /api/v0/admin/reindex` (or `eshu reindex`) forces a full re-parse
 of every git repository, for example after an upgrade that changes what the
 parsers emit. It records a fleet **reindex watermark**:
 `runtime_ingester_control.reindex_request_requested_at` for the `repository`
@@ -326,7 +326,7 @@ reindex is the remedy when the advance was missed.
 ### Per-repository reindex requests
 
 `POST /api/v0/admin/reindex` with `"scope": "repository"` and a `repositories`
-list of 1 to 100 selectors (or `eshu admin reindex --repository <selector>`,
+list of 1 to 100 selectors (or `eshu reindex --repository <selector>`,
 repeated) re-parses only those repositories. The API resolves each selector to
 exactly one git default-branch repository scope. If any selector matches no
 repository, matches several, or resolves to a ref or non-git scope, it returns

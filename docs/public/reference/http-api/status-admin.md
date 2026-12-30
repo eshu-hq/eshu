@@ -97,7 +97,7 @@ The full index status payload includes:
   `warning_kind`, `reason`, `scope_class` such as `s3`/`local`/`unknown`,
   `severity`, `actionability`, `count`; bounded `recent_warnings[]` with
   `source_handle`, `safe_locator_hash`; `state_missing`/`state_too_large` are
-  blocking; only pipeline, index, runtime `/admin/status`, and `cmd/admin-status`
+  blocking; only pipeline, index, runtime `/admin/status`, and `eshu-admin status`
   read Terraform-state evidence so Terraform read failures do not affect other
   status routes).
 - `active_work_source`, `terraform_state_source`, and `coordinator_source`
@@ -478,7 +478,7 @@ unfinished first, with `requested_at`, `last_stored_full_at`,
 
 ### Safe Replay Workflow
 
-`POST /api/v0/admin/replay` (CLI `eshu admin facts replay --reason "<why>"
+`POST /api/v0/admin/replay` (CLI `eshu facts replay --reason "<why>"
 [--idempotency-key <key>] [--scope-id <id>] [--stage <stage>]
 [--failure-class <class>] [--force]`) is an auditable recovery action:
 
@@ -678,7 +678,7 @@ or in progress). `200` with `reopened_total_count: 0` means nothing matched.
 
 ## Repository retirement
 
-`POST /api/v0/admin/repository-retirements` (CLI `eshu admin repository retire
+`POST /api/v0/admin/repository-retirements` (CLI `eshu repository retire
 --repository <selector> --reason <why> [--idempotency-key <key>]`) marks
 tombstones (`operator_retired`) and runs the phase-1 fence, returning
 `202 retiring`; the reducer retirement runner completes graph retraction,

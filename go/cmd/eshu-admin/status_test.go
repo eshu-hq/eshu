@@ -11,37 +11,17 @@ import (
 	"testing"
 	"time"
 
-	buildinfo "github.com/eshu-hq/eshu/go/internal/contract/build"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
-func TestPrintAdminStatusVersionFlagReturnsBeforePostgresOpen(t *testing.T) {
-	original := buildinfo.Version
-	buildinfo.Version = "v1.2.3-admin"
-	t.Cleanup(func() { buildinfo.Version = original })
-
-	var stdout bytes.Buffer
-	handled, err := printAdminStatusVersionFlag([]string{"-v"}, &stdout)
-	if err != nil {
-		t.Fatalf("printAdminStatusVersionFlag() error = %v, want nil", err)
-	}
-	if !handled {
-		t.Fatal("printAdminStatusVersionFlag() handled = false, want true")
-	}
-	if got, want := stdout.String(), "eshu-admin-status v1.2.3-admin\n"; got != want {
-		t.Fatalf("printAdminStatusVersionFlag() output = %q, want %q", got, want)
-	}
-}
-
 func TestRenderStatusOutputsTextFromSharedStatusReport(t *testing.T) {
 	t.Parallel()
 
 	stdout := &bytes.Buffer{}
-	stderr := &bytes.Buffer{}
-	reader := &fakeReader{
+	reader := &fakeStatusReader{
 		snapshot: statuspkg.RawSnapshot{
 			AsOf: time.Date(2026, 4, 12, 16, 0, 0, 0, time.UTC),
 			ScopeActivity: statuspkg.ScopeActivitySnapshot{
@@ -74,9 +54,8 @@ func TestRenderStatusOutputsTextFromSharedStatusReport(t *testing.T) {
 
 	err := renderStatus(
 		context.Background(),
-		[]string{"--format=text"},
+		"text",
 		stdout,
-		stderr,
 		reader,
 		func() time.Time {
 			return time.Date(2026, 4, 12, 12, 0, 0, 0, time.FixedZone("EDT", -4*60*60))
@@ -112,8 +91,7 @@ func TestRenderStatusOutputsJSONFromSharedStatusReport(t *testing.T) {
 	t.Parallel()
 
 	stdout := &bytes.Buffer{}
-	stderr := &bytes.Buffer{}
-	reader := &fakeReader{
+	reader := &fakeStatusReader{
 		snapshot: statuspkg.RawSnapshot{
 			AsOf: time.Date(2026, 4, 12, 16, 0, 0, 0, time.UTC),
 			ScopeActivity: statuspkg.ScopeActivitySnapshot{
@@ -143,9 +121,8 @@ func TestRenderStatusOutputsJSONFromSharedStatusReport(t *testing.T) {
 
 	err := renderStatus(
 		context.Background(),
-		[]string{"--format=json"},
+		"json",
 		stdout,
-		stderr,
 		reader,
 		func() time.Time {
 			return time.Date(2026, 4, 12, 16, 0, 0, 0, time.UTC)
@@ -171,19 +148,34 @@ func TestRenderStatusOutputsJSONFromSharedStatusReport(t *testing.T) {
 	}
 }
 
+func TestRenderStatusRejectsUnsupportedFormat(t *testing.T) {
+	t.Parallel()
+
+	err := renderStatus(
+		context.Background(),
+		"yaml",
+		&bytes.Buffer{},
+		&fakeStatusReader{},
+		func() time.Time {
+			return time.Date(2026, 4, 12, 16, 0, 0, 0, time.UTC)
+		},
+	)
+	if err == nil || !strings.Contains(err.Error(), "unsupported format \"yaml\"") {
+		t.Fatalf("renderStatus() error = %v, want unsupported format error", err)
+	}
+}
+
 func TestRenderStatusPropagatesReaderErrors(t *testing.T) {
 	t.Parallel()
 
 	stdout := &bytes.Buffer{}
-	stderr := &bytes.Buffer{}
 	wantErr := errors.New("boom")
 
 	err := renderStatus(
 		context.Background(),
-		nil,
+		"text",
 		stdout,
-		stderr,
-		&fakeReader{err: wantErr},
+		&fakeStatusReader{err: wantErr},
 		func() time.Time {
 			return time.Date(2026, 4, 12, 16, 0, 0, 0, time.UTC)
 		},
@@ -193,18 +185,17 @@ func TestRenderStatusPropagatesReaderErrors(t *testing.T) {
 	}
 }
 
-func TestRunReturnsPostgresConfigErrorWhenDSNMissing(t *testing.T) {
+func TestRunStatusReturnsPostgresConfigErrorWhenDSNMissing(t *testing.T) {
 	t.Parallel()
 
-	err := run(
+	err := runStatus(
 		context.Background(),
-		nil,
-		&bytes.Buffer{},
+		"text",
 		&bytes.Buffer{},
 		func(string) string { return "" },
 	)
 	if err == nil {
-		t.Fatal("run() error = nil, want non-nil")
+		t.Fatal("runStatus() error = nil, want non-nil")
 	}
 }
 
@@ -233,13 +224,29 @@ func TestNewAdminStatusStoreValidatesClaimPlaneEnv(t *testing.T) {
 	}
 }
 
-type fakeReader struct {
+func TestNewStatusCmdDefaultsToTextFormat(t *testing.T) {
+	t.Parallel()
+
+	cmd := newStatusCmd()
+	if got, want := cmd.Name(), "status"; got != want {
+		t.Fatalf("newStatusCmd().Name() = %q, want %q", got, want)
+	}
+	format, err := cmd.Flags().GetString("format")
+	if err != nil {
+		t.Fatalf("GetString(format) error = %v, want nil", err)
+	}
+	if got, want := format, "text"; got != want {
+		t.Fatalf("format flag default = %q, want %q", got, want)
+	}
+}
+
+type fakeStatusReader struct {
 	snapshot statuspkg.RawSnapshot
 	err      error
 	asOf     time.Time
 }
 
-func (r *fakeReader) ReadStatusSnapshot(_ context.Context, asOf time.Time) (statuspkg.RawSnapshot, error) {
+func (r *fakeStatusReader) ReadStatusSnapshot(_ context.Context, asOf time.Time) (statuspkg.RawSnapshot, error) {
 	r.asOf = asOf
 	if r.err != nil {
 		return statuspkg.RawSnapshot{}, r.err
@@ -248,7 +255,7 @@ func (r *fakeReader) ReadStatusSnapshot(_ context.Context, asOf time.Time) (stat
 	return r.snapshot, nil
 }
 
-func (r *fakeReader) ReadStatusSnapshotFiltered(
+func (r *fakeStatusReader) ReadStatusSnapshotFiltered(
 	ctx context.Context,
 	asOf time.Time,
 	_ statuspkg.SnapshotSelection,

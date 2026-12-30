@@ -70,9 +70,10 @@ func TestSharedCommandTreeSurvivesConcurrentLookups(t *testing.T) {
 	t.Parallel()
 
 	paths := [][]string{
+		{"facts", "list"},
 		{"admin", "facts", "list"},
 		{"component", "extraction-readiness"},
-		{"admin", "reindex"},
+		{"reindex"},
 		{"component", "inventory"},
 	}
 
@@ -243,15 +244,15 @@ func stripStringsAndComments(src string) string {
 }
 
 // TestAdminResetInitialCredentialHelpHasNoIssueLeak guards the operator-facing
-// help text for `eshu-admin admin reset-initial-credential` against leaking raw
+// help text for `eshu-admin reset-initial-credential` against leaking raw
 // issue ticket IDs.
 func TestAdminResetInitialCredentialHelpHasNoIssueLeak(t *testing.T) {
 	t.Parallel()
 	lockCommandTree(t)
 
-	cmd, _, err := rootCmd.Find([]string{"admin", "reset-initial-credential"})
+	cmd, _, err := rootCmd.Find([]string{"reset-initial-credential"})
 	if err != nil {
-		t.Fatalf("rootCmd.Find(admin reset-initial-credential) error = %v, want nil", err)
+		t.Fatalf("rootCmd.Find(reset-initial-credential) error = %v, want nil", err)
 	}
 	const want = "atomically rotates the bootstrap admin's password and re-enrolls its MFA recovery-code factor,"
 	if !strings.Contains(cmd.Long, want) {
@@ -259,5 +260,59 @@ func TestAdminResetInitialCredentialHelpHasNoIssueLeak(t *testing.T) {
 	}
 	if regexp.MustCompile(`#[0-9]+`).MatchString(cmd.Long) {
 		t.Fatalf("cmd.Long = %q, must not expose raw issue ticket IDs", cmd.Long)
+	}
+}
+
+// TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias pins the
+// flattened operator surface: every former `admin <subcommand>` resolves
+// directly at the top level, the same paths still resolve under the hidden
+// `admin` alias for existing scripts, and the alias itself stays hidden.
+func TestFlattenedAdminCommandsResolveAtTopLevelAndUnderHiddenAlias(t *testing.T) {
+	t.Parallel()
+	lockCommandTree(t)
+
+	if !adminCmd.Hidden {
+		t.Fatal("adminCmd.Hidden = false, want true for the backward-compatible alias")
+	}
+
+	paths := [][]string{
+		{"collector-failure", "list"},
+		{"collector-failure", "acknowledge"},
+		{"facts", "list"},
+		{"facts", "replay"},
+		{"initial-credential"},
+		{"nvd-baseline", "status"},
+		{"reindex"},
+		{"reopen-setup"},
+		{"repository", "retire"},
+		{"reset-initial-credential"},
+		{"scope", "retire"},
+		{"scope", "retire-status"},
+		{"tuning-report"},
+	}
+	for _, path := range paths {
+		top, _, err := rootCmd.Find(path)
+		if err != nil || top == nil || top == rootCmd {
+			t.Fatalf("rootCmd.Find(%v) = (%v, %v), want flattened command", path, top, err)
+		}
+		aliasPath := append([]string{"admin"}, path...)
+		alias, _, err := rootCmd.Find(aliasPath)
+		if err != nil || alias == nil || alias == rootCmd {
+			t.Fatalf("rootCmd.Find(%v) = (%v, %v), want hidden-alias command", aliasPath, alias, err)
+		}
+		if alias == top {
+			t.Fatalf("rootCmd.Find(%v) and Find(%v) returned the same command; a cobra command can have only one parent, so each tree needs its own instance", path, aliasPath)
+		}
+		if alias.Name() != top.Name() {
+			t.Fatalf("alias command name = %q, want %q", alias.Name(), top.Name())
+		}
+	}
+
+	status, _, err := rootCmd.Find([]string{"status"})
+	if err != nil || status == nil || status == rootCmd {
+		t.Fatalf("rootCmd.Find(status) = (%v, %v), want status command", status, err)
+	}
+	if status.Flags().Lookup("format") == nil {
+		t.Fatal("status command has no --format flag")
 	}
 }

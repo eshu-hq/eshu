@@ -262,7 +262,7 @@ Originally implemented as the temporary core `localmcp` stdio-only adapter (C2.3
 
 ### 5.4 go/cmd/eshu/ CLI Wiring (Lane 1C)
 
-Adds top-level `eshu local` (`RETAIN` in `cli_extraction_inventory.md` and `retainedTopLevelCommands`):
+Adds top-level `eshu local` (retained in `retainedTopLevelCommands`):
 - `eshu local index [--worktree <dir>] [--full] [--json] [--quiet]` — runs O(changed files) incremental (or `--full`) embedded SQLite indexing and prints stats.
 - `eshu local mcp [--worktree <dir>] [--surface core_router|router|full] [--shape structured|dual] [--compact=true] [--auto-index=true]` — runs zero-Docker stdio MCP server backed by the worktree's embedded SQLite graph.
 - `eshu local hooks install [--worktree <dir>] [--uninstall] [--dry-run]` — installs/removes `post-commit` and `post-checkout` incremental refresh hooks.

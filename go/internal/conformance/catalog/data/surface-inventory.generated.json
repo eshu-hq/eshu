@@ -2774,11 +2774,6 @@
     },
     {
       "category": "command",
-      "name": "admin-status",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "bootstrap-data-plane",
       "readiness": "implemented"
     },

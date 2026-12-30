@@ -9,19 +9,18 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/cli/admin"
 )
 
-var adminNVDBaselineCmd = &cobra.Command{
-	Use:   "nvd-baseline",
-	Short: "NVD historical baseline loader pause, resume, and status controls",
+func newAdminNVDBaselineCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "nvd-baseline",
+		Short: "NVD historical baseline loader pause, resume, and status controls",
+	}
+	cmd.AddCommand(newAdminNVDBaselinePauseCmd())
+	cmd.AddCommand(newAdminNVDBaselineResumeCmd())
+	cmd.AddCommand(newAdminNVDBaselineStatusCmd())
+	return cmd
 }
 
-func init() {
-	adminCmd.AddCommand(adminNVDBaselineCmd)
-	adminNVDBaselineCmd.AddCommand(newAdminNVDBaselinePauseCmd())
-	adminNVDBaselineCmd.AddCommand(newAdminNVDBaselineResumeCmd())
-	adminNVDBaselineCmd.AddCommand(newAdminNVDBaselineStatusCmd())
-}
-
-// newAdminNVDBaselinePauseCmd builds `eshu admin nvd-baseline pause` (#10829).
+// newAdminNVDBaselinePauseCmd builds `eshu-admin nvd-baseline pause` (#10829).
 func newAdminNVDBaselinePauseCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pause",
@@ -39,7 +38,7 @@ func newAdminNVDBaselinePauseCmd() *cobra.Command {
 	return cmd
 }
 
-// newAdminNVDBaselineResumeCmd builds `eshu admin nvd-baseline resume` (#10829).
+// newAdminNVDBaselineResumeCmd builds `eshu-admin nvd-baseline resume` (#10829).
 func newAdminNVDBaselineResumeCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "resume",
@@ -56,7 +55,7 @@ func newAdminNVDBaselineResumeCmd() *cobra.Command {
 	return cmd
 }
 
-// newAdminNVDBaselineStatusCmd builds `eshu admin nvd-baseline status` (#10829).
+// newAdminNVDBaselineStatusCmd builds `eshu-admin nvd-baseline status` (#10829).
 func newAdminNVDBaselineStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",

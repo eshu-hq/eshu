@@ -45,9 +45,9 @@ Re-enable only after oldest dirty-log age stays `< 48 h` for **six consecutive q
 Backed by `vulnerability_nvd_baseline_controls` (migration 551); holds strictly at the stored checkpoint (`reason="baseline_paused"`):
 
 ```bash
-eshu admin nvd-baseline pause  --run-id <baseline-run-id> --reason "keyed winners latency elevated" --actor <operator-id>
-eshu admin nvd-baseline status --run-id <baseline-run-id>
-eshu admin nvd-baseline resume --run-id <baseline-run-id> --reason "keyed winners latency recovered" --actor <operator-id>
+eshu nvd-baseline pause  --run-id <baseline-run-id> --reason "keyed winners latency elevated" --actor <operator-id>
+eshu nvd-baseline status --run-id <baseline-run-id>
+eshu nvd-baseline resume --run-id <baseline-run-id> --reason "keyed winners latency recovered" --actor <operator-id>
 ```
 
 HTTP equivalents: `POST /api/v0/admin/nvd-baseline/{pause,resume}` and `GET /api/v0/admin/nvd-baseline/status?baseline_run_id=<id>`. Metrics: `eshu_dp_nvd_baseline_paused`, `eshu_dp_nvd_baseline_plan_holds_total{reason="baseline_paused"}`, `eshu_dp_nvd_baseline_control_transitions_total{action="paused"|"resumed"}`.
