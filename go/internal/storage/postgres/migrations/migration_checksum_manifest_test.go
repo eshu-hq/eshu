@@ -34,7 +34,7 @@ var migrationShippedChecksums = map[string]string{
 	"003_kubernetes_live_object_ownership_current.sql":        "b992ddec0c3868ab3cc357a3f86bee4784036de2b29003f79b5dbb3447861938",
 	"004_security_alert_reconciliations_current.sql":          "dc60d5902b923970e439d414d6b32f8a38257b08337cb4f0ae80ef41c2c1bc3b",
 	"005_dns_records_current_provider_keyset_idx.sql":         "72e9523601eb1b2b0e97b5b9f60365e1b60aaad06086677dc78b430a6925db02",
-	"006_security_alert_reconciliations_current_backfill.sql": "c24b7a816623a8bd3111bb50b7041cb38e11735aa3e881178ba4db79b2976a8a",
+	"006_security_alert_reconciliations_current_backfill.sql": "bccd9a8ef4dbcc3a525a840a50a6ea7f13f1ce708ab0a35e978d2cc573033781",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
