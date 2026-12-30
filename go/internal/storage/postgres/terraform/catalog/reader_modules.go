@@ -110,8 +110,7 @@ func (r *Reader) ListModuleConsumerCounts(
 	}
 
 	var b sqlBuilder
-	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[])")
-	b.appendResolvedSourcePredicate()
+	b.addCond("d.normalized_source = ANY(" + b.addArg(array.StringArray(sources)) + "::text[]) AND d.normalized_source NOT LIKE '%${%'")
 	b.appendGrantPredicate(filter.Scoped, filter.AllowedRepoIDs, filter.AllowedScopeIDs)
 
 	query := `SELECT d.normalized_source, COUNT(DISTINCT NULLIF(d.repo_id, '')) AS consumer_count
@@ -193,18 +192,8 @@ ORDER BY rr.source_repo_id ASC, rr.target_repo_id ASC, rr.resolved_id ASC`
 	return edges, nil
 }
 
-// appendResolvedSourcePredicate excludes dormant module rows whose
-// normalized_source still carries an unresolved `${` interpolation (e.g.
-// `${feature.x}` rows projected before the extractor rejected them, #13585
-// Wave 1A). It predicates ONLY on normalized_source: a raw source whose only
-// interpolation sat in a stripped `?ref=${...}` query normalized cleanly and
-// must stay visible.
-func (b *sqlBuilder) appendResolvedSourcePredicate() {
-	b.addCond("d.normalized_source NOT LIKE '%${%'")
-}
-
 func appendModuleBasePredicates(b *sqlBuilder, filter ModuleFilter) {
-	b.appendResolvedSourcePredicate()
+	b.addCond("d.normalized_source NOT LIKE '%${%'")
 	if norm := strings.TrimSpace(filter.Source); norm != "" {
 		b.addCond("d.normalized_source = " + b.addArg(norm))
 	}

@@ -441,7 +441,7 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 			if stateKeyTemplate != "" {
 				locatorHash = "" // per-instance locator is computed at enrichment, never from the raw template
 				bucket, bucketExact = remoteStateBucketLocator(entry)
-			} else if strings.Contains(CoerceJSONString(cfg["bucket"])+CoerceJSONString(cfg["key"]), "${") {
+			} else if strings.Contains(CoerceJSONString(cfg["bucket"]), "${") || strings.Contains(CoerceJSONString(cfg["key"]), "${") {
 				locatorHash = "" // an interpolated cfg bucket/key hashes the raw expression, not a state object
 			}
 			if dataName == "" || backendKind == "" || (locatorHash == "" && stateKey == "" && stateKeyTemplate == "") {
