@@ -347,14 +347,11 @@ func TestNonSnapshotFreshnessHintPreservedVerbatim(t *testing.T) {
 }
 
 // TestSnapshotFreshnessHintSourceMatchesParityVectors proves that the
-// in-tree Source path derives the parity-vector freshness-hint prefixes
-// across single-fact, reordered, deduplicated, empty-fact, and ETag inputs.
-// The CommitHandler half of the same vectors lives in commitfacts as
-// TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors: the handler
-// test bundle moved there with the commit plane, so one test package can
-// no longer drive both paths and assert byte identity. Both paths funnel
-// through the shared FreshnessEnvelopes helper, so equal prefixes on
-// identical vectors remain the parity signal.
+// in-tree Source path derives the expected freshness-hint prefixes across
+// single-fact, reordered, deduplicated, empty-fact, and explicit ETag inputs.
+// Byte-identical cross-path parity between Source.NextClaimed and
+// CommitHandler.ServeHTTP over the same vectors lives in
+// ./commitfacts as TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler.
 func TestSnapshotFreshnessHintSourceMatchesParityVectors(t *testing.T) {
 	t.Parallel()
 

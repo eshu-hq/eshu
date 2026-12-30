@@ -4,12 +4,16 @@
 package commitfacts
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -80,18 +84,11 @@ func TestNonSnapshotFreshnessHintPreservedVerbatimOnCommitHandler(t *testing.T) 
 	}
 }
 
-// TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors proves that the
-// CommitHandler HTTP commit path derives the same freshness-hint prefix the
-// Source path derives across single-fact, reordered, deduplicated,
-// empty-fact, and ETag inputs. It is the handler half of the split of
-// TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler: the Source
-// half lives in the parent package and asserts the same wantPrefix vectors
-// there, so every vector still runs on both paths. The byte-identical
-// cross-path assertion cannot cross the package boundary (each test package
-// owns only its path's helpers), and both paths funnel through the shared
-// FreshnessEnvelopes helper, so equal prefixes on identical vectors is the
-// parity signal.
-func TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors(t *testing.T) {
+// TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler proves that
+// the in-tree Source.NextClaimed path and the CommitHandler HTTP commit path
+// derive byte-identical freshness hints across single-fact, reordered,
+// deduplicated, empty-fact, and explicit ETag inputs.
+func TestSnapshotFreshnessHintParityBetweenSourceAndCommitHandler(t *testing.T) {
 	t.Parallel()
 
 	// Built once: commitHandlerPlanned derives the identical deterministic
@@ -104,30 +101,35 @@ func TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors(t *testing.T) {
 	cases := []struct {
 		name        string
 		rawHint     string
+		sourceFacts []sdkcollector.Fact
 		commitFacts []sdkcollector.Fact
 		wantPrefix  string
 	}{
 		{
 			name:        "single fact snapshot",
 			rawHint:     "snapshot",
+			sourceFacts: []sdkcollector.Fact{factA},
 			commitFacts: []sdkcollector.Fact{factA},
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
 			name:        "reordered and deduplicated snapshot",
 			rawHint:     "SNAPSHOT",
+			sourceFacts: []sdkcollector.Fact{factA, factB, factA},
 			commitFacts: []sdkcollector.Fact{factB, factA, factA},
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
 			name:        "empty facts snapshot",
 			rawHint:     "snapshot",
+			sourceFacts: nil,
 			commitFacts: nil,
 			wantPrefix:  "snapshot:v1:",
 		},
 		{
 			name:        "explicit etag",
 			rawHint:     "etag:parity-1",
+			sourceFacts: []sdkcollector.Fact{factA},
 			commitFacts: []sdkcollector.Fact{factA},
 			wantPrefix:  "etag:parity-1",
 		},
@@ -141,6 +143,24 @@ func TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors(t *testing.T) {
 			workItem, mutation := commitHandlerPlanned(bundle.now)
 			workItem.FairnessKey = ""
 
+			sourceResult := commitHandlerResult(workItem, tc.sourceFacts...)
+			sourceResult.Generation.FreshnessHint = tc.rawHint
+			source, err := extensionhost.NewSource(extensionhost.Config{
+				Manifest:            bundle.manifest,
+				CollectorInstanceID: "scorecard-instance",
+				ScopeKind:           scope.KindRepository,
+				ConfigHandle:        "cfg-scorecard",
+				Runner:              &commitReplayRunner{result: sourceResult},
+				Clock:               func() time.Time { return bundle.now },
+			})
+			if err != nil {
+				t.Fatalf("NewSource() error = %v, want nil", err)
+			}
+			collected, ok, err := source.NextClaimed(context.Background(), workItem)
+			if err != nil || !ok {
+				t.Fatalf("NextClaimed() = (ok=%t, err=%v), want (true, nil)", ok, err)
+			}
+
 			commitResult := commitHandlerResult(workItem, tc.commitFacts...)
 			commitResult.Generation.FreshnessHint = tc.rawHint
 			recorder := commitHandlerPost(t, bundle.handler, commitHandlerBody(t, mutation, commitResult))
@@ -151,9 +171,13 @@ func TestSnapshotFreshnessHintCommitHandlerMatchesParityVectors(t *testing.T) {
 				t.Fatalf("committed generations = %d, want 1", len(bundle.committer.generations))
 			}
 
+			gotSource := collected.Generation.FreshnessHint
 			gotCommit := bundle.committer.generations[0].FreshnessHint
-			if !strings.HasPrefix(gotCommit, tc.wantPrefix) {
-				t.Fatalf("CommitHandler FreshnessHint = %q, want prefix %q", gotCommit, tc.wantPrefix)
+			if !strings.HasPrefix(gotSource, tc.wantPrefix) {
+				t.Fatalf("Source FreshnessHint = %q, want prefix %q", gotSource, tc.wantPrefix)
+			}
+			if gotSource != gotCommit {
+				t.Fatalf("freshness hint parity mismatch: Source=%q CommitHandler=%q", gotSource, gotCommit)
 			}
 		})
 	}
