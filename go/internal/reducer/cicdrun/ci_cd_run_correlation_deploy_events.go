@@ -29,13 +29,22 @@ type decodedCICDDeploymentEvent struct {
 }
 
 // deploymentEventLogURLRunID extracts the provider run id a deployment
-// status event's log_url names. GitHub deployment_status log URLs address
-// the exact workflow run (and job) that produced the status:
-// https://github.com/<owner>/<repo>/actions/runs/<run_id>/job/<job_id>.
-// Only that one shape is read -- a numeric segment immediately after
-// /actions/runs/ -- so an unrelated or malformed URL yields "" and the
-// caller falls back to the sha join instead of guessing.
+// status event's log_url names. Only a strict GitHub Actions run URL is
+// read: provider github_actions (case-insensitive), https scheme, host
+// github.com (this package has no GHES host configuration, so no other
+// host is trusted), and path exactly
+// /<owner>/<repo>/actions/runs/<digits> with an optional
+// /job/<digits>, /jobs/<digits>, or /attempts/<digits> suffix. Anything
+// else -- a relative URL, a non-https scheme, an unrelated host, a
+// non-numeric run id, missing owner/repo segments, or extra prefix
+// segments such as /<owner>/<repo>/blob/main/actions/runs/<id> -- yields
+// "" and the caller falls back to the sha join instead of guessing. A
+// log_url is producer-supplied text, so a loose substring match would let
+// any URL containing /actions/runs/<digits> forge a run link.
 func deploymentEventLogURLRunID(event *decodedCICDDeploymentEvent) string {
+	if !strings.EqualFold(trimmedCICDField(event.evidence.Provider), "github_actions") {
+		return ""
+	}
 	raw := TrimmedCICDPtr(event.evidence.LogURL)
 	if raw == "" {
 		return ""
@@ -44,23 +53,61 @@ func deploymentEventLogURLRunID(event *decodedCICDDeploymentEvent) string {
 	if err != nil {
 		return ""
 	}
+	if !strings.EqualFold(parsed.Scheme, "https") || parsed.User != nil {
+		return ""
+	}
+	if !strings.EqualFold(parsed.Hostname(), "github.com") {
+		return ""
+	}
+	if port := parsed.Port(); port != "" && port != "443" {
+		return ""
+	}
 	segments := strings.Split(parsed.Path, "/")
-	for i := 0; i+2 < len(segments); i++ {
-		if segments[i] != "actions" || segments[i+1] != "runs" {
-			continue
-		}
-		runID := segments[i+2]
-		if runID == "" {
+	// Drop one trailing slash; every other empty segment is rejected by
+	// the shape checks below.
+	if len(segments) > 1 && segments[len(segments)-1] == "" {
+		segments = segments[:len(segments)-1]
+	}
+	// ["", owner, repo, "actions", "runs", runID] plus an optional
+	// two-segment suffix.
+	if len(segments) != 6 && len(segments) != 8 {
+		return ""
+	}
+	if segments[0] != "" || segments[1] == "" || segments[2] == "" ||
+		segments[1] == "." || segments[1] == ".." || segments[2] == "." || segments[2] == ".." {
+		return ""
+	}
+	if segments[3] != "actions" || segments[4] != "runs" {
+		return ""
+	}
+	if !isAllDigits(segments[5]) {
+		return ""
+	}
+	if len(segments) == 8 {
+		switch segments[6] {
+		case "job", "jobs", "attempts":
+		default:
 			return ""
 		}
-		for _, r := range runID {
-			if r < '0' || r > '9' {
-				return ""
-			}
+		if !isAllDigits(segments[7]) {
+			return ""
 		}
-		return runID
 	}
-	return ""
+	return segments[5]
+}
+
+// isAllDigits reports whether value is a non-empty all-digit string, the
+// shape GitHub run, job, and attempt ids carry in a run URL.
+func isAllDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // deploymentEventRepositoryMismatch reports whether the repository gate
@@ -87,9 +134,12 @@ func deploymentEventRepositoryMismatch(runRepository string, event *decodedCICDD
 // merge commits and re-deploys; joining on sha alone silently dropped
 // those events, #13512). The repository gate applies on this path too, and
 // a gated exact link fails closed rather than falling back to a sha attach
-// the provider link contradicts. A log_url that names no in-scope run, or
-// a run_id with several attempts in scope (the URL carries no attempt),
-// cannot resolve exactly and falls through to the sha join.
+// the provider link contradicts. Once a log_url carries a valid run_id it
+// pins the event to that run: a run_id with several attempts in scope (the
+// URL carries no attempt) may still sha-attach, but only within those
+// attempts, and a run_id naming no in-scope run fails closed entirely.
+// Only an event whose log_url carries no valid run_id uses the
+// unrestricted sha join.
 //
 // The sha join fans an event out to EVERY run whose CommitSHA equals the
 // event's SHA, both trimmed to preserve the same byte-parity convention
@@ -114,32 +164,44 @@ func attachDeploymentEventsToRuns(runs map[string]*cicdRunEvidence, events []*de
 	attached := map[*decodedCICDDeploymentEvent]struct{}{}
 
 	// Resolve the exact log_url links before the sha fan-out. runsByRunID
-	// groups attempts under (provider, run_id): exactly one candidate is
-	// an exact link, zero means the named run is out of scope, and several
-	// means the attempt-blind URL is ambiguous -- the last two keep the
-	// sha behaviour.
+	// groups attempts under (provider, run_id), provider folded to lower
+	// case so a valid github_actions link resolves regardless of producer
+	// casing: exactly one candidate is an exact link, zero means the named
+	// run is out of scope (fail closed -- a valid provider link outranks
+	// any coincidental sha match on an unrelated run), and several means
+	// the attempt-blind URL is ambiguous, so sha may only tie-break within
+	// those attempts (pinned).
 	runsByRunID := map[string][]*cicdRunEvidence{}
 	for _, ev := range runs {
-		key := trimmedCICDField(ev.runDecoded.Provider) + ":" + trimmedCICDField(ev.runDecoded.RunID)
+		key := strings.ToLower(trimmedCICDField(ev.runDecoded.Provider)) + ":" + trimmedCICDField(ev.runDecoded.RunID)
 		runsByRunID[key] = append(runsByRunID[key], ev)
 	}
 	exact := map[*decodedCICDDeploymentEvent]*cicdRunEvidence{}
 	exactRejected := map[*decodedCICDDeploymentEvent]struct{}{}
+	pinned := map[*decodedCICDDeploymentEvent]map[*cicdRunEvidence]struct{}{}
 	for _, event := range events {
 		runID := deploymentEventLogURLRunID(event)
 		if runID == "" {
 			continue
 		}
-		candidates := runsByRunID[trimmedCICDField(event.evidence.Provider)+":"+runID]
-		if len(candidates) != 1 {
-			continue
-		}
-		if deploymentEventRepositoryMismatch(TrimmedCICDPtr(candidates[0].runDecoded.RepositoryID), event) {
+		candidates := runsByRunID[strings.ToLower(trimmedCICDField(event.evidence.Provider))+":"+runID]
+		switch {
+		case len(candidates) == 0:
 			exactRejected[event] = struct{}{}
-			rejected[event] = struct{}{}
-			continue
+		case len(candidates) > 1:
+			set := make(map[*cicdRunEvidence]struct{}, len(candidates))
+			for _, candidate := range candidates {
+				set[candidate] = struct{}{}
+			}
+			pinned[event] = set
+		default:
+			if deploymentEventRepositoryMismatch(TrimmedCICDPtr(candidates[0].runDecoded.RepositoryID), event) {
+				exactRejected[event] = struct{}{}
+				rejected[event] = struct{}{}
+				continue
+			}
+			exact[event] = candidates[0]
 		}
-		exact[event] = candidates[0]
 	}
 
 	for _, ev := range runs {
@@ -156,6 +218,11 @@ func attachDeploymentEventsToRuns(runs map[string]*cicdRunEvidence, events []*de
 			}
 			if _, gated := exactRejected[event]; gated {
 				continue
+			}
+			if set, isPinned := pinned[event]; isPinned {
+				if _, allowed := set[ev]; !allowed {
+					continue
+				}
 			}
 			if runCommit == "" || trimmedCICDField(event.evidence.SHA) != runCommit {
 				continue

@@ -54,15 +54,15 @@ This package generates the replacement from one table:
 - Growth (vulnerability catalog, registry, SBOM, OCI, CI/CD, consumption,
   provider alerts, Kubernetes correlation): one key probe per
   contract-carried key. A key the contract never carries is a guard cell.
-  `reducer_kubernetes_correlation` probes `source_digest` on
+  `reducer_kubernetes_correlation` is the one growth kind with no guard
+  cells: exact decisions probe `source_digest` and ambiguous decisions
+  (which store `source_digest=""` with the candidate set in
+  `candidate_source_digests`) probe `source_digest=''` plus the candidate
+  array, both on the existing
   `fact_records_kubernetes_correlation_image_lookup_idx` (#13543).
-  Ambiguous decisions store `source_digest=""` with the candidate set in
-  `candidate_source_digests`; that array arm is gated to the kind and has
-  no probe, so ambiguous rows load through the guard for
-  missing-evidence reporting while attribution stays fail-closed in the
-  evaluator. Serving them in production needs the guard index rebuilt
-  with the new kind's `WHEN` arm (a migrations change, tracked outside
-  this package).
+  It never appears in `GuardPredicate()`, which stays byte-identical to
+  the four baseline leaf guard indexes (17 arms) so predicate implication
+  keeps holding on every leaf.
   Every key probe on `cve_lookup_v2`, today `vulnerability_cve_id` and
   `vulnerability_upstream_cve_id`, binds at most `MaxCVEIDsPerStatement` (120)
   ids per statement. The upstream probe is a second probe on

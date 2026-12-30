@@ -195,6 +195,16 @@ func GuardPredicate() string {
 		if info.Class == ClassBounded {
 			continue
 		}
+		if info.Kind == KindKubernetesCorrelation {
+			// #13543: this kind loads only through its dedicated
+			// image-index probes. It must never gain a guard arm:
+			// the baseline leaf guard indexes carry exactly the 17
+			// retired arms, and an extra WHEN would break
+			// predicate implication on every leaf and admit
+			// always-present keys (image_ref,
+			// candidate_source_digests) as guard rows.
+			continue
+		}
 		omitted := OmittedKeys(info.Kind)
 		if len(omitted) == 0 {
 			continue

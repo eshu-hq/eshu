@@ -231,8 +231,9 @@ var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifi
 	// actually decodes (factschema_decode_cicdrun.go). ci.deployment_event's
 	// wrapper (decodeCICDDeploymentEvent) is consumed by the
 	// ci_cd_run_correlation domain's attachDeploymentEventsToRuns
-	// (ci_cd_run_correlation_deploy_events.go), joined by sha rather than the
-	// provider/run_id key the other kinds use (five join on provider/run_id;
+	// (ci_cd_run_correlation_deploy_events.go), joined first by the strict
+	// GitHub Actions run id its log_url names and otherwise by sha (the
+	// other kinds join on provider/run_id;
 	// ci.workflow_image_evidence joins on repository_id), so it is mapped here
 	// alongside them. ci.job, ci.pipeline_definition, and ci.warning carry no
 	// typed struct at all (cicdrun/v1 README.md), so they have no row here

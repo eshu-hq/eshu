@@ -30,9 +30,15 @@
 // Kinds are classed by the #8880 census (Kinds): growth kinds get one key
 // probe per contract-carried key, with every other key cell routed to the
 // foreign-key guard; bounded kinds get one full-filter statement; file gets
-// the JS/TS repo_id probe and a resolved-scope probe. The union over every
-// statement the loader issues equals the pre-#8880 row set; the live
-// differential in the parent package pins that against the frozen statement.
+// the JS/TS repo_id probe and a resolved-scope probe. The one exception is
+// reducer_kubernetes_correlation (#13543), which joined after the retired
+// statement: its exact source_digest and ambiguous candidate_source_digests
+// arms are both served by dedicated probes on the existing image lookup
+// index, and it carries no guard arm, so GuardPredicate stays identical to
+// the baseline leaf guard indexes. The union over every statement the
+// loader issues equals the pre-#8880 row set plus those Kubernetes rows;
+// the live differential in the parent package pins that against the frozen
+// statement.
 //
 // The package is a leaf: it imports no storage package and runs no SQL.
 package factimpact

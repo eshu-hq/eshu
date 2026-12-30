@@ -107,6 +107,39 @@ func TestListCICDRunFactsForScopePatchUsesLatestOlderRunSnapshot(t *testing.T) {
 	}
 }
 
+// TestListCICDRunFactsRetainsLogURLMatchedDeployments pins the #13512
+// delta-patch retention arm: latest_deployment_facts must keep a historical
+// deployment event whose strict GitHub Actions log_url names a selected
+// run even when its sha matches no selected run, under the same repository
+// gate as the sha arm. Without it, run-less delta generations silently
+// dropped log_url-matched events and reverted environments to unknown.
+func TestListCICDRunFactsRetainsLogURLMatchedDeployments(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}}}
+	store := NewFactStore(db)
+	if _, err := store.ListCICDRunFactsForScopePatch(context.Background(), "scope-ci", "gen-current", nil, nil, nil); err != nil {
+		t.Fatalf("ListCICDRunFactsForScopePatch() error = %v, want nil", err)
+	}
+	query := db.queries[0].query
+	for _, want := range []string{
+		"COALESCE(BTRIM(fact.payload->>'run_id'), '') AS run_id",
+		"COALESCE(BTRIM(fact.payload->>'provider'), '') AS provider",
+		"run.run_id <> ''",
+		"LOWER(COALESCE(BTRIM(fact.payload->>'provider'), '')) = 'github_actions'",
+		"fact.payload->>'log_url'",
+		"/actions/runs/([0-9]+)",
+		") = run.run_id",
+		// The sha arm and the shared repository gate stay.
+		"BTRIM(fact.payload->>'sha') = run.commit_sha",
+		"OR COALESCE(BTRIM(fact.payload->>'repository_id'), '') = run.repository_id",
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("historical query missing log_url retention %q:\n%s", want, query)
+		}
+	}
+}
+
 func TestListCICDRunFactsForRunKeysRoutesPayloadEmptyArtifactTombstones(t *testing.T) {
 	t.Parallel()
 

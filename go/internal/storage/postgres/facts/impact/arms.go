@@ -112,11 +112,12 @@ func retiredArms() []arm {
 		// retired statement (#13543): reducer_kubernetes_correlation names
 		// the running digest it decided on in source_digest, and an
 		// ambiguous decision stores source_digest="" with the candidate
-		// set in candidate_source_digests. The source_digest arm is served
-		// by the kubernetes_correlation_source_digest key probe; the
-		// candidate arm has no probe and rides the foreign-key guard, so
-		// ambiguous decisions load for missing-evidence reporting while
-		// evaluate keeps attribution fail-closed.
+		// set in candidate_source_digests. Both arms are served by
+		// dedicated probes on the existing image lookup index (exact
+		// source_digest, and source_digest='' plus the candidate array),
+		// never by the foreign-key guard: adding this kind to
+		// GuardPredicate would diverge from the baseline leaf guard
+		// indexes and admit always-present keys such as image_ref.
 		payloadArm(groupKubernetesCorrelation, "source_digest", SubjectDigests),
 		{group: groupKubernetesCorrelation, key: "candidate_source_digests", param: SubjectDigests, render: func(b *binder) string {
 			return "fact.payload->'candidate_source_digests' ?| " + b.list(SubjectDigests)
@@ -172,7 +173,14 @@ func renderedArms() []arm {
 func (a arm) applies(kind string) bool {
 	switch a.group {
 	case groupUngated:
-		return true
+		// reducer_kubernetes_correlation was not in the retired
+		// statement, so no ungated retired arm applies to it. Its only
+		// applicable arms are the gated source_digest /
+		// candidate_source_digests arms, both probe-served. Without this
+		// exclusion OmittedKeys would list every ungated key (including
+		// the always-present image_ref) for the kind and GuardPredicate
+		// would gain an arm the baseline leaf indexes do not carry.
+		return kind != KindKubernetesCorrelation
 	case groupSuppressionScope:
 		return kind == KindSuppression
 	case groupRepository:
@@ -248,7 +256,9 @@ func aliasSuppressionArms(b *binder) []string {
 
 // retiredDisjunction renders the full retired predicate with its kind gates,
 // for the foreign-key guard statement whose rows may be of any growth kind or
-// file.
+// file. Kubernetes-correlation arms are deliberately omitted: that kind
+// loads only through its dedicated image-index probes, so the guard
+// statement (and GuardPredicate) stays byte-identical to the baseline.
 func retiredDisjunction(b *binder) string {
 	var parts, repository, file []string
 	flushRepository := func() {
@@ -278,9 +288,9 @@ func retiredDisjunction(b *binder) string {
 			flushFile()
 			parts = append(parts, "(fact.fact_kind = '"+KindSuppression+"' AND "+rendered+")")
 		case candidate.group == groupKubernetesCorrelation:
-			flushRepository()
-			flushFile()
-			parts = append(parts, "(fact.fact_kind = '"+KindKubernetesCorrelation+"' AND "+rendered+")")
+			// Served by dedicated probes; never part of the guard
+			// disjunction (see retiredDisjunction doc).
+			continue
 		default:
 			flushRepository()
 			flushFile()

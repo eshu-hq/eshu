@@ -7,8 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestServiceBridgeOutcomes13512 pins the #13512 Gap 2 root-cause verdict:
@@ -31,6 +32,12 @@ import (
 //   - ambiguous: an ambiguous catalog row for the repository is rejected
 //     with its specific missing-evidence reason and contributes no
 //     ServiceID.
+//
+// Every case builds its index through the real
+// BuildSupplyChainImpactIndexWithQuarantine from
+// reducer_service_catalog_correlation and reducer_workload_identity
+// envelopes, so the decode seam (repository derivation, entity_keys,
+// outcome strings) is exercised, not bypassed by struct literals.
 func TestServiceBridgeOutcomes13512(t *testing.T) {
 	t.Parallel()
 
@@ -44,38 +51,68 @@ func TestServiceBridgeOutcomes13512(t *testing.T) {
 			Status:          scfinding.SupplyChainImpactAffectedExact,
 		}
 	}
-	workload := supplychainmodel.WorkloadContext{
-		FactID: "workload:bridge", RepositoryID: repository, WorkloadID: "workload-bridge",
+	workloadEnvelope := facts.Envelope{
+		FactID:   "workload:bridge",
+		FactKind: reducercontract.WorkloadIdentityFactKind,
+		ScopeID:  repository,
+		Payload: map[string]any{
+			"scope_id":    repository,
+			"entity_keys": []any{"workload:bridge"},
+		},
+	}
+	serviceEnvelope := func(factID, outcome string) facts.Envelope {
+		return facts.Envelope{
+			FactID:   factID,
+			FactKind: reducercontract.ServiceCatalogCorrelationFactKind,
+			Payload: map[string]any{
+				"repository_id":     repository,
+				"service_id":        "service-bridge",
+				"workload_id":       "workload:bridge",
+				"entity_ref":        "api:default/bridge",
+				"owner_ref":         "team:default/platform",
+				"outcome":           outcome,
+				"drift_status":      "matches",
+				"provenance_only":   false,
+				"evidence_fact_ids": []any{"bridge-source"},
+			},
+		}
+	}
+	buildIndex := func(t *testing.T, envelopes []facts.Envelope) SupplyChainImpactIndex {
+		t.Helper()
+		index, quarantined, err := BuildSupplyChainImpactIndexWithQuarantine(envelopes)
+		if err != nil {
+			t.Fatalf("BuildSupplyChainImpactIndexWithQuarantine() error = %v, want nil", err)
+		}
+		if len(quarantined) != 0 {
+			t.Fatalf("quarantined = %v, want none: bridge envelopes must decode cleanly", quarantined)
+		}
+		return index
 	}
 
 	t.Run("positive exact catalog row populates service", func(t *testing.T) {
 		t.Parallel()
 		finding := base()
-		index := SupplyChainImpactIndex{
-			workloads: []supplychainmodel.WorkloadContext{workload},
-			services: []supplychainmodel.ServiceContext{{
-				FactID: "catalog:exact", RepositoryID: repository,
-				ServiceID: "service-bridge", WorkloadID: "workload-bridge", Outcome: "exact",
-			}},
-		}
+		index := buildIndex(t, []facts.Envelope{workloadEnvelope, serviceEnvelope("catalog:exact", "exact")})
 		finalizeSupplyChainImpactFinding(&finding, index)
 		if !slices.Equal(finding.ServiceIDs, []string{"service-bridge"}) {
 			t.Fatalf("ServiceIDs = %v, want [service-bridge]", finding.ServiceIDs)
 		}
-		if !slices.Contains(finding.WorkloadIDs, "workload-bridge") {
-			t.Fatalf("WorkloadIDs = %v, want workload-bridge present", finding.WorkloadIDs)
+		if !slices.Contains(finding.WorkloadIDs, "workload:bridge") {
+			t.Fatalf("WorkloadIDs = %v, want workload:bridge present", finding.WorkloadIDs)
+		}
+		if slices.Contains(finding.MissingEvidence, "service catalog correlation evidence missing") ||
+			slices.Contains(finding.MissingEvidence, "service evidence missing") {
+			t.Fatalf("MissingEvidence = %v, want neither service-gap reason on the positive path", finding.MissingEvidence)
 		}
 	})
 
 	t.Run("negative workload without catalog stays service-less", func(t *testing.T) {
 		t.Parallel()
 		finding := base()
-		index := SupplyChainImpactIndex{
-			workloads: []supplychainmodel.WorkloadContext{workload},
-		}
+		index := buildIndex(t, []facts.Envelope{workloadEnvelope})
 		finalizeSupplyChainImpactFinding(&finding, index)
-		if !slices.Equal(finding.WorkloadIDs, []string{"workload-bridge"}) {
-			t.Fatalf("WorkloadIDs = %v, want [workload-bridge]", finding.WorkloadIDs)
+		if !slices.Equal(finding.WorkloadIDs, []string{"workload:bridge"}) {
+			t.Fatalf("WorkloadIDs = %v, want [workload:bridge]", finding.WorkloadIDs)
 		}
 		if len(finding.ServiceIDs) != 0 {
 			t.Fatalf("ServiceIDs = %v, want none: no catalog row exists, none may be invented", finding.ServiceIDs)
@@ -88,13 +125,7 @@ func TestServiceBridgeOutcomes13512(t *testing.T) {
 	t.Run("ambiguous catalog row is rejected with reason", func(t *testing.T) {
 		t.Parallel()
 		finding := base()
-		index := SupplyChainImpactIndex{
-			workloads: []supplychainmodel.WorkloadContext{workload},
-			services: []supplychainmodel.ServiceContext{{
-				FactID: "catalog:ambiguous", RepositoryID: repository,
-				ServiceID: "service-bridge", Outcome: "ambiguous",
-			}},
-		}
+		index := buildIndex(t, []facts.Envelope{workloadEnvelope, serviceEnvelope("catalog:ambiguous", "ambiguous")})
 		finalizeSupplyChainImpactFinding(&finding, index)
 		if len(finding.ServiceIDs) != 0 {
 			t.Fatalf("ServiceIDs = %v, want none for an ambiguous catalog row", finding.ServiceIDs)

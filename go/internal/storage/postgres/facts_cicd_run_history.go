@@ -207,11 +207,16 @@ latest_run_facts AS MATERIALIZED (
 ),
 selected_runs AS MATERIALIZED (
     SELECT DISTINCT
-        BTRIM(fact.payload->>'commit_sha') AS commit_sha,
+        COALESCE(BTRIM(fact.payload->>'provider'), '') AS provider,
+        COALESCE(BTRIM(fact.payload->>'run_id'), '') AS run_id,
+        COALESCE(BTRIM(fact.payload->>'commit_sha'), '') AS commit_sha,
         COALESCE(BTRIM(fact.payload->>'repository_id'), '') AS repository_id
     FROM latest_run_facts AS fact
     WHERE fact.fact_kind = 'ci.run'
-      AND BTRIM(fact.payload->>'commit_sha') <> ''
+      AND (
+          COALESCE(BTRIM(fact.payload->>'commit_sha'), '') <> ''
+          OR COALESCE(BTRIM(fact.payload->>'run_id'), '') <> ''
+      )
 ),
 latest_workflow_image_facts AS MATERIALIZED (
     SELECT *
@@ -289,7 +294,21 @@ latest_deployment_facts AS MATERIALIZED (
       AND EXISTS (
           SELECT 1
           FROM selected_runs AS run
-          WHERE BTRIM(fact.payload->>'sha') = run.commit_sha
+          WHERE (
+                (
+                    run.commit_sha <> ''
+                    AND BTRIM(fact.payload->>'sha') = run.commit_sha
+                )
+                OR (
+                    run.run_id <> ''
+                    AND LOWER(COALESCE(BTRIM(fact.payload->>'provider'), '')) = LOWER(run.provider)
+                    AND LOWER(COALESCE(BTRIM(fact.payload->>'provider'), '')) = 'github_actions'
+                    AND SUBSTRING(
+                        COALESCE(fact.payload->>'log_url', '')
+                        FROM '^https://github\.com/[^/]+/[^/]+/actions/runs/([0-9]+)(?:/(?:job|jobs|attempts)/[0-9]+)?/?(?:[?#].*)?$'
+                    ) = run.run_id
+                )
+            )
             AND (
                 run.repository_id = ''
                 OR COALESCE(BTRIM(fact.payload->>'repository_id'), '') = ''
@@ -330,7 +349,8 @@ LIMIT $8
 
 // ListCICDRunFactsForRunKeys returns the latest retained run-scoped evidence
 // for exact provider/run/attempt keys, repository-scoped workflow-image
-// evidence, and deployment events matching the recovered runs' commits, from
+// evidence, and deployment events matching the recovered runs' commits or
+// naming a recovered run in a strict GitHub Actions log_url, from
 // successful generations strictly older than targetGenerationID. Tombstones
 // participate in latest-row ranking before they are filtered, so retracted
 // evidence cannot be resurrected. Artifact tombstone keys recover their latest
