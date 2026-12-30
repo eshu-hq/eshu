@@ -38,12 +38,12 @@ const (
 // fails closed on drift, before any claim or execution.
 var satelliteSeedPins = map[string]map[string]string{
 	SatelliteDocumentImportID: {
-		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:89fe3ffe17cf1bba8797a9eaef7a0133495c035b2980b9f1d97da5f14b44bd22",
-		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:a416bb8c6aa1d079a90d97952e3f544d8553c051ef56790fb9ebb7a14d03a46f",
+		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:45390c82a13a20f721d9dad77b2fbb2936f8d7cfd1b3e88e94c5ef4800d7128f",
+		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-document-import@sha256:a9faa106dd41399919d750ae8f465649041262896ea474431d87e8621e0234e8",
 	},
 	SatelliteMediaImportID: {
-		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:142e7b35e86a9d2e9148fa628f242fcdd1dd6093635e28c9634b56a4c2148f0d",
-		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:2666551b9e41013e06416c22dfa06a82dd7df50f35009462fca5787509409901",
+		"linux/amd64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:a276a075176a7b086edd7752edf3ef353caed41f1ad42be1798fe9e1251732a5",
+		"linux/arm64": "ghcr.io/eshu-hq/eshu-collector-media-import@sha256:e5dca2168e89dac225774e8fca1562e487479549542bff0ba0529a952c5ec22d",
 	},
 }
 
