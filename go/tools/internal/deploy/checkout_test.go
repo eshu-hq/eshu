@@ -13,7 +13,7 @@ import (
 // expectedDeployCheckoutCommit pins the eshu-hq/eshu-deploy commit the
 // repointed boundary test asserts against (#9999 vulnerability-intelligence
 // satellite cutover). It must
-// match the twin pin in go/internal/runtime/deploy_checkout_test.go: both
+// match the twin pin in go/internal/invariants/deploycontract/deploy_checkout_test.go: both
 // helpers fail closed on any other commit, so a skew between the twins
 // surfaces as a test failure, not a silent drift.
 const expectedDeployCheckoutCommit = "d4c7a26aacb0421b57af514f685e984263966391"

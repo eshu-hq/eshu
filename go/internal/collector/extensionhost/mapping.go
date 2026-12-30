@@ -112,6 +112,7 @@ func partitionKey(item workflow.WorkItem) string {
 	return item.SourceSystem + ":" + item.ScopeID
 }
 
+// EffectiveExtensionScopeKind returns the scope kind recorded for an extension run, promoting state snapshot IDs for terraform-state collectors.
 func EffectiveExtensionScopeKind(
 	defaultKind scope.ScopeKind,
 	collectorKind scope.CollectorKind,
@@ -137,6 +138,7 @@ type snapshotFreshnessFact struct {
 	payload       []byte
 }
 
+// IsGenericSnapshotFreshnessHint reports whether rawHint is the generic "snapshot" placeholder.
 func IsGenericSnapshotFreshnessHint(rawHint string) bool {
 	return strings.EqualFold(strings.TrimSpace(rawHint), string(scope.TriggerKindSnapshot))
 }

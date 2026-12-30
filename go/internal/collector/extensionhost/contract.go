@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
+// SDKContract converts a component manifest into its collector SDK contract.
 func SDKContract(manifest component.Manifest) (sdkcollector.Contract, error) {
 	contract := sdkcollector.Contract{
 		ProtocolVersion: manifest.Spec.Runtime.SDKProtocol,
@@ -40,6 +41,7 @@ func SDKContract(manifest component.Manifest) (sdkcollector.Contract, error) {
 	return contract, nil
 }
 
+// PayloadSchemasForManifest returns the embedded JSON payload schemas keyed by fact kind for a manifest.
 func PayloadSchemasForManifest(manifest component.Manifest) map[string]json.RawMessage {
 	var schemas map[string]json.RawMessage
 	for _, fact := range manifest.Spec.EmittedFacts {

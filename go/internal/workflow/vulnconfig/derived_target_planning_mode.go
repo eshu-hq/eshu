@@ -13,6 +13,7 @@ const (
 	derivedTargetPlanningModeSinglePass = "single_pass"
 )
 
+// ValidateDerivedTargetPlanningMode validates that raw is empty, "rotating", or "single_pass".
 func ValidateDerivedTargetPlanningMode(raw string) error {
 	switch strings.TrimSpace(raw) {
 	case "", derivedTargetPlanningModeRotating, derivedTargetPlanningModeSinglePass:

@@ -4,9 +4,10 @@
 package workflow
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // An operator scope_id containing the shard marker could collide with a

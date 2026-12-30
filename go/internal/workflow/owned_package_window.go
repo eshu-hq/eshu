@@ -4,8 +4,9 @@
 package workflow
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"slices"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 // maxOwnedPackageTargetSlotCount bounds the slot count so the doubling loop in

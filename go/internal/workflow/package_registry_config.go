@@ -6,9 +6,10 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"net/url"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const (

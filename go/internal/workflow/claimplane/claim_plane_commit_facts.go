@@ -8,8 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // MaxCommitClaimFactsBytes bounds one CommitClaimFacts result document. It

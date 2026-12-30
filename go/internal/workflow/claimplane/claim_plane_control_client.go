@@ -6,8 +6,9 @@ package claimplane
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // workflow.Claim-plane control surface (Stage-1c, #8875).

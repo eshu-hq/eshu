@@ -93,5 +93,4 @@ func TestTerraformStateDerivedScopeUsesStateSnapshotKind(t *testing.T) {
 	if got, want := hostCollected.Scope.ScopeKind, scope.ScopeKind("component"); got != want {
 		t.Fatalf("host collectedGeneration Scope.ScopeKind = %q, want %q", got, want)
 	}
-
 }

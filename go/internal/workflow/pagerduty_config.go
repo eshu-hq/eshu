@@ -6,10 +6,11 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow/vulnconfig"
 )
 
 const maxPagerDutyPageLimit = 100

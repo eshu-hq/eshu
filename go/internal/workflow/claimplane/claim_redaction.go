@@ -5,8 +5,9 @@ package claimplane
 
 import (
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // maxClaimFailureOperationLength bounds a claim failure-operation token. It

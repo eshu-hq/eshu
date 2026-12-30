@@ -5,12 +5,13 @@ package claimplane
 
 import (
 	"context"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // observation is one recorded Observe call.

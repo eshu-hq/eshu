@@ -6,12 +6,13 @@ package claimplane
 import (
 	"context"
 	"encoding/json"
-	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // oversizedCommitResult builds a syntactically closed JSON document one byte

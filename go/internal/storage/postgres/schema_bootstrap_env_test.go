@@ -17,7 +17,7 @@ import (
 // expectedDeployCheckoutCommit pins the eshu-hq/eshu-deploy commit the
 // chart-binding tests read deploy assets from. It must match the twin pins
 // in go/tools/internal/deploy/checkout_test.go and
-// go/internal/runtime/deploy_checkout_test.go: every helper fails closed on
+// go/internal/invariants/deploycontract/deploy_checkout_test.go: every helper fails closed on
 // any other commit, so a skew between the pins surfaces as a test failure,
 // not a silent drift.
 const expectedDeployCheckoutCommit = "d4c7a26aacb0421b57af514f685e984263966391"
