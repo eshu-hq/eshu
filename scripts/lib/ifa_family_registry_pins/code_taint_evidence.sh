@@ -23,7 +23,7 @@ IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"
 IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from BuildReducerIntent
-# (go/internal/projector/code/taint/evidence/reducer_intent.go:40),
+# (go/internal/projector/code/taint_evidence_reducer_intent.go:40),
 # and corroborated by the domain definition (DomainCodeTaintEvidence in
 # go/internal/reducer/contract/domain.go:46).
 IFA_FAMILY_PIN_WAIT_KEY="code_taint_evidence"

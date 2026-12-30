@@ -45,7 +45,7 @@ IFA_FAMILY_BLOCKER_KIND[code_interproc_evidence]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[code_interproc_evidence]="handler"
 # The fact_work_items.domain the projector fans this family out under, read
 # off BuildReducerIntent
-# (go/internal/projector/code/interproc/evidence/reducer_intent.go:42),
+# (go/internal/projector/code/interproc_evidence_reducer_intent.go:42),
 # and corroborated by the domain definition (DomainCodeInterprocEvidence in
 # go/internal/reducer/contract/domain.go:44). The live cell asserts the
 # domain through the registry loop's own non-vacuity checks; the exact

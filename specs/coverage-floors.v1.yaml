@@ -234,46 +234,41 @@ packages:
   github.com/eshu-hq/eshu/go/internal/parser: 70
   github.com/eshu-hq/eshu/go/tools/internal/payloadusage: 90
   github.com/eshu-hq/eshu/go/tools/internal/perfcontract: 91
-  github.com/eshu-hq/eshu/go/internal/projector/access/posture: 100
+  github.com/eshu-hq/eshu/go/internal/projector/access: 100
   github.com/eshu-hq/eshu/go/internal/projector/canonical: 82
-  github.com/eshu-hq/eshu/go/internal/projector/cicd/run/correlation: 100
+  github.com/eshu-hq/eshu/go/internal/projector/cicd: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ec2: 100
-  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/escalation: 100
-  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/instance/profile: 100
-  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/perform: 90
-  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam/trust: 100
+  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/iam: 96
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/image: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/rds: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/relationship: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/resource: 100
-  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/runtime/drift: 100
+  github.com/eshu-hq/eshu/go/internal/projector/cloud/aws: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/s3: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ssm: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/azure: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/gcp: 100
   github.com/eshu-hq/eshu/go/internal/projector/cloud/inventory: 100
-  github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime/drift/multi: 100
-  github.com/eshu-hq/eshu/go/internal/projector/code/function/summary: 87
-  github.com/eshu-hq/eshu/go/internal/projector/code/interproc/evidence: 100
-  github.com/eshu-hq/eshu/go/internal/projector/code/taint/evidence: 100
-  github.com/eshu-hq/eshu/go/internal/projector/container/image/identity: 48
-  github.com/eshu-hq/eshu/go/internal/projector/crossplane/satisfaction: 78
+  github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime: 100
+  github.com/eshu-hq/eshu/go/internal/projector/code: 90
+  github.com/eshu-hq/eshu/go/internal/projector/container: 48
+  github.com/eshu-hq/eshu/go/internal/projector/crossplane: 78
   github.com/eshu-hq/eshu/go/internal/projector/decode: 9
   github.com/eshu-hq/eshu/go/internal/projector/failure: 82
-  github.com/eshu-hq/eshu/go/internal/projector/incident/routing: 100
+  github.com/eshu-hq/eshu/go/internal/projector/incident: 100
   github.com/eshu-hq/eshu/go/internal/projector/intent: 91
   github.com/eshu-hq/eshu/go/internal/projector/kubernetes: 100
-  github.com/eshu-hq/eshu/go/internal/projector/observability/coverage/materialization: 0
-  github.com/eshu-hq/eshu/go/internal/projector/observability/coverage: 97
-  github.com/eshu-hq/eshu/go/internal/projector/package/source: 100
+  github.com/eshu-hq/eshu/go/internal/projector/observability: 98
+  github.com/eshu-hq/eshu/go/internal/projector/packages: 100
   github.com/eshu-hq/eshu/go/internal/projector/runtime: 94
-  github.com/eshu-hq/eshu/go/internal/projector/sbom/attestation: 85
+  github.com/eshu-hq/eshu/go/internal/projector/sbom: 85
   github.com/eshu-hq/eshu/go/internal/projector/security: 94
-  github.com/eshu-hq/eshu/go/internal/projector/semantic/entity: 62
-  github.com/eshu-hq/eshu/go/internal/projector/service/catalog: 100
+  github.com/eshu-hq/eshu/go/internal/projector/semantic: 62
+  github.com/eshu-hq/eshu/go/internal/projector/service: 100
   github.com/eshu-hq/eshu/go/internal/projector/stage: 81
-  github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact: 90
-  github.com/eshu-hq/eshu/go/internal/projector/workload/cloud: 100
+  github.com/eshu-hq/eshu/go/internal/projector/supply: 93
+  github.com/eshu-hq/eshu/go/internal/projector/terraform: 84
+  github.com/eshu-hq/eshu/go/internal/projector/workload: 100
   github.com/eshu-hq/eshu/go/internal/projector: 85
   github.com/eshu-hq/eshu/go/internal/contract/queue: 79
   github.com/eshu-hq/eshu/go/internal/recovery: 77

@@ -25,7 +25,7 @@
 //     "-patch.yml" is excluded.
 //
 // This package is intentionally a leaf importing only the Go standard library
-// so projector/canonical, content/shape, projector/crossplane/satisfaction,
+// so projector/canonical, content/shape, projector/crossplane,
 // reducer/crossplane, and storage/postgres/crossplane share one exact rule
 // without risk of import cycles.
 package crossplanepath

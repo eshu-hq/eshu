@@ -40,7 +40,7 @@ IFA_FAMILY_BLOCKER_KIND[observability_coverage]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[observability_coverage]="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from BuildObservabilityCoverageMaterializationReducerIntent
-# (go/internal/projector/observability/coverage/materialization/materialization_intents.go:66),
+# (go/internal/projector/observability/materialization_intents.go:66),
 # and corroborated by the domain definition
 # (DomainObservabilityCoverageMaterialization in
 # go/internal/reducer/contract/domain.go:111). The claim gate for this

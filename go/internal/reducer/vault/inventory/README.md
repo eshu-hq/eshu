@@ -8,7 +8,7 @@ handler.
 
 ```text
 Vault collector -> vault_* facts (+ secrets_iam_coverage_warning)
-  -> projector/access/posture trust-chain intent -> SecretsIAMTrustChainHandler
+  -> projector/access trust-chain intent -> SecretsIAMTrustChainHandler
   -> trust-chain read-model write commits
   -> Projector.ProjectVaultInventory(scope, generation)
   -> factload.LoadFactsForKinds(8 vault kinds + coverage warning)

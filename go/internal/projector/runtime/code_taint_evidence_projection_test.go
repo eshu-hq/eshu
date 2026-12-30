@@ -12,7 +12,7 @@ import (
 )
 
 // These tests remain at root after the builder moved into
-// internal/projector/code/taint/evidence because they assert root's dispatcher
+// internal/projector/code because they assert root's dispatcher
 // wiring through buildProjection, not the leaf builder in isolation.
 
 // TestBuildProjectionQueuesBothEvidenceDomainsFromMarker verifies that the

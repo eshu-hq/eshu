@@ -15,7 +15,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/projector/incident/routing"
+	"github.com/eshu-hq/eshu/go/internal/projector/incident"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -72,7 +72,7 @@ VALUES ('zrq-gen-2', $1, 'snapshot', $2, $2, 'pending', '{}'::jsonb)`, scopeID, 
 		CollectorKind: scope.CollectorPagerDuty, PartitionKey: scopeID, PreviousGenerationExists: true,
 	}
 	generation := scope.ScopeGeneration{ScopeID: scopeID, GenerationID: "zrq-gen-2", ObservedAt: t1.Add(5 * time.Minute)}
-	intent, ok := routing.BuildReducerIntent(scopeValue, generation, projectorintent.NewFactLookup(nil))
+	intent, ok := incident.BuildIncidentRoutingReducerIntent(scopeValue, generation, projectorintent.NewFactLookup(nil))
 	if !ok || intent.FactID != "" {
 		t.Fatalf("zero-refresh intent = %#v, ok = %v; want FactID \"\"", intent, ok)
 	}

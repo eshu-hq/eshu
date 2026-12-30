@@ -62,7 +62,7 @@ func TestBuildProjectionQueuesSecurityAlertReconciliationForProviderAlert(t *tes
 
 // TestBuildProjectionQueuesSupplyChainImpactForProviderAlert previously
 // called the root buildSupplyChainImpactReducerIntent directly. That builder
-// moved into internal/projector/supply/chain/impact with this extraction; the
+// moved into internal/projector/supply with this extraction; the
 // equivalent case (a security_alert.repository_alert fact producing the
 // "provider security alert evidence observed" reason) is now
 // TestBuildSupplyChainImpactReducerIntentReasonBySourceKind's "security

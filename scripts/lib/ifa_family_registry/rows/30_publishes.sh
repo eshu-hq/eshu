@@ -48,7 +48,7 @@ IFA_FAMILY_BLOCKER_KIND[publishes]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[publishes]="handler"
 # The fact_work_items.domain the projector fans this family out under, read
 # off BuildReducerIntent
-# (go/internal/projector/package/source/reducer_intent.go:32),
+# (go/internal/projector/packages/reducer_intent.go:32),
 # and corroborated by the domain definition
 # (DomainPackageSourceCorrelation in
 # go/internal/reducer/contract/domain.go:114-115). The live cell asserts the

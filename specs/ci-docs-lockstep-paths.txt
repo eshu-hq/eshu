@@ -37,7 +37,7 @@ go/cmd/README.md
 go/internal/collector/README.md
 go/internal/content/artifacts/README.md
 go/internal/facts/FACT_KIND_REGISTRIES.md
-go/internal/projector/access/posture/README.md
+go/internal/projector/access/README.md
 go/internal/reducer/README.md
 go/internal/reducer/awscloud/README.md
 go/internal/reducer/testdata/5998-rationale-relative-path.md

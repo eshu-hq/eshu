@@ -22,7 +22,7 @@ IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"
 IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from routing.BuildReducerIntent
-# (go/internal/projector/incident/routing/reducer_intent.go:30), and
+# (go/internal/projector/incident/routing_reducer_intent.go:30), and
 # corroborated by the domain definition
 # (DomainIncidentRoutingMaterialization in
 # go/internal/reducer/contract/domain.go:95).

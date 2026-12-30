@@ -19,7 +19,7 @@ IFA_FAMILY_PIN_BLOCKER_KIND="table_lock:fact_records"
 IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from BuildContainerImageIdentityReducerIntent
-# (go/internal/projector/container/image/identity/intents.go:67), and
+# (go/internal/projector/container/intents.go:67), and
 # corroborated by the domain definition (DomainContainerImageIdentity in
 # go/internal/reducer/contract/domain.go:55).
 IFA_FAMILY_PIN_WAIT_KEY="container_image_identity"

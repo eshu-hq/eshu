@@ -41,7 +41,7 @@ hold a copy of the same finding. The winners table
 ## What starts an impact run
 
 `BuildSupplyChainImpactReducerIntent` in
-`projector/supply/chain/impact/intents.go` queues one run per scope snapshot
+`projector/supply/intents.go` queues one run per scope snapshot
 that holds any of sixteen record kinds: `vulnerability.cve`,
 `vulnerability.affected_package`, `vulnerability.epss_score`,
 `vulnerability.known_exploited`, `vulnerability.suppression`,
@@ -51,7 +51,7 @@ parseable `sbom.document`, four `oci_registry.*` image kinds,
 `aws_ssm_host_platform`. A `go-reachability://` scope takes its own branch.
 A snapshot that holds none of the sixteen falls through to non-derived
 scanner-worker (`vulnerability.os_package` / clean `scanner_worker.analysis`),
-git manifest marker (`projector/supply/chain/impact/manifest_trigger.go`), or
+git manifest marker (`projector/supply/manifest_trigger.go`), or
 clean SBOM-removal retraction branches. The manifest marker run compares
 the snapshot's dependency rows with the earlier ones. When nothing changed and
 the earlier base is readable, it re-opens nothing.
@@ -138,11 +138,11 @@ supply chain are left out of blanket replay.
 | Correlation | Starts when | Starts again when another source changes | Code |
 |---|---|---|---|
 | `advisory_group_projection` | Supply_chain_impact write touches advisory groups | Enqueue per touched group; winners_watermark wait | `reducer/supplychain/core/group_projection_enqueue.go`<br>`reducer/advisory/group/handler.go` |
-| `container_image_identity` | A new snapshot holding OCI, image-reference, CI artifact, content_entity, file, attestation kinds | Maintenance re-open after ingest when the fleet identity epoch changed. With the producer-activation consumer enabled, a new snapshot that shares image keys re-opens it (event E5). Its own finish re-opens `ci_cd_run_correlation` and `supply_chain_impact` | `projector/container/image/identity/intents.go`<br>`storage/postgres/container_identity_reopen_gate.go` |
-| `package_source_correlation` | A new snapshot holding package_registry.source_hint or package_registry.package | None found | `projector/package/source/reducer_intent.go` |
-| `sbom_attestation_attachment` | A new snapshot holding sbom.document, attestation.statement, oci_registry.image_referrer | None found for the attachment run itself. A parked `supply_chain_impact` run in the same scope and snapshot is woken when the attachment run finishes (event E15) | `projector/sbom/attestation/attachment_intents.go`<br>`reducer/supplychain/core/attachment_wait.go` |
+| `container_image_identity` | A new snapshot holding OCI, image-reference, CI artifact, content_entity, file, attestation kinds | Maintenance re-open after ingest when the fleet identity epoch changed. With the producer-activation consumer enabled, a new snapshot that shares image keys re-opens it (event E5). Its own finish re-opens `ci_cd_run_correlation` and `supply_chain_impact` | `projector/container/intents.go`<br>`storage/postgres/container_identity_reopen_gate.go` |
+| `package_source_correlation` | A new snapshot holding package_registry.source_hint or package_registry.package | None found | `projector/packages/reducer_intent.go` |
+| `sbom_attestation_attachment` | A new snapshot holding sbom.document, attestation.statement, oci_registry.image_referrer | None found for the attachment run itself. A parked `supply_chain_impact` run in the same scope and snapshot is woken when the attachment run finishes (event E15) | `projector/sbom/attachment_intents.go`<br>`reducer/supplychain/core/attachment_wait.go` |
 | `security_alert_reconciliation` | A new snapshot holding `security_alert.repository_alert` or `package_registry.package` | None found. It waits, in the same scope, for `supply_chain_impact` to finish | `projector/security/alert_reconciliation_intents.go`<br>`storage/postgres/queue/reducer/readiness_sql.go` |
-| `supply_chain_impact` | A new snapshot holding any of the sixteen vulnerability, supply-chain, runtime-declaration, or SSM host inventory kinds; go-reachability scope; non-derived scanner-worker, manifest marker, or SBOM-removal fallback | Holder fan-out (cause-labelled); manifest marker; suppression diff; re-opened when these finish: identity and ci_cd; SBOM and impact waits; produces advisory group | `projector/supply/chain/impact/intents.go`<br>`reducer/supplychain/fanout/fanout.go`<br>`reducer/supplychain/fanout/manifest_trigger.go` |
+| `supply_chain_impact` | A new snapshot holding any of the sixteen vulnerability, supply-chain, runtime-declaration, or SSM host inventory kinds; go-reachability scope; non-derived scanner-worker, manifest marker, or SBOM-removal fallback | Holder fan-out (cause-labelled); manifest marker; suppression diff; re-opened when these finish: identity and ci_cd; SBOM and impact waits; produces advisory group | `projector/supply/intents.go`<br>`reducer/supplychain/fanout/fanout.go`<br>`reducer/supplychain/fanout/manifest_trigger.go` |
 
 ## Not found
 

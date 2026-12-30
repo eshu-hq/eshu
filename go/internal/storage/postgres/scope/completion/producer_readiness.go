@@ -32,7 +32,7 @@ import (
 //     removed with #8875) and projected by
 //     internal/projector/canonical/oci_registry.go.
 //   - ci_cd_run_correlation -> ci_cd_run. Its intent is triggered by ci.run
-//     evidence (internal/projector/cicd/run/correlation/reducer_intent.go),
+//     evidence (internal/projector/cicd/reducer_intent.go),
 //     emitted by the CI/CD run satellite collector under scope.CollectorCICDRun
 //     (eshu-hq/eshu-collector-cicd-run).
 //
@@ -44,7 +44,7 @@ import (
 // What this mapping does NOT capture: container_image_identity intents are also
 // enqueued in aws, azure, gcp, git, and sbom_attestation scopes (see
 // candidateFactKinds in
-// internal/projector/container/image/identity/intents.go), so identity
+// internal/projector/container/intents.go), so identity
 // output can be published by a scope this map does not name. The floor does
 // not wait for those.
 //

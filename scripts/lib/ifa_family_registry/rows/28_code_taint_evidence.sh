@@ -45,7 +45,7 @@ IFA_FAMILY_BLOCKER_KIND[code_taint_evidence]="table_lock:fact_records"
 IFA_FAMILY_WAIT_STAGE[code_taint_evidence]="handler"
 # The fact_work_items.domain the projector fans this family out under, read
 # off BuildReducerIntent
-# (go/internal/projector/code/taint/evidence/reducer_intent.go:40),
+# (go/internal/projector/code/taint_evidence_reducer_intent.go:40),
 # and corroborated by the domain definition (DomainCodeTaintEvidence in
 # go/internal/reducer/contract/domain.go:46). The live cell asserts the
 # domain through the registry loop's own non-vacuity checks; the exact
