@@ -20,10 +20,10 @@ contributors and operators never confuse proposed work with shipped code.**
 | Pillar | Exists today | Target direction |
 | --- | --- | --- |
 | 1. Canonical fact families first | `github.com/eshu-hq/eshu-sdk/factschema` defines shared canonical fact families and `github.com/eshu-hq/eshu-sdk/collector` defines the collector contract; provider API logic lives in standalone collectors. | New community and first-party collectors map onto existing canonical fact families by default (design target estimate: ~80% of common integrations need zero core reducer pull requests; this is a target estimate, not a measured metric). |
-| 2. Language and IaC parsing out of core | `eshu-parser` parses 20 programming languages and 9+ infrastructure formats (per `REPOSITORIES.md`, tree-sitter over `collector-sdk/v1alpha4`; SCIP appears in core only as parser-evidence and telemetry metadata). Format-specific IaC relationship extractors still live in core `go/internal/relationships/`. | Keep all programming-language parsing and future SCIP ingestion (target direction: 30+ languages via SCIP) permanently in `eshu-parser`, and progressively migrate format-specific IaC parsing out of `go/internal/relationships/` into `eshu-parser`. |
-| 3. Three-tier reducer extensibility | Tier 1 built-in reducers run in `go/internal/reducer/`. Tier 2 foundations exist in `go/internal/correlation/rules` (with `engine`, `extraction`, `model`, `admission`); `tests/fixtures/correlation_dsl/` is a verification fixture suite, not a standalone user DSL runtime. Tier 3 does not exist yet. | Keep Tier 1 for core cross-domain reduction, evolve Tier 2 into declarative correlation rule packs over `go/internal/correlation/rules`, and evaluate an optional Tier 3 out-of-process `eshu-sdk/reducer` (proposed) plugin boundary returning admitted graph write intents without raw SQL or Cypher handles. |
+| 2. Language and IaC parsing out of core | Out-of-tree `eshu-parser` parses 20 programming languages and 9+ infrastructure formats (per `REPOSITORIES.md`, tree-sitter over `collector-sdk/v1alpha4`) and provides `eshu-parser:scip` (`scip-*` CLI ingestion consumed by `eshu-collector-git`); `eshu-collector-git` also ingests prebuilt CI `.scip` artifacts (`ESHU_SCIP_ARTIFACT_PATHS` and repo-local discovery). Core forwards SCIP config, hashes SCIP binary/artifact digests into pre-parse identities, and consumes SCIP call/symbol facts in reducer call materialization (`MethodSCIP`) and reachability. Format-specific IaC extractors still live in core `go/internal/relationships/`. | Keep all programming-language parsing and SCIP indexing/ingestion permanently out of core in `eshu-parser` and `eshu-collector-git` (target direction: 30+ languages via expanded SCIP coverage), and progressively migrate format-specific IaC parsing out of `go/internal/relationships/` into `eshu-parser`. |
+| 3. Three-tier reducer extensibility | Tier 1 built-in reducers run in `go/internal/reducer/`. Tier 2 foundations exist across sibling packages in `go/internal/correlation/` (`rules`, `engine`, `model`, and `admission`), shipping 14 first-party rule packs; `tests/fixtures/correlation_dsl/` is a verification fixture suite, not a standalone user DSL runtime. Tier 3 does not exist yet. | Keep Tier 1 for core cross-domain reduction, evolve Tier 2 into user-loadable declarative correlation rule packs over `go/internal/correlation/` (`rules`, `engine`, `model`, `admission`), and evaluate an optional Tier 3 out-of-process `eshu-sdk/reducer` (proposed) plugin boundary returning admitted graph write intents without raw SQL or Cypher handles. |
 | 4. Schema-driven Postgres and Neo4j writers | `go/internal/storage/cypher` provides `CanonicalNodeWriter` (`NewCanonicalNodeWriter` / `NewCanonicalNodeWriterWithDialect`) and `go/internal/storage/cypher/edge/writer` provides `EdgeWriter` (`NewEdgeWriter`), alongside per-domain Cypher writers and per-domain Postgres read-model tables. | Evolve `CanonicalNodeWriter` and `EdgeWriter` toward a schema-driven generic edge writer (proposed) and generic indexed fact tables as the default path for new fact families; bespoke Postgres tables or custom Cypher writers require benchmark-proven need. |
-| 5. Solo-maintainable repository governance | `REPOSITORIES.md` lists 40 product repositories across `eshu-hq`, including 23 collectors. | Keep the core maintained footprint bounded at ~8–10 core service and contract repositories, evaluate an optional `eshu-collectors-contrib` (proposed) monorepo for maintained collectors, and introduce a signed-manifest `eshu-registry` (proposed) for discovering and verifying community collectors (collectors 26 through 100+). |
+| 5. Solo-maintainable repository governance | `REPOSITORIES.md` lists 40 product repositories across `eshu-hq`, including 23 collectors; ADR-004, `collector-extraction-policy.md` ("One Collector, One Repository"), and `eshu-ecosystem-repository-migration.md` currently govern new collectors. | Keep the core maintained footprint bounded at ~8–10 core service and contract repositories, evaluate an optional `eshu-collectors-contrib` (proposed) monorepo for maintained collectors (subject to an explicit policy amendment), and introduce a signed-manifest `eshu-registry` (proposed) for discovering and verifying community collectors (collectors 24 through 100+). |
 
 ## Three-Tier Reducer Extensibility
 
@@ -39,9 +39,10 @@ flowchart LR
   T2 --> Admit
   T3 -.->|"admitted write intents"| Admit
 
-  Admit --> Writers["Schema-driven writers\nCanonicalNodeWriter, EdgeWriter\n(future generic edge writer)"]
-  Writers --> Graph[("Neo4j\ncanonical graph")]
-  Writers --> ReadModels[("Postgres\nfact & read-model tables")]
+  Admit --> GraphWriters["Cypher graph writers\nCanonicalNodeWriter, EdgeWriter\n(future generic edge writer)"]
+  Admit --> PgWriters["Postgres read-model writers\ngeneric fact & read-model tables"]
+  GraphWriters --> Graph[("Neo4j\ncanonical graph")]
+  PgWriters --> ReadModels[("Postgres\nfact & read-model tables")]
 ```
 
 Core admission remains the single gatekeeper for graph mutations across all
@@ -73,21 +74,28 @@ versioning in `github.com/eshu-hq/eshu-sdk/factschema`.
 
 **Exists today.** Out-of-tree `eshu-parser` parses 20 programming languages and
 9+ infrastructure formats (per `REPOSITORIES.md`) using tree-sitter over
-`collector-sdk/v1alpha4`. SCIP (Source Code Intelligence Protocol) appears in
-core only as parser-evidence and telemetry metadata, not as an in-core parser.
-However, format-specific Infrastructure-as-Code (IaC) relationship extractors
-still live inside core `go/internal/relationships/`, including
-`argocd_document_parse.go`, `terraform_evidence.go`,
+`collector-sdk/v1alpha4`, and ships `eshu-parser:scip` for external `scip-*`
+CLI ingestion (consumed by `eshu-collector-git`). Prebuilt CI `.scip` protobuf
+artifact ingestion (repo-local discovery and `ESHU_SCIP_ARTIFACT_PATHS`) also
+already ships in `eshu-collector-git`. Core does not execute SCIP indexers or
+parse language ASTs; instead, core forwards SCIP runtime config and hashes SCIP
+binary and artifact digests into pre-parse identities
+(`githost`/`gitsatellite`/`preparse`) and consumes `function_calls_scip` and
+`scip_symbol` facts in reducer code-call materialization (`MethodSCIP`) and
+supply-chain reachability. Format-specific Infrastructure-as-Code (IaC)
+relationship extractors still live inside core `go/internal/relationships/`,
+including `argocd_document_parse.go`, `terraform_evidence.go`,
 `helm_kustomize_precision.go`, `kustomize_yaml_evidence.go`,
 `docker_compose_evidence.go`, `ansible_evidence.go`, and sibling files.
 
-**Target direction.** Keep all programming-language parsing and future SCIP
-ingestion permanently out of core inside `eshu-parser` (target direction: 30+
-languages via SCIP index ingestion, without adding language-specific AST
-dependencies to `eshu`). Progressively migrate format-specific IaC document
-parsing out of core `go/internal/relationships/` into `eshu-parser` so parsers
-emit normalized structural evidence facts and core focuses strictly on
-cross-source evidence correlation, admission, and graph projection.
+**Target direction.** Keep all programming-language parsing and SCIP indexing
+and ingestion permanently out of core inside `eshu-parser` and
+`eshu-collector-git` (target direction: expanding SCIP language coverage toward
+30+ languages without adding language-specific AST dependencies to `eshu`).
+Progressively migrate format-specific IaC document parsing out of core
+`go/internal/relationships/` into `eshu-parser` so parsers emit normalized
+structural evidence facts and core focuses strictly on cross-source evidence
+correlation, admission, and graph projection.
 
 ### Pillar 3: Three-Tier Reducer Extensibility
 
@@ -102,15 +110,17 @@ reducer extensibility into three tiers:
   families get Tier 1 correlation automatically.
 - **Tier 2 — Declarative correlation rule packs (exists in part -> evolving
   direction).** Core already houses the rule-pack schema, evaluation engine,
-  extraction, model, and admission packages under `go/internal/correlation/`
-  (`rules`, `engine`, `extraction`, `model`, and `admission`), which back
-  first-party language, container, deployment, Terraform drift, and cloud drift
-  rules. Note that `tests/fixtures/correlation_dsl/` is currently a multi-repo
+  model, and admission layers as sibling packages under
+  `go/internal/correlation/` (`rules`, `engine`, `model`, and `admission`),
+  shipping 14 first-party rule packs across container, IaC, CI/CD, Terraform
+  config-vs-state drift, AWS cloud-runtime drift, and multi-cloud runtime
+  drift. Note that `tests/fixtures/correlation_dsl/` is currently a multi-repo
   verification fixture corpus for deployable-unit correlation and delivery
   evidence, not a standalone user-authored DSL runtime. The target direction
-  evolves `go/internal/correlation/rules` into loadable declarative rule packs
-  so operators and contributors can express domain matching and admission rules
-  without writing custom Go reducers.
+  evolves `go/internal/correlation/` (`rules`, `engine`, `model`, `admission`)
+  into user-loadable declarative rule packs so operators and contributors can
+  express domain matching and admission rules without writing custom Go
+  reducers.
 - **Tier 3 — Out-of-process reducer plugins (proposed direction; does not exist
   today).** For complex third-party reduction that declarative rules cannot
   express, Eshu proposes an optional `eshu-sdk/reducer` module boundary
@@ -155,10 +165,16 @@ service and contract repositories (`eshu`, `eshu-sdk`, `eshu-api`, `eshu-mcp`,
 key companion runtimes). Evaluate an optional `eshu-collectors-contrib`
 (proposed) monorepo for first-party or core-maintained collectors to cap
 release-chore overhead while preserving per-collector build and contract
-isolation. For the long tail of community collectors (collectors 26 through
-100+), introduce a signed-manifest `eshu-registry` (proposed) so operators can
-discover, verify signatures, and install community collectors without pulling
-their source repositories into `eshu-hq` maintenance.
+isolation. Existing policy in
+`docs/internal/gates/collector-extraction-policy.md` ("One Collector, One
+Repository"), `docs/internal/design/eshu-ecosystem-repository-migration.md`, and
+ADR-004 currently requires one dedicated repository per non-default collector
+and continues to govern new collectors until an explicit policy amendment and
+migration plan are accepted. For the long tail of community collectors
+(collectors 24 through 100+), introduce a signed-manifest `eshu-registry`
+(proposed) so operators can discover, verify signatures, and install community
+collectors without pulling their source repositories into `eshu-hq`
+maintenance.
 
 ## Non-Goals
 
@@ -183,4 +199,4 @@ Each target-direction step stays gated until its concrete proof lands:
 | Tier 2 user-loadable correlation rule packs | Versioned rule-pack schema, strict `RulePack.Validate` bounds (priority, match limits, selectors), and positive/negative/ambiguous admission tests. |
 | Tier 3 `eshu-sdk/reducer` plugin boundary | Written protocol specification, deterministic intent validation, replay/idempotency tests, and explicit trust/sandbox execution model in `eshu-extension-host`. |
 | Schema-driven generic edge writer | Retract/replay contract parity with `EdgeWriter` and before/after throughput benchmarks showing no regression on the canonical edge corpus. |
-| `eshu-collectors-contrib` and `eshu-registry` | Maintainer governance sign-off, signed-manifest verification format, and compatibility matrix policy tying registry entries to `eshu-sdk` major versions. |
+| `eshu-collectors-contrib` and `eshu-registry` | Explicit amendment to `collector-extraction-policy.md` ("One Collector, One Repository") and ADR-004, maintainer governance sign-off, signed-manifest verification format, and compatibility matrix policy tying registry entries to `eshu-sdk` major versions. |
