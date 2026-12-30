@@ -2,7 +2,7 @@
 # Markdown 500-line file cap under go/ and docs/ (issues #6187/#6545) -- the Markdown sibling
 # of scripts/verify-dirgate.sh. See scripts/lib/markdown-line-cap-core.sh for
 # the shared implementation this script drives and for the ledger's exact
-# pass/fail rule; scripts/test-verify-markdown-line-cap.sh is its test mirror
+# pass/fail rule; scripts/tests/test-verify-markdown-line-cap.sh is its test mirror
 # and BITES proof; specs/ci-gates.v1.yaml's markdown-file-cap entry wires
 # --all in as the local/CI command and --files in as the pre-commit hook.
 #
@@ -19,7 +19,7 @@
 # no origin remote still gets every other check.
 #
 # MARKDOWN_LINE_CAP_REPO_ROOT and MARKDOWN_LINE_CAP_TSV let
-# scripts/test-verify-markdown-line-cap.sh point this script at an isolated
+# scripts/tests/test-verify-markdown-line-cap.sh point this script at an isolated
 # scratch tree and ledger, so the BITES proof exercises this exact CLI entry
 # point rather than a reimplementation of it, without seeding real
 # violations into go/.

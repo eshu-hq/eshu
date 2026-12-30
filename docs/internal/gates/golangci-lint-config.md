@@ -60,7 +60,7 @@ ratchet); all three baselines live in the plugin directory. The same change flip
 `nolintlint.allow-unused` to `false` (40 stale directives retired)
 and made `scripts/dev/precommit-go.sh` build and cache both plugin
 `.so` files, so local lint runs the same analyzers as CI.
-`scripts/test-golangci-eshu-analyzers.sh` is the seeded RED/GREEN
+`scripts/tests/test-golangci-eshu-analyzers.sh` is the seeded RED/GREEN
 proof through the real binary.
 
 ## Verification

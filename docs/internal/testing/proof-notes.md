@@ -67,7 +67,7 @@ The self-test builds throwaway modules and asserts both directions, including a
 break behind a `&&` constraint that a first-token-only tag reader would miss:
 
 ```bash
-bash scripts/test-verify-tagged-builds.sh
+bash scripts/tests/test-verify-tagged-builds.sh
 ```
 
 ## Remote Collector E2E Compose Proof

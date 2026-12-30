@@ -237,7 +237,7 @@ EOF
 	# volatile per-run figures out of the checked-in summary, and the counts do
 	# not reproduce: two runs on one commit, one worktree, no edits between
 	# them, rendered 4859 and then 4894 included files.
-	# scripts/test-generate-code-coverage-report.sh fails if a count returns.
+	# scripts/tests/test-generate-code-coverage-report.sh fails if a count returns.
 	printf '%s\n\n' 'The generator excludes Generated Go files (`*.pb.go`, `*.gen.go`, `zz_generated*`), vendored code, fixture corpora, `testdata`, mocks, and docs-site output. This summary does not record how many files a run included or excluded: repeated runs on the same commit produced different counts, so the number would not reproduce. The uploaded raw profile carries the per-file records for the run that produced it.'
 	printf '## Package Drilldown\n\n'
 	printf 'The coverage workflow uploads the raw Go coverage profile for exact statement- and package-level drilldown. Those volatile counts are intentionally not copied into this checked-in summary: equivalent passing concurrency tests can execute different scheduler branches while preserving the same rounded repository-level signal.\n\n'

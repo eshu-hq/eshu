@@ -20,7 +20,7 @@
 # Exit codes: 0 floors hold (or nothing to check), 1 floor violation or test
 # failure, 2 usage or config error.
 #
-# Self-test: scripts/ci/test-check-changed-coverage-floors.sh (temp git repo
+# Self-test: scripts/tests/test-check-changed-coverage-floors.sh (temp git repo
 # plus a stub `go`; no network, no real test run).
 set -euo pipefail
 

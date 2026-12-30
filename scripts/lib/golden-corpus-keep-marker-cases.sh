@@ -19,7 +19,7 @@ keep_helper_path="scripts/lib/golden-corpus-keep-marker.sh"
 [[ "${keep_helper_path}" == scripts/lib/golden-corpus-*.sh ]] \
 	|| fail "#5987 helper escaped the shared golden-corpus trigger glob"
 require_matches "#5987 helper pre-pr live trigger" "${prepr}" \
-	"^(?!\\s*#)[^\\n]*run_or_defer golden-corpus \\\\\\n[^\\n]*scripts/lib/\\(golden-corpus-\\.\\+"
+	"^(?!\\s*#)[^\\n]*run_or_defer golden-corpus \\\\\\n[^\\n]*scripts/\\(lib/golden-corpus-\\.\\+"
 
 keep_evidence_doc="${repo_root}/docs/public/reference/local-testing/golden-corpus-gate.md"
 rg --fixed-strings --quiet -- 'No-Regression Evidence:' "${keep_evidence_doc}" \

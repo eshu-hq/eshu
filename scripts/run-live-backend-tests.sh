@@ -51,7 +51,7 @@ ledger="${repo_root}/specs/live-tests.v1.yaml"
 # under #8871:
 #   neo4j → compose/docker-compose.live-backend-neo4j.yml
 # Its image pin MUST match compose/docker-compose.neo4j.yml;
-# scripts/test-run-live-backend-tests.sh fails on drift.
+# scripts/tests/suites/test-run-live-backend-tests.sh fails on drift.
 neo4j_compose="docker-compose.live-backend-neo4j.yml"
 
 backend="neo4j"

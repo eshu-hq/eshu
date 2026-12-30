@@ -38,8 +38,8 @@ gates:
       - "go/tools/internal/review/**"
       - "go/tools/internal/devcmd/ci-gates/**"
       - "scripts/dev/pre-push-review-attest.sh"
-      - "scripts/test-pre-push-review-attest.sh"
-      - "scripts/test-review-attest-fallback.sh"
+      - "scripts/tests/test-pre-push-review-attest.sh"
+      - "scripts/tests/test-review-attest-fallback.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/review-attest-fallback.sh"
       - "specs/review-lanes.v1.yaml"
@@ -47,8 +47,8 @@ gates:
       - "go/tools/internal/review/**"
       - "specs/review-lanes.v1.yaml"
       - "scripts/dev/pre-push-review-attest.sh"
-      - "scripts/test-pre-push-review-attest.sh"
-      - "scripts/test-review-attest-fallback.sh"
+      - "scripts/tests/test-pre-push-review-attest.sh"
+      - "scripts/tests/test-review-attest-fallback.sh"
       - "scripts/lib/go-toolchain.sh"
       - "scripts/lib/review-attest-fallback.sh"
     local:
@@ -58,11 +58,11 @@ gates:
       # runs a real git push from a linked worktree to a local bare remote with
       # the adapter installed as the pre-push hook, in native and pre-commit
       # modes, and again with no go on PATH (the shell fallback, whose walk it
-      # also checks with scripts/test-review-attest-fallback.sh against the same
+      # also checks with scripts/tests/test-review-attest-fallback.sh against the same
       # fixture table the Go test reads).
       command: "cd go/tools && go test -race -count=1 ./internal/review/... && go test -count=1 -run 'ReviewAttest|RealCheckers|RealOwnerOrder' ./internal/devcmd/ci-gates/"
       pre_push: floor
-      test_command: "bash scripts/test-pre-push-review-attest.sh"
+      test_command: "bash scripts/tests/test-pre-push-review-attest.sh"
     ci:
       workflow: contracts.yml
       job: "Verify ci-gate registry test mirror"
@@ -85,15 +85,15 @@ gates:
       - "go/internal/collector/**"
       - "go/internal/reducer/workload/cross/repo/evidence_type.go"
       - "specs/surface-inventory.v1.yaml"
-      - "scripts/test-verify-edge-source-tool-coverage.sh"
+      - "scripts/tests/test-verify-edge-source-tool-coverage.sh"
       - "scripts/verify-edge-source-tool-coverage.sh"
     self_test_triggers:
-      - "scripts/test-verify-edge-source-tool-coverage.sh"
+      - "scripts/tests/test-verify-edge-source-tool-coverage.sh"
       - "scripts/verify-edge-source-tool-coverage.sh"
       - "go/internal/reducer/workload/cross/repo/evidence_type.go"
     local:
       command: "bash scripts/verify-edge-source-tool-coverage.sh"
-      test_command: "bash scripts/test-verify-edge-source-tool-coverage.sh"
+      test_command: "bash scripts/tests/test-verify-edge-source-tool-coverage.sh"
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
@@ -145,7 +145,7 @@ gates:
       - "go/internal/facts/**"
       - "go/internal/runtime/apicontract/**"
       - "go/internal/relationships/**"
-      - "scripts/test-verify-evidence-continuity.sh"
+      - "scripts/tests/test-verify-evidence-continuity.sh"
       - "scripts/verify-evidence-continuity.sh"
     self_test_triggers:
       - ".github/workflows/static-contract-gates.yml"
@@ -159,11 +159,11 @@ gates:
       - "go/tools/internal/cigates/trivy/**"
       - "go/tools/internal/evidencecontinuity/**"
       - "go/tools/internal/reporoot/**"
-      - "scripts/test-verify-evidence-continuity.sh"
+      - "scripts/tests/test-verify-evidence-continuity.sh"
       - "scripts/verify-evidence-continuity.sh"
     local:
       command: "bash scripts/verify-evidence-continuity.sh"
-      test_command: "bash scripts/test-verify-evidence-continuity.sh"
+      test_command: "bash scripts/tests/test-verify-evidence-continuity.sh"
       # #7111 F5: 1.2s/0.6s (first/second run) measured locally; #7053 reached
       # CI with a stale proof ref this gate catches.
       pre_push: floor
@@ -188,18 +188,18 @@ gates:
       - "specs/fact-kind-registry.v1.yaml"
       - "specs/generated/fact-kind-registry-contracts.d/**"
       - "scripts/generate-fact-kind-registry.sh"
-      - "scripts/test-verify-fact-kind-registry.sh"
+      - "scripts/tests/test-verify-fact-kind-registry.sh"
       - "scripts/verify-fact-kind-registry.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/tools/cmd/fact-kind-registry/**"
       - "scripts/generate-fact-kind-registry.sh"
-      - "scripts/test-verify-fact-kind-registry.sh"
+      - "scripts/tests/test-verify-fact-kind-registry.sh"
       - "scripts/verify-fact-kind-registry.sh"
     local:
       command: "bash scripts/verify-fact-kind-registry.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-fact-kind-registry.sh"
+      test_command: "bash scripts/tests/test-verify-fact-kind-registry.sh"
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
@@ -220,18 +220,18 @@ gates:
       - "specs/fact-kind-registry.v1.yaml"
       - "specs/collector_fact_contract.v1.yaml"
       - "scripts/generate-contracttest.sh"
-      - "scripts/test-verify-contracttest.sh"
+      - "scripts/tests/test-verify-contracttest.sh"
       - "scripts/verify-contracttest.sh"
       - "scripts/lib/gate-fix-hint.sh"
     self_test_triggers:
       - "go/internal/collector/conformance/contract/**"
       - "scripts/generate-contracttest.sh"
-      - "scripts/test-verify-contracttest.sh"
+      - "scripts/tests/test-verify-contracttest.sh"
       - "scripts/verify-contracttest.sh"
     local:
       command: "bash scripts/verify-contracttest.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-contracttest.sh"
+      test_command: "bash scripts/tests/test-verify-contracttest.sh"
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
@@ -250,15 +250,17 @@ gates:
       - "go/go.mod"
       - "go/go.sum"
       - "go/tools/cmd/factschema-diff/**"
-      - "scripts/*verify-factschema-diff*.sh"
+      - "scripts/verify-factschema-diff.sh"
+      - "scripts/tests/test-verify-factschema-diff.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     self_test_triggers:
       - "go/tools/cmd/factschema-diff/**"
-      - "scripts/*verify-factschema-diff*.sh"
+      - "scripts/verify-factschema-diff.sh"
+      - "scripts/tests/test-verify-factschema-diff.sh"
     local:
       command: "bash scripts/verify-factschema-diff.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-factschema-diff.sh"
+      test_command: "bash scripts/tests/test-verify-factschema-diff.sh"
     ci:
       workflow: contracts.yml
       job: "Verify factschema-diff gate"
@@ -285,18 +287,20 @@ gates:
       - "go/go.sum"
       - "go/tools/internal/payloadusage/**"
       - "go/tools/cmd/payload-usage-manifest/**"
-      - "scripts/*verify-payload-usage-manifest*.sh"
+      - "scripts/verify-payload-usage-manifest.sh"
+      - "scripts/tests/test-verify-payload-usage-manifest.sh"
       - "scripts/ci/go-mod-download-retry.sh"
     self_test_triggers:
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"
       - "go/tools/internal/payloadusage/**"
       - "go/tools/cmd/payload-usage-manifest/**"
-      - "scripts/*verify-payload-usage-manifest*.sh"
+      - "scripts/verify-payload-usage-manifest.sh"
+      - "scripts/tests/test-verify-payload-usage-manifest.sh"
     local:
       command: "bash scripts/verify-payload-usage-manifest.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-payload-usage-manifest.sh"
+      test_command: "bash scripts/tests/test-verify-payload-usage-manifest.sh"
     ci:
       workflow: contracts.yml
       job: "Verify payload-usage-manifest gate"
@@ -379,9 +383,9 @@ gates:
     blocking: true
     triggers:
       - "templates/collector/**"
-      - "scripts/ci/test-template-collector-caller.sh"
+      - "scripts/tests/test-template-collector-caller.sh"
     local:
-      command: "bash scripts/ci/test-template-collector-caller.sh"
+      command: "bash scripts/tests/test-template-collector-caller.sh"
       test_command: ""
     ci:
       workflow: static-contract-gates.yml

@@ -45,7 +45,7 @@ inventory by the #9460 procedure in one reviewed PR), or retire when the #9532
 monitor closes clean (30 post-refit jobs, no trigger) and #9460 agrees (one PR
 deletes the workflow, tooling, manifest, test, gate rows, and docs).
 
-`scripts/test-live-postgres-readiness-calibration.py` checks the snapshot
+`scripts/tests/test-live-postgres-readiness-calibration.py` checks the snapshot
 against its own pin, checks that a drifted inventory is refused, and checks the
 report and provenance readers. It does not compare the snapshot with the live
 inventory, so an enrollment does not fail it. It runs in the hermetic readiness

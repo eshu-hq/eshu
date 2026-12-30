@@ -102,16 +102,16 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Run bench script contract mirror
-        run: scripts/test-run-go-benchmarks.sh
+        run: scripts/tests/test-run-go-benchmarks.sh
 
       - name: Install benchstat
         run: scripts/ci/go-install-retry.sh golang.org/x/perf/cmd/benchstat@latest
 
       - name: Run bench regression contract mirror
-        run: scripts/test-verify-bench-regression.sh
+        run: scripts/tests/test-verify-bench-regression.sh
 
       - name: Run reducer perf gate contract mirror
-        run: scripts/test-verify-reducer-perf-gate.sh
+        run: scripts/tests/test-verify-reducer-perf-gate.sh
 
   bench-regression:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'bench-regression') }}

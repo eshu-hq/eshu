@@ -1,0 +1,480 @@
+#!/usr/bin/env bash
+#
+# test-agent-hooks.sh — behavioural mirror for .claude/hooks/.
+#
+# verify-agent-canon.sh proves every skill is *reachable* from the nudge table.
+# It cannot prove the arms route to the right skill, and both mis-routes found
+# when this table moved into the repo were ones a reachability check passes:
+# security-scan.yml and observability coverage docs each matched a broad arm
+# sitting above the specific one.
+#
+# Two properties are asserted that a text-only check would miss:
+#   - the EXIT CODE. skill-nudge blocks (2) rather than suggesting (0). A test
+#     that only grepped the message would pass against the advisory version
+#     this replaced, which is the whole behaviour under change.
+#   - arm ORDER. bash `case` takes the first match, so a broad arm added above
+#     a narrow one silently reintroduces the bug. The control cases below fail
+#     if someone repairs a mis-route by widening a narrow arm instead of
+#     ordering it.
+#
+# WHERE THE CONTENTION CASES ACTUALLY RUN. Three cases exercise guard-live-gate
+# against a real bound port or a live gate process, and they skip when either is
+# already present rather than fight a real backend. Under `make pre-pr` the gate
+# runner is alive the whole time this mirror executes, so all three skip on
+# every local run and only ever assert in CI, where contracts.yml
+# invokes the mirror with no runner as its parent. A green local run therefore
+# does NOT mean the guard's detection was exercised. Skips are counted and
+# reported separately for that reason: a summary that folded them into the pass
+# count would read identically whether they ran or not.
+set -uo pipefail
+# Never write synthetic t<pid><seq> probe events into the developer's debrief log.
+export ESHU_SKILLS_TELEMETRY_OFF=1
+
+repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
+hooks_dir="$repo_root/.claude/hooks"
+passed=0
+failed=0
+skipped=0
+sid=0
+
+# Every marker this suite writes is namespaced by pid so a concurrent run, or a
+# developer's real session, cannot collide with it. Cleared on the way out.
+run_tag="t$$"
+cleanup() {
+  rm -f "/tmp/claude-skill-loaded-${run_tag}"* \
+        "/tmp/claude-skill-override-${run_tag}"* \
+        "/tmp/claude-skill-payload-${run_tag}"* 2>/dev/null
+  # The port listener is reaped here as well as at each case's end. It holds
+  # its socket for an hour, so a run that dies between start_port_listener and
+  # stop_port_listener -- a signal, an external kill, a harness timeout --
+  # leaves 15432 or 7687 bound. The next run would then take the skip branch,
+  # print "a gate or 15432 is already in use", assert nothing, and still report
+  # success: the same silent-skip shape the listener rewrite exists to remove.
+  # A stray hold on 7687 is worse than cosmetic, since that is the Bolt port
+  # the live gate contends on.
+  stop_port_listener
+}
+trap cleanup EXIT
+
+# --- binding a port for the contention cases ---------------------------------
+#
+# These two cases need a port to be LISTENING; they do not need it to speak
+# HTTP. They used `python3 -m http.server <port> --bind 127.0.0.1`, which stops
+# working the moment the interpreter on PATH does not reach its own bind. On
+# this repo's macOS toolchain (Homebrew CPython 3.14.7) it never binds: no
+# listener appears within a 5s lsof poll and nothing is written to stderr.
+# /usr/bin/python3 (3.9.6) binds the same port in ~300ms and a raw
+# socket.bind under 3.14 binds in ~200ms, so it is http.server specifically.
+#
+# The consequence was the worst shape a mirror can have. The port stayed free,
+# guard-live-gate correctly found nothing to contend with and exited 0, and the
+# mirror reported "bound 15432 should block(2)" — blaming the hook for the
+# listener's failure. A raw socket removes the dependency, and the wait loop
+# below removes the fixed sleep that hid it.
+#
+# start_port_listener <port> — binds 127.0.0.1:<port>, holds it until killed,
+# and sets port_listener_pid. Backgrounded from THIS shell, not a command
+# substitution, so the pid stays a child this script can `wait` on.
+port_listener_pid=""
+start_port_listener() {
+  python3 -c 'import socket, sys, time
+sock = socket.socket()
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+sock.bind(("127.0.0.1", int(sys.argv[1])))
+sock.listen(1)
+while True:
+    time.sleep(3600)
+' "$1" >/dev/null 2>&1 &
+  port_listener_pid=$!
+}
+
+# wait_for_bind <port> — 0 once the port is listening, 2 when lsof is missing,
+# 1 after ~3s of it never arriving. A bounded poll rather than a fixed sleep, so
+# a listener that is merely slow does not fail the case and one that never
+# arrives is reported as itself.
+#
+# The lsof arm is separate on purpose. Without it this function fails
+# identically whether the bind failed or the tool that observes binds is absent,
+# and the caller's message asserts the first -- misattributing a tooling gap as
+# a bind failure, which is one level up from the misdiagnosis this whole
+# rewrite removes. lsof is /usr/sbin/lsof on macOS, which is not on every
+# harness's PATH.
+wait_for_bind() {
+  local port="$1" i
+  command -v lsof >/dev/null 2>&1 || return 2
+  for ((i = 0; i < 30; i++)); do
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# stop_port_listener — kill and reap whatever start_port_listener left running.
+stop_port_listener() {
+  [ -n "$port_listener_pid" ] || return 0
+  kill "$port_listener_pid" 2>/dev/null
+  wait "$port_listener_pid" 2>/dev/null
+  port_listener_pid=""
+}
+
+payload() { printf '{"session_id":"%s","tool_input":{"file_path":"%s"}}' "$1" "$2"; }
+
+# blocks <repo-relative path> <expected skill id>
+# Paths resolve against the real checkout on purpose: the hook refuses to act
+# outside an Eshu tree, so a synthetic /r/... path would make every case pass by
+# exiting early rather than by routing correctly.
+blocks() {
+  sid=$((sid + 1))
+  local path="$repo_root/$1" want="$2" out rc
+  out=$(payload "${run_tag}${sid}" "$path" | bash "$hooks_dir/skill-nudge.sh" 2>&1)
+  rc=$?
+  if [ "$rc" -eq 2 ] && rg -Fq -- "$want" <<<"$out"; then
+    printf 'ok - %s blocks, naming %s\n' "$1" "$want"
+    passed=$((passed + 1))
+  else
+    printf 'FAIL - %s should block(2) naming %s; exit=%s out=%s\n' \
+      "$1" "$want" "$rc" "${out:-<empty>}" >&2
+    failed=$((failed + 1))
+  fi
+}
+
+# quiet <repo-relative path> — no arm claims it, so it must pass silently.
+quiet() {
+  sid=$((sid + 1))
+  local path="$repo_root/$1" out rc
+  out=$(payload "${run_tag}${sid}" "$path" | bash "$hooks_dir/skill-nudge.sh" 2>&1)
+  rc=$?
+  if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+    printf 'ok - %s passes silently\n' "$1"
+    passed=$((passed + 1))
+  else
+    printf 'FAIL - %s should pass silently; exit=%s out=%s\n' "$1" "$rc" "$out" >&2
+    failed=$((failed + 1))
+  fi
+}
+
+# --- routing: each governed surface blocks, naming the right skill -----------
+# Regressions: these two routed to broad workflow/docs arms before the
+# narrow arms were ordered above them.
+blocks '.github/workflows/security-scan.yml' 'eshu-security-scan-gates'
+blocks 'docs/internal/observability/telemetry-coverage.md' 'telemetry-coverage-discipline'
+
+# Controls: the broad arms must still catch what they legitimately own. These
+# flip to FAIL if a future mis-route is "fixed" by widening a narrow arm.
+blocks 'scripts/verify-openapi.sh' 'generator-script-discipline'
+blocks '.github/workflows/test.yml' 'generator-script-discipline'
+
+blocks 'go/internal/telemetry/instruments.go' 'telemetry-coverage-discipline'
+blocks 'go/internal/queue/claim.go' 'concurrency-deadlock-rigor'
+blocks 'go/go.mod' 'eshu-security-scan-gates'
+blocks 'docs/public/guide.md' 'eshu-publish'
+blocks 'docs/internal/guide.md' 'eshu-publish'
+blocks 'go/internal/collector/README.md' 'eshu-publish'
+blocks 'go/internal/collector/README.md' 'eshu-folder-doc-keeper'
+blocks 'go/internal/storage/postgres/q.sql' 'eshu-postgres-rigor'
+blocks 'go/internal/reducer/run.go' 'eshu-correlation-truth'
+blocks 'go/internal/query/handler.go' 'eshu-mcp-call-rigor'
+
+# The *.go fallback. Nothing above claims go/tools/internal/devcmd/ci-gates, so before it existed
+# these produced no nudge at all.
+blocks 'go/tools/internal/devcmd/ci-gates/await.go' 'golang-engineering'
+blocks 'go/cmd/api/main.go' 'golang-engineering'
+blocks 'go/internal/parser/parse.go' 'golang-engineering'
+
+# Placement guards. The *.go fallback must stay BELOW the specialist arms; each
+# of these flips to golang-engineering if someone reorders the case.
+blocks 'go/internal/collector/doc.go' 'eshu-folder-doc-keeper'
+blocks 'go/internal/telemetry/contract_x.go' 'telemetry-coverage-discipline'
+blocks 'go/internal/telemetry/contract/cicd.go' 'telemetry-coverage-discipline'
+blocks 'go/internal/reducer/project.go' 'eshu-correlation-truth'
+
+# --- surfaces nobody claims stay out of the way ------------------------------
+quiet 'README-not-a-package.txt'
+quiet 'deploy/values.yaml'
+
+# --- the requirement is LOADING, not acknowledgement -------------------------
+# The block lifts only when the skill is recorded as loaded. Without this case
+# the suite would pass against a hook that blocked once and then let anything
+# through, which is acknowledgement theatre rather than enforcement.
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+touch "/tmp/claude-skill-loaded-${probe_sid}-golang-engineering"
+out=$(payload "$probe_sid" "$repo_root/go/cmd/api/main.go" \
+  | bash "$hooks_dir/skill-nudge.sh" 2>&1)
+rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+  printf 'ok - a loaded skill lifts the block\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - loaded skill should pass silently; exit=%s out=%s\n' "$rc" "$out" >&2
+  failed=$((failed + 1))
+fi
+
+# Retrying WITHOUT loading must be refused again. This is the difference
+# between requiring a load and requiring a shrug.
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+payload "$probe_sid" "$repo_root/go/cmd/api/main.go" \
+  | bash "$hooks_dir/skill-nudge.sh" >/dev/null 2>&1
+first=$?
+payload "$probe_sid" "$repo_root/go/cmd/api/main.go" \
+  | bash "$hooks_dir/skill-nudge.sh" >/dev/null 2>&1
+second=$?
+if [ "$first" -eq 2 ] && [ "$second" -eq 2 ]; then
+  printf 'ok - retrying without loading is refused again\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - unloaded retry should stay blocked; got %s then %s\n' \
+    "$first" "$second" >&2
+  failed=$((failed + 1))
+fi
+
+# A multi-skill arm must require ALL of them. Loading one is not enough.
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+touch "/tmp/claude-skill-loaded-${probe_sid}-concurrency-deadlock-rigor"
+out=$(payload "$probe_sid" "$repo_root/go/internal/queue/claim.go" \
+  | bash "$hooks_dir/skill-nudge.sh" 2>&1)
+rc=$?
+if [ "$rc" -eq 2 ] && rg -Fq 'eshu-postgres-rigor' <<<"$out" \
+   && ! rg -Fq 'concurrency-deadlock-rigor' <<<"$out"; then
+  printf 'ok - a partially satisfied arm still blocks, naming only what is missing\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - partial load should block naming only the missing skill; exit=%s out=%s\n' \
+    "$rc" "$out" >&2
+  failed=$((failed + 1))
+fi
+
+# The escape hatch, for a skill that genuinely cannot be loaded.
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+touch "/tmp/claude-skill-override-${probe_sid}"
+out=$(payload "$probe_sid" "$repo_root/go/cmd/api/main.go" \
+  | bash "$hooks_dir/skill-nudge.sh" 2>&1)
+rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+  printf 'ok - the override marker lets an unloadable surface through\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - override should pass silently; exit=%s out=%s\n' "$rc" "$out" >&2
+  failed=$((failed + 1))
+fi
+
+# --- the repo guard ----------------------------------------------------------
+# At user level this hook sits in front of every repository on the machine, so
+# a Go file outside an Eshu checkout must be untouched. This case is also why
+# the paths above resolve against the real checkout: synthetic ones would exit
+# here and every assertion would pass for the wrong reason.
+sid=$((sid + 1))
+out=$(payload "${run_tag}${sid}" "/tmp/not-eshu/go/cmd/x/main.go" \
+  | bash "$hooks_dir/skill-nudge.sh" 2>&1)
+rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+  printf 'ok - a Go file outside an Eshu checkout is untouched\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - outside-repo path should pass silently; exit=%s out=%s\n' "$rc" "$out" >&2
+  failed=$((failed + 1))
+fi
+
+# --- skill-loaded.sh records what was loaded ---------------------------------
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+printf '{"session_id":"%s","tool_input":{"skill":"superpowers:brainstorming"}}' "$probe_sid" \
+  | bash "$hooks_dir/skill-loaded.sh" >/dev/null 2>&1
+if [ -f "/tmp/claude-skill-loaded-${probe_sid}-brainstorming" ]; then
+  printf 'ok - skill-loaded records a load and strips the plugin prefix\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - skill-loaded did not record superpowers:brainstorming\n' >&2
+  failed=$((failed + 1))
+fi
+
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+printf '{"session_id":"%s","tool_input":{}}' "$probe_sid" \
+  | bash "$hooks_dir/skill-loaded.sh" >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 0 ]; then
+  printf 'ok - skill-loaded never blocks, even on an unexpected payload\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - skill-loaded must always exit 0; got %s\n' "$rc" >&2
+  failed=$((failed + 1))
+fi
+
+
+# The guard-live-gate contention cases (bound ports, residual collision,
+# degraded no-interpreter path) live in a companion file: the mirror may
+# not grow past 500 lines.
+# shellcheck source=scripts/tests/test-agent-hooks-gate-contention-cases.sh
+. "$repo_root/scripts/tests/test-agent-hooks-gate-contention-cases.sh"
+
+
+# --- settings integration ----------------------------------------------------
+# Every hook this suite exercises directly must also be REGISTERED, or the
+# behaviour is correct and unreachable. The blocking nudge without its recorder
+# is the worst shape: the agent is refused, loads the skill, no marker is
+# written, and it stays refused until it finds the override. Calling the
+# recorder directly -- as the cases above do -- cannot see that.
+# Assert the full (event, matcher, command) triple, not that the filename
+# appears somewhere in the file. A bare substring match is satisfied by a hook
+# wired to the wrong event: move skill-loaded.sh to PreToolUse/Edit and the
+# recorder fires on edits instead of skill loads, so the nudge never lifts --
+# unreachable behaviour, which is the failure this block claims to catch.
+sid=$((sid + 1))
+# The .claude/settings.json wiring file was removed with the other harness
+# wiring files; the kit supplies hook registration now. Assert the installed
+# kit hooks exist instead of reading a repo wiring file.
+for hook_name in skill-loaded.sh skill-nudge.sh guard-live-gate.sh on-compact.sh goal-continue.sh goal-refresh.sh; do
+  if [[ -f "$hooks_dir/$hook_name" ]]; then
+    printf 'ok - installed hook exists: %s\n' "$hook_name"
+    passed=$((passed + 1))
+  else
+    printf 'FAIL - installed hook missing: %s\n' "$hook_name" >&2
+    failed=$((failed + 1))
+  fi
+done
+
+# --- on-compact --------------------------------------------------------------
+# Compaction must invalidate loaded-skill markers. A resume keeps the session
+# id while discarding skill content, so a surviving marker makes the nudge wave
+# through an edit whose skill is no longer in context.
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+touch "/tmp/claude-skill-loaded-${probe_sid}-golang-engineering"
+printf '{"session_id":"%s","cwd":"%s"}' "$probe_sid" "$repo_root" \
+  | bash "$hooks_dir/on-compact.sh" >/dev/null 2>&1
+if [ ! -f "/tmp/claude-skill-loaded-${probe_sid}-golang-engineering" ]; then
+  printf 'ok - compaction clears this session loaded-skill markers\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - on-compact left a stale loaded-skill marker\n' >&2
+  failed=$((failed + 1))
+fi
+
+# ...and only its own. A concurrent session's markers are not ours to drop.
+sid=$((sid + 1))
+probe_sid="${run_tag}${sid}"
+other_sid="${run_tag}other${sid}"
+touch "/tmp/claude-skill-loaded-${other_sid}-golang-engineering"
+printf '{"session_id":"%s","cwd":"%s"}' "$probe_sid" "$repo_root" \
+  | bash "$hooks_dir/on-compact.sh" >/dev/null 2>&1
+if [ -f "/tmp/claude-skill-loaded-${other_sid}-golang-engineering" ]; then
+  printf 'ok - compaction leaves another session markers alone\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - on-compact deleted a marker belonging to another session\n' >&2
+  failed=$((failed + 1))
+fi
+rm -f "/tmp/claude-skill-loaded-${other_sid}-golang-engineering"
+
+sid=$((sid + 1))
+out=$(printf '{}' | bash "$hooks_dir/on-compact.sh" 2>/dev/null)
+if printf '%s' "$out" | python3 -c 'import json,re,sys; ctx=json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; sys.exit(0 if re.search(r"(^|[^A-Za-z0-9-])session-lifecycle($|[^A-Za-z0-9-])", ctx) and "eshu-session-lifecycle" not in ctx else 1)' 2>/dev/null; then
+  printf 'ok - on-compact emits valid JSON naming unprefixed session-lifecycle\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - on-compact output bad: %s\n' "${out:-<empty>}" >&2
+  failed=$((failed + 1))
+fi
+
+sid=$((sid + 1))
+out=$(printf '{"cwd":"/tmp/not-eshu"}' | bash "$hooks_dir/on-compact.sh" 2>/dev/null)
+if [ -z "$out" ]; then
+  printf 'ok - on-compact says nothing outside an Eshu checkout\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - on-compact should be silent outside the repo; got: %s\n' "$out" >&2
+  failed=$((failed + 1))
+fi
+
+# --- CI/local parity for the hook suites ------------------------------------
+# The agent-canon gate's test_command chains four scripts; the workflow must run
+# the same four. They drifted once already: two goal suites were chained locally
+# with no workflow step, so 40-odd cases ran in promotion and NOWHERE in
+# Actions. A passing test that never executes in CI is the most expensive kind
+# of green, so assert the steps rather than trusting them to stay.
+hygiene_wf="$repo_root/.github/workflows/contracts.yml"
+for suite in \
+  test-verify-agent-hygiene.sh \
+  test-agent-hooks.sh \
+  test-goal-continue-hook.sh test-codex-goal-continue-hook.sh \
+  test-goal-refresh-hook.sh; do
+  if rg -Fq -- "scripts/$suite" "$hygiene_wf" 2>/dev/null; then
+    printf 'ok - contracts.yml runs %s\n' "$suite"
+    passed=$((passed + 1))
+  else
+    printf 'FAIL - contracts.yml has no step for %s (chained locally, absent in CI)\n' \
+      "$suite" >&2
+    failed=$((failed + 1))
+  fi
+done
+
+# --- the mirrors' load sentinels must be the LAST line ----------------------
+# Each mirror sources a companion holding most of its cases, and the companion
+# sets a sentinel the parent asserts, so a companion that stops being sourced
+# fails loudly instead of reporting a clean pass over a third of its suite.
+#
+# That only means "the companion ran to the end" while the sentinel IS the end.
+# Three commits in a row appended cases BELOW it -- including the commit that
+# introduced the sentinel, and the commits whose own regression cases then sat
+# in the unprotected tail. Truncating there reported 54 passed, 0 failed, exit
+# 0, with five assertions silently gone.
+#
+# A convention that has failed three times is not a convention. This asserts
+# the position, so forgetting fails here rather than in whatever the tail
+# happened to contain.
+# Enumerated by glob, not by a hand-written list. A third companion was added
+# one commit after this check landed, and a list would have silently not
+# covered it -- the same shape as the check itself: correct when written, with
+# nothing that fails when the world moves. The count floor is what stops a
+# rename turning the glob into a vacuous zero-iteration pass.
+companion_count=0
+for companion_path in "$repo_root"/scripts/tests/test-goal-*cases*.sh; do
+  [ -f "$companion_path" ] || continue
+  companion="$(basename "$companion_path")"
+  companion_count=$((companion_count + 1))
+  last_line="$(rg -v '^[[:space:]]*(#|$)' "$companion_path" 2>/dev/null | tail -1)"
+  case "$last_line" in
+    *_cases_loaded=1)
+      printf 'ok - %s: the load sentinel is its last line\n' "$companion"
+      passed=$((passed + 1))
+      ;;
+    *)
+      printf 'FAIL - %s: the load sentinel is NOT the last line (last: %s) -- append ABOVE it\n' \
+        "$companion" "$last_line" >&2
+      failed=$((failed + 1))
+      ;;
+  esac
+done
+if [ "$companion_count" -ge 5 ]; then
+  printf 'ok - the companion glob found %s files to check\n' "$companion_count"
+  passed=$((passed + 1))
+else
+  printf 'FAIL - the companion glob found only %s file(s); a rename would make this check vacuous\n' \
+    "$companion_count" >&2
+  failed=$((failed + 1))
+fi
+
+# --- suite telemetry suppression (debrief hygiene) --------------------------
+# Running this behavioural mirror must never write synthetic t<pid><seq> rows
+# into $XDG_DATA_HOME/eshu-agent-kit/skills-usage.jsonl (or $HOME/.local/share).
+telem_xdg="$(mktemp -d)"
+sid=$((sid + 1))
+XDG_DATA_HOME="$telem_xdg" bash "$hooks_dir/skill-nudge.sh" \
+  <<<"$(payload "${run_tag}${sid}" "$repo_root/go/cmd/api/main.go")" >/dev/null 2>&1
+telem_rc=$?
+if [ "$telem_rc" -eq 2 ] && [ ! -e "$telem_xdg/eshu-agent-kit/skills-usage.jsonl" ]; then
+  printf 'ok - suite suppresses skills-usage telemetry writes\n'
+  passed=$((passed + 1))
+else
+  printf 'FAIL - suite telemetry suppression check failed (exit=%s)\n' "$telem_rc" >&2
+  failed=$((failed + 1))
+fi
+rm -rf "$telem_xdg"
+
+printf '\nagent-hooks test mirror: %s passed, %s failed, %s skipped\n' \
+  "$passed" "$failed" "$skipped"
+[ "$failed" -eq 0 ] || exit 1

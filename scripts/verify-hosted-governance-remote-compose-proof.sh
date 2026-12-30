@@ -59,13 +59,13 @@ print_step() {
 
 if [[ "${list_only}" == "true" ]]; then
 	print_step "local hosted governance proof, API/MCP parity prerequisites, and denied/out-of-scope read posture" \
-		"scripts/test-verify-hosted-governance-proof.sh && scripts/verify-hosted-governance-proof.sh"
+		"scripts/tests/test-verify-hosted-governance-proof.sh && scripts/verify-hosted-governance-proof.sh"
 	print_step "scoped negative-read canaries" \
 		"go_test_run_guard 2 '${scoped_negative_read_pattern}' -- ./internal/query -count=1"
 	print_step "remote Compose render shape" \
-		"scripts/test-remote-e2e-hosted-compose-render.sh"
+		"scripts/tests/test-remote-e2e-hosted-compose-render.sh"
 	print_step "two-team scoped cross-scope denial proof verifier self-test" \
-		"scripts/test-verify-two-team-governance-proof.sh"
+		"scripts/tests/test-verify-two-team-governance-proof.sh"
 	if [[ "${runtime}" == "true" ]]; then
 		print_step "live two-team scoped cross-scope denial proof" \
 			"scripts/run-two-team-governance-proof.sh"
@@ -86,7 +86,7 @@ run_step() {
 }
 
 run_step "local hosted governance proof, API/MCP parity prerequisites, and denied/out-of-scope read posture" \
-	bash "${repo_root}/scripts/test-verify-hosted-governance-proof.sh"
+	bash "${repo_root}/scripts/tests/test-verify-hosted-governance-proof.sh"
 run_step "local hosted governance proof execution" \
 	bash "${repo_root}/scripts/verify-hosted-governance-proof.sh"
 (
@@ -95,9 +95,9 @@ run_step "local hosted governance proof execution" \
 		go_test_run_guard 2 "${scoped_negative_read_pattern}" -- ./internal/query -count=1
 )
 run_step "remote Compose render shape" \
-	bash "${repo_root}/scripts/test-remote-e2e-hosted-compose-render.sh"
+	bash "${repo_root}/scripts/tests/test-remote-e2e-hosted-compose-render.sh"
 run_step "two-team scoped cross-scope denial proof verifier self-test" \
-	bash "${repo_root}/scripts/test-verify-two-team-governance-proof.sh"
+	bash "${repo_root}/scripts/tests/test-verify-two-team-governance-proof.sh"
 
 if [[ "${runtime}" == "true" ]]; then
 	run_step "live two-team scoped cross-scope denial proof" \

@@ -22,7 +22,7 @@
 #
 # It lived inline, so nothing local ever exercised it and the break was
 # invisible until it reached CI. Extracted here so
-# scripts/test-resolve-required-gates-pr.sh can replay real payload shapes
+# scripts/tests/test-resolve-required-gates-pr.sh can replay real payload shapes
 # against it, in the same fixture-mirror style as the sibling
 # scripts/verify-live-required-status-checks.sh.
 #
@@ -38,7 +38,7 @@
 # required-gates.yml used to repeat this lookup inline in its pending and
 # terminal steps (removed with the workflow_run fan-in in #10584); there is
 # no inline copy left to keep in sync. Coverage lives in
-# scripts/test-resolve-required-gates-pr.sh.
+# scripts/tests/test-resolve-required-gates-pr.sh.
 #
 # Inputs:
 #   HEAD_SHA           required; the commit whose owning PR we want.
@@ -69,7 +69,7 @@ fi
 # unique (two open PRs can share a head commit), the count -ne 1 branch
 # below fails closed rather than guessing. That fail-closed branch is what
 # makes the non-unique case safe -- case 4 of
-# scripts/test-resolve-required-gates-pr.sh models it. base.ref cannot
+# scripts/tests/test-resolve-required-gates-pr.sh models it. base.ref cannot
 # identify the PR either: many open PRs share a base, and a stacked lane's
 # base is another feature branch, not the default branch.
 matches="$(jq -c --arg sha "${HEAD_SHA}" \

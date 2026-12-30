@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # observability_coverage hand-derived pin (#6228 observability_coverage live
 # leaf). Sourced by
-# scripts/lib/test-ifa-family-registry-derived-pins-cases.sh --
+# scripts/tests/test-ifa-family-registry-derived-pins-cases.sh --
 # read that file's header before touching this one. Every value is
 # HAND-TYPED, derived from the citations inline, never read back out of the
 # registry row.

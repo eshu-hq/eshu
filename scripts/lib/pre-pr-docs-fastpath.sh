@@ -5,7 +5,7 @@
 # Sourced, never executed. Provides pre_pr_resolve_lane_base,
 # pre_pr_path_is_fastpath_safe, and pre_pr_classify_docs_fastpath. It lives in
 # its own file so the real classification logic is sourceable by
-# scripts/lib/test-pre-pr-docs-fastpath.sh -- a test that re-implements or
+# scripts/tests/test-pre-pr-docs-fastpath.sh -- a test that re-implements or
 # text-extracts the classifier proves nothing about the classifier.
 #
 # make pre-pr always ran go build ./..., whole-module golangci-lint, the
@@ -38,7 +38,7 @@
 #      verdict costs wall time; a wrong FAST verdict stamps the SHA and lets a
 #      broken build through, and nothing downstream re-checks it.
 #
-# See scripts/lib/test-pre-pr-docs-fastpath.sh for the seeded-defect proof.
+# See scripts/tests/test-pre-pr-docs-fastpath.sh for the seeded-defect proof.
 
 # pre_pr_resolve_lane_base <repo-root>
 # Resolves the base ref the lane decision (and every other pre-pr lane) diffs

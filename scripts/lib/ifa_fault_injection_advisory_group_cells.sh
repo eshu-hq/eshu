@@ -23,10 +23,10 @@
 # assert_no_dead_letters / capture_digest / assert_matches_baseline /
 # teardown_cell helpers from ifa_fault_injection_driver.sh).
 #
-# scripts/lib/test-ifa-fault-injection-advisory-group-cases.sh sources
+# scripts/tests/test-ifa-fault-injection-advisory-group-cases.sh sources
 # this file and drives ifa_advisory_group_start_fact_records_lock and
 # ifa_advisory_group_release_fact_records_lock under stubs, and
-# scripts/test-verify-ifa-fault-injection.sh runs that module.
+# scripts/tests/test-verify-ifa-fault-injection.sh runs that module.
 #
 # The handler (advisorygroup.Handler) claims a fact_work_items row
 # under domain advisory_group_projection, waits for the winners

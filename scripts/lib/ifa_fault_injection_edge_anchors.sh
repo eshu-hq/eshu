@@ -10,7 +10,7 @@
 # Every anchor is a fixed, grep-stable substring of the MERGE clause its cell's
 # fault targets, read off the writer's executed statement. The mirror pins
 # each one through require_anchors_lib
-# (scripts/lib/test-ifa-fault-injection-assertions.sh), not require_code
+# (scripts/tests/test-ifa-fault-injection-assertions.sh), not require_code
 # against the gate script -- the same narrow-exception shape as
 # require_catalog for the cell catalog that moved out earlier.
 

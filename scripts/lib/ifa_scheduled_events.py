@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-proofs.yml")
 FRAGMENT = Path("specs/ci/pr-workflows.d/ifa-proofs.yml")
-WORKFLOW_SHA256 = "744d928ff32d61cc7edae13b1638d281eca894eac4b136b91ab62125af58fecf"
+WORKFLOW_SHA256 = "c2dd32d5167e1f4479cd4484b1a8c4fd065854580294263013bf08fb605889ca"
 RUNNER_SHA256 = "f4b193bad00283dccaeb061bc3d82226c060ae33cc438b69400a75625d3ed616"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -39,15 +39,15 @@ PR_EXTRA_PATHS = frozenset((
     "scripts/lib/ifa_scheduled_events.py",
     "scripts/lib/ifa_scheduled_inventory.json",
     "scripts/lib/ifa_scheduled_manifest.py",
-    "scripts/test-ifa-scheduled-manifest.py",
+    "scripts/tests/test-ifa-scheduled-manifest.py",
     "scripts/lib/ifa_scheduled_bundle.py",
-    "scripts/test-ifa-scheduled-bundle.py",
+    "scripts/tests/test-ifa-scheduled-bundle.py",
     "scripts/lib/reducer_contention_events.py",
     "scripts/lib/verify-live-tests-ledger.py",
-    "scripts/test-ifa-scheduled-events.py",
-    "scripts/test-ifa-scheduled-ledger-policy.py",
+    "scripts/tests/test-ifa-scheduled-events.py",
+    "scripts/tests/test-ifa-scheduled-ledger-policy.py",
     "scripts/verify-live-tests-ledger.sh",
-    "scripts/test-verify-live-tests-ledger.sh",
+    "scripts/tests/suites/test-verify-live-tests-ledger.sh",
     "specs/live-tests.v1.yaml",
     *(f"specs/ci/live-tests.d/live-tests-0{number}.yaml" for number in range(1, 7)),
     "go/tools/internal/replay/offlinetier/postgres_test.go",
@@ -198,9 +198,9 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
     )
     if (not contract_step or contract_step.group(1) !=
             "        run: |\n"
-            "          python3 scripts/test-ifa-scheduled-events.py\n"
-            "          python3 scripts/test-ifa-scheduled-manifest.py\n"
-            "          python3 scripts/test-ifa-scheduled-bundle.py\n"
+            "          python3 scripts/tests/test-ifa-scheduled-events.py\n"
+            "          python3 scripts/tests/test-ifa-scheduled-manifest.py\n"
+            "          python3 scripts/tests/test-ifa-scheduled-bundle.py\n"
             "          python3 scripts/lib/ifa_scheduled_events.py\n"
             "          bash scripts/verify-live-tests-ledger.sh\n"):
         raise ValueError("Ifá contract verifier must run unconditionally")
@@ -327,7 +327,7 @@ def verify_inventory(
         "actions/upload-artifact@v7",
         "ifa-scheduled/*.jsonl",
         "scripts/run-ifa-scheduled-proofs.sh",
-        "python3 scripts/test-ifa-scheduled-events.py",
+        "python3 scripts/tests/test-ifa-scheduled-events.py",
         "python3 scripts/lib/ifa_scheduled_events.py",
         "bash scripts/verify-live-tests-ledger.sh",
         "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",

@@ -62,7 +62,7 @@
 #      GIT_ALTERNATE_OBJECT_DIRECTORIES
 #                                 fixture without one -- measured on git 2.55.0.
 #                                 Four `git_in` helpers already in this repo
-#                                 (scripts/test-verify-docs-build-changed.sh and
+#                                 (scripts/tests/test-verify-docs-build-changed.sh and
 #                                 siblings) unset the first four for the same
 #                                 reason; this matches them and adds the two
 #                                 object-store overrides.
@@ -107,7 +107,7 @@
 # Stated because "every line here is tested" would be false, and an untested
 # line nobody has flagged is how the denylist above survived as long as it did.
 # Deleting the named line and running
-# scripts/test-verify-golden-corpus-gate.sh gives, measured on git 2.55.0:
+# scripts/tests/test-verify-golden-corpus-gate.sh gives, measured on git 2.55.0:
 #
 #   -u GIT_CONFIG_COUNT     RED. The hostile case injects core.excludesfile
 #                           through GIT_CONFIG_KEY_0, HEAD moves to 247638a7

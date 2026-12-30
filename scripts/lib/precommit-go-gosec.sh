@@ -21,7 +21,7 @@
 # with no file, an empty file or non-JSON counted as zero findings. The pinned
 # gosec also exits 0 for a package with a type error, writing no results and
 # logging "skipping SSA analysis". run_gosec reports "I did not scan" as a
-# failure on every one of those paths; scripts/test-precommit-go-gosec.sh pins
+# failure on every one of those paths; scripts/tests/test-precommit-go-gosec.sh pins
 # each of them.
 #
 # EXPLICIT PACKAGE DIRS, LOADED BY DIRECTORY (#8339, #11241, #11243). gosec

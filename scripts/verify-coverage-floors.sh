@@ -19,7 +19,7 @@
 #
 # Exit codes: 0 pass, 1 floor violation, 2 usage or config error.
 #
-# Self-test: scripts/test-verify-coverage-floors.sh (hermetic RED/GREEN).
+# Self-test: scripts/tests/test-verify-coverage-floors.sh (hermetic RED/GREEN).
 set -euo pipefail
 
 # shellcheck source=scripts/lib/gate-fix-hint.sh

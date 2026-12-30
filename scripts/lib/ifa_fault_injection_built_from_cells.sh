@@ -29,11 +29,11 @@
 # ifa_built_from_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-built-from-cases.sh
+# scripts/tests/test-ifa-fault-injection-built-from-cases.sh
 # sources this file and drives
 # ifa_built_from_start_fact_records_lock and
 # ifa_built_from_release_fact_records_lock under stubs,
-# and scripts/test-verify-ifa-fault-injection.sh runs that module -- so editing
+# and scripts/tests/test-verify-ifa-fault-injection.sh runs that module -- so editing
 # either function's fail-closed behavior or its bg_pids bookkeeping will fail
 # `make pre-pr`.
 #

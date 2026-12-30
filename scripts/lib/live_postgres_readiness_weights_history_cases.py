@@ -4,7 +4,7 @@ A v2 source is legal when its own-SHA weights file says 5, 6, or 8 shards and
 passes every other schema check; its shard jobs must report that count. A pool
 may mix runs of different counts. The refresher still writes an eight-shard file,
 and the committed-file loader still accepts only eight. Run from
-`scripts/test-live-postgres-readiness-refresh-v2.py`.
+`scripts/tests/test-live-postgres-readiness-refresh-v2.py`.
 """
 
 from __future__ import annotations

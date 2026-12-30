@@ -29,12 +29,12 @@
 # ifa_authenticates_vault_role_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-authenticates-vault-role-cases.sh
+# scripts/tests/test-ifa-fault-injection-authenticates-vault-role-cases.sh
 # sources this file and drives
 # ifa_authenticates_vault_role_start_fact_records_lock,
 # ifa_authenticates_vault_role_release_fact_records_lock, and
 # ifa_authenticates_vault_role_wait_for_read_models and the trust-chain ACK under stubs,
-# and scripts/test-verify-ifa-fault-injection.sh runs that module -- so editing
+# and scripts/tests/test-verify-ifa-fault-injection.sh runs that module -- so editing
 # any fail-closed behavior or bg_pids bookkeeping will fail `make pre-pr`.
 #
 # authenticates_vault_role is SINGLE-STAGE-DIRECT at the graph: the projection

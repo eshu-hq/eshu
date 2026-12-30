@@ -15,12 +15,12 @@ gates:
       # changes the hook this gate runs while .agent-kit-version stays put.
       - ".agent-kit-version"
       - "scripts/ci/install-eshu-agent-kit.sh"
-      - "scripts/test-codex-goal-continue-hook.sh"
+      - "scripts/tests/test-codex-goal-continue-hook.sh"
       - ".github/workflows/contracts.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci/gates.d/gates-17.yaml"
     local:
-      command: "bash scripts/test-codex-goal-continue-hook.sh"
+      command: "bash scripts/tests/test-codex-goal-continue-hook.sh"
       test_command: ""
     ci:
       workflow: contracts.yml
@@ -56,15 +56,15 @@ gates:
     triggers:
       - ".github/workflows/maintenance-scheduled.yml"
       - "scripts/ci/prune-gha-codeql-caches.sh"
-      - "scripts/ci/test-prune-gha-codeql-caches.sh"
+      - "scripts/tests/test-prune-gha-codeql-caches.sh"
       - "scripts/ci/prune-gha-go-caches.sh"
-      - "scripts/ci/test-prune-gha-go-caches.sh"
+      - "scripts/tests/test-prune-gha-go-caches.sh"
     ci:
       workflow: maintenance-scheduled.yml
       job: "GHA CodeQL cache prune"
     requirements:
       - credentials
-    ci_only_reason: "scheduled delete against the live Actions cache API with actions: write; scripts/ci/test-prune-gha-codeql-caches.sh and scripts/ci/test-prune-gha-go-caches.sh exercise the selection and fail-closed contracts hermetically"
+    ci_only_reason: "scheduled delete against the live Actions cache API with actions: write; scripts/tests/test-prune-gha-codeql-caches.sh and scripts/tests/test-prune-gha-go-caches.sh exercise the selection and fail-closed contracts hermetically"
 
   - id: agent-doc-refs
     name: AGENTS.md and docs/internal citations resolve
@@ -80,24 +80,24 @@ gates:
       # exactly the change that breaks a citation.
       - "**"
       - "scripts/verify-agent-doc-refs.py"
-      - "scripts/test-verify-agent-doc-refs.py"
+      - "scripts/tests/test-verify-agent-doc-refs.py"
       - "specs/baselines/agent-doc-refs-baseline.tsv"
       - "specs/ci/gates.d/gates-17.yaml"
       - ".pre-commit-config.yaml"
       - "scripts/dev/require-named-branch.sh"
-      - "scripts/dev/test-require-named-branch.sh"
+      - "scripts/tests/test-require-named-branch.sh"
     self_test_triggers:
       - "scripts/verify-agent-doc-refs.py"
-      - "scripts/test-verify-agent-doc-refs.py"
+      - "scripts/tests/test-verify-agent-doc-refs.py"
       # The self-test reads this registry entry and the pre-commit hook entry.
       - "specs/ci/gates.d/gates-17.yaml"
       - ".pre-commit-config.yaml"
       - "scripts/dev/require-named-branch.sh"
-      - "scripts/dev/test-require-named-branch.sh"
+      - "scripts/tests/test-require-named-branch.sh"
     local:
       command: "python3 scripts/verify-agent-doc-refs.py --base \"${ESHU_PRE_PUSH_BASE:-origin/main}\""
       pre_push: floor
-      test_command: "python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh"
+      test_command: "python3 scripts/tests/test-verify-agent-doc-refs.py && bash scripts/tests/test-require-named-branch.sh"
     ci:
       workflow: contracts.yml
       job: "Agent hygiene gate"

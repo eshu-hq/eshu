@@ -64,7 +64,7 @@ exclusions=(
   ':(exclude)*.diff'
   ':(exclude)*.patch'
   ':(exclude)scripts/verify-no-diff-fragments.sh'
-  ':(exclude)scripts/test-verify-no-diff-fragments.sh'
+  ':(exclude)scripts/tests/test-verify-no-diff-fragments.sh'
 )
 
 # One git grep over the whole set, not a grep per line. The first version of

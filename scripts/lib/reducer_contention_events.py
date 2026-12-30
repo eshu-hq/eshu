@@ -101,8 +101,8 @@ GO_CAPTURE = re.compile(
 )
 CONTRACT_COMMANDS = (
     "python3 scripts/lib/reducer_contention_events.py",
-    "python3 scripts/test-reducer-contention-events.py",
-    "python3 scripts/test-reducer-contention-ledger-policy.py",
+    "python3 scripts/tests/test-reducer-contention-events.py",
+    "python3 scripts/tests/test-reducer-contention-ledger-policy.py",
     "bash scripts/verify-live-tests-ledger.sh",
 )
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})

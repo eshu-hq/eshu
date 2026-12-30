@@ -35,9 +35,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Validate orchestrator contract
-        run: bash scripts/test-verify-golden-corpus-gate.sh
+        run: bash scripts/tests/test-verify-golden-corpus-gate.sh
       - name: Validate failure diagnostics staging
-        run: bash scripts/test-stage-failure-diagnostics.sh
+        run: bash scripts/tests/test-stage-failure-diagnostics.sh
   corpus-gate:
     name: corpus-gate (${{ matrix.graph_backend }})
     runs-on: ubuntu-24.04

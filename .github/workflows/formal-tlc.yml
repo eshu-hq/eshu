@@ -40,8 +40,8 @@ on:
       - "scripts/verify-formal-specs.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - "scripts/lib/tla_trace_convert.py"
-      - "scripts/test-tla-trace-convert.sh"
-      - "scripts/test-verify-formal-specs.sh"
+      - "scripts/tests/test-tla-trace-convert.sh"
+      - "scripts/tests/test-verify-formal-specs.sh"
       - "scripts/ci/install-tla-toolchain.sh"
       - "go/internal/storage/postgres/queue/reducer/leases.go"
       - "go/internal/storage/postgres/queue/reducer/ack.go"
@@ -158,7 +158,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Run the seeded RED/GREEN mirror
-        run: bash scripts/test-verify-formal-specs.sh
+        run: bash scripts/tests/test-verify-formal-specs.sh
         env:
           ESHU_TLA_TOOLS_DIR: ${{ runner.temp }}/tla-toolchain
 

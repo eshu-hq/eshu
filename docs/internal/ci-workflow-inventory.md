@@ -180,7 +180,7 @@ read" and names the file (the `call-*` jobs in `test.yml` are
 inline reusable-workflow calls and are read as text).
 
 Stated limits, each pinned by a test in
-`scripts/test-verify-nornicdb-ci-off-forms.py` so that closing one changes the
+`scripts/tests/test-verify-nornicdb-ci-off-forms.py` so that closing one changes the
 test and this list together:
 
 - A backend or service name computed at run time is not resolved: `$(...)`, a

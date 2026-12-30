@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pipeline structural cases for scripts/test-verify-golden-corpus-gate.sh.
+# Pipeline structural cases for scripts/tests/test-verify-golden-corpus-gate.sh.
 # This file is sourced after the mirror matcher and fixture paths are loaded.
 # Keep these assertions here so the top-level mirror has useful headroom below
 # the repository's 500-line limit.
@@ -9,7 +9,7 @@ require "bootstrap stage" "eshu-bootstrap-index"
 require_invocation "documentation producer proof invocation" "golden_documentation_run_proof"
 require_matches "documentation reseed regression must run and fail closed" \
 	"${repo_root}/scripts/lib/golden-corpus-documentation-fixture.sh" \
-	'^\tbash "\$\{repo_root\}/scripts/test-golden-documentation-section-reseed\.sh" \|\| die "documentation section reseed regression failed"$'
+	'^\tbash "\$\{repo_root\}/scripts/tests/test-golden-documentation-section-reseed\.sh" \|\| die "documentation section reseed regression failed"$'
 require "filesystem managed-copy mode" 'export ESHU_REPO_SOURCE_MODE="filesystem"'
 require "filesystem managed-copy direct-mode pin" 'export ESHU_FILESYSTEM_DIRECT="false"'
 require_in_region "live corpus gate installs ripgrep before B-7" "${workflow}" \
@@ -125,7 +125,7 @@ require_matches "cloud image reopen ordering event-count validation" \
 unset cloud_reopen_block_pattern cloud_reopen_command_pattern cloud_reopen_event_count_pattern
 unset cloud_reopen_lib
 python3 "${repo_root}/scripts/lib/golden_corpus_identity.py" || fail "B-7 identity source inventory failed"
-python3 "${repo_root}/scripts/test-golden-corpus-identity.py" || fail "B-7 identity guard regressions failed"
+python3 "${repo_root}/scripts/tests/test-golden-corpus-identity.py" || fail "B-7 identity guard regressions failed"
 bash "${repo_root}/scripts/verify-live-tests-ledger.sh" || fail "B-7 identity ledger mapping failed"
 
 replay_lib="${repo_root}/scripts/lib/golden-corpus-cassette-replay.sh"
@@ -157,14 +157,14 @@ require "mock metrics binary build" "build_bin mock-prometheus-mimir"
 require_in "explicit metrics instance id" "${metrics_source_lib}" \
 	'ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID="golden-prometheus-range"'
 require_in "credential-free metrics tenant" "${metrics_source_lib}" 'tenant_id: "golden-corpus"'
-bash "${repo_root}/scripts/lib/test-golden-corpus-cassette-replay.sh" || fail "cassette replay helper tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-service-changed-since.sh" || fail "service changed-since helper tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-documentation-order.sh" || fail "documentation drain ordering tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-metrics-source.sh" || fail "metrics source helper tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-vulnerability-readiness-fixture.sh" || fail "vulnerability-readiness fixture helper tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-relationship-evidence.sh" || fail "relationship evidence helper tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-aggregate-counts.sh" || fail "aggregate count helper tests failed"
-bash "${repo_root}/scripts/lib/test-golden-corpus-suppression-sequencing.sh" || fail "suppression sequencing helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-cassette-replay.sh" || fail "cassette replay helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-service-changed-since.sh" || fail "service changed-since helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-documentation-order.sh" || fail "documentation drain ordering tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-metrics-source.sh" || fail "metrics source helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-vulnerability-readiness-fixture.sh" || fail "vulnerability-readiness fixture helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-relationship-evidence.sh" || fail "relationship evidence helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-aggregate-counts.sh" || fail "aggregate count helper tests failed"
+bash "${repo_root}/scripts/tests/test-golden-corpus-suppression-sequencing.sh" || fail "suppression sequencing helper tests failed"
 unset aggregate_counts_lib relationship_evidence_lib
 require "projector drain" 'eshu-ingester" --role=project'
 require "reducer drain" "eshu-reducer"

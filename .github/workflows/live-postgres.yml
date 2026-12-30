@@ -36,10 +36,10 @@ on:
       - 'scripts/ci/go-mod-download-retry.sh'
       - 'scripts/ci/install-apt-packages.sh'
       - 'scripts/run-live-postgres-migrations.sh'
-      - 'scripts/test-live-postgres-migrations.py'
-      - 'scripts/test-run-live-postgres-migrations.sh'
-      - 'scripts/testdata/live-postgres-migrations-fake-docker.sh'
-      - 'scripts/testdata/live-postgres-migrations-fake-go.sh'
+      - 'scripts/tests/test-live-postgres-migrations.py'
+      - 'scripts/tests/test-run-live-postgres-migrations.sh'
+      - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
+      - 'scripts/tests/testdata/live-postgres-migrations-fake-go.sh'
       - '.github/workflows/live-postgres.yml'
       - '.github/workflows/required-gates.yml'
   schedule:
@@ -109,10 +109,10 @@ jobs:
               - 'scripts/ci/go-mod-download-retry.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/run-live-postgres-migrations.sh'
-              - 'scripts/test-live-postgres-migrations.py'
-              - 'scripts/test-run-live-postgres-migrations.sh'
-              - 'scripts/testdata/live-postgres-migrations-fake-docker.sh'
-              - 'scripts/testdata/live-postgres-migrations-fake-go.sh'
+              - 'scripts/tests/test-live-postgres-migrations.py'
+              - 'scripts/tests/test-run-live-postgres-migrations.sh'
+              - 'scripts/tests/testdata/live-postgres-migrations-fake-docker.sh'
+              - 'scripts/tests/testdata/live-postgres-migrations-fake-go.sh'
               - '.github/workflows/live-postgres.yml'
               - '.github/workflows/required-gates.yml'
               - 'specs/ci/pr-workflows.d/live-postgres.yml'
@@ -546,15 +546,15 @@ jobs:
               - 'scripts/lib/postgres_scheduled_workflow.py'
               - 'scripts/lib/reducer_contention_events.py'
               - 'scripts/lib/verify-live-tests-ledger.py'
-              - 'scripts/test-postgres-scheduled-contract.py'
-              - 'scripts/test-postgres-scheduled-fragments.py'
-              - 'scripts/test-postgres-scheduled-ledger-policy.py'
-              - 'scripts/test-postgres-scheduled-matrix.py'
-              - 'scripts/test-postgres-scheduled-preambles.py'
-              - 'scripts/test-postgres-scheduled-rerun.py'
-              - 'scripts/test-postgres-scheduled-runner.py'
-              - 'scripts/test-postgres-scheduled-workflow.py'
-              - 'scripts/test-verify-live-tests-ledger.sh'
+              - 'scripts/tests/test-postgres-scheduled-contract.py'
+              - 'scripts/tests/test-postgres-scheduled-fragments.py'
+              - 'scripts/tests/test-postgres-scheduled-ledger-policy.py'
+              - 'scripts/tests/test-postgres-scheduled-matrix.py'
+              - 'scripts/tests/test-postgres-scheduled-preambles.py'
+              - 'scripts/tests/test-postgres-scheduled-rerun.py'
+              - 'scripts/tests/test-postgres-scheduled-runner.py'
+              - 'scripts/tests/test-postgres-scheduled-workflow.py'
+              - 'scripts/tests/suites/test-verify-live-tests-ledger.sh'
               - 'scripts/verify-live-tests-ledger.sh'
               - 'specs/ci/gates.d/gates-09.yaml'
               - 'specs/ci-gates.v1.yaml'
@@ -593,7 +593,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Check fail-closed migration runner
-        run: bash scripts/test-run-live-postgres-migrations.sh
+        run: bash scripts/tests/test-run-live-postgres-migrations.sh
 
       - name: Pull digest-pinned PostgreSQL 18.6 fixture
         run: docker pull 'ghcr.io/eshu-hq/ci-postgres-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c'
@@ -645,28 +645,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Check runner fail-closed behavior
-        run: bash scripts/test-run-live-postgres-readiness-tests.sh
+        run: bash scripts/tests/suites/test-run-live-postgres-readiness-tests.sh
 
       - name: Check self-test seeded violations
-        run: bash scripts/test-run-live-postgres-readiness-selftest-seeds.sh
+        run: bash scripts/tests/test-run-live-postgres-readiness-selftest-seeds.sh
 
       - name: Check helper source dependency
-        run: python3 scripts/test-live-postgres-readiness-helper.py
+        run: python3 scripts/tests/test-live-postgres-readiness-helper.py
 
       - name: Check shard planner fail-closed behavior
-        run: python3 scripts/test-live-postgres-readiness-shards.py
+        run: python3 scripts/tests/test-live-postgres-readiness-shards.py
 
       - name: Check v2 refresher provenance
-        run: python3 scripts/test-live-postgres-readiness-refresh-v2.py
+        run: python3 scripts/tests/test-live-postgres-readiness-refresh-v2.py
 
       - name: Check refit evidence driver compat
-        run: python3 scripts/test-readiness-refit-evidence.py
+        run: python3 scripts/tests/test-readiness-refit-evidence.py
 
       - name: Check calibration schedule and reader contract
-        run: python3 scripts/test-live-postgres-readiness-calibration.py
+        run: python3 scripts/tests/test-live-postgres-readiness-calibration.py
 
       - name: Check job summary classifier
-        run: bash scripts/ci/test-live-postgres-readiness-job-summary.sh
+        run: bash scripts/tests/test-live-postgres-readiness-job-summary.sh
 
       - name: Summarize hermetic job outcome
         if: ${{ always() }}
@@ -815,7 +815,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Check physical-standby fixture fail-closed behavior
-        run: bash scripts/test-live-postgres-standby-fixture.sh
+        run: bash scripts/tests/test-live-postgres-standby-fixture.sh
 
       - name: Tune ephemeral PostgreSQL for CI
         run: >-
@@ -1025,13 +1025,13 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
       - name: Check exact enrollment and negative cases
         run: |
-          python3 scripts/test-postgres-scheduled-contract.py
-          python3 scripts/test-postgres-scheduled-workflow.py
-          python3 scripts/test-postgres-scheduled-runner.py
-          python3 scripts/test-postgres-scheduled-rerun.py
-          python3 scripts/test-postgres-scheduled-matrix.py
-          python3 scripts/test-postgres-scheduled-fragments.py
-          python3 scripts/test-postgres-scheduled-ledger-policy.py
+          python3 scripts/tests/test-postgres-scheduled-contract.py
+          python3 scripts/tests/test-postgres-scheduled-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-runner.py
+          python3 scripts/tests/test-postgres-scheduled-rerun.py
+          python3 scripts/tests/test-postgres-scheduled-matrix.py
+          python3 scripts/tests/test-postgres-scheduled-fragments.py
+          python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
           python3 scripts/lib/postgres_scheduled_runner.py
       - name: Record hosted proof manifest
         env:

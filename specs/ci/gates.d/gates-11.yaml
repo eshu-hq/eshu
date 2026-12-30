@@ -10,7 +10,7 @@ gates:
     blocking: true
     triggers:
       - "scripts/lib/cgo-cflags.sh"
-      - "scripts/lib/test-ifa-determinism-private-data-cases.sh"
+      - "scripts/tests/test-ifa-determinism-private-data-cases.sh"
       - "scripts/lib/ifa_private_data_pattern.sh"
       - "scripts/lib/ifa_dead_command_line.sh"
       - "scripts/lib/ifa_live_gate_*.sh"
@@ -316,7 +316,7 @@ gates:
       - "scripts/lib/ifa_*_live*.sh"
       - "scripts/lib/ifa_family_*.sh"
       - "scripts/verify-ifa-determinism.sh"
-      - "scripts/test-verify-ifa-determinism.sh"
+      - "scripts/tests/test-verify-ifa-determinism.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/lib/ifa_fault_injection_inheritance_cells.sh"
       - "scripts/lib/ifa_fault_injection_shell_exec_cells.sh"
@@ -351,15 +351,15 @@ gates:
       - "scripts/lib/ifa_fault_injection_kubernetes_correlation_cells.sh"
       - "scripts/lib/ifa_fault_injection_workload_cloud_relationship_cells.sh"
       - "scripts/lib/ifa_family_registry/**"
-      - "scripts/lib/test-ifa-determinism-*.sh"
-      - "scripts/lib/test-ifa-family-registry-*.sh"
+      - "scripts/tests/test-ifa-determinism-*.sh"
+      - "scripts/tests/test-ifa-family-registry-*.sh"
       - "scripts/lib/ifa_family_registry_pins/**"
       - "scripts/lib/ifa_fault_injection_repo_dependency_cells.sh"
-      - "scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh"
+      - "scripts/tests/test-ifa-fault-injection-repo-dependency-cases.sh"
       - "testdata/cassettes/repodependency/**"
       - "go/tools/internal/ifa/testdata/repodependency/**"
       - "scripts/lib/ifa_fault_injection_workload_dependency_cells.sh"
-      - "scripts/lib/test-ifa-fault-injection-workload-dependency-cases.sh"
+      - "scripts/tests/test-ifa-fault-injection-workload-dependency-cases.sh"
       - "testdata/cassettes/workloaddependency/**"
       - "go/tools/internal/ifa/testdata/workloaddependency/**"
       - "go/internal/storage/cypher/edge/materialized/endpoints.go"
@@ -392,8 +392,8 @@ gates:
       - "specs/ci/images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
     local:
-      command: "bash scripts/test-verify-ifa-determinism.sh"
-      test_command: "bash scripts/test-verify-ifa-determinism.sh"
+      command: "bash scripts/tests/test-verify-ifa-determinism.sh"
+      test_command: "bash scripts/tests/test-verify-ifa-determinism.sh"
       pre_push: deferred
       pre_push_reason: "Measured across 67 local pre-pr gate reports: median 53s (this is the static mirror; the live determinism cells never ran locally at all). Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-proofs.yml (required-gates-complete)."
     ci:
@@ -423,7 +423,7 @@ gates:
       - "scripts/lib/ifa_private_data_pattern.sh"
       - "scripts/lib/ifa_dead_command_line.sh"
       - "scripts/verify-ifa-dead-letter-matrix.sh"
-      - "scripts/test-verify-ifa-dead-letter-matrix.sh"
+      - "scripts/tests/test-verify-ifa-dead-letter-matrix.sh"
       # #6162: the dead-letter-matrix job pre-warms Go modules through this
       # shared retry helper before its first build/test step.
       - "scripts/ci/go-mod-download-retry.sh"
@@ -466,8 +466,8 @@ gates:
       - "specs/ci/images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
     local:
-      command: "bash scripts/test-verify-ifa-dead-letter-matrix.sh"
-      test_command: "bash scripts/test-verify-ifa-dead-letter-matrix.sh"
+      command: "bash scripts/tests/test-verify-ifa-dead-letter-matrix.sh"
+      test_command: "bash scripts/tests/test-verify-ifa-dead-letter-matrix.sh"
       pre_push: deferred
       pre_push_reason: "This is the static mirror; the live dead-letter-matrix cells never ran locally at all. Still runs in `make pre-pr`/`make pre-pr-full` and blocks merge via ifa-proofs.yml (required-gates-complete)."
     ci:

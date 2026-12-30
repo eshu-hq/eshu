@@ -259,7 +259,7 @@ To capture the RED of the open defects, run the gate with
 as plainly required. To change the fixture, edit `base/` or `delta/` and update
 the snapshot section in the same change. Keep `delta/` under half of `base/`'s
 files, or the growth valve turns the second sync into a full snapshot.
-`scripts/lib/test-golden-corpus-delta-reader.sh` checks that rule and the
+`scripts/tests/test-golden-corpus-delta-reader.sh` checks that rule and the
 repository id against the synthesized remote. Readers the fixture cannot
 express are listed under `unexpressed_readers`, each with its defect and the
 reason, and every run reports them.

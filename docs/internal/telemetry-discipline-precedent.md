@@ -123,7 +123,7 @@ Use this runbook when adding a new `eshu_dp_*` metric or a new pipeline stage.
    generator reads each `.json.tmpl` file with the `$(<file)` builtin and
    emits it with `printf`, neither of which touches a pipe. The dashboard
    generator has its own test mirror
-   (`scripts/test-generate-operator-dashboard.sh`, which wraps the generator
+   (`scripts/tests/test-generate-operator-dashboard.sh`, which wraps the generator
    call in a watchdog so a future regression fails in seconds) and the
    `dashboard` gate job in `.github/workflows/static-contract-gates.yml`.
 

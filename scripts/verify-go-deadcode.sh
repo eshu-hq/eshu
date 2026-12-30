@@ -28,7 +28,7 @@
 # x/tools revision go/go.mod pins) through
 # scripts/ci/go-install-retry.sh into a throwaway GOBIN.
 #
-# Test seams (scripts/test-verify-go-deadcode.sh): ESHU_DEADCODE_REPO_ROOT
+# Test seams (scripts/tests/test-verify-go-deadcode.sh): ESHU_DEADCODE_REPO_ROOT
 # is the repository root (default: this script's repository),
 # ESHU_DEADCODE_MODULE_DIR the Go module to analyze (default:
 # <root>/go), ESHU_DEADCODE_BASELINE the baseline file (default:

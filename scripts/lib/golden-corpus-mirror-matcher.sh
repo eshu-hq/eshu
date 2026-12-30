@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Needle matcher for scripts/test-verify-golden-corpus-gate.sh. Sourced by that
+# Needle matcher for scripts/tests/test-verify-golden-corpus-gate.sh. Sourced by that
 # mirror and by nothing else; it calls the mirror's fail(). It lives here rather
 # than inline so the mirror stays under the repo's 500-line file rule, and it is
 # named golden-corpus-*.sh so the trigger lists that already select the mirror on

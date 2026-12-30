@@ -16,7 +16,7 @@
 # Before this file, adding a family cost ~4 hand-copied inline lines in EACH
 # gate script -- one drive call and one assert call per script, times two
 # scripts -- and both scripts are already at or over the repo's 500-line cap
-# (scripts/test-verify-ifa-determinism.sh alone is mid-split for exactly this
+# (scripts/tests/test-verify-ifa-determinism.sh alone is mid-split for exactly this
 # reason as of this writing). After this file, a new shared-cell family costs
 # one row here plus its own `ifa_<family>_drive` / `ifa_<family>_assert`
 # functions in its own lib file; nothing in either gate script's loop changes.
@@ -202,7 +202,7 @@ fi
 # -g (global) is not optional here, on every single line: `declare -A x=()`
 # WITHOUT -g, executed from inside a function's scope (this file's
 # documented callers include being sourced from inside a bash function --
-# e.g. scripts/lib/test-ifa-determinism-family-cases.sh's
+# e.g. scripts/tests/test-ifa-determinism-family-cases.sh's
 # run_ifa_determinism_family_cases), creates a variable LOCAL to that
 # function. It vanishes the instant that function returns, while every
 # function THIS file defines (ifa_family_registry_names, every accessor)
@@ -211,7 +211,7 @@ fi
 # survives, every array it reads does not, and every lookup reports
 # "unknown family" for a family that plainly has a row. Confirmed live: the
 # arrays were function-local and this exact failure mode broke
-# scripts/test-verify-ifa-determinism.sh mid-session. IFA_FAMILY_NAMES uses
+# scripts/tests/test-verify-ifa-determinism.sh mid-session. IFA_FAMILY_NAMES uses
 # -ga for the same reason and for consistency, even though a bare `X=()`
 # assignment (no `declare` at all) is already implicitly global in bash --
 # relying on that implicit rule, silently, right next to twelve lines that

@@ -12,7 +12,7 @@ workflows:
   - .github/actions/retry-upload-artifact/**
   - scripts/ci/go-mod-download-retry.sh
   - scripts/install.sh
-  - scripts/test-install-sh.sh
+  - scripts/tests/test-install-sh.sh
   - specs/ci/pr-workflows.d/build.yml
   # Go test files and Markdown prose are never compiled into release binaries.
   # Appended last so every positive entry above keeps precedence for production

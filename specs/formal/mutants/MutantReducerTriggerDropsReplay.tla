@@ -1,5 +1,5 @@
 ---- MODULE MutantReducerTriggerDropsReplay ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040).
 \* Removes the 093/365 trigger: a flagged ACK lands succeeded.
 \* Expected TLC verdict: Invariant NoLostReopenSafety is violated
 EXTENDS ReducerLease

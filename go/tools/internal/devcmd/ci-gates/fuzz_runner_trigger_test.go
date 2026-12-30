@@ -15,7 +15,7 @@ import (
 )
 
 // fuzzRunnerGateID is the blocking registry gate whose self-test
-// (scripts/ci/test-run-go-fuzz.sh) holds the census that compares fuzz
+// (scripts/tests/test-run-go-fuzz.sh) holds the census that compares fuzz
 // discovery with an independent read of the repository.
 const fuzzRunnerGateID = "go-fuzz-runner"
 
@@ -93,7 +93,7 @@ func TestGoFuzzRunnerGateSelectsItsCensusHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal("load PR workflow definitions:", err)
 	}
-	helper := "scripts/testdata/run-go-fuzz-ast-census.go"
+	helper := "scripts/tests/testdata/run-go-fuzz-ast-census.go"
 	if _, err := os.Stat(filepath.Join(root, helper)); err != nil {
 		t.Fatalf("stat %s: %v", helper, err)
 	}

@@ -102,7 +102,8 @@ jobs:
               - 'go/tools/go.sum'
               - 'go/tools/cmd/factschema-diff/**'
               - 'go/tools/internal/**'
-              - 'scripts/*verify-factschema-diff*.sh'
+              - 'scripts/verify-factschema-diff.sh'
+              - 'scripts/tests/test-verify-factschema-diff.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
               - '.github/workflows/contracts.yml'
@@ -121,7 +122,7 @@ jobs:
               - 'go/tools/internal/**'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
-              - 'scripts/test-product-claim-ledger-workflow.sh'
+              - 'scripts/tests/test-product-claim-ledger-workflow.sh'
               - '.github/workflows/contracts.yml'
               - 'specs/ci/pr-workflows.d/contracts.yml'
             scorecard:
@@ -158,7 +159,8 @@ jobs:
               - 'go/tools/internal/payloadusage/**'
               - 'go/tools/cmd/payload-usage-manifest/**'
               - 'go/tools/internal/**'
-              - 'scripts/*verify-payload-usage-manifest*.sh'
+              - 'scripts/verify-payload-usage-manifest.sh'
+              - 'scripts/tests/test-verify-payload-usage-manifest.sh'
               - 'scripts/lib/ci-gates-resolved-fixtures.sh'
               - 'scripts/ci/install-apt-packages.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
@@ -274,7 +276,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/test-verify-factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-test.log
+          bash scripts/tests/test-verify-factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-test.log
 
       - name: Upload test log on failure
         if: ${{ failure() }}
@@ -365,7 +367,7 @@ jobs:
         run: scripts/ci/go-mod-download-retry.sh
 
       - name: Run product claim workflow contract mirror
-        run: scripts/test-product-claim-ledger-workflow.sh
+        run: scripts/tests/test-product-claim-ledger-workflow.sh
 
       # -mode product-claims runs only the product claim ledger guard (ledger
       # <-> marker <-> proof chain, plus the live issue-state check below). It
@@ -496,50 +498,50 @@ jobs:
 
       - name: Run test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-private-identifiers') }}
-        run: scripts/test-verify-agent-hygiene.sh
+        run: scripts/tests/test-verify-agent-hygiene.sh
 
       - name: Run diff-fragment gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-diff-fragments') }}
-        run: scripts/test-verify-no-diff-fragments.sh
+        run: scripts/tests/test-verify-no-diff-fragments.sh
 
       - name: Run scope-prefix-single-source gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'scope-prefix-single-source') }}
-        run: scripts/test-verify-scope-prefix-single-source.sh
+        run: scripts/tests/test-verify-scope-prefix-single-source.sh
 
       - name: Run filename-stutter gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'filename-stutter') }}
-        run: scripts/test-verify-filename-stutter.sh
+        run: scripts/tests/test-verify-filename-stutter.sh
 
       - name: Run gitignore-rg-parity gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'gitignore-rg-parity') }}
-        run: scripts/test-verify-gitignore-rg-parity.sh
+        run: scripts/tests/test-verify-gitignore-rg-parity.sh
 
       - name: Run cgo-cflags-guard gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'cgo-cflags-guard') }}
-        run: scripts/test-verify-cgo-cflags-guard.sh
+        run: scripts/tests/test-verify-cgo-cflags-guard.sh
 
       - name: Run nornicdb-ci-off gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'nornicdb-ci-off') }}
-        run: python3 scripts/test-verify-nornicdb-ci-off.py
+        run: python3 scripts/tests/test-verify-nornicdb-ci-off.py
 
       - name: Run agent-doc-refs gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
-        run: python3 scripts/test-verify-agent-doc-refs.py
+        run: python3 scripts/tests/test-verify-agent-doc-refs.py
 
       - name: Run require-named-branch hook self-test
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
-        run: bash scripts/dev/test-require-named-branch.sh
+        run: bash scripts/tests/test-require-named-branch.sh
 
       - name: Run agent hooks test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-agent-hooks.sh
+        run: scripts/tests/test-agent-hooks.sh
 
       # The fake running gate the hook mirrors rely on must be visible to
       # `pgrep -x ci-gates` as its own pid (#9098); a real gate on the host
       # would otherwise hide a broken fake.
       - name: Run agent hooks fake-gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-agent-hooks-fake-gate.sh
+        run: scripts/tests/test-agent-hooks-fake-gate.sh
 
       # These two were chained in the ci-gates registry's test_command but had
       # no step here, so they ran in local promotion and NOWHERE in Actions --
@@ -547,34 +549,34 @@ jobs:
       # this repo has been bitten by before.
       - name: Run goal-continue hook test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-goal-continue-hook.sh
+        run: scripts/tests/test-goal-continue-hook.sh
 
       - name: Run Codex goal-continue hook test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-codex-goal-continue-hook.sh
+        run: scripts/tests/test-codex-goal-continue-hook.sh
 
       - name: Run goal-refresh hook test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-goal-refresh-hook.sh
+        run: scripts/tests/test-goal-refresh-hook.sh
 
       - name: Run issue-capture hook test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-issue-capture-hook.sh
+        run: scripts/tests/test-issue-capture-hook.sh
 
       - name: Run Muse hooks port test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-muse-hooks.sh
+        run: scripts/tests/test-muse-hooks.sh
 
       # Static self-guard for the canon scripts' assertion idiom: fails if
       # the racy printf-piped-to-quiet-rg form (#8278) reappears. Mirrors
       # the registry test_command so local promotion and Actions agree.
       - name: Run agent-canon pipe-idiom guard
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
-        run: scripts/test-verify-agent-canon-pipes.sh
+        run: scripts/tests/test-verify-agent-canon-pipes.sh
 
       - name: Run agent-text-regrowth gate test mirror
         if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
-        run: scripts/test-verify-agent-text-regrowth.sh
+        run: scripts/tests/test-verify-agent-text-regrowth.sh
 
   agent-hygiene:
     if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'agent-hygiene')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'agent-hygiene')) }}
@@ -718,90 +720,90 @@ jobs:
 
       - name: Run test mirror
         run: |
-          scripts/test-verify-ci-gates-registry.sh
-          scripts/test-pre-pr-whole-module-gates.sh
-          scripts/test-pre-push.sh
-          scripts/test-go-toolchain.sh
-          scripts/test-no-prepr-stamp-references.sh
-          scripts/test-generate-ci-gates-doc.sh
-          scripts/test-regen-conflicts.sh
-          scripts/test-verify-live-required-status-checks.sh
-          scripts/test-resolve-required-gates-pr.sh
-          bash scripts/ci/test-docker-publish-extracted-steps.sh
-          bash scripts/test-resolve-image-scan-ref.sh
-          python3 scripts/test-gate-timing.py
-          scripts/test-main-health.sh
-          scripts/test-dirgate-main-alarm.sh
+          scripts/tests/test-verify-ci-gates-registry.sh
+          scripts/tests/test-pre-pr-whole-module-gates.sh
+          scripts/tests/test-pre-push.sh
+          scripts/tests/test-go-toolchain.sh
+          scripts/tests/test-no-prepr-stamp-references.sh
+          scripts/tests/test-generate-ci-gates-doc.sh
+          scripts/tests/test-regen-conflicts.sh
+          scripts/tests/test-verify-live-required-status-checks.sh
+          scripts/tests/test-resolve-required-gates-pr.sh
+          bash scripts/tests/test-docker-publish-extracted-steps.sh
+          bash scripts/tests/test-resolve-image-scan-ref.sh
+          python3 scripts/tests/test-gate-timing.py
+          scripts/tests/test-main-health.sh
+          scripts/tests/test-dirgate-main-alarm.sh
           (cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1)
-          scripts/test-pre-push-review-attest.sh
-          python3 scripts/test-build-release-transitive-skip.py
-          bash scripts/test-verify-docs-refs.sh
-          bash scripts/ci/test-build-reproducibility-image.sh
-          bash scripts/ci/test-install-eshu-agent-kit.sh
-          bash scripts/ci/test-image-overrides.sh
-          python3 scripts/ci/test-tagged-build-budget.py
-          python3 scripts/ci/test_pr_plan_filter.py
-          bash scripts/dev/test-prove.sh
-          bash scripts/test-ci-image-compose.sh
-          bash scripts/test-go-test-run-guard.sh
-          bash scripts/test-install-local-binaries.sh
-          bash scripts/test-verify-tagged-builds.sh
-          bash scripts/test-gate-fetch-base-guard.sh
-          bash scripts/test-demo-corpus-orchestrator.sh
-          bash scripts/test-read-api-latency-core.sh
-          python3 scripts/test-status-diagnostic-artifacts.py
-          python3 scripts/test-status-diagnostic-resources.py
-          bash scripts/test-status-diagnostic-runner.sh
-          bash scripts/test-mcp-structured-consumers.sh
-          bash scripts/ci/test-mirror-images.sh
-          bash scripts/lib/test-pre-pr-docs-fastpath.sh
-          bash scripts/lib/test-pre-pr-lane.sh
-          bash scripts/test-demo-corpus-loki-reconcile.sh
-          bash scripts/test-extend-read-api-work-budgets.sh
-          bash scripts/test-generate-remote-validation-inventory.sh
-          bash scripts/test-prepush-go-test.sh
-          bash scripts/dev/readiness-refit-evidence/test-reproduce.sh
-          bash scripts/test-refresh-e2e-baseline.sh
-          bash scripts/test-refresh-read-api-work-budgets.sh
-          bash scripts/test-remote-e2e-confluence-preflight.sh
-          bash scripts/test-remote-e2e-corpus-preflight.sh
-          bash scripts/test-remote-e2e-observability-preflight.sh
-          bash scripts/test-remote-e2e-scanner-sbom-preflight.sh
-          bash scripts/test-security_intelligence_release_gate.sh
-          bash scripts/test-security_intelligence_release_gate_k8s.sh
-          bash scripts/test-security_intelligence_release_gate_proof_matrix.sh
-          bash scripts/test-security_intelligence_release_gate_runtime.sh
-          bash scripts/test-security_intelligence_standalone_boundary_docs.sh
-          bash scripts/test-verify-dead-iac-compose.sh
-          bash scripts/test-verify-graph-rebuild-from-facts.sh
-          bash scripts/test-verify-hosted-auth-audit-proof.sh
-          bash scripts/test-verify-hosted-backup-restore-proof.sh
-          bash scripts/test-verify-hosted-governance-negative-leakage-proof.sh
-          bash scripts/test-verify-hosted-governance-proof-artifact.sh
-          bash scripts/test-verify-hosted-governance-proof.sh
-          bash scripts/test-verify-hosted-governance-remote-compose-proof.sh
-          bash scripts/test-verify-hosted-governance-retention-proof.sh
-          bash scripts/test-verify-hosted-growth-postgres-proof.sh
-          bash scripts/test-verify-k8s-two-team-governance-proof.sh
-          bash scripts/test-verify-local-public-collector-proof.sh
-          bash scripts/test-verify-okta-oidc-live-proof.sh
-          bash scripts/test-verify-okta-saml-live-proof.sh
-          bash scripts/test-verify-remote-e2e-component-extension-oci.sh
-          bash scripts/test-verify-remote-e2e-component-extension.sh
-          bash scripts/test-verify-remote-e2e-finite-completion.sh
-          bash scripts/test-verify-remote-e2e-list-no-herestring-hang.sh
-          bash scripts/test-verify-remote-e2e-pagerduty-component-extension.sh
-          bash scripts/test-verify-remote-e2e-runtime-state-hosted-services.sh
-          bash scripts/test-verify-remote-e2e-runtime-state.sh
-          bash scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh
-          bash scripts/test-verify-remote-e2e-target-story-readbacks.sh
-          bash scripts/test-verify-remote-e2e-target-story.sh
-          bash scripts/test-verify-remote-e2e-tfstate-warnings.sh
-          bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh
-          bash scripts/test-verify-two-team-governance-proof.sh
-          bash scripts/test-generate-docs-truth-surface.sh
+          scripts/tests/test-pre-push-review-attest.sh
+          python3 scripts/tests/test-build-release-transitive-skip.py
+          bash scripts/tests/test-verify-docs-refs.sh
+          bash scripts/tests/test-build-reproducibility-image.sh
+          bash scripts/tests/test-install-eshu-agent-kit.sh
+          bash scripts/tests/test-image-overrides.sh
+          python3 scripts/tests/test-tagged-build-budget.py
+          python3 scripts/tests/test_pr_plan_filter.py
+          bash scripts/tests/test-prove.sh
+          bash scripts/tests/test-ci-image-compose.sh
+          bash scripts/tests/test-go-test-run-guard.sh
+          bash scripts/tests/test-install-local-binaries.sh
+          bash scripts/tests/test-verify-tagged-builds.sh
+          bash scripts/tests/test-gate-fetch-base-guard.sh
+          bash scripts/tests/test-demo-corpus-orchestrator.sh
+          bash scripts/tests/test-read-api-latency-core.sh
+          python3 scripts/tests/test-status-diagnostic-artifacts.py
+          python3 scripts/tests/test-status-diagnostic-resources.py
+          bash scripts/tests/test-status-diagnostic-runner.sh
+          bash scripts/tests/test-mcp-structured-consumers.sh
+          bash scripts/tests/test-mirror-images.sh
+          bash scripts/tests/test-pre-pr-docs-fastpath.sh
+          bash scripts/tests/test-pre-pr-lane.sh
+          bash scripts/tests/test-demo-corpus-loki-reconcile.sh
+          bash scripts/tests/test-extend-read-api-work-budgets.sh
+          bash scripts/tests/test-generate-remote-validation-inventory.sh
+          bash scripts/tests/test-prepush-go-test.sh
+          bash scripts/tests/test-readiness-refit-reproduce.sh
+          bash scripts/tests/test-refresh-e2e-baseline.sh
+          bash scripts/tests/test-refresh-read-api-work-budgets.sh
+          bash scripts/tests/test-remote-e2e-confluence-preflight.sh
+          bash scripts/tests/test-remote-e2e-corpus-preflight.sh
+          bash scripts/tests/test-remote-e2e-observability-preflight.sh
+          bash scripts/tests/test-remote-e2e-scanner-sbom-preflight.sh
+          bash scripts/tests/test-security_intelligence_release_gate.sh
+          bash scripts/tests/test-security_intelligence_release_gate_k8s.sh
+          bash scripts/tests/test-security_intelligence_release_gate_proof_matrix.sh
+          bash scripts/tests/test-security_intelligence_release_gate_runtime.sh
+          bash scripts/tests/test-security_intelligence_standalone_boundary_docs.sh
+          bash scripts/tests/test-verify-dead-iac-compose.sh
+          bash scripts/tests/test-verify-graph-rebuild-from-facts.sh
+          bash scripts/tests/test-verify-hosted-auth-audit-proof.sh
+          bash scripts/tests/test-verify-hosted-backup-restore-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-negative-leakage-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-proof-artifact.sh
+          bash scripts/tests/test-verify-hosted-governance-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-remote-compose-proof.sh
+          bash scripts/tests/test-verify-hosted-governance-retention-proof.sh
+          bash scripts/tests/test-verify-hosted-growth-postgres-proof.sh
+          bash scripts/tests/test-verify-k8s-two-team-governance-proof.sh
+          bash scripts/tests/test-verify-local-public-collector-proof.sh
+          bash scripts/tests/test-verify-okta-oidc-live-proof.sh
+          bash scripts/tests/test-verify-okta-saml-live-proof.sh
+          bash scripts/tests/test-verify-remote-e2e-component-extension-oci.sh
+          bash scripts/tests/test-verify-remote-e2e-component-extension.sh
+          bash scripts/tests/test-verify-remote-e2e-finite-completion.sh
+          bash scripts/tests/test-verify-remote-e2e-list-no-herestring-hang.sh
+          bash scripts/tests/test-verify-remote-e2e-pagerduty-component-extension.sh
+          bash scripts/tests/test-verify-remote-e2e-runtime-state-hosted-services.sh
+          bash scripts/tests/test-verify-remote-e2e-runtime-state.sh
+          bash scripts/tests/test-verify-remote-e2e-target-story-image-package-gaps.sh
+          bash scripts/tests/test-verify-remote-e2e-target-story-readbacks.sh
+          bash scripts/tests/test-verify-remote-e2e-target-story.sh
+          bash scripts/tests/test-verify-remote-e2e-tfstate-warnings.sh
+          bash scripts/tests/test-verify-remote-e2e-vulnerability-readbacks.sh
+          bash scripts/tests/test-verify-two-team-governance-proof.sh
+          bash scripts/tests/test-generate-docs-truth-surface.sh
           (cd go/tools && go test ./internal/cigates -count=1)
-          python3 scripts/ci/test_pr_scheduling.py
+          python3 scripts/tests/test_pr_scheduling.py
 
   ci-gate-registry:
     if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ci-gate-registry')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ci-gate-registry')) }}
@@ -940,7 +942,7 @@ jobs:
       # itself (not the inventory) is broken.
       - name: Test the stub-satellite harness
         shell: bash
-        run: bash scripts/test-capability-stub-satellite.sh
+        run: bash scripts/tests/test-capability-stub-satellite.sh
 
       - name: Run capability inventory verify
         working-directory: go/tools
@@ -950,7 +952,7 @@ jobs:
           ../../scripts/lib/capability-stub-satellite.sh go run ./cmd/capability-inventory -mode verify 2>&1 | tee /tmp/capability-verify.log
 
       - name: Check MCP resource-only demo client
-        run: python3 scripts/test-verify-demo-compose-answers-call-mcp-tool.py
+        run: python3 scripts/tests/test-verify-demo-compose-answers-call-mcp-tool.py
 
       - name: Run capability docs and product-claim verify
         working-directory: go/tools
@@ -1055,7 +1057,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bash scripts/test-verify-payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-test.log
+          bash scripts/tests/test-verify-payload-usage-manifest.sh 2>&1 | tee /tmp/payload-usage-manifest-test.log
 
       - name: Upload test log on failure
         if: ${{ failure() }}

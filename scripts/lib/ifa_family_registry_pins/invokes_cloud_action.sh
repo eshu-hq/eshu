@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # invokes_cloud_action hand-derived pin (#5997). Sourced by
-# scripts/lib/test-ifa-family-registry-derived-pins-cases.sh -- read that
+# scripts/tests/test-ifa-family-registry-derived-pins-cases.sh -- read that
 # file's header before touching this one, and read
 # scripts/lib/ifa_family_registry_pins/handles_route.sh first: the
 # blocker_kind/cell_kind reasoning is identical across all three sibling

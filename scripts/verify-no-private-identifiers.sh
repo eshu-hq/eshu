@@ -50,7 +50,7 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/private-identifier-pat
 self_excludes=(
   ':(exclude)scripts/verify-no-private-identifiers.sh'
   ':(exclude)scripts/lib/private-identifier-pattern.sh'
-  ':(exclude)scripts/lib/test-private-identifier-cases.sh'
+  ':(exclude)scripts/tests/test-private-identifier-cases.sh'
 )
 
 fail=0

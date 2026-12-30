@@ -35,7 +35,7 @@ pattern="${AI_ATTRIBUTION_PATTERN}"
 self_excludes=(
   ':(exclude)scripts/verify-no-ai-attribution.sh'
   ':(exclude)scripts/lib/ai-attribution-pattern.sh'
-  ':(exclude)scripts/test-verify-agent-hygiene.sh'
+  ':(exclude)scripts/tests/test-verify-agent-hygiene.sh'
   ':(exclude)docs/internal/testing/pre-commit-hooks.md'
 )
 

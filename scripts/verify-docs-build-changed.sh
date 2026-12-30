@@ -57,7 +57,7 @@ is_docs_trigger() {
     # The mkdocs config itself
     docs/mkdocs.yml) return 0 ;;
     # The verifier scripts (self-test when they change)
-    scripts/verify-docs-build-changed.sh | scripts/test-verify-docs-build-changed.sh) return 0 ;;
+    scripts/verify-docs-build-changed.sh | scripts/tests/test-verify-docs-build-changed.sh) return 0 ;;
     # The pre-commit config that wires this hook
     .pre-commit-config.yaml) return 0 ;;
     *) return 1 ;;

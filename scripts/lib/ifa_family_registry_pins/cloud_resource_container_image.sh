@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # cloud_resource_container_image hand-derived pin (#6228 slice D live leaf).
-# Sourced by scripts/lib/test-ifa-family-registry-derived-pins-cases.sh --
+# Sourced by scripts/tests/test-ifa-family-registry-derived-pins-cases.sh --
 # read that file's header before touching this one. Every value is
 # HAND-TYPED, derived from the citations inline, never read back out of the
 # registry row.

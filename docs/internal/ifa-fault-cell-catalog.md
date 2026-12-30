@@ -4,7 +4,7 @@ Every cell `scripts/verify-ifa-fault-injection.sh` dispatches, in dispatch order
 
 This lived as a comment block inside that script until the script reached its 500-line cap and
 a three-entry correction could not be added without breaking it. It is prose — nothing parses
-it — but it drifts silently, so `scripts/test-verify-ifa-fault-injection.sh` asserts that the
+it — but it drifts silently, so `scripts/tests/test-verify-ifa-fault-injection.sh` asserts that the
 number of entries here equals the number of `ifa_fault_shard_run` dispatches in the gate AND that
 the numbered titles match the dispatch order entry for entry. Add a cell, add its entry in
 dispatch position, or that check reds.
@@ -252,7 +252,7 @@ than there are entries here.
 ## In-process families (not dispatched by the Compose gate)
 
 These are not numbered cells: they run in process against a disposable Postgres in the CI live job and the
-coordinator's slots, so `scripts/test-verify-ifa-fault-injection.sh` does not count them.
+coordinator's slots, so `scripts/tests/test-verify-ifa-fault-injection.sh` does not count them.
 
 - **impact family (#10880 PR-C2).** The supply-chain impact domain writes no graph, so the graph-dump digest of
   the Compose cells cannot see it. A cassette-driven family runs the real replay driver, the projector queue's own

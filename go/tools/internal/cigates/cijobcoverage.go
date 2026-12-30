@@ -93,7 +93,7 @@ func CIScriptTriggerCoverageSummary(reg *Registry) (attributable, skipped int, s
 // guarantee to the script CI actually executes, not only the local static
 // mirror. The two are routinely different files: ifa-determinism's CI job
 // runs the live driver scripts/verify-ifa-determinism.sh while
-// local.command runs the static mirror scripts/test-verify-ifa-determinism.sh
+// local.command runs the static mirror scripts/tests/test-verify-ifa-determinism.sh
 // (specs/ci-gates.v1.yaml, ifa-determinism). checkScriptTriggerCoverage walks
 // outward only from local.command/local.test_command, so a scripts/ token
 // that appears ONLY in the CI job's own run: command -- or that command's own

@@ -396,7 +396,7 @@ def has_companion_test(prod_file, test_files):
         else:
             if t_dir == prod_dir:
                 return True
-            if (prod_dir in ("scripts/lib/ifa_family_registry/rows", "scripts/lib/ifa_family_registry_pins") and t_lower == "scripts/lib/test-ifa-family-registry-derived-pins-cases.sh") or (prod_dir == "scripts/lib/agents_audit" and t_lower == "scripts/test-audit-agents-invariants.py"):
+            if (prod_dir in ("scripts/lib/ifa_family_registry/rows", "scripts/lib/ifa_family_registry_pins") and t_lower == "scripts/tests/test-ifa-family-registry-derived-pins-cases.sh") or (prod_dir == "scripts/lib/agents_audit" and t_lower == "scripts/tests/test-audit-agents-invariants.py"):
                 return True
             if norm_stem and norm_stem in t_norm and ((parent_dir and t_dir == parent_dir) or t_lower.startswith("tests/") or "/tests/" in t_lower):
                 return True

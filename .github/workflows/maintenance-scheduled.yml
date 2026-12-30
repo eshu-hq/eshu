@@ -100,7 +100,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Self-test the apk floor verifier
-        run: bash scripts/test-verify-apk-floors.sh
+        run: bash scripts/tests/test-verify-apk-floors.sh
 
       - name: Verify apk floors against the Alpine repository
         run: bash scripts/verify-apk-floors.sh
@@ -181,8 +181,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Test census aggregation
         run: |
-          python3 scripts/test-gha-census.py
-          python3 scripts/test-gha-census-enrichment.py
+          python3 scripts/tests/test-gha-census.py
+          python3 scripts/tests/test-gha-census-enrichment.py
       - name: Run census
         env:
           GH_TOKEN: ${{ github.token }}
@@ -218,8 +218,8 @@ jobs:
           persist-credentials: false
       - name: Self-test the prune scripts
         run: |
-          bash scripts/ci/test-prune-gha-codeql-caches.sh
-          bash scripts/ci/test-prune-gha-go-caches.sh
+          bash scripts/tests/test-prune-gha-codeql-caches.sh
+          bash scripts/tests/test-prune-gha-go-caches.sh
       - name: Prune stale CodeQL Actions caches
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -308,7 +308,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Self-test the scanner freshness signal
-        run: bash scripts/test-check-scanner-freshness.sh
+        run: bash scripts/tests/test-check-scanner-freshness.sh
 
       - name: Check scanner anchor freshness
         env:
@@ -392,7 +392,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Self-test the prune script
-        run: bash scripts/ci/test-prune-ghcr-buildcache.sh
+        run: bash scripts/tests/test-prune-ghcr-buildcache.sh
       - name: Delete untagged build-cache versions older than 7 days
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -416,7 +416,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Validate coverage report contract
-        run: bash scripts/test-generate-code-coverage-report.sh
+        run: bash scripts/tests/test-generate-code-coverage-report.sh
 
   coverage-report:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'code-coverage-report')) || github.event.schedule == '50 5 * * *' }}
@@ -544,7 +544,7 @@ jobs:
           go-version-file: go/go.mod
           cache: false
       - name: Self-test Go race cache warmer
-        run: bash scripts/ci/test-warm-go-race-cache.sh
+        run: bash scripts/tests/test-warm-go-race-cache.sh
       - name: Pre-warm Go modules
         if: ${{ steps.gobuildrace-cache.outputs.cache-hit != 'true' }}
         run: scripts/ci/go-mod-download-retry.sh

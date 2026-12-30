@@ -18,9 +18,9 @@ gates:
     triggers:
       - ".github/workflows/docker-publish.yml"
       - "scripts/dev/publish-ci-image-mirrors.sh"
-      - "scripts/dev/test-publish-ci-image-mirrors.sh"
-      - "scripts/dev/fixtures/ci-image-mirror-crane-stub.sh"
-      - "scripts/dev/test-ci-image-mirror-crane-stub.sh"
+      - "scripts/tests/test-publish-ci-image-mirrors.sh"
+      - "scripts/tests/fixtures/ci-image-mirror-crane-stub.sh"
+      - "scripts/tests/test-ci-image-mirror-crane-stub.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
     ci:
@@ -40,9 +40,9 @@ gates:
     triggers:
       - ".github/workflows/docker-publish.yml"
       - "scripts/dev/publish-ci-image-mirrors.sh"
-      - "scripts/dev/test-publish-ci-image-mirrors.sh"
-      - "scripts/dev/fixtures/ci-image-mirror-crane-stub.sh"
-      - "scripts/dev/test-ci-image-mirror-crane-stub.sh"
+      - "scripts/tests/test-publish-ci-image-mirrors.sh"
+      - "scripts/tests/fixtures/ci-image-mirror-crane-stub.sh"
+      - "scripts/tests/test-ci-image-mirror-crane-stub.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/install-apt-packages.sh"
     ci:
@@ -83,29 +83,29 @@ gates:
       - "specs/ci/gates.d/**"
       - "scripts/ci/promote-moving-tags.sh"
       - "scripts/ci/resolve-image-scan-ref.sh"
-      - "scripts/test-verify-docker-publish-moving-tags.sh"
-      - "scripts/test-verify-docker-publish-pr-platforms.sh"
+      - "scripts/tests/test-verify-docker-publish-moving-tags.sh"
+      - "scripts/tests/test-verify-docker-publish-pr-platforms.sh"
       - "scripts/lib/docker-publish-push-fence.jq"
       - "scripts/lib/docker-publish-pr-readonly.jq"
       - "scripts/lib/docker-publish-mirror-job-check.jq"
-      - "scripts/test-promote-moving-tags.sh"
+      - "scripts/tests/test-promote-moving-tags.sh"
       - ".github/workflows/build.yml"
       - "scripts/ci/release-lib.sh"
       - "scripts/ci/release-stage-draft.sh"
       - "scripts/ci/release-publish.sh"
-      - "scripts/test-release-draft-publish.py"
-      - "scripts/lib/release-fake-gh.py"
-      - "scripts/fixtures/promote-moving-tags-stub-*.sh"
+      - "scripts/tests/test-release-draft-publish.py"
+      - "scripts/tests/release-fake-gh.py"
+      - "scripts/tests/fixtures/promote-moving-tags-stub-*.sh"
       - "scripts/dev/publish-ci-image-mirrors.sh"
-      - "scripts/dev/test-publish-ci-image-mirrors.sh"
-      - "scripts/dev/test-ci-image-mirror-crane-stub.sh"
-      - "scripts/dev/fixtures/ci-image-mirror-crane-stub.sh"
+      - "scripts/tests/test-publish-ci-image-mirrors.sh"
+      - "scripts/tests/test-ci-image-mirror-crane-stub.sh"
+      - "scripts/tests/fixtures/ci-image-mirror-crane-stub.sh"
       - "docs/internal/ci-service-image-mirrors.md"
-      - "scripts/dev/test-docker-publish-ci-mirror-mode.sh"
-      - "scripts/dev/test-docker-publish-ci-mirror-mode-cases.sh"
-      - "scripts/dev/test-docker-publish-partition-cases.sh"
-      - "scripts/dev/fixtures/ci-image-mirror-publish-job.txt"
-      - "scripts/dev/fixtures/ci-image-mirror-verify-public-job.txt"
+      - "scripts/tests/test-docker-publish-ci-mirror-mode.sh"
+      - "scripts/tests/test-docker-publish-ci-mirror-mode-cases.sh"
+      - "scripts/tests/test-docker-publish-partition-cases.sh"
+      - "scripts/tests/fixtures/ci-image-mirror-publish-job.txt"
+      - "scripts/tests/fixtures/ci-image-mirror-verify-public-job.txt"
     local:
       # One gate, six checks in the pre-collapse docker-publish-shape order:
       # the per-sha concurrency/promotion pins, the PR platform/publication
@@ -116,7 +116,7 @@ gates:
       # The partition script carries its own seeded RED self-checks (sourced
       # from the -cases.sh sibling when invoked with no argument), so there
       # is no separate test_command.
-      command: "bash scripts/test-verify-docker-publish-moving-tags.sh && bash scripts/test-verify-docker-publish-pr-platforms.sh && bash scripts/test-promote-moving-tags.sh && bash scripts/dev/test-publish-ci-image-mirrors.sh && bash scripts/dev/test-docker-publish-ci-mirror-mode.sh && python3 scripts/test-release-draft-publish.py"
+      command: "bash scripts/tests/test-verify-docker-publish-moving-tags.sh && bash scripts/tests/test-verify-docker-publish-pr-platforms.sh && bash scripts/tests/test-promote-moving-tags.sh && bash scripts/tests/test-publish-ci-image-mirrors.sh && bash scripts/tests/test-docker-publish-ci-mirror-mode.sh && python3 scripts/tests/test-release-draft-publish.py"
       pre_push: floor
     ci:
       workflow: static-contract-gates.yml
@@ -142,7 +142,7 @@ gates:
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/cgo-cflags-entrypoints.txt"
       - "scripts/verify-cgo-cflags-guard.sh"
-      - "scripts/test-verify-cgo-cflags-guard.sh"
+      - "scripts/tests/test-verify-cgo-cflags-guard.sh"
       - "scripts/lib/cgo-cflags-guard-evasion-cases.sh"
       - "scripts/dev/pre-push.sh"
       - "scripts/dev/pre-pr.sh"
@@ -160,12 +160,12 @@ gates:
       - "scripts/lib/cgo-cflags.sh"
       - "scripts/lib/cgo-cflags-entrypoints.txt"
       - "scripts/verify-cgo-cflags-guard.sh"
-      - "scripts/test-verify-cgo-cflags-guard.sh"
+      - "scripts/tests/test-verify-cgo-cflags-guard.sh"
       - "scripts/lib/cgo-cflags-guard-evasion-cases.sh"
     local:
       command: "bash scripts/verify-cgo-cflags-guard.sh"
       pre_push: floor
-      test_command: "bash scripts/test-verify-cgo-cflags-guard.sh"
+      test_command: "bash scripts/tests/test-verify-cgo-cflags-guard.sh"
     ci:
       workflow: contracts.yml
       job: "Agent hygiene gate"
@@ -193,22 +193,22 @@ gates:
       - "scripts/verify-nornicdb-ci-off.py"
       - "scripts/lib/nornicdb_ci_off_scan.py"
       - "scripts/lib/nornicdb_ci_off_shell.py"
-      - "scripts/test-verify-nornicdb-ci-off.py"
-      - "scripts/test-verify-nornicdb-ci-off-shapes.py"
-      - "scripts/test-verify-nornicdb-ci-off-forms.py"
-      - "scripts/test-verify-nornicdb-ci-off-reads.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off-shapes.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off-forms.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off-reads.py"
     self_test_triggers:
       - "scripts/verify-nornicdb-ci-off.py"
       - "scripts/lib/nornicdb_ci_off_scan.py"
       - "scripts/lib/nornicdb_ci_off_shell.py"
-      - "scripts/test-verify-nornicdb-ci-off.py"
-      - "scripts/test-verify-nornicdb-ci-off-shapes.py"
-      - "scripts/test-verify-nornicdb-ci-off-forms.py"
-      - "scripts/test-verify-nornicdb-ci-off-reads.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off-shapes.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off-forms.py"
+      - "scripts/tests/test-verify-nornicdb-ci-off-reads.py"
     local:
       command: "python3 scripts/verify-nornicdb-ci-off.py"
       pre_push: floor
-      test_command: "python3 scripts/test-verify-nornicdb-ci-off.py"
+      test_command: "python3 scripts/tests/test-verify-nornicdb-ci-off.py"
     ci:
       workflow: contracts.yml
       job: "Agent hygiene gate"

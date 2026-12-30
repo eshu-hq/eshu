@@ -22,7 +22,7 @@ import (
 // as it failed the old static-mirror cell.
 func TestReplayCoverageMirrorContract(t *testing.T) {
 	root := repoRootFromTest(t)
-	script := filepath.Join(root, "scripts", "test-verify-replay-coverage-gate.sh")
+	script := filepath.Join(root, "scripts", "tests", "test-verify-replay-coverage-gate.sh")
 
 	// Fail closed on a hang: the suite normally finishes in under a second.
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

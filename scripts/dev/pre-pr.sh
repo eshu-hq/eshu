@@ -102,7 +102,7 @@ lane_input_paths() {
 
 # collect_changed_paths, changed_all_files, and fixture_consumer_dirs now live
 # in scripts/lib/pre-pr-fixture-consumers.sh (sourced above), so
-# scripts/lib/test-pre-pr-fixture-consumers.sh can call fixture_consumer_dirs
+# scripts/tests/test-pre-pr-fixture-consumers.sh can call fixture_consumer_dirs
 # directly against a throwaway repository and assert what it actually emits,
 # rather than text-matching its source in this file. The mapping covers the
 # B-12 golden snapshot, the root CLAUDE.md/AGENTS.md canon files, and the
@@ -326,11 +326,11 @@ step_live() {
 	# the demo-first-answers spec, and the gate's own scripts/workflow. Runs on
 	# Neo4j because that leg (golden-corpus-gate-neo4j) is the blocking one in CI.
 	run_or_defer golden-corpus \
-		'^(go/internal/(collector|parser|projector|reducer|query|relationships|storage|demospec|ask|askwiring)/|go/cmd/(bootstrap-index|ingester|projector|reducer|api|golden-corpus-gate|mock-prometheus-mimir|mock-openai-compatible)/|go/cmd/collector-|go/go\.(mod|sum)$|testdata/(golden|cassettes)/|tests/fixtures/ecosystems/|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|scripts/(lib/golden_corpus_identity\.py|test-golden-corpus-identity\.py|lib/verify-live-tests-ledger\.py|lib/live_tests_registry\.py|verify-live-tests-ledger\.sh)|specs/demo-first-answers\.v1\.yaml|scripts/(verify-golden-corpus-gate|test-verify-golden-corpus-gate)\.sh|scripts/lib/(golden-corpus-.+|test-golden-corpus-.+|live-gate-lock)\.sh|\.github/workflows/golden-corpus-gate\.yml)' \
+		'^(go/internal/(collector|parser|projector|reducer|query|relationships|storage|demospec|ask|askwiring)/|go/cmd/(bootstrap-index|ingester|projector|reducer|api|golden-corpus-gate|mock-prometheus-mimir|mock-openai-compatible)/|go/cmd/collector-|go/go\.(mod|sum)$|testdata/(golden|cassettes)/|tests/fixtures/ecosystems/|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|scripts/(lib/golden_corpus_identity\.py|tests/test-golden-corpus-identity\.py|lib/verify-live-tests-ledger\.py|lib/live_tests_registry\.py|verify-live-tests-ledger\.sh)|specs/demo-first-answers\.v1\.yaml|scripts/(verify-golden-corpus-gate|tests/test-verify-golden-corpus-gate)\.sh|scripts/(lib/golden-corpus-.+|tests/test-golden-corpus-.+|lib/live-gate-lock)\.sh|\.github/workflows/golden-corpus-gate\.yml)' \
 		'docker info' \
 		env ESHU_GRAPH_BACKEND=neo4j bash "${repo_root}/scripts/verify-golden-corpus-gate.sh" || rc=1
 	run_or_defer replay-tier \
-		'^(go/cmd/(ingester|projector)/|go/internal/(replay|reducer|storage/cypher|projector|graph|runtime)/|go/tools/internal/replay/|testdata/cassettes/(replayoffline|replaydelta)/|scripts/(verify-replay-tier|test-verify-replay-tier)\.sh|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)|scripts/test-replay-tier-.*\.py|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|specs/ci/gates\.d/gates-(09|15)\.yaml)' \
+		'^(go/cmd/(ingester|projector)/|go/internal/(replay|reducer|storage/cypher|projector|graph|runtime)/|go/tools/internal/replay/|testdata/cassettes/(replayoffline|replaydelta)/|scripts/(verify-replay-tier|tests/test-verify-replay-tier)\.sh|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)|scripts/tests/test-replay-tier-.*\.py|specs/(live-tests\.v1\.yaml|ci/live-tests\.d/)|specs/ci/gates\.d/gates-(09|15)\.yaml)' \
 		'docker info' \
 		bash "${repo_root}/scripts/verify-replay-tier.sh" || rc=1
 	# Go source only: a doc-adjacent edit under go/ (README.md) can't

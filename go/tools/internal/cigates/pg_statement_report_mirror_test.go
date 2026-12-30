@@ -22,7 +22,7 @@ import (
 // old gate cell.
 func TestPgStatementReportContract(t *testing.T) {
 	root := repositoryRoot(t)
-	script := filepath.Join(root, "scripts", "test-pg-statement-report.sh")
+	script := filepath.Join(root, "scripts", "tests", "test-pg-statement-report.sh")
 
 	// Fail closed on a hang: the suite normally finishes in seconds.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

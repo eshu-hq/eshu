@@ -83,8 +83,8 @@ jobs:
       - name: Verify contention runner contract
         run: |
           python3 scripts/lib/reducer_contention_events.py
-          python3 scripts/test-reducer-contention-events.py
-          python3 scripts/test-reducer-contention-ledger-policy.py
+          python3 scripts/tests/test-reducer-contention-events.py
+          python3 scripts/tests/test-reducer-contention-ledger-policy.py
           bash scripts/verify-live-tests-ledger.sh
 
       - name: Set up Go

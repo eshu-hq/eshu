@@ -29,7 +29,7 @@ DRIVER = Path("scripts/verify-golden-corpus-gate.sh")
 
 INPUTS = (
     "scripts/lib/golden_corpus_identity.py",
-    "scripts/test-golden-corpus-identity.py",
+    "scripts/tests/test-golden-corpus-identity.py",
     "scripts/lib/verify-live-tests-ledger.py",
     "scripts/lib/live_tests_registry.py",
     "scripts/verify-live-tests-ledger.sh",
@@ -57,7 +57,7 @@ def verify_routes(root: Path) -> None:
         raise ValueError("B-7 identity workflow activation changed")
     for job, step, command, extra in (
         ("static-mirror", "Validate orchestrator contract",
-         "bash scripts/test-verify-golden-corpus-gate.sh", ""),
+         "bash scripts/tests/test-verify-golden-corpus-gate.sh", ""),
         ("corpus-gate", "Run B-7 golden corpus gate",
          "bash scripts/verify-golden-corpus-gate.sh",
          "        env:\n          ESHU_GRAPH_BACKEND: ${{ matrix.graph_backend }}\n"

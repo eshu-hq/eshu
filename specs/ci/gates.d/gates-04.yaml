@@ -239,17 +239,17 @@ gates:
     triggers:
       - "go/internal/collector/**"
       - "specs/scale-lab-corpus.v1.yaml"
-      - "scripts/test-verify-scale-corpus-suite.sh"
+      - "scripts/tests/test-verify-scale-corpus-suite.sh"
       - "scripts/verify-scale-corpus-suite.sh"
-      - "scripts/lib/test-verify-scale-corpus-suite-missing-pathological.yaml"
+      - "scripts/tests/test-verify-scale-corpus-suite-missing-pathological.yaml"
     self_test_triggers:
       - "specs/scale-lab-corpus.v1.yaml"
-      - "scripts/test-verify-scale-corpus-suite.sh"
+      - "scripts/tests/test-verify-scale-corpus-suite.sh"
       - "scripts/verify-scale-corpus-suite.sh"
-      - "scripts/lib/test-verify-scale-corpus-suite-missing-pathological.yaml"
+      - "scripts/tests/test-verify-scale-corpus-suite-missing-pathological.yaml"
     local:
       command: "bash scripts/verify-scale-corpus-suite.sh"
-      test_command: "bash scripts/test-verify-scale-corpus-suite.sh"
+      test_command: "bash scripts/tests/test-verify-scale-corpus-suite.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"
@@ -268,11 +268,11 @@ gates:
       - "go/internal/collector/**"
       - "go/internal/reducer/**"
       - "specs/scale-benchmark-artifact.v1.yaml"
-      - "scripts/test-verify-scale-benchmark-artifact.sh"
+      - "scripts/tests/test-verify-scale-benchmark-artifact.sh"
       - "scripts/verify-scale-benchmark-artifact.sh"
     local:
       command: "bash scripts/verify-scale-benchmark-artifact.sh"
-      test_command: "bash scripts/test-verify-scale-benchmark-artifact.sh"
+      test_command: "bash scripts/tests/test-verify-scale-benchmark-artifact.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"
@@ -291,11 +291,11 @@ gates:
       - "go/internal/runtime/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-budget-proof.v1.yaml"
-      - "scripts/test-verify-capability-budget-proof.sh"
+      - "scripts/tests/test-verify-capability-budget-proof.sh"
       - "scripts/verify-capability-budget-proof.sh"
     local:
       command: "bash scripts/verify-capability-budget-proof.sh"
-      test_command: "bash scripts/test-verify-capability-budget-proof.sh"
+      test_command: "bash scripts/tests/test-verify-capability-budget-proof.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"
@@ -314,7 +314,7 @@ gates:
       - "go/internal/collector/**"
       - "go/cmd/ingester/**"
       - "specs/collector_fact_contract.v1.yaml"
-      - "scripts/test-verify-collector-entrypoints-generated.sh"
+      - "scripts/tests/test-verify-collector-entrypoints-generated.sh"
       - "scripts/verify-collector-entrypoints-generated.sh"
       # #10139: the generated OUTPUT directories. The generator writes
       # config.go, main.go, and service.go into each manifest command_dir, so a
@@ -329,7 +329,7 @@ gates:
       - "go/internal/collector/entrypoints/**"
     local:
       command: "bash scripts/verify-collector-entrypoints-generated.sh"
-      test_command: "bash scripts/test-verify-collector-entrypoints-generated.sh"
+      test_command: "bash scripts/tests/test-verify-collector-entrypoints-generated.sh"
     ci:
       workflow: test.yml
       job: "verify-contracts"

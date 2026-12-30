@@ -8,7 +8,7 @@ to API/MCP remediation packet parity.
 > Retired wrapper script (`#13376`): the standalone remediation benchmark
 > wrapper script was retired after its underlying target-story verifier
 > remained the active entry point. Run `scripts/verify_remote_e2e_target_story.sh`
-> directly (and `scripts/test-verify-remote-e2e-target-story.sh` for its
+> directly (and `scripts/tests/test-verify-remote-e2e-target-story.sh` for its
 > self-tests) after the remote stack converges.
 
 The manifest contract below documents the public-safe target-story fields kept
@@ -59,5 +59,5 @@ ids, repository names, and package names stay operator-local.
 Focused target-story verifier self-test:
 
 ```bash
-bash scripts/test-verify-remote-e2e-target-story.sh
+bash scripts/tests/test-verify-remote-e2e-target-story.sh
 ```

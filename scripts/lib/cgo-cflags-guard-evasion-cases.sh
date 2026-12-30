@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # cgo-cflags-guard-evasion-cases.sh - the evasion half of the #9066 guard mirror
-# test, split out of scripts/test-verify-cgo-cflags-guard.sh to keep that file
+# test, split out of scripts/tests/test-verify-cgo-cflags-guard.sh to keep that file
 # under the 500-line cap. It is sourced, not run: it needs new_tree,
 # good_workflow, and check_guard from the mirror test, and defines
 # run_evasion_cases, which plants one evasion per case (trailing comments,

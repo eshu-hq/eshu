@@ -1,5 +1,5 @@
 ---- MODULE MutantEnqueueSwallowsConflict ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040).
 \* Swallows inserts whenever any row already exists, starving disjoint keys.
 \* Expected TLC verdict: Temporal properties were violated
 EXTENDS ProjectorDuplicateEnqueue

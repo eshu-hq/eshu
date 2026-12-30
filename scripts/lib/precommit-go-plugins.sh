@@ -24,7 +24,7 @@
 # cache is also keyed by it (run_golangci) because golangci-lint's own cache
 # does not observe .so contents: a rebuilt plugin under an old cache replays
 # stale diagnostics.
-# Self-test: scripts/test-golangci-eshu-analyzers.sh (cache hit/miss).
+# Self-test: scripts/tests/test-golangci-eshu-analyzers.sh (cache hit/miss).
 
 # plugin_gotoolchain prints the Go toolchain release that built the golangci
 # host binary ($1), e.g. go1.26.11. A Go plugin must be built with the exact

@@ -166,7 +166,7 @@ jobs:
         run: ./scripts/verify_backend_conformance_live.sh
 
       - name: Run parser admission generator hermetic test
-        run: bash scripts/test-generate-parser-admission-doc.sh
+        run: bash scripts/tests/test-generate-parser-admission-doc.sh
 
       - name: Run live git satellite parity proof
         env:

@@ -19,10 +19,10 @@ workflows:
   - scripts/ci/go-mod-download-retry.sh
   - scripts/ci/install-apt-packages.sh
   - scripts/run-live-postgres-migrations.sh
-  - scripts/test-live-postgres-migrations.py
-  - scripts/test-run-live-postgres-migrations.sh
-  - scripts/testdata/live-postgres-migrations-fake-docker.sh
-  - scripts/testdata/live-postgres-migrations-fake-go.sh
+  - scripts/tests/test-live-postgres-migrations.py
+  - scripts/tests/test-run-live-postgres-migrations.sh
+  - scripts/tests/testdata/live-postgres-migrations-fake-docker.sh
+  - scripts/tests/testdata/live-postgres-migrations-fake-go.sh
   - .github/workflows/live-postgres.yml
   - .github/workflows/required-gates.yml
   - specs/ci/pr-workflows.d/live-postgres.yml
@@ -450,15 +450,15 @@ workflows:
   - scripts/lib/postgres_scheduled_workflow.py
   - scripts/lib/reducer_contention_events.py
   - scripts/lib/verify-live-tests-ledger.py
-  - scripts/test-postgres-scheduled-contract.py
-  - scripts/test-postgres-scheduled-fragments.py
-  - scripts/test-postgres-scheduled-ledger-policy.py
-  - scripts/test-postgres-scheduled-matrix.py
-  - scripts/test-postgres-scheduled-preambles.py
-  - scripts/test-postgres-scheduled-rerun.py
-  - scripts/test-postgres-scheduled-runner.py
-  - scripts/test-postgres-scheduled-workflow.py
-  - scripts/test-verify-live-tests-ledger.sh
+  - scripts/tests/test-postgres-scheduled-contract.py
+  - scripts/tests/test-postgres-scheduled-fragments.py
+  - scripts/tests/test-postgres-scheduled-ledger-policy.py
+  - scripts/tests/test-postgres-scheduled-matrix.py
+  - scripts/tests/test-postgres-scheduled-preambles.py
+  - scripts/tests/test-postgres-scheduled-rerun.py
+  - scripts/tests/test-postgres-scheduled-runner.py
+  - scripts/tests/test-postgres-scheduled-workflow.py
+  - scripts/tests/suites/test-verify-live-tests-ledger.sh
   - scripts/verify-live-tests-ledger.sh
   - specs/ci/gates.d/gates-09.yaml
   jobs:

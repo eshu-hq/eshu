@@ -36,7 +36,7 @@ func writeGateTriggerFixture(t *testing.T, registryTriggers, filterPaths []strin
 	for _, trigger := range registryTriggers {
 		registry.WriteString("      - \"" + trigger + "\"\n")
 	}
-	registry.WriteString("    local:\n      command: \"bash scripts/verify-evidence-continuity.sh\"\n      test_command: \"bash scripts/test-verify-evidence-continuity.sh\"\n    ci:\n      workflow: static-contract-gates.yml\n      job: \"Verify evidence continuity gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n")
+	registry.WriteString("    local:\n      command: \"bash scripts/verify-evidence-continuity.sh\"\n      test_command: \"bash scripts/tests/test-verify-evidence-continuity.sh\"\n    ci:\n      workflow: static-contract-gates.yml\n      job: \"Verify evidence continuity gate\"\n    requirements:\n      - go\n    ci_only_reason: \"\"\n")
 	mustWriteFile(t, filepath.Join(root, "specs", "ci-gates.v1.yaml"), registry.String())
 
 	var workflow strings.Builder

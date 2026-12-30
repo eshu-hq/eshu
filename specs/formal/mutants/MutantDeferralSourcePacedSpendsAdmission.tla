@@ -1,5 +1,5 @@
 ---- MODULE MutantDeferralSourcePacedSpendsAdmission ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #10882).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #10882).
 \* Source-paced deferral increments admission_wait_attempts instead of
 \* source_paced_waits, spending the finite admission budget.
 \* Expected TLC verdict: Action property NonCountingRefundPreserved is violated

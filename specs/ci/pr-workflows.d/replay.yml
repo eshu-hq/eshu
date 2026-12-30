@@ -45,9 +45,9 @@ workflows:
   - specs/generated/replay-coverage-report.json
   - docs/public/reference/generated/replay-coverage.md
   - scripts/verify-replay-coverage-gate.sh
-  - scripts/test-verify-replay-coverage-gate.sh
+  - scripts/tests/test-verify-replay-coverage-gate.sh
   - scripts/lib/go-test-run-guard.sh
-  - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh
+  - scripts/tests/test-verify-replay-coverage-gate-fake-go.sh
   - scripts/go-test-run-guard.sh
   - scripts/lib/ci-gates-resolved-fixtures.sh
   - scripts/ci/install-apt-packages.sh
@@ -65,9 +65,9 @@ workflows:
   - testdata/cassettes/replayoffline/**
   - testdata/cassettes/replaydelta/**
   - scripts/verify-replay-tier.sh
-  - scripts/test-verify-replay-tier.sh
+  - scripts/tests/test-verify-replay-tier.sh
   - scripts/lib/replay_tier_*
-  - scripts/test-replay-tier-*.py
+  - scripts/tests/test-replay-tier-*.py
   - scripts/lib/verify-live-tests-ledger.py
   - specs/live-tests.v1.yaml
   - specs/ci/live-tests.d/**

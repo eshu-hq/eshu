@@ -378,7 +378,7 @@ ifa_live_gate_common_seams=(
 	'scripts/lib/ifa_family_*.sh|scripts/lib/ifa_family_fixtures.sh'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_repo_dependency_live.sh'
 	'scripts/lib/ifa_fault_injection_repo_dependency_cells.sh|scripts/lib/ifa_fault_injection_repo_dependency_cells.sh'
-	'scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh|scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh'
+	'scripts/tests/test-ifa-fault-injection-repo-dependency-cases.sh|scripts/tests/test-ifa-fault-injection-repo-dependency-cases.sh'
 	'testdata/cassettes/repodependency/**|testdata/cassettes/repodependency/ifa-repo-dependency-family.json'
 	'go/tools/internal/ifa/testdata/repodependency/**|go/tools/internal/ifa/testdata/repodependency/ifa-repo-dependency-family-expected-edges.json'
 	# kubernetes_namespace_environment + iam_instance_profile_role (#6228, #6309):

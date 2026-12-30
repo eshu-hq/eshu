@@ -15,7 +15,7 @@
 # definitions it runs the whole gate and calls `exit`, so nothing that sources
 # it survives to assert anything. Splitting the mapping into its own
 # sourced-only file is what lets
-# scripts/lib/test-pre-pr-fixture-consumers.sh call fixture_consumer_dirs
+# scripts/tests/test-pre-pr-fixture-consumers.sh call fixture_consumer_dirs
 # directly, against a throwaway repository, and assert what it actually
 # emits -- a check that survives a refactor of the branches a text match
 # cannot see through.

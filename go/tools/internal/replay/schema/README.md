@@ -62,7 +62,7 @@ organisation identifiers against a fail-closed allowlist; see
 [Cassette Replay](../../../../docs/internal/gates/cassette-replay.md)),
 then wraps the focused `go test` that drives `ValidateCassetteBytes` across
 `testdata/cassettes/*/*.json`, plus the structural and unknown-field negative
-cases. Its test mirror is `scripts/test-verify-cassette-author.sh`.
+cases. Its test mirror is `scripts/tests/test-verify-cassette-author.sh`.
 
 ## Relationship to the loader
 

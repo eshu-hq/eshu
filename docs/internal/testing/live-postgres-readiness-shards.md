@@ -86,7 +86,7 @@ priced above the budget cannot be split and fails the gate.
 
 ## Gates
 
-`python3 scripts/test-live-postgres-readiness-shards.py` runs in the hermetic
+`python3 scripts/tests/test-live-postgres-readiness-shards.py` runs in the hermetic
 job. The budget, drift, seeded-overflow, and appended-tail cases
 (`scripts/lib/live_postgres_readiness_weights_budget_cases.py`) load the
 model the way the workflow's `matrix` step does: the committed default path,

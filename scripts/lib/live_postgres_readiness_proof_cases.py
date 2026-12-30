@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check every enrolled readiness proof by name in one process.
 
-The hermetic self-test (scripts/lib/test-run-live-postgres-readiness-proofs.sh)
+The hermetic self-test (scripts/tests/test-run-live-postgres-readiness-proofs.sh)
 feeds one tab-separated record per enrolled proof on stdin: the proof's Go
 package path, its test name, and the path of that package's all-pass go test
 JSON event file.

@@ -18,7 +18,7 @@ on:
       - 'scripts/lib/live_tests_legacy_policy.py'
       - 'scripts/lib/live_tests_proof_dsn.py'
       - 'scripts/lib/live_tests_proof_enum.py'
-      - 'scripts/test-delta-union-scheduled.py'
+      - 'scripts/tests/test-delta-union-scheduled.py'
       - 'scripts/lib/reducer_contention_events.py'
       - 'scripts/lib/verify-live-tests-ledger.py'
       - 'scripts/verify-live-tests-ledger.sh'
@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
       - name: Verify delta union contract
         run: |
-          python3 scripts/test-delta-union-scheduled.py
+          python3 scripts/tests/test-delta-union-scheduled.py
           python3 scripts/lib/delta_union_scheduled.py
           bash scripts/verify-live-tests-ledger.sh
       - name: Set up Go

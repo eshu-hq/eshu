@@ -71,6 +71,6 @@ Output is aggregate-only: counts, states, and terminal queue depth. The script
 never prints targets, tokens, account/tenant IDs, registry hosts, repository
 names, raw provider locators, or machine-specific paths. It requires no operator
 secrets. The deterministic unit test
-`scripts/test-verify-local-public-collector-proof.sh` enforces that the claim
+`scripts/tests/test-verify-local-public-collector-proof.sh` enforces that the claim
 instances configure only the public sources above and never wire NVD
 credentials.

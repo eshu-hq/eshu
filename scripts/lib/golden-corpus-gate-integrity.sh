@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # golden-corpus-gate-integrity.sh — staged-fixture pin proof and required-tool
 # preflight shared by the live B-7 gate (scripts/verify-golden-corpus-gate.sh)
-# and its Docker-free self-test (scripts/test-verify-golden-corpus-gate.sh, via
+# and its Docker-free self-test (scripts/tests/test-verify-golden-corpus-gate.sh, via
 # golden-corpus-gate-integrity-cases.sh and golden-corpus-stage-cases.sh).
 #
 # Both proofs exist for the same reason (#6401): a defect the gate silently
@@ -115,7 +115,7 @@ golden_corpus_assert_staged_pin() {
 		printf 'golden-corpus-gate-integrity:     the only way a config knob reaches a fixture commit now.\n'
 		printf 'golden-corpus-gate-integrity:     Chasing your environment before ruling this out wastes the\n'
 		printf 'golden-corpus-gate-integrity:     time this message exists to save.\n'
-		printf 'golden-corpus-gate-integrity:     run: bash scripts/test-verify-golden-corpus-gate.sh\n'
+		printf 'golden-corpus-gate-integrity:     run: bash scripts/tests/test-verify-golden-corpus-gate.sh\n'
 		printf 'golden-corpus-gate-integrity:          (its bare-git source check names the offending line)\n'
 		printf 'golden-corpus-gate-integrity:  4. an intentional change to the fixture'"'"'s tracked content, which\n'
 		printf 'golden-corpus-gate-integrity:     needs the cassette pin updated rather than 1-3 chased. The pin\n'

@@ -48,7 +48,7 @@ only sanitized aggregate handles.
 Validate the repository contract and verifier tests:
 
 ```bash
-bash scripts/test-verify-scale-benchmark-artifact.sh
+bash scripts/tests/test-verify-scale-benchmark-artifact.sh
 bash scripts/verify-scale-benchmark-artifact.sh
 ```
 

@@ -4,7 +4,7 @@
 # Sourced, never executed. Provides acquire_live_gate_lock and
 # release_live_gate_lock plus the lock_path/lock_payload globals the caller's
 # cleanup trap reads. It lives in its own chunk so the real implementation is
-# sourceable by scripts/test-verify-golden-corpus-gate.sh -- a test that
+# sourceable by scripts/tests/test-verify-golden-corpus-gate.sh -- a test that
 # re-implements or text-extracts the lock proves nothing about the lock.
 #
 # The caller is expected to define die(); this fallback keeps the lib usable

@@ -164,8 +164,8 @@ by the `Product Contract Gates` job in `static-contract-gates.yml` (locally
 through the registry-selected `make pre-pr` / `make pre-push` floor). It uses
 `internal/env/registry` and a real built
 Eshu CLI rather than copied allowlists. The companion mutation harness is
-`test-verify-docs-cli-env-refs.sh`, whose piped and chained command-segment
-cases live in `lib/test-verify-docs-cli-env-refs-segment-cases.sh`. Known legacy
+`tests/test-verify-docs-cli-env-refs.sh`, whose piped and chained command-segment
+cases live in `tests/test-verify-docs-cli-env-refs-segment-cases.sh`. Known legacy
 environment debt is grouped by page in `docs-cli-env-refs-baseline.txt`, and the
 gate also reports and asserts how many command segments it attributed and how
 many `eshu` lines it declined to parse, so a scanner that stopped reading shell

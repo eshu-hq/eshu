@@ -95,8 +95,8 @@ run_common_step() {
 }
 
 step_contract_layer() { (cd "${go_dir}/tools" && go test ./internal/ifa/... ./cmd/ifa -count=1); }
-step_determinism_mirror() { bash "${repo_root}/scripts/test-verify-ifa-determinism.sh"; }
-step_deadletter_mirror() { bash "${repo_root}/scripts/test-verify-ifa-dead-letter-matrix.sh"; }
+step_determinism_mirror() { bash "${repo_root}/scripts/tests/test-verify-ifa-determinism.sh"; }
+step_deadletter_mirror() { bash "${repo_root}/scripts/tests/test-verify-ifa-dead-letter-matrix.sh"; }
 # step_coverage runs `ifa coverage` in its default advisory mode, without the
 # `-blocking` flag, on purpose: an uncovered surface is the expected P2+
 # backfill worklist (specs/ifa-coverage-manifest.v1.yaml's header), not a

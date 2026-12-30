@@ -53,5 +53,5 @@ by `go vet -vettool=...`; diagnostics come straight from the underlying
 ## Related docs
 
 - `scripts/verify-tagged-builds.sh`
-- `scripts/test-verify-tagged-builds.sh`
+- `scripts/tests/test-verify-tagged-builds.sh`
 - `docs/internal/testing/proof-notes.md`

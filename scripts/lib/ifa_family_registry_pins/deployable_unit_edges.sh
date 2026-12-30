@@ -2,7 +2,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # consumed by test-ifa-family-registry-derived-pins-cases.sh after sourcing this file
 # deployable_unit_edges hand-derived pin (#6147 PR-0 family registry).
-# Sourced by scripts/lib/test-ifa-family-registry-derived-pins-cases.sh,
+# Sourced by scripts/tests/test-ifa-family-registry-derived-pins-cases.sh,
 # which owns the hand-authored-literal rule, the totality diff, and the
 # comparison against scripts/lib/ifa_family_registry.sh -- read that file's
 # header before touching this one. Every value below is HAND-TYPED literal
@@ -42,7 +42,7 @@ IFA_FAMILY_PIN_WAIT_KEY="deployable_unit_correlation"
 # own header states drive_deployable_unit_cassette is called only by this
 # family's three dedicated cells, "never unconditionally by every cell", and
 # on the determinism gate ifa_family_fixtures.sh:56-63 / the standalone-cell
-# ordering guard in scripts/lib/test-ifa-determinism-family-cases.sh:91-99
+# ordering guard in scripts/tests/test-ifa-determinism-family-cases.sh:91-99
 # both independently confirm it runs in its own cell after the N-loop
 # closes, not inside it (a bootstrap-index maintenance pass this family
 # alone needs) => shared_cell=0. cell_kind: blocker_kind=table_lock:

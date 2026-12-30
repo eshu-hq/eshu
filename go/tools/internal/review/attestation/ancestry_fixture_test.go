@@ -81,7 +81,7 @@ func (f fixtureTable) StartTime(pid int) (string, error) {
 }
 
 // TestClassifyMatchesTheAncestryFixtures runs the table the shell fallback
-// also runs (scripts/test-review-attest-fallback.sh). The two walks must agree
+// also runs (scripts/tests/test-review-attest-fallback.sh). The two walks must agree
 // on every row.
 func TestClassifyMatchesTheAncestryFixtures(t *testing.T) {
 	t.Parallel()

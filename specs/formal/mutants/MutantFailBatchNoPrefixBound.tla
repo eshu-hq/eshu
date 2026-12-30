@@ -1,5 +1,5 @@
 ---- MODULE MutantFailBatchNoPrefixBound ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #11297).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #11297).
 \* Pre-#11297 bug: wide blocking set is inserted unbounded and SQLSTATE 54000
 \* aborts FailBatch fatally.
 \* Expected TLC verdict: Invariant NoFatal54000 is violated

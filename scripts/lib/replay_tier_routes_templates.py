@@ -114,7 +114,7 @@ jobs:
       - name: Pre-warm Go modules
         run: scripts/ci/go-mod-download-retry.sh
       - name: Verify replay tier contract
-        run: bash scripts/test-verify-replay-tier.sh
+        run: bash scripts/tests/test-verify-replay-tier.sh
       - name: Run offline replay tier against real Neo4j
         run: bash scripts/verify-replay-tier.sh
 """.strip("\n").splitlines()
@@ -130,7 +130,7 @@ REGISTRY_GATE_CONTROL_LINES = """
     triggers:
     local:
       command: "bash scripts/verify-replay-tier.sh"
-      test_command: "bash scripts/test-verify-replay-tier.sh"
+      test_command: "bash scripts/tests/test-verify-replay-tier.sh"
     ci:
       workflow: replay.yml
       job: "Offline replay tier vs real Neo4j"

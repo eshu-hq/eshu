@@ -239,7 +239,7 @@ section == "ci" && /^      job: / && have_record {
 # the item rule is caught, while removing the `in_check_names = 0` from either
 # reset_record() or the 4-space-key rule changes no output at all -- the latter
 # because `section = ""` on that same rule already disarms the item rule. Both
-# are belt-and-braces. The guard case in scripts/test-generate-ci-gates-doc.sh
+# are belt-and-braces. The guard case in scripts/tests/test-generate-ci-gates-doc.sh
 # pins the item-rule guard and the cross-gate behaviour, and does not pretend to
 # cover the two redundant assignments.
 section == "ci" && /^      check_names:/ && have_record {

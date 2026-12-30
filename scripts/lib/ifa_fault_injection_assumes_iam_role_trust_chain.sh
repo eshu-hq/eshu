@@ -6,7 +6,7 @@
 # repo's 500-line cap; sourced by
 # scripts/lib/ifa_fault_injection_sources.sh right after that file, and
 # driven under stubs by
-# scripts/lib/test-ifa-fault-injection-assumes-iam-role-cases.sh.
+# scripts/tests/test-ifa-fault-injection-assumes-iam-role-cases.sh.
 #
 # The stage function runs a trust-chain-scoped reducer and then STOPS it
 # with SIGTERM. Its read-model wait

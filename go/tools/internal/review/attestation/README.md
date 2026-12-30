@@ -96,7 +96,7 @@ refused with the build error; an unreadable process table is refused and logged.
 The shell walk and `classify.go` read the
 same list (`agent-executables.txt`, embedded here) and are checked against one
 fixture table (`testdata/ancestry-fixtures.tsv`) by a Go test and by
-`scripts/test-review-attest-fallback.sh`. Its log lines carry only `LogEntry`
+`scripts/tests/test-review-attest-fallback.sh`. Its log lines carry only `LogEntry`
 fields, with `signal` set to `shell-fallback:no-agent-ancestor`,
 `shell-fallback:ancestor:<name>`, `shell-fallback:forced-agent` or
 `shell-fallback:process-table-error`.

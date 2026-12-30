@@ -87,44 +87,44 @@ jobs:
         run: bash scripts/verify-live-postgres-readiness-drift.sh
 
       - name: Test the readiness drift verifier
-        run: bash scripts/test-verify-live-postgres-readiness-drift.sh
+        run: bash scripts/tests/test-verify-live-postgres-readiness-drift.sh
 
       - name: Test the readiness generator and helpers
         run: |
-          bash scripts/test-generate-live-postgres-readiness.sh
-          python3 scripts/test-live-postgres-readiness-child-env.py
-          python3 scripts/test-live-postgres-readiness-gen-fragments.py
-          python3 scripts/test-live-postgres-readiness-gen-render.py
-          python3 scripts/test-live-postgres-readiness-gen-scan.py
+          bash scripts/tests/test-generate-live-postgres-readiness.sh
+          python3 scripts/tests/test-live-postgres-readiness-child-env.py
+          python3 scripts/tests/test-live-postgres-readiness-gen-fragments.py
+          python3 scripts/tests/test-live-postgres-readiness-gen-render.py
+          python3 scripts/tests/test-live-postgres-readiness-gen-scan.py
 
       # #12109: the readiness workflow runs only on a schedule or a manual
       # dispatch, so these checkout wiring tests need a pull-request mirror.
       - name: Test the readiness hermetic checkout wiring
-        run: python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest
+        run: python3 scripts/tests/test-live-postgres-readiness-shards.py -k WorkflowWiringTest
 
       - name: Test the ledger validator
-        run: bash scripts/test-verify-live-tests-ledger.sh
+        run: bash scripts/tests/suites/test-verify-live-tests-ledger.sh
 
       - name: Test the live-backend runner
         env:
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
         run: |
-          bash scripts/test-run-live-backend-tests.sh
-          python3 scripts/test-live-backend-shards.py
-          python3 scripts/test-live-backend-lifecycle.py
-          python3 scripts/test-live-backend-workflow.py
-          python3 scripts/test-postgres-scheduled-contract.py
-          python3 scripts/test-postgres-scheduled-workflow.py
-          python3 scripts/test-postgres-scheduled-preambles.py
-          python3 scripts/test-postgres-scheduled-runner.py
-          python3 scripts/test-postgres-scheduled-fragments.py
-          python3 scripts/test-postgres-scheduled-ledger-policy.py
-          python3 scripts/test-ifa-scheduled-events.py
-          python3 scripts/test-ifa-scheduled-manifest.py
-          python3 scripts/test-ifa-scheduled-bundle.py
-          python3 scripts/test-ifa-scheduled-ledger-policy.py
-          python3 scripts/test-delta-union-scheduled.py
-          bash scripts/test-remote-e2e-hosted-compose-render.sh
+          bash scripts/tests/suites/test-run-live-backend-tests.sh
+          python3 scripts/tests/test-live-backend-shards.py
+          python3 scripts/tests/test-live-backend-lifecycle.py
+          python3 scripts/tests/test-live-backend-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-contract.py
+          python3 scripts/tests/test-postgres-scheduled-workflow.py
+          python3 scripts/tests/test-postgres-scheduled-preambles.py
+          python3 scripts/tests/test-postgres-scheduled-runner.py
+          python3 scripts/tests/test-postgres-scheduled-fragments.py
+          python3 scripts/tests/test-postgres-scheduled-ledger-policy.py
+          python3 scripts/tests/test-ifa-scheduled-events.py
+          python3 scripts/tests/test-ifa-scheduled-manifest.py
+          python3 scripts/tests/test-ifa-scheduled-bundle.py
+          python3 scripts/tests/test-ifa-scheduled-ledger-policy.py
+          python3 scripts/tests/test-delta-union-scheduled.py
+          bash scripts/tests/test-remote-e2e-hosted-compose-render.sh
 
   live-backend-shards:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend-shards') }}

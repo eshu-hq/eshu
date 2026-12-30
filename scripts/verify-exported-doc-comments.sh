@@ -22,7 +22,7 @@
 # no missing-comment check from it; doc-comment-lint still checks their
 # placeholders.
 #
-# Test seams (scripts/test-exported-doc-comments.sh): ESHU_EXPORTED_DOCS_REPO_ROOT
+# Test seams (scripts/tests/test-exported-doc-comments.sh): ESHU_EXPORTED_DOCS_REPO_ROOT
 # is the git repository to check (default: this script's repository) and
 # GOLANGCI_LINT the binary. The config and the placeholder tool always come
 # from this script's own repository.

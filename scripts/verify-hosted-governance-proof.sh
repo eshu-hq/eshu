@@ -65,13 +65,13 @@ if [[ "${list_only}" == "true" ]]; then
 	print_step "scoped-token MCP governance parity" \
 		"go_test_run_guard 7 '${mcp_pattern}' -- ./internal/query/toolcatalog -count=1"
 	print_step "hosted governance retention-state proof self-test" \
-		"scripts/test-verify-hosted-governance-retention-proof.sh"
+		"scripts/tests/test-verify-hosted-governance-retention-proof.sh"
 	print_step "hosted auth audit and revocation proof self-test" \
-		"scripts/test-verify-hosted-auth-audit-proof.sh"
+		"scripts/tests/test-verify-hosted-auth-audit-proof.sh"
 	print_step "two-team scoped cross-scope denial proof verifier self-test" \
-		"scripts/test-verify-two-team-governance-proof.sh"
+		"scripts/tests/test-verify-two-team-governance-proof.sh"
 	print_step "live K8s two-team scoped cross-scope denial proof verifier self-test" \
-		"scripts/test-verify-k8s-two-team-governance-proof.sh"
+		"scripts/tests/test-verify-k8s-two-team-governance-proof.sh"
 	print_step "hosted security posture verifier self-test" \
 		'"${ESHU_DEPLOY_CHECKOUT}/scripts/test-verify-hosted-security-posture.sh"'
 	print_step "hosted security posture Helm render proof" \
@@ -116,13 +116,13 @@ run_step() {
 run_step "hosted security posture verifier self-test" \
 	bash "${deploy_proofs_root}/scripts/test-verify-hosted-security-posture.sh"
 run_step "hosted governance retention-state proof self-test" \
-	bash "${repo_root}/scripts/test-verify-hosted-governance-retention-proof.sh"
+	bash "${repo_root}/scripts/tests/test-verify-hosted-governance-retention-proof.sh"
 run_step "hosted auth audit and revocation proof self-test" \
-	bash "${repo_root}/scripts/test-verify-hosted-auth-audit-proof.sh"
+	bash "${repo_root}/scripts/tests/test-verify-hosted-auth-audit-proof.sh"
 run_step "two-team scoped cross-scope denial proof verifier self-test" \
-	bash "${repo_root}/scripts/test-verify-two-team-governance-proof.sh"
+	bash "${repo_root}/scripts/tests/test-verify-two-team-governance-proof.sh"
 run_step "live K8s two-team scoped cross-scope denial proof verifier self-test" \
-	bash "${repo_root}/scripts/test-verify-k8s-two-team-governance-proof.sh"
+	bash "${repo_root}/scripts/tests/test-verify-k8s-two-team-governance-proof.sh"
 run_step "hosted security posture Helm render proof" \
 	bash "${deploy_proofs_root}/scripts/verify-hosted-security-posture.sh"
 run_step "hosted NetworkPolicy egress verifier self-test" \

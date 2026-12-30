@@ -2,7 +2,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 """Unit tests for agents_audit.exceptions path handling.
 
-Run by scripts/test-audit-agents-invariants.py (move_cases) so the
+Run by scripts/tests/test-audit-agents-invariants.py (move_cases) so the
 registered suite stays the single entry point.
 """
 

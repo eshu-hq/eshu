@@ -1,5 +1,5 @@
 ---- MODULE MutantTraceSQLDriftReducer ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12387).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12387).
 \* Simulates reducer SQL drift: holder writes drop the
 \* last_attempt_at = $token fence, and the trace records the stale Ack
 \* the drifted SQL accepted. Trace validation must catch it through

@@ -305,7 +305,7 @@ jobs:
           bash scripts/ci/build-reproducibility-image.sh /tmp/out1 "${{ steps.epoch.outputs.epoch }}"
       - name: Self-test the runtime image tool verifier
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-verify-runtime-image-tools.sh
+        run: bash scripts/tests/test-verify-runtime-image-tools.sh
       - name: Verify runtime image ships required tools
         if: ${{ env.LANE_APPLIES == 'true' }}
         # #7762: git execs ssh for ESHU_GIT_AUTH_METHOD=ssh and the
@@ -389,7 +389,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Test publisher safety contract
-        run: bash scripts/dev/test-publish-ci-image-mirrors.sh
+        run: bash scripts/tests/test-publish-ci-image-mirrors.sh
       - name: Log in to GHCR
         uses: docker/login-action@v4
         with:
@@ -420,7 +420,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Test publisher safety contract
-        run: bash scripts/dev/test-publish-ci-image-mirrors.sh
+        run: bash scripts/tests/test-publish-ci-image-mirrors.sh
       - name: Verify anonymous digests
         env:
           CRANE_BIN: ${{ runner.temp }}/crane

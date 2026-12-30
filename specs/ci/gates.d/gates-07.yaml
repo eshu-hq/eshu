@@ -23,10 +23,10 @@ gates:
       - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/lib/gosec-json-to-sarif.py"
-      - "scripts/test-gosec-json-to-sarif.py"
-      - "scripts/test-precommit-go-gosec.sh"
-      - "scripts/test-precommit-go-nested-module.sh"
-      - "scripts/test-precommit-go-plugins.sh"
+      - "scripts/tests/test-gosec-json-to-sarif.py"
+      - "scripts/tests/test-precommit-go-gosec.sh"
+      - "scripts/tests/test-precommit-go-nested-module.sh"
+      - "scripts/tests/test-precommit-go-plugins.sh"
     self_test_triggers:
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/go-toolchain.sh"
@@ -35,10 +35,10 @@ gates:
       - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
       - "scripts/lib/gosec-json-to-sarif.py"
-      - "scripts/test-gosec-json-to-sarif.py"
-      - "scripts/test-precommit-go-gosec.sh"
-      - "scripts/test-precommit-go-nested-module.sh"
-      - "scripts/test-precommit-go-plugins.sh"
+      - "scripts/tests/test-gosec-json-to-sarif.py"
+      - "scripts/tests/test-precommit-go-gosec.sh"
+      - "scripts/tests/test-precommit-go-nested-module.sh"
+      - "scripts/tests/test-precommit-go-plugins.sh"
       - ".github/workflows/security-scan.yml"
     # The gosec-changed mode derives its own package list from the merge-base
     # diff (plus staged and unstaged work), falls back to the whole module when
@@ -52,7 +52,7 @@ gates:
     local:
       command: "bash scripts/dev/precommit-go.sh gosec-changed"
       pre_push: floor
-      test_command: "bash scripts/test-precommit-go-gosec.sh && bash scripts/test-precommit-go-nested-module.sh && bash scripts/test-precommit-go-plugins.sh"
+      test_command: "bash scripts/tests/test-precommit-go-gosec.sh && bash scripts/tests/test-precommit-go-nested-module.sh && bash scripts/tests/test-precommit-go-plugins.sh"
     ci:
       workflow: security-scan.yml
       job: "gosec (Go static analysis)"
@@ -80,11 +80,11 @@ gates:
       - "scripts/lib/precommit-go-gosec.sh"
       - "scripts/lib/precommit-go-govulncheck.sh"
       - "scripts/lib/precommit-go-plugins.sh"
-      - "scripts/test-precommit-go-toolchain-isolation.sh"
+      - "scripts/tests/test-precommit-go-toolchain-isolation.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/ci/go-install-retry.sh"
       - "scripts/ci/govulncheck-replace-recheck.sh"
-      - "scripts/test-govulncheck-replace-recheck.sh"
+      - "scripts/tests/test-govulncheck-replace-recheck.sh"
     local:
       command: "bash scripts/dev/precommit-go.sh govulncheck"
       # Self-test mirror: precommit-go.sh installs its scanners from the repo
@@ -94,7 +94,7 @@ gates:
       # `go`), so it needs no network and no real toolchain.
       # The replaced-module re-check (#10212) has its own planted RED/GREEN
       # cases, run against stub go and govulncheck binaries.
-      test_command: "bash scripts/test-precommit-go-toolchain-isolation.sh && bash scripts/test-govulncheck-replace-recheck.sh"
+      test_command: "bash scripts/tests/test-precommit-go-toolchain-isolation.sh && bash scripts/tests/test-govulncheck-replace-recheck.sh"
     ci:
       workflow: security-scan.yml
       job: "govulncheck (Go vulnerability database)"
@@ -158,16 +158,16 @@ gates:
     triggers:
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "scripts/verify-golden-corpus-gate.sh"
-      - "scripts/test-verify-golden-corpus-gate.sh"
+      - "scripts/tests/test-verify-golden-corpus-gate.sh"
       - "scripts/lib/golden-corpus-*.sh"
       - "scripts/lib/golden_corpus_identity.py"
-      - "scripts/test-golden-corpus-identity.py"
+      - "scripts/tests/test-golden-corpus-identity.py"
       - "scripts/lib/verify-live-tests-ledger.py"
       - "scripts/lib/live_tests_registry.py"
       - "scripts/verify-live-tests-ledger.sh"
       - "specs/live-tests.v1.yaml"
       - "specs/ci/live-tests.d/**"
-      - "scripts/lib/test-golden-corpus-*.sh"
+      - "scripts/tests/test-golden-corpus-*.sh"
       - "scripts/lib/live-gate-lock.sh"
       - "tests/fixtures/ecosystems/**"
       - "go/tools/cmd/golden-corpus-gate/**"

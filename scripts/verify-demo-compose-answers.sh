@@ -42,7 +42,7 @@ die() {
 }
 
 # Keep the MCP answer parser's resource-only contract in the demo proof path.
-python3 "${repo_root}/scripts/test-verify-demo-compose-answers-call-mcp-tool.py"
+python3 "${repo_root}/scripts/tests/test-verify-demo-compose-answers-call-mcp-tool.py"
 
 torn_down=0
 teardown() {

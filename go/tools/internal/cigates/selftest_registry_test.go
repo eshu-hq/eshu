@@ -21,7 +21,7 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 
 	cases := map[string][]string{
 		"go-file-cap": {
-			"scripts/lib/test-precommit-go-filecap-cases.sh",
+			"scripts/tests/test-precommit-go-filecap-cases.sh",
 		},
 		"license-header": {
 			"scripts/add-license-header.sh",
@@ -35,7 +35,7 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"go/internal/reducer/workload/cross/repo/evidence_type.go",
 		},
 		"scale-corpus-suite": {
-			"scripts/lib/test-verify-scale-corpus-suite-missing-pathological.yaml",
+			"scripts/tests/test-verify-scale-corpus-suite-missing-pathological.yaml",
 		},
 		"ci-gate-registry": {
 			"AGENTS.md",
@@ -48,7 +48,7 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"docs/internal/gates/registry.md",
 			"scripts/dev/precommit-go.sh",
 			"scripts/lib/pre-pr-fixture-consumers.sh",
-			"scripts/lib/test-pre-pr-fixture-consumers.sh",
+			"scripts/tests/test-pre-pr-fixture-consumers.sh",
 			"specs/product-claims.v1.yaml",
 			"tests/run_tests.sh",
 		},
@@ -58,33 +58,33 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 		"docs-build-changed": {
 			"docs/public/index.md",
 			"scripts/verify-docs-build-changed.sh",
-			"scripts/test-verify-docs-build-changed.sh",
-			"scripts/lib/test-verify-docs-build-changed-fake-uv.sh",
+			"scripts/tests/test-verify-docs-build-changed.sh",
+			"scripts/tests/test-verify-docs-build-changed-fake-uv.sh",
 			"scripts/lib/context-stories-markdown-visible.awk",
-			"scripts/test-context-stories-doc-split.sh",
-			"scripts/test-context-stories-markdown-visible.sh",
+			"scripts/tests/test-context-stories-doc-split.sh",
+			"scripts/tests/test-context-stories-markdown-visible.sh",
 		},
 		"filename-stutter": {
 			"scripts/verify-filename-stutter.sh",
-			"scripts/test-verify-filename-stutter.sh",
+			"scripts/tests/test-verify-filename-stutter.sh",
 		},
 		"fips-md5-sql-sweep": {
 			"go/internal/storage/postgres/md5_sql_sweep_test.go",
 		},
 		"no-ephemeral-docs": {
 			"scripts/verify-no-ephemeral-docs.sh",
-			"scripts/test-verify-no-ephemeral-docs.sh",
+			"scripts/tests/test-verify-no-ephemeral-docs.sh",
 			"scripts/lib/gate-diff-base.sh",
 		},
 		"perf-evidence": {
 			"scripts/verify-performance-evidence.sh",
-			"scripts/test-verify-performance-evidence.sh",
+			"scripts/tests/test-verify-performance-evidence.sh",
 			"scripts/lib/gate-diff-base.sh",
 		},
 		"payload-usage-manifest": {
 			"go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go",
 			"scripts/verify-payload-usage-manifest.sh",
-			"scripts/test-verify-payload-usage-manifest.sh",
+			"scripts/tests/test-verify-payload-usage-manifest.sh",
 		},
 	}
 	goalHookCases, err := filepath.Glob(filepath.Join(repoRoot, "scripts", "test-goal-*cases*.sh"))

@@ -1,5 +1,5 @@
 # Shared ancestry fixtures. The Go test (ancestry_fixture_test.go) runs them
-# through Classify with a fake ProcessTable; scripts/test-review-attest-fallback.sh
+# through Classify with a fake ProcessTable; scripts/tests/test-review-attest-fallback.sh
 # runs them through the shell walk with a fake ps. Both must agree on every row.
 #
 # Rows are TAB separated:  case NAME | expect human|agent:NAME|error | start PID |

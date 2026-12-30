@@ -29,7 +29,7 @@ bash scripts/verify-docs-contradiction.sh
 Run the mirror tests:
 
 ```bash
-bash scripts/test-verify-docs-contradiction.sh
+bash scripts/tests/test-verify-docs-contradiction.sh
 ```
 
 Turn the same checker into a blocking gate:

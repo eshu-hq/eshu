@@ -1,5 +1,5 @@
 ---- MODULE MutantTraceSQLDriftProjector ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12387).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12387).
 \* Simulates projector SQL drift: holder writes drop the
 \* attempt_count = $attempt fence, and the trace records the stale
 \* Ack the drifted SQL accepted (activating the generation from a

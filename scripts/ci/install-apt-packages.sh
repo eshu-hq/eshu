@@ -160,7 +160,7 @@ download_ripgrep_via_gh() {
 # ceiling; --speed-limit/--speed-time aborts a stall faster, without
 # punishing a slow-but-progressing link. Both are load-bearing: dropping
 # either re-opens the hang. See test_download_bounds_transfer_not_just_connect
-# in scripts/test-ci-install-apt-packages.sh, which asserts this curl
+# in scripts/tests/test-ci-install-apt-packages.sh, which asserts this curl
 # invocation still carries both.
 download_ripgrep_archive() {
   local url="$1" dest="$2"

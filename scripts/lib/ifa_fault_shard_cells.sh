@@ -301,7 +301,7 @@ IFA_FAULT_ALL_CELLS=(
 # there are three groups, immediately below, and no function by that name exists
 # anywhere in the repo. What DOES check these groups is
 # run_ifa_fault_injection_atomic_group_ordering_cases in
-# scripts/lib/test-ifa-fault-injection-shard-cases.sh, which asserts each
+# scripts/tests/test-ifa-fault-injection-shard-cases.sh, which asserts each
 # group's baseline dispatches before its other members.
 #
 # One entry per line: the two used to share a physical line separated by a tab,

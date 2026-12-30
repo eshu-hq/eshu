@@ -38,10 +38,10 @@
 # ifa_grants_secret_read_assert); the cassette and expected-edge
 # variables come from scripts/lib/ifa_family_fixtures.sh.
 #
-# scripts/lib/test-ifa-fault-injection-grants-secret-read-cases.sh
+# scripts/tests/test-ifa-fault-injection-grants-secret-read-cases.sh
 # sources this file and the split trust-chain wait lib, and drives
 # ifa_grants_secret_read_wait_for_read_models and the succeeded wait
-# under stubs, and scripts/test-verify-ifa-fault-injection.sh runs that
+# under stubs, and scripts/tests/test-verify-ifa-fault-injection.sh runs that
 # module -- so editing any fail-closed behavior will fail `make pre-pr`.
 #
 # grants_secret_read is SINGLE-STAGE-DIRECT at the graph: the projection

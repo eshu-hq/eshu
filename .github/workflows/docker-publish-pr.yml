@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
       - name: Self-test the apk floor verifier
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-verify-apk-floors.sh
+        run: bash scripts/tests/test-verify-apk-floors.sh
       - name: Verify apk floors against the Alpine repository
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: bash scripts/verify-apk-floors.sh
@@ -100,10 +100,10 @@ jobs:
         run: GOBIN="${RUNNER_TEMP}" scripts/ci/go-install-retry.sh github.com/google/go-containerregistry/cmd/crane@v0.20.6
       - name: Self-test the scanner digest pin verifier
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-verify-scanner-digest-pins.sh
+        run: bash scripts/tests/test-verify-scanner-digest-pins.sh
       - name: Self-test the scanner freshness signal
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-check-scanner-freshness.sh
+        run: bash scripts/tests/test-check-scanner-freshness.sh
       - name: Verify scanner digest pins against GHCR
         if: ${{ env.LANE_APPLIES == 'true' }}
         env:
@@ -203,7 +203,7 @@ jobs:
           bash scripts/ci/build-reproducibility-image.sh /tmp/out1 "${{ steps.epoch.outputs.epoch }}"
       - name: Self-test the runtime image tool verifier
         if: ${{ env.LANE_APPLIES == 'true' }}
-        run: bash scripts/test-verify-runtime-image-tools.sh
+        run: bash scripts/tests/test-verify-runtime-image-tools.sh
       - name: Verify runtime image ships required tools
         if: ${{ env.LANE_APPLIES == 'true' }}
         run: bash scripts/verify-runtime-image-tools.sh /tmp/out1

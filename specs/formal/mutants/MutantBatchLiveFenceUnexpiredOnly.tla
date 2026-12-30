@@ -1,5 +1,5 @@
 ---- MODULE MutantBatchLiveFenceUnexpiredOnly ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040, #11916).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040, #11916).
 \* Pre-#11916 bug: live_fence_keys filters claim_until > $1, ignoring expired
 \* unready holders and letting pending siblings pass candidate into 23505.
 \* Expected TLC verdict: Invariant RankOnceEquivalence is violated

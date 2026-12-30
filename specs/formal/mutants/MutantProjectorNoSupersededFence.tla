@@ -1,5 +1,5 @@
 ---- MODULE MutantProjectorNoSupersededFence ----
-\* Seeded mutant for scripts/test-verify-formal-specs.sh (#12040).
+\* Seeded mutant for scripts/tests/test-verify-formal-specs.sh (#12040).
 \* The queue without either #7130 fence: the claim sweep has no
 \* superseded-generation branch and Ack activates a superseded generation.
 \* Either fence alone keeps the properties, so the mutant removes both.

@@ -35,7 +35,7 @@
 # not.
 #
 # TAGGED_BUILDS_REPO_ROOT points the gate at an isolated tree, so
-# scripts/test-verify-tagged-builds.sh drives this exact CLI entry point rather
+# scripts/tests/test-verify-tagged-builds.sh drives this exact CLI entry point rather
 # than a reimplementation of it.
 #
 # LIMITATIONS, both by construction:

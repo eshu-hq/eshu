@@ -3,7 +3,7 @@
 #
 # Parsed-YAML semantic checks for the two CI service image mirror jobs in
 # .github/workflows/docker-publish.yml, used by
-# scripts/dev/test-docker-publish-ci-mirror-mode.sh. Input: exploded .jobs
+# scripts/tests/test-docker-publish-ci-mirror-mode.sh. Input: exploded .jobs
 # object. Output: one error line per violation; empty means all checks pass.
 # Bound to the parsed YAML AST (never a text slice), so a decoy header inside
 # a `name: |` block scalar cannot mask a mutated mirror job (#12576).
@@ -37,7 +37,7 @@ def check_common($job; $obj):
     (if $ti == null then "\($job) safety test step is missing"
      else
        check_unconditional($steps[$ti]; "\($job) publisher safety test"),
-       (if $steps[$ti].run != "bash scripts/dev/test-publish-ci-image-mirrors.sh"
+       (if $steps[$ti].run != "bash scripts/tests/test-publish-ci-image-mirrors.sh"
         then "\($job) does not run its publisher safety test" else empty end),
        (if ($ci != null and $ri != null) and (($ci >= $ti) or ($ri >= $ti))
         then "\($job) installs a tool after its safety test" else empty end)

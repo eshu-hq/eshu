@@ -64,8 +64,8 @@ matrix from 15 cells to 18 and moved both gates onto
 - `go test ./cmd/ifa ./internal/ifa ./internal/reducer ./internal/collector ./internal/storage/cypher -count=1`
   — exit 0 (`cmd/ifa 3.747s`, `ifa 10.936s`, `reducer 7.689s`,
   `collector 52.970s`, `storage/cypher 4.999s`).
-- `bash scripts/test-verify-ifa-determinism.sh` — exit 0.
-- `bash scripts/test-verify-ifa-fault-injection.sh` — exit 0, asserting the
+- `bash scripts/tests/test-verify-ifa-determinism.sh` — exit 0.
+- `bash scripts/tests/test-verify-ifa-fault-injection.sh` — exit 0, asserting the
   18-cell shape.
 - `bash scripts/dev/precommit-go.sh lint-all` — exit 0, 0 issues.
 - `mkdocs build --strict` — exit 0; `git diff --check` — exit 0.

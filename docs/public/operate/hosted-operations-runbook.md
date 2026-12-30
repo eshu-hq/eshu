@@ -11,7 +11,7 @@ Never promote a deployment on green pods alone; require process health, dependen
 
 ## Minimum Hosted Rollout Checklist
 
-1. **Prove Compose shape and live governance:** Render and run remote Compose proof from a private operator environment (`docker compose --env-file "${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example" -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml" config`, `scripts/test-remote-e2e-hosted-compose-render.sh`, `scripts/verify-hosted-governance-remote-compose-proof.sh --runtime`). Record only aggregate evidence (commit, profiles, health, workflow terminal states, queue counts/dead letters, fact counts, backend/schema state).
+1. **Prove Compose shape and live governance:** Render and run remote Compose proof from a private operator environment (`docker compose --env-file "${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example" -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml" config`, `scripts/tests/test-remote-e2e-hosted-compose-render.sh`, `scripts/verify-hosted-governance-remote-compose-proof.sh --runtime`). Record only aggregate evidence (commit, profiles, health, workflow terminal states, queue counts/dead letters, fact counts, backend/schema state).
 2. **Prove API and MCP usability:** Verify `/healthz`, `/readyz`, `/admin/status` (no unexpected retries/failures/dead letters), `/api/v0/index-status`, and one bounded MCP read against the MCP endpoint (not the API endpoint; see [Connect MCP](../mcp/index.md)):
    ```bash
    curl -fsS "$ESHU_SERVICE_URL/healthz"

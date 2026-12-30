@@ -12,21 +12,21 @@ workflows:
   - scripts/verify-go-deadcode.sh
   - scripts/lib/deadcode-proc.sh
   - scripts/lib/deadcode-testutil.sh
-  - scripts/test-verify-go-deadcode.sh
-  - scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh
-  - scripts/test-verify-go-deadcode-signals.sh
-  - scripts/test-verify-go-deadcode-testutil.sh
+  - scripts/tests/test-verify-go-deadcode.sh
+  - scripts/tests/test-verify-go-deadcode-toolsmodule-cases.sh
+  - scripts/tests/test-verify-go-deadcode-signals.sh
+  - scripts/tests/test-verify-go-deadcode-testutil.sh
   - specs/baselines/go-deadcode-baseline.v1.txt
   - scripts/ci/run-go-fuzz.sh
-  - scripts/ci/test-run-go-fuzz.sh
-  - scripts/testdata/run-go-fuzz-ast-census.go
+  - scripts/tests/test-run-go-fuzz.sh
+  - scripts/tests/testdata/run-go-fuzz-ast-census.go
   - scripts/verify-parser-fuzz-coverage.sh
-  - scripts/test-verify-parser-fuzz-coverage.sh
+  - scripts/tests/test-verify-parser-fuzz-coverage.sh
   - scripts/parser-fuzz-baseline.txt
   - scripts/verify-go-mutation.sh
-  - scripts/test-verify-go-mutation.sh
+  - scripts/tests/test-verify-go-mutation.sh
   - scripts/lib/go-mutation-report.sh
-  - scripts/lib/test-verify-go-mutation-shard-cases.sh
+  - scripts/tests/test-verify-go-mutation-shard-cases.sh
   - specs/baselines/go-mutation-baseline.v1.txt
   - scripts/lib/gate-fix-hint.sh
   - scripts/ci/go-mod-download-retry.sh
