@@ -6,9 +6,11 @@ package tfstate
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
+	tfremote "github.com/eshu-hq/eshu/go/internal/tfstate/remote"
 	tfstatebackend "github.com/eshu-hq/eshu/go/internal/tfstate/resolver"
 )
 
@@ -114,7 +116,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			{StateScopeID: "s3", Address: "data.terraform_remote_state.c", BackendKind: "s3", LocatorHash: "h1"},
 		}
 		dst := map[int]tfstatebackend.StateKeyRequest{}
-		if err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, map[string]stateSnapshotScopeContext{}, dst, reads); err != nil {
+		if _, err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, map[string]stateSnapshotScopeContext{}, dst, reads); err != nil {
 			t.Fatalf("appendCorpusKeyFallbackRequests error = %v", err)
 		}
 		if len(db.queries) != 0 || len(dst) != 0 {
@@ -134,7 +136,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			sentinel := errors.New("corpus query boom")
 			db := &fakeExecQueryer{queryResponses: []queueFakeRows{{err: sentinel}}}
 			store := CrossStackStore{DB: db}
-			err := store.appendCorpusKeyFallbackRequests(
+			_, err := store.appendCorpusKeyFallbackRequests(
 				context.Background(), nil, map[string]stateSnapshotScopeContext{},
 				map[int]tfstatebackend.StateKeyRequest{}, []tfstatecloud.RemoteStateReadEvidence{tc.read},
 			)
@@ -160,7 +162,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			{StateScopeID: "", Address: "data.terraform_remote_state.stack_a"},
 			{StateScopeID: "state-scope-1", Address: "data.terraform_remote_state.stack_a"},
 		}
-		err := store.appendCorpusKeyFallbackRequests(
+		_, err := store.appendCorpusKeyFallbackRequests(
 			context.Background(), nil, map[string]stateSnapshotScopeContext{},
 			map[int]tfstatebackend.StateKeyRequest{}, reads,
 		)
@@ -190,7 +192,7 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			"state-scope-cached": {environment: "qa"},
 		}
 		dst := map[int]tfstatebackend.StateKeyRequest{}
-		if err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, scopeContexts, dst, reads); err != nil {
+		if _, err := store.appendCorpusKeyFallbackRequests(context.Background(), nil, scopeContexts, dst, reads); err != nil {
 			t.Fatalf("appendCorpusKeyFallbackRequests error = %v", err)
 		}
 		if len(db.queries) != 1 {
@@ -200,4 +202,162 @@ func TestCrossStackRemoteStateFallbackGuardsAndErrorWrapping(t *testing.T) {
 			t.Fatalf("dst = %#v, want single unknown-env corpus candidate admitted when no peer was dropped", dst)
 		}
 	})
+}
+
+func TestSelectCorpusKeyCandidateAndHelpersMutationGuards(t *testing.T) {
+	t.Parallel()
+
+	t.Run("normalizeCorpusEnvironment distinguishes canonical aliases from custom names", func(t *testing.T) {
+		t.Parallel()
+		if got := normalizeCorpusEnvironment("  "); got != "" {
+			t.Fatalf("empty = %q, want empty", got)
+		}
+		if got := normalizeCorpusEnvironment("Production"); got != "prod" {
+			t.Fatalf("Production = %q, want prod", got)
+		}
+		if got := normalizeCorpusEnvironment("  Custom-Tier  "); got != "custom-tier" {
+			t.Fatalf("Custom-Tier = %q, want custom-tier", got)
+		}
+	})
+
+	t.Run("remoteStateKeyTemplate rejects empty, trailing slash, Go template, and uninterpolated keys", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name string
+			key  string
+			want string
+		}{
+			{name: "empty", key: "   ", want: ""},
+			{name: "trailing_slash", key: "env/${each.key}/", want: ""},
+			{name: "go_template", key: "env/{{env}}/${each.key}.tfstate", want: ""},
+			{name: "no_interpolation", key: "env/static/terraform.tfstate", want: ""},
+			{name: "valid_each_key", key: "env/${each.key}/terraform.tfstate", want: "env/${each.key}/terraform.tfstate"},
+			{name: "valid_count_index", key: "env/${count.index}/terraform.tfstate", want: "env/${count.index}/terraform.tfstate"},
+		}
+		for _, tc := range cases {
+			entry := map[string]any{
+				"remote_state_locator": map[string]any{
+					"key":            tc.key,
+					"key_is_literal": false,
+				},
+			}
+			if got := remoteStateKeyTemplate("s3", entry); got != tc.want {
+				t.Fatalf("%s: remoteStateKeyTemplate() = %q, want %q", tc.name, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("selectCorpusKeyCandidate enforces no-match, filtered unknown env/account, and ConsumerRepoID fallback", func(t *testing.T) {
+		t.Parallel()
+		if _, _, ok := selectCorpusKeyCandidate(nil, "stack_a", stateSnapshotScopeContext{}); ok {
+			t.Fatal("expected ok=false when no corpus candidate matches")
+		}
+
+		// Filtered conflicting env peer must block lone unscoped survivor.
+		envCorpus := []tfremote.TerraformRemoteStateRead{
+			{
+				DataName:     "stack_a",
+				ReaderRepoID: "repo-prod",
+				Request: tfstatebackend.StateKeyRequest{
+					Key:               tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					ReaderEnvironment: "prod",
+				},
+			},
+			{
+				DataName:     "stack_a",
+				ReaderRepoID: "repo-unscoped",
+				Request: tfstatebackend.StateKeyRequest{
+					Key:               tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					ReaderEnvironment: "",
+				},
+			},
+		}
+		if _, _, ok := selectCorpusKeyCandidate(envCorpus, "stack_a", stateSnapshotScopeContext{environment: "qa"}); ok {
+			t.Fatal("expected ok=false when env filter dropped a peer and lone survivor has empty ReaderEnvironment")
+		}
+
+		// Account filtering: drops conflicting account, keeps matching account, blocks lone empty-account survivor.
+		acctCorpus := []tfremote.TerraformRemoteStateRead{
+			{
+				DataName:     "stack_a",
+				ReaderRepoID: "repo-acct-1",
+				Request: tfstatebackend.StateKeyRequest{
+					Key:           tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					ReaderAccount: "111111111111",
+				},
+			},
+			{
+				DataName:     "stack_a",
+				ReaderRepoID: "repo-acct-empty",
+				Request: tfstatebackend.StateKeyRequest{
+					Key:           tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					ReaderAccount: "",
+				},
+			},
+		}
+		if _, _, ok := selectCorpusKeyCandidate(acctCorpus, "stack_a", stateSnapshotScopeContext{account: "222222222222"}); ok {
+			t.Fatal("expected ok=false when account filter dropped a peer and lone survivor has empty ReaderAccount")
+		}
+		acctMatchCorpus := []tfremote.TerraformRemoteStateRead{
+			acctCorpus[0],
+			{
+				DataName:     "stack_a",
+				ReaderRepoID: "",
+				Request: tfstatebackend.StateKeyRequest{
+					Key:            tfstatebackend.BackendStateKey{BackendKind: "s3", StateKey: "stack-a/terraform.tfstate"},
+					ReaderAccount:  "222222222222",
+					ConsumerRepoID: "repo-from-request",
+				},
+			},
+		}
+		req, excluded, ok := selectCorpusKeyCandidate(acctMatchCorpus, "stack_a", stateSnapshotScopeContext{account: "222222222222"})
+		if !ok || req.ConsumerRepoID != "repo-from-request" || excluded != nil {
+			t.Fatalf("account match + ConsumerRepoID fallback = (%#v, %#v, %v), want ConsumerRepoID=repo-from-request, nil, true", req, excluded, ok)
+		}
+		// Empty scope account admits a lone candidate that carries a ReaderAccount.
+		singleAcctReq, _, ok := selectCorpusKeyCandidate(acctCorpus[:1], "stack_a", stateSnapshotScopeContext{account: ""})
+		if !ok || singleAcctReq.ReaderAccount != "111111111111" {
+			t.Fatalf("empty scope account with lone account-scoped candidate = (%#v, %v), want ok=true", singleAcctReq, ok)
+		}
+		// Empty scope account does not filter out candidates with ReaderAccount (conflict across distinct accounts -> fail closed).
+		if _, _, ok := selectCorpusKeyCandidate(acctMatchCorpus, "stack_a", stateSnapshotScopeContext{account: ""}); ok {
+			t.Fatal("expected ok=false when scope account is empty and candidates disagree on ReaderAccount")
+		}
+	})
+}
+
+func BenchmarkSelectCorpusKeyCandidate100x1000(b *testing.B) {
+	corpus := make([]tfremote.TerraformRemoteStateRead, 1000)
+	for i := range corpus {
+		env := "prod"
+		if (i/100)%2 == 0 {
+			env = "qa"
+		}
+		corpus[i] = tfremote.TerraformRemoteStateRead{
+			ReaderRepoID: "repo-" + strconv.Itoa(i),
+			DataName:     "stack_" + strconv.Itoa(i%100),
+			Request: tfstatebackend.StateKeyRequest{
+				Key: tfstatebackend.BackendStateKey{
+					BackendKind: "s3",
+					StateKey:    "stack-" + strconv.Itoa(i%100) + "/terraform.tfstate",
+				},
+				ConsumerRepoID:    "repo-" + strconv.Itoa(i),
+				ReaderEnvironment: env,
+			},
+		}
+	}
+	scCtx := stateSnapshotScopeContext{environment: "qa"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		matched := 0
+		for p := range 100 {
+			if _, _, ok := selectCorpusKeyCandidate(corpus, "stack_"+strconv.Itoa(p), scCtx); ok {
+				matched++
+			}
+		}
+		if matched != 100 {
+			b.Fatalf("matched = %d, want 100", matched)
+		}
+	}
 }

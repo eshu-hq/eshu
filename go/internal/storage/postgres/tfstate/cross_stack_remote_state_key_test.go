@@ -586,7 +586,7 @@ func TestRemoteStateKeyFallbackSkipsScopeContextForBlankScope(t *testing.T) {
 			ConsumerRepoID: "repo-consumer",
 		},
 	}
-	if err := store.applyRemoteStateKeyFallback(context.Background(), requests, map[string]stateSnapshotScopeContext{}, reads); err != nil {
+	if err := store.applyRemoteStateKeyFallback(context.Background(), requests, nil, map[string]stateSnapshotScopeContext{}, reads); err != nil {
 		t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
 	}
 	if reads[0].Ambiguous || reads[0].TargetBackendUID != "tb-repo-owner" {
@@ -656,7 +656,7 @@ func TestExactBucketFallbackPreservesTargetBucketOverConsumerContext(t *testing.
 						environment: "qa",
 					},
 				}
-				if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, cached, reads); err != nil {
+				if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, nil, cached, reads); err != nil {
 					t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
 				}
 				if got := reads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-prod" {
@@ -740,7 +740,7 @@ func TestExactBucketFallbackPreservesTargetBucketOverConsumerContext(t *testing.
 			cached := map[string]stateSnapshotScopeContext{
 				"state-scope-qa-blue": {bucket: "", account: "", environment: "qa"},
 			}
-			if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, cached, reads); err != nil {
+			if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, nil, cached, reads); err != nil {
 				t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
 			}
 			if got := reads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa-blue" {
@@ -774,7 +774,7 @@ func TestExactBucketFallbackPreservesTargetBucketOverConsumerContext(t *testing.
 			cached := map[string]stateSnapshotScopeContext{
 				"state-scope-qa-a": {bucket: "acme-qa-terraform-state", account: "", environment: "qa"},
 			}
-			if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, cached, reads); err != nil {
+			if err := store.applyRemoteStateKeyFallback(context.Background(), reqs, nil, cached, reads); err != nil {
 				t.Fatalf("applyRemoteStateKeyFallback() error = %v", err)
 			}
 			if got := reads[0]; got.Ambiguous || got.TargetBackendUID != "tb-repo-net-qa-a" {
@@ -997,15 +997,20 @@ func TestHCLRemoteStateCorpusFallbackWhenReaderBackendUnowned(t *testing.T) {
 		}
 	})
 
-	t.Run("same-environment competing corpus reads fail closed", func(t *testing.T) {
+	t.Run("same-environment competing corpus reads targeting different keys fail closed", func(t *testing.T) {
 		t.Parallel()
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			// 1. Recovery scope context (reader in QA, no live locator).
 			{rows: [][]any{{"state-scope-qa", "", "qa", []byte(`{}`)}}},
-			// 2. Corpus scan: two distinct QA repos both declare stack_a.
+			// 2. Corpus scan: two distinct QA repos declare stack_a with disagreeing state keys.
 			{rows: [][]any{
 				corpusRead("repo-consumer-a", "gen-a", "envs/qa/main.tf"),
-				corpusRead("repo-consumer-b", "gen-b", "envs/qa/main.tf"),
+				{
+					"repo-consumer-b", "repository:repo-consumer-b", "gen-b", "envs/qa/main.tf",
+					[]byte(`[{"data_type":"terraform_remote_state","data_name":"stack_a","backend":"s3",` +
+						`"remote_state_config":{"key":"stack-b/terraform.tfstate"},` +
+						`"remote_state_locator":{"bucket":"${var.aws_profile}-terraform-state","bucket_is_literal":false,"key":"stack-b/terraform.tfstate","key_is_literal":true}}]`),
+				},
 			}},
 		}}
 		store := CrossStackStore{
