@@ -53,9 +53,9 @@ PR_EXTRA_PATHS = frozenset((
     "go/tools/internal/replay/offlinetier/postgres_test.go",
     "go/tools/internal/replay/offlinetier/delta_tier_live_test.go",
     "go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go",
-    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_fixture_test.go",
-    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_test.go",
-    "go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_graph_validation_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go",
+    "go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go",
 ))
 ROOT_KEYS = frozenset({"name", "on", "concurrency", "permissions", "jobs"})
 JOB_KEYS = frozenset({"if", "name", "runs-on", "timeout-minutes", "services", "steps"})
