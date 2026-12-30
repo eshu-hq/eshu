@@ -36,7 +36,7 @@ Size Postgres by the sum of configured pool maxima, not steady-state active back
 ```text
 sum(writer-facing share of ESHU_POSTGRES_MAX_OPEN_CONNS)
   + reducers * 1 (secret-lines lock pool)
-  + reserved/admin headroom (superuser_reserved_connections, psql, admin-status)
+  + reserved/admin headroom (superuser_reserved_connections, psql, eshu-admin status)
   <= Postgres max_connections
 ```
 
@@ -138,7 +138,7 @@ For timeout `T` (`ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT`, default `1m`), every new c
 `transaction_timeout` is intentionally not used because it requires PostgreSQL 17+ and terminates legitimate long backfills, sweeps, and index builds. TCP keepalives + `tcp_user_timeout` (PostgreSQL 12+) terminate only silent clients.
 
 - **Signals:** Pools log `postgres.session.dead_client_bound` at startup. Terminated sessions log `could not receive data from client: Connection timed out` (and `unexpected EOF on client connection with an open transaction`), roll back, release locks, and increment `pg_stat_database.sessions_abandoned` (PostgreSQL 14+). Queue work retries normally.
-- **Limits:** Does not fire for live stuck/deadlocked processes (they answer keepalives), has no effect on Unix-domain sockets, logs `setsockopt(TCP_USER_TIMEOUT) not supported` on macOS/BSD/Windows while keepalives still work, and may be refused by strict poolers (set to `0` and configure keepalives on the pooler). Pools opened by `eshu-api` custom connectors, `eshu admin` credential commands, and short-lived local supervisor pools are not covered; set parameters in their DSNs if remote.
+- **Limits:** Does not fire for live stuck/deadlocked processes (they answer keepalives), has no effect on Unix-domain sockets, logs `setsockopt(TCP_USER_TIMEOUT) not supported` on macOS/BSD/Windows while keepalives still work, and may be refused by strict poolers (set to `0` and configure keepalives on the pooler). Pools opened by `eshu-api` custom connectors, `eshu-admin` credential commands, and short-lived local supervisor pools are not covered; set parameters in their DSNs if remote.
 
 ### Lock Holders Bounded Across Client Reads
 

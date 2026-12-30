@@ -86,8 +86,9 @@ func TestAuthBootstrapEntriesCiteFlattenedCLICommands(t *testing.T) {
 	t.Parallel()
 	staleAdmin := regexp.MustCompile(`\beshu admin (?:initial-credential|reopen-setup)\b`)
 	wants := map[string]*regexp.Regexp{
-		"ESHU_AUTH_BOOTSTRAP_MODE": regexp.MustCompile(`\beshu initial-credential\b`),
-		"ESHU_AUTH_SETUP_REOPEN":   regexp.MustCompile(`\beshu reopen-setup --confirm\b`),
+		"ESHU_AUTH_BOOTSTRAP_MODE":      regexp.MustCompile(`\beshu initial-credential\b.*eshu-admin`),
+		"ESHU_AUTH_SETUP_REOPEN":        regexp.MustCompile(`\beshu reopen-setup --confirm\b.*eshu-admin`),
+		"ESHU_WORKFLOW_CLAIM_PLANE_URL": regexp.MustCompile(`\beshu-admin status\b`),
 	}
 	for name, want := range wants {
 		entry, ok := Default().Lookup(name)
@@ -100,5 +101,9 @@ func TestAuthBootstrapEntriesCiteFlattenedCLICommands(t *testing.T) {
 		if staleAdmin.MatchString(entry.Description) {
 			t.Errorf("%s description %q still cites stuttering eshu admin prefix", name, entry.Description)
 		}
+	}
+	claimPlane, _ := Default().Lookup("ESHU_WORKFLOW_CLAIM_PLANE_URL")
+	if regexp.MustCompile(`(^|[^-])\badmin-status\b`).MatchString(claimPlane.Description) {
+		t.Errorf("ESHU_WORKFLOW_CLAIM_PLANE_URL description still cites retired admin-status: %q", claimPlane.Description)
 	}
 }

@@ -60,7 +60,7 @@ runtime tree outside these binaries.
 
 ## Internal Packages
 
-`go/internal/` has 30 top-level directories, capped by a structural test. They
+`go/internal/` has 30 top-level directories (capped at 35 by a structural test). They
 sit in four layers plus two support directories, and imports point downward only. The full catalog with each
 directory's role is in `go/internal/README.md`.
 

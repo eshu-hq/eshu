@@ -147,7 +147,7 @@ repos:
       # for why this needs a model rather than a maintained word list, and
       # README.md there for why it fails open on a missing key or API error
       # (an infrastructure problem, not a naming violation) and stays
-      # pre-commit-only for now rather than also running (and re-billing) in
+      # local/manual-only for now rather than also running (and re-billing) in
       # CI on every push of an already-locally-checked branch.
       #
       # Opt-in (manual stage): it calls the DeepSeek API, so a contributor

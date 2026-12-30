@@ -12,6 +12,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
@@ -186,11 +187,19 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	}
 }
 
-func TestBuildDomainAdaptersHandlesNilPlanners(t *testing.T) {
+func TestBuildDomainAdaptersPreservesWorkflowCoordinatorCaller(t *testing.T) {
 	t.Parallel()
 
-	buildScannerImageAdapters(nil, nil)
-	buildPackageRegistryAdapters(nil, nil)
-	buildTerraformStateAdapters(nil, nil, nil, nil)
-	buildSecurityAlertAdapters(nil, nil, nil, nil, nil)
+	tfp := &derivedtfstate.Planner{}
+	buildTerraformStateAdapters(nil, tfp, nil, nil)
+	overlay, ok := tfp.BackendFacts.(postgres.TerraformDriftOverlay)
+	if !ok {
+		t.Fatalf("tfp.BackendFacts type = %T, want postgres.TerraformDriftOverlay", tfp.BackendFacts)
+	}
+	if overlay.Store == nil {
+		t.Fatal("expected non-nil TerraformDriftOverlay.Store")
+	}
+	if overlay.Caller != pgtfstate.TerraformBackendCallerWorkflowCoordinator {
+		t.Fatalf("overlay.Caller = %q, want %q", overlay.Caller, pgtfstate.TerraformBackendCallerWorkflowCoordinator)
+	}
 }

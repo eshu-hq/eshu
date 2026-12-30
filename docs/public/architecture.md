@@ -148,7 +148,8 @@ core's redacted `local-host/v1` subprocess protocol), plus `scan`, `first-run`,
 `competitive-parity`. Workspace-local SQLite indexing, hooks, and stdio MCP
 live in standalone [eshu-local](https://github.com/eshu-hq/eshu-local)
 (invoked directly or via `eshu local` in `eshu-cli`). The core operator CLI is
-`eshu-admin` (`admin`, `component`, `version`, `help`); the `admin` stub in
+`eshu-admin` (flattened operator commands, `status`, `component`, `version`,
+`help`, plus a hidden `admin` compatibility alias); the `admin` stub in
 `eshu-cli` points operators to `eshu-admin`.
 
 The API has one data-plane mutation: the all-scopes vulnerability-suppression

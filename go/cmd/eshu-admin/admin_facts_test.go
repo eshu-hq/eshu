@@ -17,8 +17,8 @@ import (
 
 // adminFactsRequest runs one `eshu-admin facts <name>` command with the given
 // flags against a stub API and returns the request path and decoded JSON body
-// it sent. The commands are package-level, so flags are reset afterwards and
-// the caller holds lockCommandTree.
+// it sent. newAdminFactsCmd builds a fresh command tree per call; callers still
+// hold lockCommandTree while toggling shared service-URL env/flag state.
 func adminFactsRequest(t *testing.T, name string, flags map[string]string) (string, map[string]any, error) {
 	t.Helper()
 	var gotPath string

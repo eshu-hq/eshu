@@ -28,7 +28,7 @@ result. See [Truth Label Protocol](truth-label-protocol.md) and
 | Package ecosystems and reachability | 13 dependency-coverage ecosystems; 6 package-registry metadata parsers; Go-only call-level `govulncheck` reachability | [Dependency Coverage](dependency-coverage.md) |
 | SBOM, attestations, and OSV | JSON-only CycloneDX 1.4–1.6 and SPDX 2.2–2.3; bare in-toto SLSA v0.1/v0.2/v1 JSON; 5 OSV Linux distros | [Security Intelligence Source Coverage](security-intelligence-source-coverage.md) |
 | External integrations | Cloud-only Jira v3 and Confluence v2; Git-file-only service catalogs; S3/local Terraform state v4 JSON; 17 live Kubernetes projector fact kinds (including 4 CRD kinds across 7 CRD families) | [Collector-Reducer Readiness](collector-reducer-readiness.md) |
-| CLI and Console | Core `eshu-admin` (this repository) owns `admin`, `component`, and `version`; standalone `eshu-cli` (`v0.2.3+`) ships the user CLI, `eshu-local` ships workspace-local mode, and Console routes are tracked in `eshu-console` | [CLI Reference](cli-reference.md) |
+| CLI and Console | Core `eshu-admin` (this repository) owns flattened operator commands, `status`, `component`, and `version` (with a hidden `admin` alias); standalone `eshu-cli` (`v0.2.3+`) ships the user CLI, `eshu-local` ships workspace-local mode, and Console routes are tracked in `eshu-console` | [CLI Reference](cli-reference.md) |
 
 ## Terraform And HCL
 
@@ -119,8 +119,9 @@ strict format boundaries:
 
 - **CLI binary split (`eshu-cli` `v0.2.3+`):** Standalone `eshu-cli` ships
   full user CLI parity. This repository builds no `eshu` binary: its operator
-  CLI is `eshu-admin` (`admin`, `component`, and `version`), and
-  workspace-local mode ships in the standalone `eshu-local` companion. See
+  CLI is `eshu-admin` (flattened operator commands, `status`, `component`, and
+  `version`, with a hidden `admin` alias), and workspace-local mode ships in
+  the standalone `eshu-local` companion. See
   [CLI Reference](cli-reference.md) for per-command ownership.
 - **Console route surface:** The production Console lives in
   [eshu-console](https://github.com/eshu-hq/eshu-console); its routes and page

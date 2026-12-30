@@ -67,7 +67,7 @@ func TestOpenBootstrapCredentialPayloadDecryptFailureIsActionable(t *testing.T) 
 	if err == nil {
 		t.Fatal("openBootstrapCredentialPayload() error = nil, want decrypt-failure guidance")
 	}
-	if !strings.Contains(err.Error(), "reset-initial-credential") {
+	if !strings.Contains(err.Error(), "eshu-admin reset-initial-credential") {
 		t.Fatalf("error = %q, want actionable reset guidance", err.Error())
 	}
 	// The envelope's own key_id is known from the row before Open ever runs;
@@ -90,7 +90,7 @@ func TestOpenBootstrapCredentialPayloadNotFoundIsActionable(t *testing.T) {
 	if err == nil {
 		t.Fatal("openBootstrapCredentialPayload() error = nil, want not-found guidance")
 	}
-	if !strings.Contains(err.Error(), "reset-initial-credential") {
+	if !strings.Contains(err.Error(), "eshu-admin reset-initial-credential") {
 		t.Fatalf("error = %q, want actionable reset guidance", err.Error())
 	}
 }

@@ -25,8 +25,8 @@ import (
 )
 
 // Bootstrap admin credential retrieval and reset (epic #4962, issue #4963),
-// behind `eshu admin initial-credential` and
-// `eshu admin reset-initial-credential`.
+// behind `eshu-admin initial-credential` and
+// `eshu-admin reset-initial-credential`.
 //
 // Both operations go straight to Postgres rather than through the API.
 // Direct-DB access is the same trust boundary as the API process itself
@@ -302,7 +302,7 @@ func openBootstrapCredentialPayload(
 	}
 	if !found {
 		return BootstrapCredentialPayload{}, "", errors.New(
-			"no retrievable bootstrap credential: it was already consumed by a login, never generated (check ESHU_AUTH_BOOTSTRAP_MODE), or already reset; run `eshu admin reset-initial-credential` to regenerate one",
+			"no retrievable bootstrap credential: it was already consumed by a login, never generated (check ESHU_AUTH_BOOTSTRAP_MODE), or already reset; run `eshu-admin reset-initial-credential` to regenerate one",
 		)
 	}
 
@@ -315,7 +315,7 @@ func openBootstrapCredentialPayload(
 			// event can still correlate to which DEK the caller needed but
 			// didn't have.
 			return BootstrapCredentialPayload{}, envelope.KeyID, errors.New(
-				"cannot decrypt the sealed bootstrap credential: the configured ESHU_AUTH_SECRET_ENC_KEY differs from the key that generated it; run `eshu admin reset-initial-credential` to regenerate the credential under the current key",
+				"cannot decrypt the sealed bootstrap credential: the configured ESHU_AUTH_SECRET_ENC_KEY differs from the key that generated it; run `eshu-admin reset-initial-credential` to regenerate the credential under the current key",
 			)
 		}
 		return BootstrapCredentialPayload{}, "", fmt.Errorf("open bootstrap credential: %w", err)

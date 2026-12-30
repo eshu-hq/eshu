@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// TestAdminReindexRepositoryFlag pins `eshu admin reindex`: with no
+// TestAdminReindexRepositoryFlag pins `eshu-admin reindex`: with no
 // --repository it posts the workspace body, and repeated --repository flags
 // post a repository-scoped body without needing --scope (#7620).
 func TestAdminReindexRepositoryFlag(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 )
 
 // TestAdminRepositoryRetirePrintsGeneratedKey pins the #8602 P1 fix: when
-// --idempotency-key is blank, `eshu admin repository retire` mints the key
+// --idempotency-key is blank, `eshu-admin repository retire` mints the key
 // before the POST and prints it to stderr, so an operator whose call fails
 // after the fence commits can retry with the same key instead of minting a
 // fresh one into already_open.
