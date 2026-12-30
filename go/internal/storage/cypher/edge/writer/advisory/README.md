@@ -7,7 +7,7 @@ for the package contract.
 
 - Owner: reducer advisory-group projection (`internal/app/reducer/graph`,
   `edge/materialized` registry).
-- Inputs: `contract/model/advisorygroup.Group` desired state and
+- Inputs: `contract/model/advisory.Group` desired state and
   `cypher.Executor`.
 - Outputs: idempotent `AdvisoryGroup` node upserts, `AFFECTED_BY` edge
   reconciliation, and empty-group deletion.
@@ -15,7 +15,7 @@ for the package contract.
 ## Dependencies
 
 - `internal/storage/cypher` — `Executor`, `Statement`, `WrapRetryableNeo4jError`.
-- `internal/contract/model/advisorygroup`.
+- `internal/contract/model/advisory` (imported locally as `advisorygroup`).
 
 ## Telemetry
 
