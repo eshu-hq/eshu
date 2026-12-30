@@ -16,6 +16,9 @@ func TestLayer0TopologyWiring(t *testing.T) {
 	if WorkloadInstanceViaDeploymentSource != contractkube.WorkloadInstanceViaDeploymentSource {
 		t.Fatalf("alias mismatch for WorkloadInstanceViaDeploymentSource")
 	}
+	if WorkloadInstanceViaEnvironmentName != contractkube.WorkloadInstanceViaEnvironmentName {
+		t.Fatalf("alias mismatch for WorkloadInstanceViaEnvironmentName")
+	}
 	c := WorkloadInstanceCandidate{RepoID: "r"}
 	if c.RepoID == "" {
 		t.Fatalf("candidate must carry RepoID")

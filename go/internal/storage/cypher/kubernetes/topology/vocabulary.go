@@ -410,6 +410,17 @@ WHERE n.evidence_source = $evidence_source
 DETACH DELETE n`, label)
 }
 
+// absentNodesCypher removes this producer's nodes of one label in clusterID
+// whose uid is not in keep_uids. Used on complete snapshots so both
+// prior-generation stale nodes and same-generation reopened nodes that stopped
+// materializing (such as excluded ApplicationSet templates) are retracted.
+func absentNodesCypher(label string) string {
+	return fmt.Sprintf(`MATCH (n:%s {cluster_id: $cluster_id})
+WHERE n.evidence_source = $evidence_source
+  AND NOT n.uid IN $keep_uids
+DETACH DELETE n`, label)
+}
+
 // RetractStaleEdgesCypher is the family's primary held retract (the
 // KubernetesWorkload-anchored stale sweep).
 var RetractStaleEdgesCypher = staleEdgesCypher(WorkloadLabel)

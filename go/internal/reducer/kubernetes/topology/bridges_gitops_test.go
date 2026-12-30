@@ -84,8 +84,8 @@ func TestArgoSyncsResolveByTrackingAnnotationThenInstanceLabel(t *testing.T) {
 	if got.Skipped[skipAmbiguous] != 1 || got.Skipped[skipUnresolved] != 1 {
 		t.Errorf("skipped = %v, want one ambiguous app name and one ApplicationSet-only reference", got.Skipped)
 	}
-	if srcs := got.Sources[gitOpsApplicationLabel]; len(srcs) != 4 {
-		t.Errorf("bridge gitops sources = %v, want every application for the desired-set retract", srcs)
+	if srcs := got.Sources[gitOpsApplicationLabel]; len(srcs) != 3 {
+		t.Errorf("bridge gitops sources = %v, want the 3 concrete applications (ApplicationSet excluded)", srcs)
 	}
 	if srcs := got.Sources[workloadLabel]; len(srcs) != 6 {
 		t.Errorf("bridge workload sources = %v, want every workload for the inbound desired-set retract", srcs)

@@ -6,6 +6,7 @@ package topology
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	reducertopology "github.com/eshu-hq/eshu/go/internal/contract/model/kube"
 )
@@ -29,9 +30,21 @@ MATCH (repo:Repository {id: row.repo_id})<-[:DEPLOYMENT_SOURCE]-(wi:WorkloadInst
 RETURN row.repo_id AS matched_repo_id, wi.id AS instance_id,
        wi.name AS instance_name, wi.environment AS instance_environment`
 
+// workloadInstancesByEnvironmentAndNameCypher seeks WorkloadInstance on the
+// workload_instance_environment index and filters to the observed workload
+// names, allowing synced workloads whose declaring repo is not linked via
+// DEPLOYMENT_SOURCE to bind when a unique exact-name instance exists in the
+// matching environment.
+const workloadInstancesByEnvironmentAndNameCypher = `UNWIND $rows AS row
+MATCH (wi:WorkloadInstance {environment: row.environment})
+WHERE wi.name IN $workload_names
+RETURN wi.repo_id AS matched_repo_id, wi.id AS instance_id,
+       wi.name AS instance_name, wi.environment AS instance_environment`
+
 // WorkloadInstanceReader reads declared WorkloadInstance candidates for GitOps
-// source repositories through two index-anchored reads merged in Go. It
-// implements the reducer topology domain's WorkloadInstanceLookup.
+// source repositories and environment-indexed fallback lookups through
+// index-anchored reads merged in Go. It implements the reducer topology
+// domain's WorkloadInstanceLookup.
 type WorkloadInstanceReader struct {
 	reader WorkloadInstanceGraphReader
 }
@@ -43,31 +56,70 @@ func NewWorkloadInstanceReader(reader WorkloadInstanceGraphReader) *WorkloadInst
 
 // LookupWorkloadInstances returns every WorkloadInstance whose repo_id is one
 // of repoIDs, followed by every WorkloadInstance whose DEPLOYMENT_SOURCE is one
-// of repoIDs. Duplicates across the two reads are kept; the caller dedupes on
-// InstanceID with repo_id precedence.
-func (r *WorkloadInstanceReader) LookupWorkloadInstances(ctx context.Context, repoIDs []string) ([]reducertopology.WorkloadInstanceCandidate, error) {
+// of repoIDs, and (when both environments and names are non-empty) every
+// WorkloadInstance whose environment is in environments (lowercased) and whose
+// exact name is in names. Duplicates across reads are kept; the caller dedupes
+// on InstanceID with repo_id precedence.
+func (r *WorkloadInstanceReader) LookupWorkloadInstances(ctx context.Context, repoIDs, environments, names []string) ([]reducertopology.WorkloadInstanceCandidate, error) {
 	ids := uniqueSorted(repoIDs)
-	if len(ids) == 0 {
+	lowered := make([]string, 0, len(environments))
+	for _, env := range environments {
+		if trimmed := strings.ToLower(strings.TrimSpace(env)); trimmed != "" {
+			lowered = append(lowered, trimmed)
+		}
+	}
+	envs := uniqueSorted(lowered)
+	cleanNames := uniqueSorted(names)
+	queryByEnv := len(envs) > 0 && len(cleanNames) > 0
+	if len(ids) == 0 && !queryByEnv {
 		return nil, nil
 	}
 	if r == nil || r.reader == nil {
 		return nil, fmt.Errorf("kubernetes topology workload instance reader is required")
 	}
-	rows := make([]map[string]any, 0, len(ids))
-	for _, id := range ids {
-		rows = append(rows, map[string]any{"repo_id": id})
-	}
 	var out []reducertopology.WorkloadInstanceCandidate
-	for _, read := range []struct {
-		cypher string
-		via    reducertopology.WorkloadInstanceVia
-	}{
-		{workloadInstancesByRepoIDCypher, reducertopology.WorkloadInstanceViaRepoID},
-		{workloadInstancesByDeploymentSourceCypher, reducertopology.WorkloadInstanceViaDeploymentSource},
-	} {
-		results, err := r.reader.Run(ctx, read.cypher, map[string]any{"rows": rows})
+	if len(ids) > 0 {
+		rows := make([]map[string]any, 0, len(ids))
+		for _, id := range ids {
+			rows = append(rows, map[string]any{"repo_id": id})
+		}
+		for _, read := range []struct {
+			cypher string
+			via    reducertopology.WorkloadInstanceVia
+		}{
+			{workloadInstancesByRepoIDCypher, reducertopology.WorkloadInstanceViaRepoID},
+			{workloadInstancesByDeploymentSourceCypher, reducertopology.WorkloadInstanceViaDeploymentSource},
+		} {
+			results, err := r.reader.Run(ctx, read.cypher, map[string]any{"rows": rows})
+			if err != nil {
+				return nil, fmt.Errorf("read workload instances via %s: %w", read.via, err)
+			}
+			for _, result := range results {
+				instanceID := workloadInstanceField(result["instance_id"])
+				if instanceID == "" {
+					continue
+				}
+				out = append(out, reducertopology.WorkloadInstanceCandidate{
+					RepoID:      workloadInstanceField(result["matched_repo_id"]),
+					InstanceID:  instanceID,
+					Name:        workloadInstanceField(result["instance_name"]),
+					Environment: workloadInstanceField(result["instance_environment"]),
+					Via:         read.via,
+				})
+			}
+		}
+	}
+	if queryByEnv {
+		rows := make([]map[string]any, 0, len(envs))
+		for _, env := range envs {
+			rows = append(rows, map[string]any{"environment": env})
+		}
+		results, err := r.reader.Run(ctx, workloadInstancesByEnvironmentAndNameCypher, map[string]any{
+			"rows":           rows,
+			"workload_names": cleanNames,
+		})
 		if err != nil {
-			return nil, fmt.Errorf("read workload instances via %s: %w", read.via, err)
+			return nil, fmt.Errorf("read workload instances by environment: %w", err)
 		}
 		for _, result := range results {
 			instanceID := workloadInstanceField(result["instance_id"])
@@ -79,7 +131,7 @@ func (r *WorkloadInstanceReader) LookupWorkloadInstances(ctx context.Context, re
 				InstanceID:  instanceID,
 				Name:        workloadInstanceField(result["instance_name"]),
 				Environment: workloadInstanceField(result["instance_environment"]),
-				Via:         read.via,
+				Via:         reducertopology.WorkloadInstanceViaEnvironmentName,
 			})
 		}
 	}

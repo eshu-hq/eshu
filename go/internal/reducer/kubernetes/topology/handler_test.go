@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
@@ -225,4 +226,58 @@ func TestHandlerUsesInjectedClock(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("injected clock calls = %d, want 2 (start and completion)", calls)
 	}
+}
+
+type failingAbsentRetractWriter struct {
+	absentRetractingWriter
+	failLabel string
+	failErr   error
+}
+
+func (w *failingAbsentRetractWriter) RetractAbsentKubernetesTopologyNodesInLabel(
+	ctx context.Context,
+	clusterID, label string,
+	keepUIDs []string,
+	evidenceSource string,
+) error {
+	if label == w.failLabel {
+		return w.failErr
+	}
+	return w.absentRetractingWriter.RetractAbsentKubernetesTopologyNodesInLabel(ctx, clusterID, label, keepUIDs, evidenceSource)
+}
+
+func TestHandlerAbsentRetractFailClosedDefaultAndErrorPath(t *testing.T) {
+	t.Parallel()
+
+	t.Run("unrecognized quarantined fact kind blocks all 9 labels fail-closed", func(t *testing.T) {
+		t.Parallel()
+		w := &absentRetractingWriter{}
+		h := Handler{Writer: w}
+		snap := Snapshot{
+			Quarantined: []factdecode.QuarantinedFact{{FactID: "f-unknown", FactKind: "kubernetes_live.unknown_future_kind"}},
+		}
+		report, err := h.retractAbsentNodes(t.Context(), "hub-qa", snap)
+		if err != nil {
+			t.Fatalf("retractAbsentNodes() error = %v", err)
+		}
+		if len(w.absentKeep) != 0 {
+			t.Fatalf("unrecognized quarantined kind must make zero absent-node calls, got %v", w.absentKeep)
+		}
+		if len(report.blockedLabels) != len(nodeLabels) {
+			t.Fatalf("blockedLabels = %v (%d), want all %d labels blocked", report.blockedLabels, len(report.blockedLabels), len(nodeLabels))
+		}
+	})
+
+	t.Run("absent node retract error propagates wrapped with label name", func(t *testing.T) {
+		t.Parallel()
+		cause := errors.New("neo4j transient write error")
+		w := &failingAbsentRetractWriter{failLabel: gitOpsApplicationLabel, failErr: cause}
+		concrete := argoAppInCluster(t, "hub-qa", "app-live", "argocd", "platform-ui",
+			argoApplicationsGVR, "https://github.com/acme/gitops-config.git", nil)
+		h := Handler{FactLoader: fakeLoader{[]facts.Envelope{concrete}}, Writer: w}
+		_, err := h.Handle(t.Context(), topologyIntent(map[string]any{"reconcile_complete": true, "cluster_id": "hub-qa"}))
+		if !errors.Is(err, cause) || !strings.Contains(err.Error(), gitOpsApplicationLabel) {
+			t.Fatalf("Handle() error = %v, want wrapped cause %v with label %s", err, cause, gitOpsApplicationLabel)
+		}
+	})
 }

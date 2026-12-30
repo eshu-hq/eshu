@@ -72,6 +72,9 @@ func TestLookupsSkipTheQueryWithoutKeys(t *testing.T) {
 	if got, err := store.LookupGitOpsApplications(t.Context(), []string{"", "   "}); err != nil || got != nil {
 		t.Fatalf("empty gitops lookup = %v, %v", got, err)
 	}
+	if got, err := store.LookupGitOpsApplicationsByDestinationServers(t.Context(), []string{"", "  ", "/"}); err != nil || got != nil {
+		t.Fatalf("empty gitops server lookup = %v, %v", got, err)
+	}
 	if len(q.queries) != 0 {
 		t.Fatalf("queries = %d, want none", len(q.queries))
 	}
@@ -90,11 +93,17 @@ func TestLookupsWrapQueryErrors(t *testing.T) {
 	if _, err := store.LookupGitOpsApplications(t.Context(), []string{"payments"}); !errors.Is(err, cause) {
 		t.Errorf("gitops lookup error = %v, want wrapped cause", err)
 	}
+	if _, err := store.LookupGitOpsApplicationsByDestinationServers(t.Context(), []string{"https://eks.example.com"}); !errors.Is(err, cause) {
+		t.Errorf("gitops server lookup error = %v, want wrapped cause", err)
+	}
 	if _, err := NewCrossScopeStore(nil).LookupAWSResources(t.Context(), []string{"i-1"}, []string{"t"}); err == nil {
 		t.Error("nil database error = nil, want rejection")
 	}
 	if _, err := NewCrossScopeStore(nil).LookupGitOpsApplications(t.Context(), []string{"payments"}); err == nil {
 		t.Error("nil database gitops error = nil, want rejection")
+	}
+	if _, err := NewCrossScopeStore(nil).LookupGitOpsApplicationsByDestinationServers(t.Context(), []string{"https://eks.example.com"}); err == nil {
+		t.Error("nil database gitops server error = nil, want rejection")
 	}
 }
 
@@ -126,6 +135,40 @@ func TestLookupGitOpsApplicationsBindsCleanNamesAndActiveGenerationJoin(t *testi
 	} {
 		if !strings.Contains(q.query, fragment) {
 			t.Errorf("gitops lookup SQL lacks %q:\n%s", fragment, q.query)
+		}
+	}
+}
+
+func TestLookupGitOpsApplicationsByDestinationServersBindsNormalizedServers(t *testing.T) {
+	t.Parallel()
+	q := &lbQueryer{rows: &lbRows{payloads: []string{
+		`{"object_id":"app-1","cluster_id":"hub","namespace":"argocd","name":"api-svc","destination_server":"https://11111.eks.example.com","destination_name":"spoke-a-dev"}`,
+	}}}
+	got, err := NewCrossScopeStore(q).LookupGitOpsApplicationsByDestinationServers(t.Context(), []string{
+		" HTTPS://11111.EKS.EXAMPLE.COM/ ",
+		"https://11111.eks.example.com",
+		"https://22222.eks.example.com///",
+		"",
+	})
+	if err != nil {
+		t.Fatalf("LookupGitOpsApplicationsByDestinationServers() error = %v", err)
+	}
+	wantServers := []string{"https://11111.eks.example.com", "https://22222.eks.example.com"}
+	if bound := []string(q.args[0].(array.StringArray)); !slices.Equal(bound, wantServers) {
+		t.Errorf("bound servers = %v, want %v", bound, wantServers)
+	}
+	if len(got) != 1 || got[0].FactID != "f-0" {
+		t.Fatalf("gitops apps = %v, want one scanned envelope f-0", got)
+	}
+	for _, fragment := range []string{
+		"fact.domain_family = 'kubernetes_runtime'",
+		"fact.fact_kind = 'kubernetes_live.gitops_application'",
+		"rtrim(lower(btrim(COALESCE(fact.payload->>'destination_server', ''))), '/') = ANY($1::text[])",
+		"btrim(COALESCE(fact.payload->>'destination_cluster_id', '')) <> ''",
+		"btrim(COALESCE(fact.payload->>'destination_name', '')) <> ''",
+	} {
+		if !strings.Contains(q.query, fragment) {
+			t.Errorf("gitops server lookup SQL lacks %q:\n%s", fragment, q.query)
 		}
 	}
 }

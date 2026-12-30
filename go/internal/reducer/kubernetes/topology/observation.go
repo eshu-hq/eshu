@@ -37,6 +37,17 @@ type keyedWorkload struct {
 	orderKey string
 }
 
+// keyedGitOpsApp is the latest observation of one GitOps application object.
+// excluded marks ApplicationSets and unrendered template specs so they never
+// materialize as KubernetesGitOpsApplication nodes, even if an older fact for
+// the same uid was concrete.
+type keyedGitOpsApp struct {
+	row      map[string]any
+	argo     *ArgoApplicationIdentity
+	excluded bool
+	orderKey string
+}
+
 // orderKey ranks two facts for one object: the later observation wins, with
 // the fact id as the tie-break, so the result never depends on load order.
 func orderKey(env facts.Envelope) string {
@@ -118,6 +129,19 @@ func (b *builder) finish() {
 	for _, id := range slices.Sorted(maps.Keys(b.pvSeen)) {
 		pv := b.pvSeen[id]
 		b.pvByName[pv.name] = append(b.pvByName[pv.name], pv.info)
+	}
+	for _, uid := range slices.Sorted(maps.Keys(b.gitOpsSeen)) {
+		seen := b.gitOpsSeen[uid]
+		if seen.excluded {
+			continue
+		}
+		if b.nodes[gitOpsApplicationLabel] == nil {
+			b.nodes[gitOpsApplicationLabel] = map[string]nodeRow{}
+		}
+		b.nodes[gitOpsApplicationLabel][uid] = nodeRow{row: seen.row, orderKey: seen.orderKey}
+		if seen.argo != nil {
+			b.argoApps[uid] = *seen.argo
+		}
 	}
 }
 

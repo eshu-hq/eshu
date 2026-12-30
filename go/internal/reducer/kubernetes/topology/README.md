@@ -15,7 +15,7 @@ them and the existing `KubernetesWorkload` nodes.
 | `KubernetesSecret` | `kubernetes_live.secret_metadata` (metadata only) |
 | `KubernetesExternalSecret` | `kubernetes_live.external_secret` |
 | `KubernetesGatewayRoute` | `kubernetes_live.gateway_route` |
-| `KubernetesGitOpsApplication` | `kubernetes_live.gitops_application` (credential-stripped `repo_url`, `source_repo_urls`, `destination_server`, `destination_cluster_id`) |
+| `KubernetesGitOpsApplication` | `kubernetes_live.gitops_application` (concrete Applications only — ApplicationSets and unrendered `{{...}}` templates excluded; credential-stripped `repo_url`, `source_repo_urls`, `destination_server`, `destination_cluster_id`) |
 | `KubernetesCrossplaneResource` | `kubernetes_live.platform_resource` (`family == "crossplane"`, credential-stripped `package_ref`, `ready_status`, `synced_status`; `correlation_anchors` stay off the node) |
 
 | Edge | Evidence |
@@ -42,9 +42,9 @@ one candidate matches; zero is `unresolved`, more than one is `ambiguous`.
 | `Ingress / Service / GatewayRoute EXPOSED_VIA` | `DNSRecord` | A/AAAA/CNAME name with no disagreeing target, or an alias target equal to exactly one object's LB hostname. Several records under one (name, type), such as split-horizon private and public zones, each bind only when every one has exactly one comparable target and all agree |
 | `GatewayRoute EXPOSED_VIA` (`dns_alias_load_balancer_hostname`) | load balancer `CloudResource` | for a route with no LB hostname of its own (an IP-only Envoy Gateway): the one alias target every bound DNS record carries, matching exactly one ELB in the cluster's AWS scope |
 | `ExternalSecret READS_REMOTE_SECRET` | Secrets Manager or SSM `CloudResource` | remote key by ARN or name (ARN only when the provider is not declared aws) |
-| `GitOpsApplication SYNCS_RESOURCE` | `KubernetesWorkload` | Argo CD tracking annotation or `app.kubernetes.io/instance` matched across in-snapshot and active cross-scope Argo CD Applications; explicit destination cluster/name or same-cluster legacy matches bind on either tracking method, while an external server without explicit cluster identity binds cross-cluster only on the tracking annotation (`argocd_tracking_annotation_cross_cluster`) |
+| `GitOpsApplication SYNCS_RESOURCE` | `KubernetesWorkload` | Argo CD tracking annotation or `app.kubernetes.io/instance` matched across in-snapshot and active cross-scope concrete Argo CD Applications; explicit destination cluster/name or same-cluster legacy matches bind on either tracking method, foreign `destination_name` is hard-excluded when the workload carries a `cluster_id`, and external-server candidates bind cross-cluster only on the tracking annotation (`argocd_tracking_annotation_cross_cluster`) after passing server-to-cluster, cluster/env label, app-name cluster/env suffix, and server-hostname compatibility checks |
 | `GitOpsApplication DEPLOYS_FROM` | `Repository` | canonical repo URLs from `source_repo_urls` union `repo_url` (multi-source supported); templated URLs skip per URL silently; hub scope owns `DEPLOYS_FROM` |
-| `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | strictly gated on resolved `SYNCS_RESOURCE`; combined pool across all resolved repos of the syncing app plus workload name and bound namespace environment, deduped on `InstanceID` with `repo_id` precedence |
+| `KubernetesWorkload BINDS_LIVE_WORKLOAD` | `WorkloadInstance` | strictly gated on resolved `SYNCS_RESOURCE` and resolved syncing-app repos; combined pool across all resolved repos of the syncing app plus exact workload name, disambiguated by bound namespace environment then `workload.cluster_id` (exact match, then canonical env token), deduped on `InstanceID` with `repo_id` precedence; ONLY when the syncing app's resolved repo pool has zero candidates for the workload's exact name (`len(rawPool) == 0`) and an environment or `cluster_id` is known, falls back to a bounded `workload_instance_environment` exact-name lookup across active repositories (`gitops_workload_name_env`), failing closed whenever 0 or >1 distinct `InstanceID`s match in the workload's environment (note: a single-repo generic name collision with a third-party chart in the same environment remains possible without an explicit chart-exclusion signal) |
 
 The cluster's AWS scope is the one (account, region) its matched EC2 nodes
 agree on. When it is known, PVC and load-balancer bridges consider only
@@ -74,7 +74,8 @@ writes nodes, edges, and bridges, then retracts:
 
 | Snapshot | Retract |
 |---|---|
-| `reconcile_complete` with `cluster_id`, no quarantined fact | stale edges and nodes cluster-wide |
+| `reconcile_complete` with `cluster_id`, no quarantined fact | stale edges cluster-wide, plus per-label desired-uid absent-node retract when `AbsentNodeRetractor` is wired (superseding `RetractStaleKubernetesTopologyNodes` under the 1:1 `scope_id`/`cluster_id` assumption; otherwise `RetractStaleKubernetesTopologyNodes` runs) |
+| `reconcile_complete` with `cluster_id`, quarantined fact(s) | stale edges from observed sources only; per-label desired-uid absent-node retract runs only for labels whose fact kind had zero quarantined facts (reported as `reconciliation="per_label"` with `absent_retract_labels` and `absent_retract_blocked_labels` when any label is swept); Postgres ownership pruning stays observed-only (`Complete: false`) and reconciles eventually once a zero-quarantine complete snapshot runs |
 | anything else | stale edges from observed sources only; nodes kept |
 
 Bridges retract by desired set: each observed source keeps exactly the
@@ -97,6 +98,7 @@ repository generation moved.
 |---|---|
 | `Handler` | the intent handler |
 | `Writer` | the graph port; `storage/cypher/kubernetes/topology.GraphWriter` implements it |
+| `AbsentNodeRetractor` | optional desired-uid per-label absent-node retract port; the same `GraphWriter` implements it |
 | `BridgeWriter` | the bridge graph port; the same `GraphWriter` implements it |
 | `BridgeDependencies` | what the bridges need; its zero value keeps topology intra-cluster |
 | `CrossScopeLookup` / `CrossScopeSources` | the cross-scope read port and its composition of `CloudLookup`, `RepositoryLister`, `WorkloadInstanceLookup` |
@@ -111,8 +113,9 @@ repository generation moved.
 
 Bridge resolution also fills `Bridges.Ownership`: one owning-repository row
 per object, reproducible from the bridges written in the same generation.
-A local GitOps application (ApplicationSets included) with exactly one
-resolved repository and no ambiguous source key gets a `deploys_from` row.
+A local concrete GitOps application (ApplicationSets and unrendered templates
+are excluded) with exactly one resolved repository and no ambiguous source key
+gets a `deploys_from` row.
 A synced workload gets `binds_live_workload` when its `BINDS_LIVE_WORKLOAD`
 binding uniquely wins a repository from its syncing application's pool —
 that disambiguates even a multi-source or ambiguous-key application — and
@@ -152,5 +155,7 @@ recorded item once on deploy, so existing clusters backfill.
   `skipped_multi_repo` count objects that failed closed. The span carries
   `ownership_written_count`, `ownership_pruned_count`, and
   `ownership_superseded`.
-- Completion log `kubernetes topology materialization completed` with the
-  skip breakdown and the reconciliation mode.
+- Completion log `kubernetes topology materialization completed` and span
+  attributes with the skip breakdown, `reconciliation` (`complete`,
+  `per_label`, or `by_source`), `absent_retract_labels`, and
+  `absent_retract_blocked_labels`.

@@ -38,11 +38,17 @@ type CrossScopeLookup interface {
 	// LookupGitOpsApplications returns active kubernetes_live.gitops_application
 	// facts across active Kubernetes scopes whose name equals one of names.
 	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)
+	// LookupGitOpsApplicationsByDestinationServers returns active
+	// kubernetes_live.gitops_application facts carrying an explicit destination
+	// cluster identity for one of the normalized external destination_server URLs.
+	LookupGitOpsApplicationsByDestinationServers(ctx context.Context, servers []string) ([]facts.Envelope, error)
 	// ListActiveRepositoryFacts returns every active repository fact.
 	ListActiveRepositoryFacts(ctx context.Context) ([]facts.Envelope, error)
 	// LookupWorkloadInstances returns the WorkloadInstances reachable from
-	// repoIDs by repo_id or DEPLOYMENT_SOURCE.
-	LookupWorkloadInstances(ctx context.Context, repoIDs []string) ([]WorkloadInstanceCandidate, error)
+	// repoIDs by repo_id or DEPLOYMENT_SOURCE, plus (when environments and
+	// names are non-empty) WorkloadInstances matching those environments and
+	// exact workload names.
+	LookupWorkloadInstances(ctx context.Context, repoIDs, environments, names []string) ([]WorkloadInstanceCandidate, error)
 }
 
 // WorkloadInstanceVia names the graph path that found a candidate.
@@ -53,6 +59,8 @@ const (
 	WorkloadInstanceViaRepoID = contractkube.WorkloadInstanceViaRepoID
 	// WorkloadInstanceViaDeploymentSource resolves a workload instance through its deployment source.
 	WorkloadInstanceViaDeploymentSource = contractkube.WorkloadInstanceViaDeploymentSource
+	// WorkloadInstanceViaEnvironmentName resolves a workload instance through its environment index and exact name.
+	WorkloadInstanceViaEnvironmentName = contractkube.WorkloadInstanceViaEnvironmentName
 )
 
 // WorkloadInstanceCandidate aliases the Layer 0 contract.
@@ -80,7 +88,9 @@ const (
 	resolutionGitOpsRepoURL            = "gitops_repo_url"
 	resolutionRepoWorkloadName         = "gitops_repo_workload_name"
 	resolutionDeployRepoWorkload       = "gitops_deployment_repo_workload_name"
+	resolutionEnvClusterSuffix         = "_cluster_env"
 	resolutionEnvUnboundSuffix         = "_env_unbound"
+	resolutionWorkloadNameEnv          = "gitops_workload_name_env"
 	bridgeSkipClusterScopeUnknown      = "cluster_scope_unknown"
 )
 
@@ -290,6 +300,7 @@ type CloudLookup interface {
 	LookupAWSLoadBalancers(ctx context.Context, hosts []string) ([]facts.Envelope, error)
 	LookupDNSRecords(ctx context.Context, names, aliasTargets, recordTypes []string) ([]k8sstore.DNSRecordCandidate, error)
 	LookupGitOpsApplications(ctx context.Context, names []string) ([]facts.Envelope, error)
+	LookupGitOpsApplicationsByDestinationServers(ctx context.Context, servers []string) ([]facts.Envelope, error)
 }
 
 // RepositoryLister lists active repository facts; the reducer Postgres
@@ -301,7 +312,7 @@ type RepositoryLister interface {
 // WorkloadInstanceLookup reads WorkloadInstance candidates from the graph;
 // *storage/cypher/kubernetes/topology.WorkloadInstanceReader implements it.
 type WorkloadInstanceLookup interface {
-	LookupWorkloadInstances(ctx context.Context, repoIDs []string) ([]WorkloadInstanceCandidate, error)
+	LookupWorkloadInstances(ctx context.Context, repoIDs, environments, names []string) ([]WorkloadInstanceCandidate, error)
 }
 
 // CrossScopeSources composes the three readers into a CrossScopeLookup. It

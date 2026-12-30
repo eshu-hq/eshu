@@ -358,6 +358,23 @@ FROM generate_series(1, 200) AS s CROSS JOIN generate_series(1, 50) AS i`, now)
 			t.Errorf("gitops plan failed to prune %s:\n%s", other, plan)
 		}
 	}
+
+	mustExecK8sSQL(ctx, t, db, "seed external server gitops app with destination_name", `
+INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+VALUES
+  ('f-gitops-srv-hit', 'k8s:hub', 'hub-g2', 'kubernetes_live.gitops_application', fact_domain_family('kubernetes_live.gitops_application'), 'srv-hit', 'kubernetes', 'srv-hit', $1, $1, FALSE, '{"name":"api-svc","destination_server":"https://11111.EKS.EXAMPLE.COM/","destination_name":"spoke-a-dev"}'::jsonb),
+  ('f-gitops-srv-nodest', 'k8s:hub', 'hub-g2', 'kubernetes_live.gitops_application', fact_domain_family('kubernetes_live.gitops_application'), 'srv-nodest', 'kubernetes', 'srv-nodest', $1, $1, FALSE, '{"name":"shared-svc","destination_server":"https://11111.eks.example.com"}'::jsonb)`, now)
+	srvGot, err := store.LookupGitOpsApplicationsByDestinationServers(ctx, []string{"https://11111.eks.example.com"})
+	if err != nil {
+		t.Fatalf("LookupGitOpsApplicationsByDestinationServers: %v", err)
+	}
+	if len(srvGot) != 1 || srvGot[0].FactID != "f-gitops-srv-hit" {
+		t.Fatalf("gitops server lookup = %v, want [f-gitops-srv-hit]", srvGot)
+	}
+	srvPlan := explainAnalyzeUnforced(ctx, t, db, pgkubernetes.ActiveGitOpsApplicationsByDestinationServerSQLForTest, "{https://11111.eks.example.com}")
+	if !strings.Contains(srvPlan, leafIndex) || strings.Contains(srvPlan, "Seq Scan on fact_records_kubernetes_runtime") {
+		t.Errorf("unforced destination-server plan did not use %s:\n%s", leafIndex, srvPlan)
+	}
 }
 
 // TestCrossScopeStoreLiveLookupByARN proves on live Postgres that

@@ -201,7 +201,12 @@ type ServiceCatalogCorrelationReopenFingerprintRecorder interface {
 //     and backfills ownership. The epoch probe already covers the
 //     repository, kubernetes_topology_materialization, and
 //     workload_materialization arms the derivation reads.
-const KubernetesTopologyMaterializationLogicVersion = 3
+//   - 4: split-hub Argo CD cluster-affinity matching, ApplicationSet/template
+//     exclusion with per-label absent-node retraction, and cluster_id-backed
+//     BINDS_LIVE_WORKLOAD environment disambiguation (#13586), so existing
+//     clusters re-open once on deploy to prune excluded ApplicationSets and
+//     reconcile spoke SYNCS_RESOURCE and BINDS_LIVE_WORKLOAD edges.
+const KubernetesTopologyMaterializationLogicVersion = 4
 
 // KubernetesTopologyReopenEpoch is the bridge-target epoch a
 // kubernetes_topology_materialization run read (#12231, #13458): the count and

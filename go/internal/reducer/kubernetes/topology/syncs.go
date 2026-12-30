@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
+
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
@@ -57,6 +59,79 @@ func splitArgoApp(raw, method string) argoAppRef {
 // ApplicationSet is a generator, not the application a resource syncs from.
 func isArgoApplicationGVR(gvr string) bool {
 	return strings.HasPrefix(gvr, "argoproj.io/") && strings.HasSuffix(gvr, "/applications")
+}
+
+// isArgoApplicationSetGVR reports whether gvr is an Argo CD ApplicationSet
+// generator resource.
+func isArgoApplicationSetGVR(gvr string) bool {
+	lower := strings.ToLower(strings.TrimSpace(gvr))
+	return strings.HasPrefix(lower, "argoproj.io/") && strings.HasSuffix(lower, "/applicationsets")
+}
+
+// hasGoTemplate reports whether raw carries an unrendered Go template
+// placeholder (including URL-encoded braces left after URL normalization).
+func hasGoTemplate(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	return strings.Contains(raw, "{{") || strings.Contains(strings.ToLower(raw), "%7b%7b")
+}
+
+// isExcludedGitOpsApplication reports whether a kubernetes_live.gitops_application
+// fact is an ApplicationSet generator or an unrendered template spec that must
+// not materialize as a concrete KubernetesGitOpsApplication graph node.
+// A concrete multi-source Application with at least one concrete repo URL and
+// an auxiliary templated source URL stays included (per-URL filtering skips
+// only the templated source in DEPLOYS_FROM).
+func isExcludedGitOpsApplication(app kuberneteslivev1.GitOpsApplication) bool {
+	if isArgoApplicationSetGVR(deref(app.GroupVersionResource)) {
+		return true
+	}
+	for _, field := range []string{
+		deref(app.Name),
+		deref(app.RepoURL),
+		deref(app.DestinationServer),
+		deref(app.DestinationName),
+		deref(app.DestinationClusterID),
+		deref(app.DestinationNamespace),
+		deref(app.Project),
+		deref(app.TargetRevision),
+		deref(app.Path),
+	} {
+		if hasGoTemplate(field) {
+			return true
+		}
+	}
+	if strings.TrimSpace(deref(app.RepoURL)) == "" {
+		hasTemplateSource := false
+		hasConcreteSource := false
+		for _, s := range app.Sources {
+			u := strings.TrimSpace(s.RepoURL)
+			if u == "" {
+				continue
+			}
+			if hasGoTemplate(u) {
+				hasTemplateSource = true
+			} else {
+				hasConcreteSource = true
+			}
+		}
+		for _, rawURL := range app.SourceRepoURLs {
+			u := strings.TrimSpace(rawURL)
+			if u == "" {
+				continue
+			}
+			if hasGoTemplate(u) {
+				hasTemplateSource = true
+			} else {
+				hasConcreteSource = true
+			}
+		}
+		if hasTemplateSource && !hasConcreteSource {
+			return true
+		}
+	}
+	return false
 }
 
 // addNamespace records the alias-recognized environment a namespace label
@@ -129,6 +204,7 @@ type ArgoApplicationIdentity struct {
 	DestinationName      string
 	DestinationClusterID string
 	SourceRepoURLs       []string
+	Labels               map[string]string
 }
 
 func (b *builder) bridgeInputs() BridgeInputs {
