@@ -113,7 +113,7 @@ go run ./cmd/capability-inventory -mode graph-read-probe
   anchors, `product-claim` markers, generated surfaces, surface-count
   expectations, proof paths, and catalog proof signals. Set
   `ESHU_VERIFY_PRODUCT_CLAIM_ISSUES_LIVE=1` to also check recorded issue states
-  against GitHub with a bounded run-level timeout; `.github/workflows/product-claim-ledger.yml`
+  against GitHub with a bounded run-level timeout; `.github/workflows/contracts.yml` (`product-claims`)
   enables that with the read-only Actions token on pull requests and trusted
   claim-relevant push, schedule, and manual-dispatch events.
 - `product-claims` mode runs only the product claim ledger guard (the same

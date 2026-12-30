@@ -21,7 +21,7 @@
 # against a real bound port or a live gate process, and they skip when either is
 # already present rather than fight a real backend. Under `make pre-pr` the gate
 # runner is alive the whole time this mirror executes, so all three skip on
-# every local run and only ever assert in CI, where verify-agent-hygiene.yml
+# every local run and only ever assert in CI, where contracts.yml
 # invokes the mirror with no runner as its parent. A green local run therefore
 # does NOT mean the guard's detection was exercised. Skips are counted and
 # reported separately for that reason: a summary that folded them into the pass

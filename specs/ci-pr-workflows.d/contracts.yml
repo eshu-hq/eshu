@@ -1,4 +1,7 @@
-# Frozen synchronize applicability before central PR scheduling (#8847).
+# Consolidated callable PR scheduling definition for .github/workflows/contracts.yml (#13612).
+# Unfiltered because agent-hygiene and ci-gate-registry apply to every PR;
+# factschema, product-claims, and scorecard jobs are path-scoped via the
+# workflow's changes job and inputs.plan_gates.
 schema_version: 1
 workflows:
 - file: contracts.yml
@@ -7,6 +10,7 @@ workflows:
   jobs:
   - agent-hygiene
   - agent-hygiene-test
+  - changes
   - ci-gate-registry
   - ci-gate-registry-test
   - factschema-gate
@@ -18,6 +22,7 @@ workflows:
   job_names:
     agent-hygiene: Agent hygiene gate
     agent-hygiene-test: Agent hygiene test mirror
+    changes: Detect contract changes
     ci-gate-registry: Verify ci-gate registry + drift
     ci-gate-registry-test: Verify ci-gate registry test mirror
     factschema-gate: Verify factschema-diff gate

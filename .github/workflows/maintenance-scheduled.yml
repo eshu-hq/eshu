@@ -3,14 +3,15 @@ name: Maintenance Scheduled
 # Consolidated scheduled and on-demand repository maintenance workflows (#13612):
 #   - verify-apk-floors-drift (daily 05:30 UTC): Alpine apk version floors drift (#7571, #10074, #12080)
 #   - bench-baseline-refresh (Mondays 06:00 UTC): weekly ubuntu-24.04 benchmark baseline PR (#3795)
-#   - census (daily 05:17 UTC): GitHub Actions telemetry census (#8617)
+#   - ci-census (daily 05:17 UTC): GitHub Actions telemetry census (#8617)
 #   - prune (daily 05:17 UTC): stale CodeQL and superseded Linux-X64 Go Actions cache prune
 #   - refresh-eol-snapshot (1st of month 06:00 UTC): vendored endoflife.date snapshot refresh PR
 #   - check-scanner-freshness (Mondays 07:00 UTC): weekly scanner manifest anchor freshness signal (#9943)
 #   - tagged-builds (daily 07:15 UTC): nightly //go:build tag configurations sweep
 #
 # Each schedule tick triggers only its intended job(s) via github.event.schedule.
-# Top-level permissions stay empty; each job declares only the minimal scopes it needs.
+# Top-level permissions stay empty; each job declares only the minimal scopes it needs
+# and serializes via per-job concurrency so scheduled and manual runs never race.
 on:
   schedule:
     # Daily 05:17 UTC: CI census telemetry + CodeQL/Go Actions cache prune
@@ -30,21 +31,21 @@ on:
       task:
         description: Maintenance task to run
         required: false
-        default: "all"
+        default: "ci-census"
         type: choice
         options:
-          - all
+          - ci-census
           - verify-apk-floors-drift
           - bench-baseline-refresh
-          - census
           - prune
           - refresh-eol-snapshot
           - check-scanner-freshness
           - tagged-builds
+          - all
       dry_run:
-        description: List stale CodeQL and superseded Go caches that would be deleted and delete nothing (prune)
+        description: List stale CodeQL and superseded Go caches that would be deleted and delete nothing (prune; defaults true on manual dispatch, ignored on schedule)
         required: false
-        default: false
+        default: true
         type: boolean
       min_age_hours:
         description: Minimum hours since last_accessed_at before pruning CodeQL caches (prune, default 24)
@@ -52,14 +53,10 @@ on:
         default: "24"
         type: string
       hours:
-        description: Lookback window in hours (census, default 24)
+        description: Lookback window in hours (ci-census, default 24)
         required: false
         default: "24"
         type: string
-
-concurrency:
-  group: maintenance-scheduled-${{ github.event.schedule || inputs.task || 'dispatch' }}
-  cancel-in-progress: false
 
 permissions: {}
 
@@ -73,6 +70,9 @@ jobs:
   verify-apk-floors-drift:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'verify-apk-floors-drift')) || github.event.schedule == '30 5 * * *' }}
     name: Apk floors drift (daily)
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -90,6 +90,9 @@ jobs:
   bench-baseline-refresh:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'bench-baseline-refresh')) || github.event.schedule == '0 6 * * 1' }}
     name: refresh baseline
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -142,9 +145,12 @@ jobs:
             --body "Automated weekly recapture of \`testdata/benchmarks/baseline.txt\` on ubuntu-24.04 (B-2, #3795). Review the benchstat diff before merging; this keeps the per-PR regression gate's baseline like-for-like." \
             || gh pr edit "${branch}" --body "Automated weekly recapture of testdata/benchmarks/baseline.txt (updated $(date -u +%Y-%m-%d))."
 
-  census:
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'census')) || github.event.schedule == '17 5 * * *' }}
+  ci-census:
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ci-census')) || github.event.schedule == '17 5 * * *' }}
     name: Daily CI census
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -179,6 +185,9 @@ jobs:
   prune:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'prune')) || github.event.schedule == '17 5 * * *' }}
     name: GHA CodeQL cache prune
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -196,18 +205,21 @@ jobs:
       - name: Prune stale CodeQL Actions caches
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PRUNE_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          PRUNE_DRY_RUN: ${{ github.event_name == 'schedule' && '0' || (inputs.dry_run && '1' || '0') }}
           PRUNE_MIN_AGE_HOURS: ${{ inputs.min_age_hours || '24' }}
         run: bash scripts/ci/prune-gha-codeql-caches.sh
       - name: Prune superseded Linux-X64 Go Actions caches
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PRUNE_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          PRUNE_DRY_RUN: ${{ github.event_name == 'schedule' && '0' || (inputs.dry_run && '1' || '0') }}
         run: bash scripts/ci/prune-gha-go-caches.sh
 
   refresh-eol-snapshot:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'refresh-eol-snapshot')) || github.event.schedule == '0 6 1 * *' }}
     name: Refresh EOL snapshot
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -265,6 +277,9 @@ jobs:
   check-scanner-freshness:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'check-scanner-freshness')) || github.event.schedule == '0 7 * * 1' }}
     name: Scanner freshness (weekly)
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -285,6 +300,9 @@ jobs:
   tagged-builds:
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || github.event.schedule == '15 7 * * *' }}
     name: Verify tagged-builds sweep
+    concurrency:
+      group: maintenance-${{ github.job }}
+      cancel-in-progress: false
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     permissions:

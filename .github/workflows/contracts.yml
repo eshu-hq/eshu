@@ -1,4 +1,5 @@
 # Consolidated contract-wrapper and governance gates (#13612):
+#   - changes: lightweight dorny/paths-filter detector for path-scoped contract suites
 #   - factschema-test-mirror / factschema-gate: Contract System v1 §6 breaking-change diff
 #   - product-claims: Product Claim Ledger verify (also Mondays 09:23 UTC)
 #   - scorecard-test / scorecard-pagerduty-test / scorecard-template-collector-test: standalone SDK examples
@@ -59,9 +60,88 @@ defaults:
     shell: bash
 
 jobs:
+  changes:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    name: Detect contract changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      factschema: ${{ steps.filter.outputs.factschema }}
+      product_claims: ${{ steps.filter.outputs.product_claims }}
+      scorecard: ${{ steps.filter.outputs.scorecard }}
+      pagerduty: ${{ steps.filter.outputs.pagerduty }}
+      template_collector: ${{ steps.filter.outputs.template_collector }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Filter changed contract paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            factschema:
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/cmd/factschema-diff/**'
+              - 'go/tools/internal/**'
+              - 'scripts/*verify-factschema-diff*.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/contracts.yml'
+              - 'specs/ci-pr-workflows.d/contracts.yml'
+            product_claims:
+              - 'README.md'
+              - 'docs/public/**'
+              - 'specs/product-claims.v1.yaml'
+              - 'specs/capability-catalog.v1.yaml'
+              - 'specs/capability-matrix.v1.yaml'
+              - 'specs/capability-matrix/**'
+              - 'go/internal/conformance/catalog/**'
+              - 'go/tools/go.mod'
+              - 'go/tools/go.sum'
+              - 'go/tools/cmd/capability-inventory/**'
+              - 'go/tools/internal/**'
+              - 'scripts/ci/install-apt-packages.sh'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/test-product-claim-ledger-workflow.sh'
+              - '.github/workflows/contracts.yml'
+              - 'specs/ci-pr-workflows.d/contracts.yml'
+            scorecard:
+              - 'examples/collector-extensions/scorecard/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/contracts.yml'
+              - 'specs/ci-pr-workflows.d/contracts.yml'
+            pagerduty:
+              - 'examples/collector-extensions/pagerduty/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/contracts.yml'
+              - 'specs/ci-pr-workflows.d/contracts.yml'
+            template_collector:
+              - 'templates/collector/**'
+              - 'go/go.mod'
+              - 'go/go.sum'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/contracts.yml'
+              - 'specs/ci-pr-workflows.d/contracts.yml'
+
   factschema-test-mirror:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-test-mirror')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-test-mirror') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
     name: Verify factschema-diff test mirror
+    needs: [changes]
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -111,9 +191,9 @@ jobs:
           if-no-files-found: warn
 
   factschema-gate:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-gate')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-gate') && (needs.changes.outputs.factschema == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'factschema-diff'))) || (github.event_name == 'push' && needs.changes.outputs.factschema == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
     name: Verify factschema-diff gate
-    needs: [factschema-test-mirror]
+    needs: [changes, factschema-test-mirror]
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -156,8 +236,9 @@ jobs:
           if-no-files-found: warn
 
   product-claims:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'product-claims')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'product-claims')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'product-claims') && (needs.changes.outputs.product_claims == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'product-claim-ledger'))) || (github.event_name == 'push' && needs.changes.outputs.product_claims == 'true') || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'product-claims')) }}
     name: Verify product claim ledger
+    needs: [changes]
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     permissions:
@@ -220,8 +301,9 @@ jobs:
           if-no-files-found: warn
 
   scorecard-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-test') && (needs.changes.outputs.scorecard == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'scorecard-example-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.scorecard == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
     name: Scorecard example go test
+    needs: [changes]
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -245,8 +327,9 @@ jobs:
         run: go test ./... -count=1
 
   scorecard-pagerduty-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-pagerduty-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-pagerduty-test') && (needs.changes.outputs.pagerduty == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'pagerduty-example-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.pagerduty == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
     name: PagerDuty example go test
+    needs: [changes]
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:
@@ -270,8 +353,9 @@ jobs:
         run: go test ./... -count=1
 
   scorecard-template-collector-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-template-collector-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-template-collector-test') && (needs.changes.outputs.template_collector == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'template-collector-conformance'))) || (github.event_name == 'push' && needs.changes.outputs.template_collector == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
     name: Template collector go test
+    needs: [changes]
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     permissions:

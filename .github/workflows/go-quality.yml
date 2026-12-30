@@ -1,4 +1,5 @@
 # Consolidated Go quality sweeps (#13612):
+#   - changes: lightweight dorny/paths-filter detector so each suite only runs when its inputs change
 #   - Go deadcode ratchet (#12383, #12627): blocking runner self-test + advisory ratchet
 #   - Go fuzz lane (#12040): blocking runner self-test + advisory changed/nightly fuzz
 #   - Go mutation ratchet (#12386, #12634): blocking runner self-test + advisory 4-shard diff mutation
@@ -94,9 +95,86 @@ env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
 
 jobs:
+  changes:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'changes') }}
+    name: Detect Go quality changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      deadcode: ${{ steps.filter.outputs.deadcode }}
+      fuzz: ${{ steps.filter.outputs.fuzz }}
+      mutation: ${{ steps.filter.outputs.mutation }}
+      race_graph_writes: ${{ steps.filter.outputs.race_graph_writes }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Filter changed Go quality paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            deadcode:
+              - 'go/**'
+              - 'scripts/verify-go-deadcode.sh'
+              - 'scripts/lib/deadcode-proc.sh'
+              - 'scripts/lib/deadcode-testutil.sh'
+              - 'scripts/test-verify-go-deadcode.sh'
+              - 'scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh'
+              - 'scripts/test-verify-go-deadcode-signals.sh'
+              - 'scripts/test-verify-go-deadcode-testutil.sh'
+              - 'specs/go-deadcode-baseline.v1.txt'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/ci/go-install-retry.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+            fuzz:
+              - 'go/**'
+              - 'scripts/ci/run-go-fuzz.sh'
+              - 'scripts/ci/test-run-go-fuzz.sh'
+              - 'scripts/verify-parser-fuzz-coverage.sh'
+              - 'scripts/test-verify-parser-fuzz-coverage.sh'
+              - 'scripts/parser-fuzz-baseline.txt'
+              - 'scripts/testdata/run-go-fuzz-ast-census.go'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+            mutation:
+              - 'go/**'
+              - 'tools/go-mutate/**'
+              - 'scripts/verify-go-mutation.sh'
+              - 'scripts/test-verify-go-mutation.sh'
+              - 'scripts/lib/go-mutation-report.sh'
+              - 'scripts/lib/test-verify-go-mutation-shard-cases.sh'
+              - 'specs/go-mutation-baseline.v1.txt'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/lib/gate-fix-hint.sh'
+              - '.github/actions/retry-upload-artifact/**'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+            race_graph_writes:
+              - 'go/cmd/ingester/**'
+              - 'go/cmd/projector/**'
+              - 'go/internal/storage/cypher/**'
+              - 'go/internal/reducer/**'
+              - 'go/internal/projector/**'
+              - 'go/internal/correlation/**'
+              - 'go/internal/content/shape/**'
+              - 'go/internal/relationships/**'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+
   deadcode-self-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode-self-test')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode-self-test') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode')) }}
     name: Go deadcode runner self-test
+    needs: [changes]
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:
@@ -124,8 +202,9 @@ jobs:
         run: bash scripts/test-verify-go-deadcode.sh
 
   deadcode:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode')) }}
     name: Go deadcode
+    needs: [changes]
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     steps:
@@ -159,8 +238,9 @@ jobs:
         run: exec bash scripts/verify-go-deadcode.sh
 
   fuzz-self-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz-self-test')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz-self-test') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz')) }}
     name: Go fuzz runner self-test
+    needs: [changes]
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:
@@ -191,8 +271,9 @@ jobs:
         run: bash scripts/test-verify-parser-fuzz-coverage.sh
 
   fuzz:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz')) }}
     name: Go fuzz
+    needs: [changes]
     timeout-minutes: 75
     runs-on: ubuntu-24.04
     env:
@@ -273,8 +354,9 @@ jobs:
           retention-days: 30
 
   mutation-self-test:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-self-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-self-test') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation')) }}
     name: Go mutation runner self-test
+    needs: [changes]
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:
@@ -299,8 +381,9 @@ jobs:
         run: bash scripts/test-verify-go-mutation.sh
 
   mutation-shards:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-shards')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-shards') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation')) }}
     name: Go mutation shard (${{ matrix.shard }}/4)
+    needs: [changes]
     strategy:
       # One shard's failure must not discard the other shards' verdicts.
       fail-fast: false
@@ -381,9 +464,9 @@ jobs:
           overwrite: 'true'
 
   mutation:
-    if: ${{ always() && needs.mutation-shards.result != 'skipped' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
+    if: ${{ always() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && needs.mutation-shards.result != 'skipped' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
     name: Go mutation
-    needs: [mutation-shards]
+    needs: [changes, mutation-shards]
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -416,8 +499,9 @@ jobs:
         run: test "$SHARD_RESULT" = success
 
   race-graph-writes:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'race-graph-writes')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'race-graph-writes')) }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'race-graph-writes') && (needs.changes.outputs.race_graph_writes == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'race-graph-writes')) }}
     name: Race graph writes
+    needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

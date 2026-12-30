@@ -1,4 +1,6 @@
-# Frozen synchronize applicability before central PR scheduling (#8847).
+# Consolidated callable PR scheduling definition for .github/workflows/go-quality.yml (#13612).
+# Per-suite jobs (deadcode, fuzz, mutation, race-graph-writes) are path-scoped
+# via the workflow's changes job and inputs.plan_gates.
 schema_version: 1
 workflows:
 - file: go-quality.yml
@@ -34,6 +36,7 @@ workflows:
   - .github/workflows/go-quality.yml
   - specs/ci-pr-workflows.d/go-quality.yml
   jobs:
+  - changes
   - deadcode
   - deadcode-self-test
   - fuzz
@@ -43,6 +46,7 @@ workflows:
   - mutation-shards
   - race-graph-writes
   job_names:
+    changes: Detect Go quality changes
     deadcode: Go deadcode
     deadcode-self-test: Go deadcode runner self-test
     fuzz: Go fuzz

@@ -3,7 +3,7 @@ name: Static Contract Gates
 # Runs the repository's genuine consumer-facing product-contract verifiers
 # serially on a single runner (one checkout, one cache restore, one container).
 # Meta-policing, doc-citation, and script self-test checks were retired from
-# automatic PR/main runs; heavy build-tag sweeps run nightly in tagged-builds.yml.
+# automatic PR/main runs; heavy build-tag sweeps run nightly in maintenance-scheduled.yml (tagged-builds).
 on:
   workflow_call:
     inputs:
