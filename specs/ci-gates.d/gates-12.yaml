@@ -267,6 +267,7 @@ gates:
       - "go/internal/storage/cypher/cloud/aws/s3/external_principal_grant_writer.go"
       - "go/internal/storage/cypher/cloud/aws/iam/escalation_edge_writer.go"
       - "go/internal/storage/cypher/cloud/aws/iam/secrets_graph_writer.go"
+      - "go/internal/storage/cypher/cloud/aws/iam/secrets_graph_cypher.go"
       - "go/internal/storage/cypher/edge/writer/provenance.go"
       - "go/internal/storage/cypher/edge/writer/code_interproc_evidence.go"
       - "go/internal/storage/cypher/edge/writer/code_taint_evidence.go"

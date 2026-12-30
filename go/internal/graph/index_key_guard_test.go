@@ -192,10 +192,76 @@ func TestGuardIndexKeyWritesCoversEverySchemaKey(t *testing.T) {
 			row[field] = strings.Repeat("x", MaxIndexKeyBytes/len(key.Properties)+1)
 		}
 		cypher := fmt.Sprintf("UNWIND $rows AS row\nMERGE (n:%s {uid: row.uid})\nSET %s", key.Label, strings.Join(sets, ",\n    "))
+		if key.IsRelationship {
+			cypher = fmt.Sprintf("UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nMERGE (a)-[n:%s]->(b)\nSET %s", key.Label, strings.Join(sets, ",\n    "))
+		}
 		_, dropped, _ := GuardIndexKeyWrites(cypher, map[string]any{"rows": []map[string]any{row}})
 		if len(dropped) != 1 {
 			t.Errorf("index %s on %s%v: dropped = %d, want 1", key.Name, key.Label, key.Properties, len(dropped))
 		}
+	}
+}
+
+func TestUnanalyzedIndexWritesReportsIndexedRelationshipShapes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		cypher string
+		want   UnanalyzedIndexWrite
+	}{
+		{
+			name:   "unparsed_write_in_rel_map",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nMERGE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE {bad_entry}]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnparsedWrite},
+		},
+		{
+			name:   "unresolved_value_on_indexed_rel_prop",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nMERGE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->(b)\nSET rel.scope_id = unknown_var",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnresolvedValue},
+		},
+		{
+			name:   "unbound_rel_type_with_pipe_alternation",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE|OTHER]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
+		},
+		{
+			name:   "unbound_rel_type_after_pipe_alternation",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:OTHER|SECRETS_IAM_ASSUMES_IAM_ROLE]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
+		},
+		{
+			name:   "unbound_rel_type_after_pipe_backticked",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:OTHER|`SECRETS_IAM_ASSUMES_IAM_ROLE`]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
+		},
+		{
+			name:   "match_pipe_alternated_rel_unresolved_set",
+			cypher: "MATCH (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE|OTHER]->(b)\nSET rel.scope_id = unknown_var",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnresolvedValue},
+		},
+		{
+			name:   "match_pipe_alternated_rel_after_pipe_backticked_unresolved_set",
+			cypher: "MATCH (a)-[rel:OTHER|`SECRETS_IAM_ASSUMES_IAM_ROLE`]->(b)\nSET rel.scope_id = unknown_var",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnresolvedValue},
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			refs, _ := UnanalyzedIndexWrites(tc.cypher)
+			found := false
+			for _, ref := range refs {
+				if ref == tc.want {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("UnanalyzedIndexWrites() = %+v, want %+v", refs, tc.want)
+			}
+		})
 	}
 }
 

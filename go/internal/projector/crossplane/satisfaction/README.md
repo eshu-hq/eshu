@@ -5,11 +5,15 @@
 This package recognizes Crossplane satisfaction and composition evidence in one
 scope generation and builds the reducer intent that asks the reducer to run its
 `crossplane_satisfied_by_materialization` join. The trigger fires on the
-earliest non-excluded `content_entity` fact whose `entity_kind` (falling back to
+earliest `content_entity` fact whose `entity_kind` (falling back to
 `entity_type`) is `K8sResource`, `CrossplaneXRD`, or `CrossplaneComposition` —
 the three entity types `crossplane.ExtractCrossplaneSatisfiedByEdgeRows`
-classifies. Facts under excluded fixture or patch paths
-(`crossplanepath.IsExcludedPath`) are skipped. A Crossplane Claim candidate is never parser-labeled: it is an
+classifies. `K8sResource` facts under excluded fixture, example, or patch paths
+(`crossplanepath.IsExcludedPath`) still trigger the intent so an excluded-only
+`K8sResource` generation runs the reducer and retracts prior-generation
+`SATISFIED_BY` edges while the extractor writes zero new edges for those paths
+(`CrossplaneXRD` and `CrossplaneComposition` entities at excluded paths are
+already dropped upstream by `materializeEntities` and the git collector). A Crossplane Claim candidate is never parser-labeled: it is an
 ordinary `K8sResource` row, so the trigger reads the entity type directly
 rather than firing on any `content_entity` presence, which would enqueue a
 (cheap but unnecessary) intent for every repository with parsed code
@@ -62,8 +66,9 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   admission.
 - `triggerFact` checks `entity_kind` first, falling back to `entity_type`,
   mirroring `projector.buildContentEntityRecord`'s dual-path read. Both keys
-  must be checked in that order; only `K8sResource` and `CrossplaneXRD` are
-  candidates.
+  must be checked in that order; `K8sResource`, `CrossplaneXRD`, and
+  `CrossplaneComposition` are candidates, including under excluded paths so
+  the reducer retract still runs (`satisfied_by_retract_regression_test.go`).
 - `SourceSystem` is the shared two-tier `projectorintent.SourceSystem`
   (trimmed `SourceRef.SourceSystem`, else trimmed `CollectorKind`). The
   pre-extraction root helper (`crossplaneSatisfiedBySourceSystem`) had the

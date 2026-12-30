@@ -195,12 +195,19 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX dns_record_owning_repo_id IF NOT EXISTS FOR (d:DNSRecord) ON (d.owning_repo_id)",
 	"CREATE INDEX dns_record_normalized_record_name IF NOT EXISTS FOR (d:DNSRecord) ON (d.normalized_record_name)",
 	"CREATE INDEX dns_record_record_name IF NOT EXISTS FOR (d:DNSRecord) ON (d.record_name)",
-	// Secrets/IAM graph-projection node scope lookups back the scoped
-	// retract-before-reproject of reducer-owned SecretsIAM* nodes (ADR #1314 §8).
+	// Secrets/IAM graph-projection node and relationship scope lookups back the
+	// scoped retract-before-reproject of reducer-owned SecretsIAM* nodes and
+	// SECRETS_IAM_* edges (ADR #1314 §8, #13587) so RetractScope executes as
+	// NodeIndexSeek + DirectedRelationshipIndexSeek with zero full scans.
 	"CREATE INDEX secrets_iam_service_account_scope_id IF NOT EXISTS FOR (s:SecretsIAMServiceAccount) ON (s.scope_id)",
 	"CREATE INDEX secrets_iam_vault_auth_role_scope_id IF NOT EXISTS FOR (v:SecretsIAMVaultAuthRole) ON (v.scope_id)",
 	"CREATE INDEX secrets_iam_vault_policy_scope_id IF NOT EXISTS FOR (p:SecretsIAMVaultPolicy) ON (p.scope_id)",
 	"CREATE INDEX secrets_iam_secret_metadata_path_scope_id IF NOT EXISTS FOR (s:SecretsIAMSecretMetadataPath) ON (s.scope_id)",
+	"CREATE INDEX secrets_iam_uses_service_account_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_USES_SERVICE_ACCOUNT]-() ON (r.scope_id)",
+	"CREATE INDEX secrets_iam_assumes_iam_role_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_ASSUMES_IAM_ROLE]-() ON (r.scope_id)",
+	"CREATE INDEX secrets_iam_authenticates_to_vault_role_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-() ON (r.scope_id)",
+	"CREATE INDEX secrets_iam_uses_vault_policy_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_USES_VAULT_POLICY]-() ON (r.scope_id)",
+	"CREATE INDEX secrets_iam_grants_secret_read_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_GRANTS_SECRET_READ]-() ON (r.scope_id)",
 	// Backs IAMWildcardScope scoped DETACH DELETE retraction (#12305) so the
 	// retract anchors on NodeIndexSeek instead of an IAMWildcardScope label scan.
 	"CREATE INDEX iam_wildcard_scope_scope_id IF NOT EXISTS FOR (n:IAMWildcardScope) ON (n.scope_id)",

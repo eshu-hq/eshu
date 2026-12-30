@@ -6,7 +6,34 @@ package iam_test
 import (
 	"context"
 	"strings"
+	"testing"
+
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
+
+func ensureSecretsIAMLiveSchema(t *testing.T, ctx context.Context, exec liveSecretsIAMExecutor) {
+	t.Helper()
+	for _, ddl := range []string{
+		`CREATE CONSTRAINT secrets_i_a_m_service_account_uid_unique IF NOT EXISTS FOR (n:SecretsIAMServiceAccount) REQUIRE n.uid IS UNIQUE`,
+		`CREATE CONSTRAINT secrets_i_a_m_vault_auth_role_uid_unique IF NOT EXISTS FOR (n:SecretsIAMVaultAuthRole) REQUIRE n.uid IS UNIQUE`,
+		`CREATE CONSTRAINT secrets_i_a_m_vault_policy_uid_unique IF NOT EXISTS FOR (n:SecretsIAMVaultPolicy) REQUIRE n.uid IS UNIQUE`,
+		`CREATE CONSTRAINT secrets_i_a_m_secret_metadata_path_uid_unique IF NOT EXISTS FOR (n:SecretsIAMSecretMetadataPath) REQUIRE n.uid IS UNIQUE`,
+		`CREATE INDEX secrets_iam_service_account_scope_id IF NOT EXISTS FOR (n:SecretsIAMServiceAccount) ON (n.scope_id)`,
+		`CREATE INDEX secrets_iam_vault_auth_role_scope_id IF NOT EXISTS FOR (n:SecretsIAMVaultAuthRole) ON (n.scope_id)`,
+		`CREATE INDEX secrets_iam_vault_policy_scope_id IF NOT EXISTS FOR (n:SecretsIAMVaultPolicy) ON (n.scope_id)`,
+		`CREATE INDEX secrets_iam_secret_metadata_path_scope_id IF NOT EXISTS FOR (n:SecretsIAMSecretMetadataPath) ON (n.scope_id)`,
+		`CREATE INDEX secrets_iam_uses_service_account_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_USES_SERVICE_ACCOUNT]-() ON (r.scope_id)`,
+		`CREATE INDEX secrets_iam_assumes_iam_role_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_ASSUMES_IAM_ROLE]-() ON (r.scope_id)`,
+		`CREATE INDEX secrets_iam_authenticates_to_vault_role_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]-() ON (r.scope_id)`,
+		`CREATE INDEX secrets_iam_uses_vault_policy_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_USES_VAULT_POLICY]-() ON (r.scope_id)`,
+		`CREATE INDEX secrets_iam_grants_secret_read_scope_id IF NOT EXISTS FOR ()-[r:SECRETS_IAM_GRANTS_SECRET_READ]-() ON (r.scope_id)`,
+		`CALL db.awaitIndexes(30)`,
+	} {
+		if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: ddl}); err != nil {
+			t.Fatalf("ensure schema %q: %v", ddl, err)
+		}
+	}
+}
 
 func countSuspiciousSecretsIAMLiveValues(
 	ctx context.Context,

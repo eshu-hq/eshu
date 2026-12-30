@@ -6,9 +6,10 @@
 //
 // IsExcludedPath reports whether a repository-relative file path identifies a
 // test fixture, example manifest, or Kustomize patch file that must not emit
-// CrossplaneXRD or CrossplaneComposition canonical/content entities, trigger
-// Crossplane satisfaction intents or redrive sweeps, or participate in
-// Crossplane SATISFIED_BY / IMPLEMENTS edge correlation.
+// CrossplaneXRD or CrossplaneComposition canonical/content entities, participate
+// in Crossplane redrive sweeps, or produce Crossplane SATISFIED_BY / IMPLEMENTS
+// edge correlation (satisfaction.triggerFact still triggers on excluded
+// K8sResource facts so stale SATISFIED_BY edges retract cleanly).
 //
 // Rules:
 //   - Backslashes are normalized to forward slashes, whitespace is trimmed,
@@ -16,9 +17,10 @@
 //   - An empty path returns false (fail open on missing path metadata so
 //     callers without a path do not silently drop valid artifacts).
 //   - Any directory segment (excluding the final basename) whose lowercase
-//     value equals "testdata", "tests", "examples", or "__fixtures__" is
-//     excluded. Matching is exact per segment, never a substring (for example,
-//     "attestations/xrd.yaml" is not excluded).
+//     value equals "testdata", "test", "tests", "example", "examples", or
+//     "__fixtures__" is excluded. Matching is exact per segment, never a
+//     substring (for example, "attestations/xrd.yaml" and
+//     "api-node-ab-test-proxy/xrd.yaml" are not excluded).
 //   - Any basename whose lowercase value ends with "-patch.yaml" or
 //     "-patch.yml" is excluded.
 //

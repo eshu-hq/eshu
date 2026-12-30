@@ -33,6 +33,15 @@ func TestIsExcludedPath(t *testing.T) {
 		{name: "kustomize -patch.yaml suffix", path: "overlays/prod/rds-patch.yaml", want: true},
 		{name: "kustomize -patch.yml suffix uppercase", path: "overlays/prod/RDS-PATCH.YML", want: true},
 		{name: "kustomize -patch.yaml at root", path: "xrd-patch.yaml", want: true},
+		{name: "singular example dir xr", path: "example/xr.yaml", want: true},
+		{name: "singular example dir composition", path: "example/composition.yaml", want: true},
+		{name: "singular example dir nested mixed case", path: "apis/Example/claim.yaml", want: true},
+		{name: "singular test dir nested", path: "pkg/test/claim.yaml", want: true},
+		{name: "singular test dir mixed case", path: "TEST/xrd.yaml", want: true},
+		{name: "substring ab-test-proxy is not test", path: "api-node-ab-test-proxy/xrd.yaml", want: false},
+		{name: "substring example-prod is not example", path: "example-prod/xrd.yaml", want: false},
+		{name: "basename literally example without excluded dir", path: "example", want: false},
+		{name: "basename literally test without excluded dir", path: "test", want: false},
 	}
 
 	for _, tc := range cases {

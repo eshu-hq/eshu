@@ -123,10 +123,10 @@ var evidenceNodeSoleCreators = map[string]string{
 	"CodeTaintEvidence":            "code_taint_evidence.go",
 	"IAMWildcardScope":             "wildcard_scope_writer.go",
 	"IncidentRoutingEvidence":      "incident_routing_evidence.go",
-	"SecretsIAMServiceAccount":     "secrets_graph_writer.go",
-	"SecretsIAMVaultAuthRole":      "secrets_graph_writer.go",
-	"SecretsIAMVaultPolicy":        "secrets_graph_writer.go",
-	"SecretsIAMSecretMetadataPath": "secrets_graph_writer.go",
+	"SecretsIAMServiceAccount":     "secrets_graph_cypher.go",
+	"SecretsIAMVaultAuthRole":      "secrets_graph_cypher.go",
+	"SecretsIAMVaultPolicy":        "secrets_graph_cypher.go",
+	"SecretsIAMSecretMetadataPath": "secrets_graph_cypher.go",
 	"ToxicCombinationFinding":      "writer.go",
 }
 
@@ -387,7 +387,7 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	clean := t.TempDir()
 	writeSeededGoFile(t, clean, "code_taint_evidence.go", taintWriterBody)
 	writeSeededGoFile(t, clean, "incident_routing_evidence.go", routingWriterBody)
-	writeSeededGoFile(t, clean, "secrets_graph_writer.go", secretsWriterBody)
+	writeSeededGoFile(t, clean, "secrets_graph_cypher.go", secretsWriterBody)
 	writeSeededGoFile(t, clean, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, clean, "writer.go", toxicWriterBody)
 	writeSeededGoFile(t, clean, "graph_writer.go", findingWriterBody)
@@ -398,7 +398,7 @@ func TestEvidenceNodeSoleCreatorsCensusSeededPair(t *testing.T) {
 	planted := t.TempDir()
 	writeSeededGoFile(t, planted, "code_taint_evidence.go", taintWriterBody)
 	writeSeededGoFile(t, planted, "incident_routing_evidence.go", routingWriterBody)
-	writeSeededGoFile(t, planted, "secrets_graph_writer.go", secretsWriterBody)
+	writeSeededGoFile(t, planted, "secrets_graph_cypher.go", secretsWriterBody)
 	writeSeededGoFile(t, planted, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, planted, "writer.go", toxicWriterBody)
 	writeSeededGoFile(t, planted, "graph_writer.go", findingWriterBody)
@@ -440,7 +440,7 @@ func TestEvidenceEdgeAttachersCensusSeededPair(t *testing.T) {
 	clean := t.TempDir()
 	writeSeededGoFile(t, clean, "code_taint_evidence.go", taintWriterBody)
 	writeSeededGoFile(t, clean, "incident_routing_evidence.go", routingWriterBody)
-	writeSeededGoFile(t, clean, "secrets_graph_writer.go", secretsWriterBody)
+	writeSeededGoFile(t, clean, "secrets_graph_cypher.go", secretsWriterBody)
 	writeSeededGoFile(t, clean, "wildcard_scope_writer.go", broadWriterBody)
 	writeSeededGoFile(t, clean, "writer.go", toxicWriterBody)
 	writeSeededGoFile(t, clean, "graph_writer.go", findingWriterBody)
@@ -475,7 +475,7 @@ func TestEvidenceEdgeAttachersCensusSeededPair(t *testing.T) {
 			dir := t.TempDir()
 			writeSeededGoFile(t, dir, "code_taint_evidence.go", taintWriterBody)
 			writeSeededGoFile(t, dir, "incident_routing_evidence.go", routingWriterBody)
-			writeSeededGoFile(t, dir, "secrets_graph_writer.go", secretsWriterBody)
+			writeSeededGoFile(t, dir, "secrets_graph_cypher.go", secretsWriterBody)
 			writeSeededGoFile(t, dir, "wildcard_scope_writer.go", broadWriterBody)
 			writeSeededGoFile(t, dir, "writer.go", toxicWriterBody)
 			writeSeededGoFile(t, dir, p.file, p.body)

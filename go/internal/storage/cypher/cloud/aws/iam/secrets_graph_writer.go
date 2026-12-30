@@ -10,212 +10,33 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// canonicalPhaseSecretsIAMGraph names the secrets/IAM graph-projection phase for
-// grouped-backend statement metadata and diagnostics (issue #1347, ADR #1314).
-const canonicalPhaseSecretsIAMGraph = "secrets_iam_graph"
-
-// Static node labels and relationship types (ADR #1314 §5/§6). Every label and
-// relationship token below is a fixed constant baked into the const templates,
-// so this writer interpolates NO data-driven token into the Cypher: identity is
-// always the uid (nodes) or the two endpoint uids plus the static relationship
-// token (edges), and every mutable value lives in a SET property.
-const (
-	secretsIAMNodeServiceAccount     = "SecretsIAMServiceAccount"
-	secretsIAMNodeVaultAuthRole      = "SecretsIAMVaultAuthRole"
-	secretsIAMNodeVaultPolicy        = "SecretsIAMVaultPolicy"
-	secretsIAMNodeSecretMetadataPath = "SecretsIAMSecretMetadataPath"
-)
-
-// Node upsert templates. MERGE keys on uid only; mutable properties are SET
-// after the identity MERGE so duplicate delivery converges on one node.
-const (
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Account" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMServiceAccountNodeUpsertCypher = `UNWIND $rows AS row
-MERGE (n:SecretsIAMServiceAccount {uid: row.uid})
-SET n.scope_id = row.scope_id,
-    n.generation_id = row.generation_id,
-    n.evidence_source = row.evidence_source,
-    n.confidence = row.confidence`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Vault" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMVaultAuthRoleNodeUpsertCypher = `UNWIND $rows AS row
-MERGE (n:SecretsIAMVaultAuthRole {uid: row.uid})
-SET n.vault_mount_join_key = row.vault_mount_join_key,
-    n.scope_id = row.scope_id,
-    n.generation_id = row.generation_id,
-    n.evidence_source = row.evidence_source,
-    n.confidence = row.confidence`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Policy" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMVaultPolicyNodeUpsertCypher = `UNWIND $rows AS row
-MERGE (n:SecretsIAMVaultPolicy {uid: row.uid})
-SET n.scope_id = row.scope_id,
-    n.generation_id = row.generation_id,
-    n.evidence_source = row.evidence_source,
-    n.confidence = row.confidence`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Metadata" but the value is a parameterized graph-write query, not a credential literal
-	secretsIAMSecretMetadataPathNodeUpsertCypher = `UNWIND $rows AS row
-MERGE (n:SecretsIAMSecretMetadataPath {uid: row.uid})
-SET n.vault_mount_join_key = row.vault_mount_join_key,
-    n.kv_path_fingerprint = row.kv_path_fingerprint,
-    n.scope_id = row.scope_id,
-    n.generation_id = row.generation_id,
-    n.evidence_source = row.evidence_source,
-    n.confidence = row.confidence`
-)
-
-// Edge upsert templates. Two MATCHes precede the MERGE so a row whose endpoint
-// node is absent (an unmaterialized KubernetesWorkload, for example) produces no
-// edge and no fabricated node. Both anchors are uid-indexed lookups (no scan).
-// MERGE keys on the two endpoint uids plus the static relationship token only.
-const (
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Account" but the value is a parameterized graph-write query, not a credential literal
-	secretsIAMUsesServiceAccountEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (w:KubernetesWorkload {uid: row.workload_uid})
-MATCH (s:SecretsIAMServiceAccount {uid: row.service_account_uid})
-MERGE (w)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->(s)
-SET rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source,
-    rel.confidence = row.confidence,
-    rel.evidence_fact_ids = row.evidence_fact_ids`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"IAMRole" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMAssumesIAMRoleEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (s:SecretsIAMServiceAccount {uid: row.service_account_uid})
-MATCH (c:CloudResource {uid: row.cloud_resource_uid})
-MERGE (s)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE]->(c)
-SET rel.assume_mode = row.assume_mode,
-    rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source,
-    rel.confidence = row.confidence,
-    rel.evidence_fact_ids = row.evidence_fact_ids`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Vault" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMAuthenticatesVaultRoleEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (s:SecretsIAMServiceAccount {uid: row.service_account_uid})
-MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
-MERGE (s)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)
-SET rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source,
-    rel.confidence = row.confidence,
-    rel.evidence_fact_ids = row.evidence_fact_ids`
-
-	// SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher links a cloud
-	// principal CloudResource (AWS IAM role/user or GCP service account) to the
-	// Vault auth role that binds it exactly (#12263). Both endpoints are
-	// uid-constrained and MATCH-only: a missing CloudResource is a no-op and is
-	// never created. RetractScope also runs an explicit CloudResource-anchored
-	// edge retract so stale edges are deleted even when another scope overwrote
-	// SecretsIAMVaultAuthRole.scope_id.
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Vault" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMCloudAuthenticatesVaultRoleEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (c:CloudResource {uid: row.cloud_resource_uid})
-MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
-MERGE (c)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->(v)
-SET rel.principal_kind = row.principal_kind,
-    rel.auth_method = row.auth_method,
-    rel.match_basis = row.match_basis,
-    rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source,
-    rel.confidence = row.confidence,
-    rel.evidence_fact_ids = row.evidence_fact_ids`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Policy" but the value is a parameterized graph-write query, not a credential literal
-	SecretsIAMUsesVaultPolicyEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (v:SecretsIAMVaultAuthRole {uid: row.vault_auth_role_uid})
-MATCH (p:SecretsIAMVaultPolicy {uid: row.vault_policy_uid})
-MERGE (v)-[rel:SECRETS_IAM_USES_VAULT_POLICY]->(p)
-SET rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source,
-    rel.confidence = row.confidence,
-    rel.evidence_fact_ids = row.evidence_fact_ids`
-
-	// #nosec G101 -- Cypher template; const name contains "Secret"/"Read" but the value is a parameterized graph-write query, not a credential literal
-	secretsIAMGrantsSecretReadEdgeUpsertCypher = `UNWIND $rows AS row
-MATCH (p:SecretsIAMVaultPolicy {uid: row.vault_policy_uid})
-MATCH (s:SecretsIAMSecretMetadataPath {uid: row.secret_path_uid})
-MERGE (p)-[rel:SECRETS_IAM_GRANTS_SECRET_READ]->(s)
-SET rel.capabilities = row.capabilities,
-    rel.scope_id = row.scope_id,
-    rel.generation_id = row.generation_id,
-    rel.evidence_source = row.evidence_source,
-    rel.confidence = row.confidence,
-    rel.evidence_fact_ids = row.evidence_fact_ids`
-)
-
-// Retract templates. Each scopes by the reducer's own scope_id + evidence_source
-// so retract removes only this projection's writes. Node retract uses
-// DETACH DELETE (drops the node and any of its reducer-owned edges); the
-// SecretsIAM* nodes carry the reducer scope_id, unlike the CloudResource /
-// KubernetesWorkload endpoints, so a node-scoped predicate is correct here.
-const (
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DETACH DELETE query with bound parameters, not a credential literal
-	SecretsIAMServiceAccountNodeRetractCypher = `MATCH (n:SecretsIAMServiceAccount)
-WHERE n.scope_id = $scope_id AND n.evidence_source = $evidence_source
-DETACH DELETE n`
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Vault" but the value is a scoped DETACH DELETE query with bound parameters, not a credential literal
-	SecretsIAMVaultAuthRoleNodeRetractCypher = `MATCH (n:SecretsIAMVaultAuthRole)
-WHERE n.scope_id = $scope_id AND n.evidence_source = $evidence_source
-DETACH DELETE n`
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Policy" but the value is a scoped DETACH DELETE query with bound parameters, not a credential literal
-	SecretsIAMVaultPolicyNodeRetractCypher = `MATCH (n:SecretsIAMVaultPolicy)
-WHERE n.scope_id = $scope_id AND n.evidence_source = $evidence_source
-DETACH DELETE n`
-
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Metadata" but the value is a scoped DETACH DELETE query with bound parameters, not a credential literal
-	secretsIAMSecretMetadataPathNodeRetractCypher = `MATCH (n:SecretsIAMSecretMetadataPath)
-WHERE n.scope_id = $scope_id AND n.evidence_source = $evidence_source
-DETACH DELETE n`
-
-	// Edge retract is a stale-edge safety pass for reducer-owned
-	// SECRETS_IAM_* edges whose START node is a retained endpoint
-	// (KubernetesWorkload). Normal rows are removed by the ServiceAccount
-	// DETACH DELETE below; this pass intentionally runs after node retraction so
-	// relationship deletion and target DETACH DELETE stay cleanly separated.
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Account" but the value is a scoped DELETE query with bound parameters, not a credential literal
-	secretsIAMUsesServiceAccountEdgeRetractCypher = `MATCH (:KubernetesWorkload)-[rel:SECRETS_IAM_USES_SERVICE_ACCOUNT]->()
-WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
-DELETE rel`
-
-	// Explicit CloudResource-anchored edge retract for Vault cloud auth bridges
-	// (#12263): a shared SecretsIAMVaultAuthRole node can have its scope_id
-	// overwritten by another scope's upsert, so relying solely on the node
-	// DETACH DELETE would leave stale cloud-auth edges behind.
-	// #nosec G101 -- Cypher retract template; const name contains "Secret"/"Vault" but the value is a scoped DELETE query with bound parameters, not a credential literal
-	secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher = `MATCH (:CloudResource)-[rel:SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE]->()
-WHERE rel.scope_id = $scope_id AND rel.evidence_source = $evidence_source
-DELETE rel`
-)
-
 // Registry-contract holders for the #6228 materialized-edge retract registry
 // (docs/internal/design/6228-materialized-edge-retract-registry-contract.md).
 // The registry in go/internal/storage/cypher/edge/materialized must hold the
-// production consts themselves, never a copy of their text.
-//
-// No Cypher statement changes here: these aliases hold the existing production
-// templates unchanged, so the write shape (uid-indexed MATCH on
-// KubernetesWorkload and SecretsIAMServiceAccount, MERGE on endpoints plus
-// the static SECRETS_IAM_USES_SERVICE_ACCOUNT token), cardinality (one edge
-// per exact chain carrying a workload id), and idempotent identity are
-// exactly what the writer already executes and its unit tests prove.
+// production consts themselves, never a copy of their text. These aliases
+// re-export the package-private SECRETS_IAM_* edge-retract templates (#13587)
+// plus the uses_service_account and grants_secret_read write/node templates
+// directly so the drift guard pins the exact Cypher this writer executes.
 const (
 	// #nosec G101 -- Cypher template holder; const name contains "Secret"/"Account" but the value is a parameterized graph-write query alias, not a credential literal
 	CanonicalSecretsIAMUsesServiceAccountEdgeUpsertCypher = secretsIAMUsesServiceAccountEdgeUpsertCypher
 	// #nosec G101 -- Cypher retract holder; const name contains "Secret"/"Account" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
 	RetractSecretsIAMUsesServiceAccountEdgeCypher = secretsIAMUsesServiceAccountEdgeRetractCypher
+	// #nosec G101 -- Cypher retract holder (#13587); const name contains "Secret"/"IAMRole" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
+	RetractSecretsIAMAssumesIAMRoleEdgeCypher = secretsIAMAssumesIAMRoleEdgeRetractCypher
+	// #nosec G101 -- Cypher retract holder (#13587); const name contains "Secret"/"Vault" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
+	RetractSecretsIAMAuthenticatesVaultRoleEdgeCypher = secretsIAMAuthenticatesVaultRoleEdgeRetractCypher
+	// #nosec G101 -- Cypher retract holder (#13587); const name contains "Secret"/"Vault" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
+	RetractSecretsIAMCloudAuthenticatesVaultRoleEdgeCypher = secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher
+	// #nosec G101 -- Cypher retract holder (#13587); const name contains "Secret"/"Policy" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
+	RetractSecretsIAMUsesVaultPolicyEdgeCypher = secretsIAMUsesVaultPolicyEdgeRetractCypher
+	// #nosec G101 -- Cypher retract holder (#13587); const name contains "Secret"/"Read" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
+	RetractSecretsIAMGrantsSecretReadEdgeCypher = secretsIAMGrantsSecretReadEdgeRetractCypher
 	// #nosec G101 -- Cypher template holder (#6228 grants_secret_read); const name contains "Secret"/"Read" but the value is a parameterized graph-write query alias, not a credential literal
 	SecretsIAMGrantsSecretReadEdgeUpsertCypher = secretsIAMGrantsSecretReadEdgeUpsertCypher
 	// #nosec G101 -- Cypher template holder (#6228 grants_secret_read); const name contains "Secret"/"Metadata" but the value is a parameterized graph-write query alias, not a credential literal
 	SecretsIAMSecretMetadataPathNodeUpsertCypher = secretsIAMSecretMetadataPathNodeUpsertCypher
-	// #nosec G101 -- Cypher retract holder (#6228 grants_secret_read); const name contains "Secret"/"Metadata" but the value is a scoped DETACH DELETE query alias with bound parameters, not a credential literal
+	// #nosec G101 -- Cypher retract holder (#6228 grants_secret_read); const name contains "Secret"/"Metadata" but the value is a scoped DELETE query alias with bound parameters, not a credential literal
 	SecretsIAMSecretMetadataPathNodeRetractCypher = secretsIAMSecretMetadataPathNodeRetractCypher
 )
 
@@ -266,9 +87,8 @@ func (w *SecretsIAMGraphWriter) WriteUsesServiceAccountEdges(ctx context.Context
 // WriteAssumesIAMRoleEdges upserts SecretsIAMServiceAccount->CloudResource
 // (IAM role) edges. The CloudResource MATCH resolves the existing IAM-role node
 // by uid; a row whose CloudResource endpoint is absent is a no-op, never a
-// fabricated CloudResource node. The edge's START node is the reducer-owned
-// ServiceAccount, so the node DETACH DELETE retract removes it (no separate edge
-// retract needed, unlike the workload edge).
+// fabricated CloudResource node. RetractScope deletes these edges explicitly
+// by scope before pruning orphaned nodes (#13587).
 func (w *SecretsIAMGraphWriter) WriteAssumesIAMRoleEdges(ctx context.Context, rows []map[string]any) error {
 	return w.writeBatched(ctx, SecretsIAMAssumesIAMRoleEdgeUpsertCypher, "SECRETS_IAM_ASSUMES_IAM_ROLE", rows)
 }
@@ -295,9 +115,23 @@ func (w *SecretsIAMGraphWriter) WriteGrantsSecretReadEdges(ctx context.Context, 
 	return w.writeBatched(ctx, secretsIAMGrantsSecretReadEdgeUpsertCypher, "SECRETS_IAM_GRANTS_SECRET_READ", rows)
 }
 
-// RetractScope removes every reducer-owned SecretsIAM* node and edge for the
-// given scopes before a fresh generation reprojects them. It is a no-op for an
-// empty scope set. It never touches CloudResource or KubernetesWorkload nodes.
+// RetractScope removes every reducer-owned SecretsIAM* edge and releases node
+// ownership for the given scopes in three index-anchored phases (#13587):
+//  1. Edge-anchored endpoint releases seek the SECRETS_IAM_* relationship
+//     scope_id indexes before edge deletion, acquiring n._scope_lock to remove
+//     the retracting scope from n.scope_ids and hand off or promote n.scope_id
+//     (covering edge-backed secondary owners and scope-retirement-demoted nodes
+//     whose n.scope_id is NULL without any label scan; an edgeless secondary
+//     owner converges once its own primary-owner retract runs after handoff).
+//  2. Edge retracts seek the same relationship scope_id indexes and delete
+//     only the retracting scope's relationships.
+//  3. Primary node retracts seek the secrets_iam_*_scope_id node indexes and
+//     plain-DELETE only nodes with zero remaining owners and zero incident
+//     relationships.
+//
+// It is cross-scope safe, idempotent under concurrent writes/retracts, a no-op
+// for an empty scope set, and never touches CloudResource or KubernetesWorkload
+// nodes.
 func (w *SecretsIAMGraphWriter) RetractScope(
 	ctx context.Context,
 	scopeIDs []string,
@@ -309,21 +143,29 @@ func (w *SecretsIAMGraphWriter) RetractScope(
 	if w.executor == nil {
 		return fmt.Errorf("secrets/iam graph writer executor is required")
 	}
-	// DETACH DELETE reducer-owned nodes first. That removes normal
-	// workload->ServiceAccount edges while keeping retained endpoint nodes
-	// intact. The final edge retract is only a stale-edge safety pass for
-	// malformed legacy rows whose target node is not present. Each statement
-	// carries its own bounded entity label for 3 AM operator diagnostics.
 	retracts := []struct {
 		label  string
 		cypher string
 	}{
+		{secretsIAMNodeServiceAccount, secretsIAMUsesServiceAccountEndpointReleaseCypher},
+		{secretsIAMNodeServiceAccount, secretsIAMAssumesIAMRoleEndpointReleaseCypher},
+		{secretsIAMNodeServiceAccount, secretsIAMAuthenticatesVaultRoleServiceAccountReleaseCypher},
+		{secretsIAMNodeVaultAuthRole, secretsIAMAuthenticatesVaultRoleTargetReleaseCypher},
+		{secretsIAMNodeVaultAuthRole, secretsIAMCloudAuthenticatesVaultRoleTargetReleaseCypher},
+		{secretsIAMNodeVaultAuthRole, secretsIAMUsesVaultPolicyRoleReleaseCypher},
+		{secretsIAMNodeVaultPolicy, secretsIAMUsesVaultPolicyTargetReleaseCypher},
+		{secretsIAMNodeVaultPolicy, secretsIAMGrantsSecretReadPolicyReleaseCypher},
+		{secretsIAMNodeSecretMetadataPath, secretsIAMGrantsSecretReadTargetReleaseCypher},
+		{"SECRETS_IAM_USES_SERVICE_ACCOUNT", secretsIAMUsesServiceAccountEdgeRetractCypher},
+		{"SECRETS_IAM_ASSUMES_IAM_ROLE", secretsIAMAssumesIAMRoleEdgeRetractCypher},
+		{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", secretsIAMAuthenticatesVaultRoleEdgeRetractCypher},
+		{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher},
+		{"SECRETS_IAM_USES_VAULT_POLICY", secretsIAMUsesVaultPolicyEdgeRetractCypher},
+		{"SECRETS_IAM_GRANTS_SECRET_READ", secretsIAMGrantsSecretReadEdgeRetractCypher},
 		{secretsIAMNodeServiceAccount, SecretsIAMServiceAccountNodeRetractCypher},
 		{secretsIAMNodeVaultAuthRole, SecretsIAMVaultAuthRoleNodeRetractCypher},
 		{secretsIAMNodeVaultPolicy, SecretsIAMVaultPolicyNodeRetractCypher},
 		{secretsIAMNodeSecretMetadataPath, secretsIAMSecretMetadataPathNodeRetractCypher},
-		{"SECRETS_IAM_USES_SERVICE_ACCOUNT", secretsIAMUsesServiceAccountEdgeRetractCypher},
-		{"SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE", secretsIAMCloudAuthenticatesVaultRoleEdgeRetractCypher},
 	}
 	stmts := make([]sourcecypher.Statement, 0, len(retracts)*len(scopeIDs))
 	for _, scopeID := range scopeIDs {
@@ -341,16 +183,9 @@ func (w *SecretsIAMGraphWriter) RetractScope(
 			})
 		}
 	}
-	// Retracts commit one bounded entity cleanup at a time. The statements are
-	// idempotent by scope+evidence_source, keeping each label's cleanup bounded.
 	return w.dispatchSequential(ctx, stmts)
 }
 
-// writeBatched upserts rows in deterministic batches. When the executor
-// implements GroupExecutor all batches dispatch in one atomic transaction;
-// otherwise sequentially. The write is idempotent: a duplicate row converges on
-// one node/edge identity, and a missing edge endpoint is a no-op (no fabricated
-// node).
 func (w *SecretsIAMGraphWriter) writeBatched(ctx context.Context, cypher, label string, rows []map[string]any) error {
 	if len(rows) == 0 {
 		return nil

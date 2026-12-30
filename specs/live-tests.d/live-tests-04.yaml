@@ -218,6 +218,11 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
+  - file: go/internal/storage/cypher/cloud/aws/iam/secrets_graph_multi_scope_live_test.go
+    tag: live_neo4j_answer_truth
+    class: ci
+    reason: "#13587 real-Neo4j multi-scope SecretsIAM retract proof: verifies retracting scope B removes only scope B edges and preserves shared SecretsIAMServiceAccount node + scope A edges, then prunes orphaned node once both scopes retract"
+    backends: neo4j
   - file: go/internal/storage/cypher/tfstate_canonical_writer_retract_live_test.go
     tag: ~
     class: scheduled

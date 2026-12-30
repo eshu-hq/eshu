@@ -87,10 +87,46 @@ func TestSchemaIndexKeysParsesCompositeAndSingleShapes(t *testing.T) {
 	}
 }
 
+func TestSchemaIndexKeysParsesRelationshipIndexes(t *testing.T) {
+	t.Parallel()
+
+	keys, err := SchemaIndexKeys()
+	if err != nil {
+		t.Fatalf("SchemaIndexKeys() error = %v", err)
+	}
+	byName := make(map[string]IndexKey, len(keys))
+	for _, k := range keys {
+		byName[k.Name] = k
+	}
+	byLabel := SchemaIndexKeysByLabel()
+	wantRels := []struct {
+		name    string
+		relType string
+	}{
+		{"secrets_iam_uses_service_account_scope_id", "SECRETS_IAM_USES_SERVICE_ACCOUNT"},
+		{"secrets_iam_assumes_iam_role_scope_id", "SECRETS_IAM_ASSUMES_IAM_ROLE"},
+		{"secrets_iam_authenticates_to_vault_role_scope_id", "SECRETS_IAM_AUTHENTICATES_TO_VAULT_ROLE"},
+		{"secrets_iam_uses_vault_policy_scope_id", "SECRETS_IAM_USES_VAULT_POLICY"},
+		{"secrets_iam_grants_secret_read_scope_id", "SECRETS_IAM_GRANTS_SECRET_READ"},
+	}
+	for _, tc := range wantRels {
+		k, ok := byName[tc.name]
+		if !ok {
+			t.Fatalf("SchemaIndexKeys() missing relationship index %q", tc.name)
+		}
+		if !k.IsRelationship || k.Label != tc.relType || !reflect.DeepEqual(k.Properties, []string{"scope_id"}) {
+			t.Errorf("IndexKey[%q] = %+v, want IsRelationship=true Label=%q Properties=[scope_id]", tc.name, k, tc.relType)
+		}
+		if _, leaked := byLabel[tc.relType]; leaked {
+			t.Errorf("SchemaIndexKeysByLabel() leaked relationship type %q into node-label map", tc.relType)
+		}
+	}
+}
+
 func TestParseSchemaIndexKeyRejectsUnknownShape(t *testing.T) {
 	t.Parallel()
 
-	if _, err := parseSchemaIndexKey("CREATE INDEX odd IF NOT EXISTS FOR ()-[r:R]-() ON (r.x)"); err == nil {
-		t.Fatal("parseSchemaIndexKey(relationship index) error = nil, want an error so the shape is not silently unguarded")
+	if _, err := parseSchemaIndexKey("CREATE INDEX odd IF NOT EXISTS FOR (a)-[r:R]->(b) ON (r.x)"); err == nil {
+		t.Fatal("parseSchemaIndexKey(directed relationship pattern) error = nil, want an error so the shape is not silently unguarded")
 	}
 }

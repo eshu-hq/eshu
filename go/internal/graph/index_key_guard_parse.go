@@ -115,16 +115,20 @@ var (
 	cypherNodePattern = regexp.MustCompile(
 		`\(\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `(?:\s*[|&]\s*` + cypherLabelExpr + `)*\s*)+)?(\{)?`,
 	)
-	cypherLabelName    = regexp.MustCompile(cypherLabelExpr)
-	cypherSetLabel     = regexp.MustCompile(`(?s)^(\w+)\s*((?::\s*` + cypherLabelExpr + `\s*)+)$`)
-	cypherWriteLabel   = regexp.MustCompile(`:\s*(` + cypherLabelExpr + `)`)
-	cypherUnwindParam  = regexp.MustCompile(`(?i)\bUNWIND\s+\$(\w+)\s+AS\s+(\w+)`)
-	cypherWithAlias    = regexp.MustCompile(`(?is)^(\w+)(?:\.(\w+))?\s+AS\s+(\w+)$`)
-	cypherPropAssign   = regexp.MustCompile(`(?s)^(\w+)\.(\w+)\s*=\s*(.+)$`)
-	cypherMapAssign    = regexp.MustCompile(`(?s)^(\w+)\s*\+?=\s*(.+)$`)
-	cypherMapEntryKey  = regexp.MustCompile(`(?s)^\s*(\w+)\s*:\s*(.+)$`)
-	cypherLeadingIdent = regexp.MustCompile(`^(\w+)`)
-	cypherClauseSpaces = regexp.MustCompile(`\s+`)
+	cypherRelPattern = regexp.MustCompile(
+		`\[\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `(?:\s*\|\s*:?\s*` + cypherLabelExpr + `)*\s*)+)(?:(\{)|\])`,
+	)
+	cypherLabelName     = regexp.MustCompile(cypherLabelExpr)
+	cypherSetLabel      = regexp.MustCompile(`(?s)^(\w+)\s*((?::\s*` + cypherLabelExpr + `\s*)+)$`)
+	cypherWriteLabel    = regexp.MustCompile(`:\s*(` + cypherLabelExpr + `)`)
+	cypherWriteRelTypes = regexp.MustCompile(`:\s*` + cypherLabelExpr + `(?:\s*\|\s*:?\s*` + cypherLabelExpr + `)*`)
+	cypherUnwindParam   = regexp.MustCompile(`(?i)\bUNWIND\s+\$(\w+)\s+AS\s+(\w+)`)
+	cypherWithAlias     = regexp.MustCompile(`(?is)^(\w+)(?:\.(\w+))?\s+AS\s+(\w+)$`)
+	cypherPropAssign    = regexp.MustCompile(`(?s)^(\w+)\.(\w+)\s*=\s*(.+)$`)
+	cypherMapAssign     = regexp.MustCompile(`(?s)^(\w+)\s*\+?=\s*(.+)$`)
+	cypherMapEntryKey   = regexp.MustCompile(`(?s)^\s*(\w+)\s*:\s*(.+)$`)
+	cypherLeadingIdent  = regexp.MustCompile(`^(\w+)`)
+	cypherClauseSpaces  = regexp.MustCompile(`\s+`)
 )
 
 // analyzeIndexWrites builds the write plan for cypher. It returns a plan with
@@ -146,6 +150,8 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 	var order []string // first-appearance order keeps drop records deterministic
 	anon := 0
 	byLabel := SchemaIndexKeysByLabel()
+	byRelType := SchemaRelationshipIndexKeysByType()
+	relVars := map[string]bool{}
 	varFor := func(name string) *indexWriteVar {
 		v := vars[name]
 		if v == nil {
@@ -204,6 +210,8 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 		}
 	}
 
+	bindIndexedRelPatterns(cypher, keywords, byRelType, &anon, varFor, relVars, scope)
+
 	setUnbound := false
 	for i, kw := range keywords {
 		if kw.word != "SET" {
@@ -222,8 +230,12 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 
 	for _, name := range order {
 		v := vars[name]
+		keyMap := byLabel
+		if relVars[name] {
+			keyMap = byRelType
+		}
 		for _, label := range v.labels {
-			for _, key := range byLabel[label] {
+			for _, key := range keyMap[label] {
 				if len(v.merges) > 0 || writesAny(v.assigns, key) {
 					v.keys = append(v.keys, labeledIndexKey{label: label, props: key})
 				}
@@ -233,12 +245,83 @@ func analyzeIndexWrites(cypher string) *indexWritePlan {
 			plan.vars = append(plan.vars, v)
 		}
 	}
-	plan.unanalyzed = unanalyzedWrites(cypher, keywords, vars, order)
+	plan.unanalyzed = unanalyzedWrites(cypher, keywords, vars, relVars, order)
 	// The verdict claims the analyzer read every write, so any unanalyzed
 	// entry (an opaque SET item on a variable that no other SET wrote, an
 	// unbound label) rules it out.
 	plan.boundNonKeyOnly = !setUnbound && len(plan.unanalyzed) == 0 && classifyBoundNonKeyOnly(vars, order)
 	return plan
+}
+
+// bindIndexedRelPatterns binds schema-indexed relationship patterns so
+// GuardIndexKeyWrites bounds indexed relationship properties (such as
+// SECRETS_IAM_*.scope_id) alongside node index keys.
+func bindIndexedRelPatterns(
+	cypher string,
+	keywords []cypherKeyword,
+	byRelType map[string][][]string,
+	anon *int,
+	varFor func(string) *indexWriteVar,
+	relVars map[string]bool,
+	scope exprScope,
+) {
+	for _, loc := range cypherRelPattern.FindAllStringSubmatchIndex(cypher, -1) {
+		relTypeExpr := cypher[loc[4]:loc[5]]
+		clause := precedingClause(keywords, loc[0])
+		if (clause == "MERGE" || clause == "CREATE") && strings.Contains(relTypeExpr, "|") {
+			continue
+		}
+		indexedRel := false
+		for _, raw := range cypherLabelName.FindAllString(relTypeExpr, -1) {
+			if len(byRelType[strings.Trim(raw, "`")]) > 0 {
+				indexedRel = true
+				break
+			}
+		}
+		if !indexedRel {
+			continue
+		}
+		name := cypher[loc[2]:loc[3]]
+		if name == "" {
+			*anon++
+			name = "\x00anon" + strconv.Itoa(*anon)
+		}
+		v := varFor(name)
+		relVars[name] = true
+		addLabels(v, relTypeExpr)
+		switch clause {
+		case "MATCH":
+			v.matched = true
+			v.matchProps = append(v.matchProps, matchPatternProps(cypher, loc[6])...)
+		case "MERGE", "CREATE":
+			v.created = true
+		default:
+			v.otherBound = true
+		}
+		if clause != "MERGE" && clause != "CREATE" {
+			continue
+		}
+		v.written = true
+		if loc[6] < 0 {
+			continue
+		}
+		closeAt := matchingBrace(cypher, loc[6])
+		if closeAt < 0 {
+			v.opaque = true
+			continue
+		}
+		for _, entry := range splitTopLevel(cypher[loc[6]+1 : closeAt]) {
+			if strings.TrimSpace(entry) == "" {
+				continue
+			}
+			em := cypherMapEntryKey.FindStringSubmatch(entry)
+			if em == nil {
+				v.opaque = true
+				continue
+			}
+			v.assigns[em[1]] = parseIndexWriteExpr(em[2], scope)
+		}
+	}
 }
 
 // applySetItem reads one SET item and records it on the variable it writes.
