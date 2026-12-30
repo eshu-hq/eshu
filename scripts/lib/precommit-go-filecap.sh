@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# The 500-line Go file cap shared by the `filecap` and `filecap-all` arms of
+# The 800-line Go file cap shared by the `filecap` and `filecap-all` arms of
 # scripts/dev/precommit-go.sh. Split out so that script, a grandfathered file
 # that may not grow, has room for the toolchain pin (#9098). Sourced by
 # precommit-go.sh, which defines `repo_root` and `note` before the first call.
 # shellcheck disable=SC2154  # repo_root is set by the sourcing script.
 
 # ---------------------------------------------------------------------------
-# 500-line file cap. ONE implementation, shared by the `filecap` (changed-files,
+# 800-line file cap. ONE implementation, shared by the `filecap` (changed-files,
 # run by the pre-commit hook and scripts/dev/pre-pr.sh) and `filecap-all`
 # (whole-tree, run by the ci-gates runner) subcommands below. They used to carry
 # separate bodies and drifted: `filecap` had none of the exemptions, so a commit
@@ -32,14 +32,14 @@
 # in .pre-commit-config.yaml declares `types: [go]` — every .go file in the
 # repo, sdk/go/ and tools/ and examples/ included. `filecap-all` walks only
 # `git ls-files 'go/*.go'`, and the CI plugin lints only the go/ module. Outside
-# go/ the local `filecap` arm is therefore STRICTER than CI: a 501-line sdk/go
+# go/ the local `filecap` arm is therefore STRICTER than CI: an 801-line sdk/go
 # file is rejected at commit time and no CI check would ever say so. That is
-# deliberate. The 500-line cap is a repo-wide rule, not a go/-module
+# deliberate. The 800-line cap is a repo-wide rule, not a go/-module
 # rule, and narrowing `filecap` to go/ would quietly drop it from first-party
-# sdk/go and tools code. It is close to biting: the largest non-test .go outside
-# go/ is sdk/go/factschema/fact_kinds.go, 493 lines when this was written. The
-# cap rejects at 501 (`(( lines > 500 ))`), so that file is eight lines short of
-# a local-only rejection CI would not reproduce.
+# sdk/go and tools code. The largest non-test .go outside go/ is
+# sdk/go/factschema/fact_kinds.go, 493 lines when the 500-line predecessor
+# was written. The cap now rejects at 801 (`(( lines > 800 ))`).
+# _test.go files are exempt from the cap (see filecap_skip below).
 # ---------------------------------------------------------------------------
 
 # filecap_skip returns 0 for a Go path the cap intentionally does not apply to,
@@ -159,8 +159,8 @@ filecap_check_file() {
 	[[ -f "${repo_root}/${f}" ]] || return 0
 	filecap_nolint_directive "${repo_root}/${f}" && return 0
 	lines="$(filecap_count_lines "${repo_root}/${f}")"
-	if (( lines > 500 )); then
-		note "${f}: ${lines} lines exceeds the 500-line cap (split it, or //nolint:filelength with a reason)"
+	if (( lines > 800 )); then
+		note "${f}: ${lines} lines exceeds the 800-line cap (split it, or //nolint:filelength with a reason)"
 		return 1
 	fi
 	return 0

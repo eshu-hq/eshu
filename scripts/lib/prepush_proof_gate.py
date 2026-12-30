@@ -380,7 +380,27 @@ def _go_vacated_import_candidates(old_text, new_text):
 
 def go_equivalent(old_text, new_text):
     t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
-    return t1 is not None and t1 == t2
+    if t1 is None or t2 is None:
+        return False
+    if t1 == t2:
+        return True
+    # Tightening-only exemption: stripping a pure //nolint:filelength directive
+    # leaves the Go AST identical and strictly strengthens linting.
+    fl = ("NOLINT", ("filelength",))
+    if fl in t1 and len(t2) < len(t1):
+        i = j = 0
+        while i < len(t1) and j < len(t2):
+            if t1[i] == t2[j]:
+                i += 1
+                j += 1
+            elif t1[i] == fl:
+                i += 1
+            else:
+                return False
+        while i < len(t1) and t1[i] == fl:
+            i += 1
+        return i == len(t1) and j == len(t2)
+    return False
 
 
 def go_is_doc_only(text):

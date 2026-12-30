@@ -2,8 +2,10 @@
 
 A small [Go plugin](https://golangci-lint.run/docs/plugins/go-plugins) for
 [golangci-lint v2.13.0](https://github.com/golangci/golangci-lint) that
-enforces Eshu's repository-wide **500-line file cap** on non-test,
-non-generated Go source files.
+enforces Eshu's repository-wide **800-line file cap** on non-test,
+non-generated Go source files. Files ending in `_test.go` are exempt
+from the cap: do not split test files at the cap; group cohesive tests
+in thematic files.
 
 The cap is a load-bearing rule for Eshu — it is what keeps the
 collector → reducer → graph hot path reviewable and the
@@ -24,7 +26,7 @@ For every Go file in the package syntax tree:
 | All other `.go` files                | checked  |
 
 A file is reported (single diagnostic at the file's `Pos`) when its
-physical line count exceeds **500**.
+physical line count exceeds **800**.
 
 ## Why a Go plugin
 
@@ -84,7 +86,7 @@ linters:
       filelength:
         type: goplugin
         path: ../tools/golangci-lint-filelength/filelength.so
-        description: "Eshu 500-line file cap"
+        description: "Eshu 800-line file cap"
         original-url: github.com/eshu-hq/eshu/tools/golangci-lint-filelength
 ```
 
@@ -106,12 +108,12 @@ linters:
 
 ## Exempting a file
 
-The cap is a hard rule for new code. For files that already exceed
-500 lines (the audit records the inventory) the standard
+The cap is a hard rule for new code. For production files that already exceed
+800 lines (the audit records the inventory) the standard
 `//nolint:filelength` directive applies:
 
 ```go
-//nolint:filelength // 685-line contract doc; see docs/public/reference/source-layout.md
+//nolint:filelength // 985-line contract doc; see docs/public/reference/source-layout.md
 package telemetry
 ```
 

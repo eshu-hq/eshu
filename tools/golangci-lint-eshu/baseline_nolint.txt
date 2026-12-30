@@ -98,7 +98,6 @@ tools/internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSt
 tools/internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFallback:gosec:72d59adf23d0
 tools/internal/devcmd/ci-gates/main.go readPathsFrom:errcheck:f2ccb85ecea4
 tools/internal/doctruth/verifier_terraform.go NormalizeTerraformAddressClaim:gocritic:e36326043258
-tools/internal/ifa/direct_family_cassette.go <file>:filelength:7a084da53143
 tools/internal/ifa/family_fixture_compat.go LoadCassetteEnvelopes:wrapcheck:791678744d65
 tools/internal/ifa/family_fixture_compat.go LoadCodeCallFamilyOdu:wrapcheck:25736a2e4d90
 tools/internal/ifa/family_fixture_compat.go LoadCodeownersFamilyOdu:wrapcheck:f324ef86ee1e

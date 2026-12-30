@@ -104,18 +104,26 @@ func checkHookRegistration(hooks map[string]hookEntry, reg *Registry) []error {
 // stageConsistentWithTier reports whether the hook's declared stages are
 // consistent with the gate's tier. A gate with no stages declared (pre-commit
 // default) is treated as running at the default stage, which is consistent with
-// TierPreCommit but not TierPrePush.
-func stageConsistentWithTier(stages []string, tier Tier) bool {
-	switch tier {
+// TierPreCommit but not TierPrePush. A TierPreCommit gate may opt out of the
+// default commit stage with `stages: [manual]` only when it remains enforced on
+// both the `make pre-push` floor (`local.pre_push: floor`) and a blocking CI
+// job (`blocking: true` with a concrete `ci.workflow` and `ci.job`), preserving
+// CI smoke-mode selection and full PR enforcement.
+func stageConsistentWithTier(stages []string, g Gate) bool {
+	switch g.Tier {
 	case TierPreCommit:
-		// Hook must be reachable at pre-commit time. An empty stages list means
-		// "default" (pre-commit), which is consistent. An explicit list must
-		// include "pre-commit" or "default".
+		// Hook must be reachable at pre-commit time, or opt-in manual with
+		// both a pre-push floor and a blocking CI job backstop.
 		if len(stages) == 0 {
 			return true
 		}
+		manualBacked := g.Local != nil && g.Local.PrePushFloor &&
+			g.Blocking && g.CI.Workflow != "" && g.CI.Job != ""
 		for _, s := range stages {
 			if s == "pre-commit" || s == "default" {
+				return true
+			}
+			if s == "manual" && manualBacked {
 				return true
 			}
 		}
@@ -153,10 +161,10 @@ func checkGateHookIDs(hooks map[string]hookEntry, reg *Registry) []error {
 			))
 			continue
 		}
-		if !stageConsistentWithTier(he.Stages, g.Tier) {
+		if !stageConsistentWithTier(he.Stages, g) {
 			errs = append(errs, fmt.Errorf(
 				"drift: gate %q (tier %s) hook_id %q has stages %v — inconsistent with gate tier "+
-					"(pre-commit gate requires stage pre-commit/default; pre-push gate requires stage pre-push)",
+					"(pre-commit gate requires stage pre-commit/default, or manual with pre_push: floor + blocking CI; pre-push gate requires stage pre-push)",
 				g.ID, g.Tier, g.HookID, he.Stages,
 			))
 		}

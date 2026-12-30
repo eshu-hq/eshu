@@ -205,6 +205,16 @@ test_equiv_go_cases() {
     $'go/internal/query/f1_comma_space_all.go:::package query\nfunc F3() { _ = 1 //nolint:errcheck, gosec\n}:::package query\nfunc F3() { _ = 1 //nolint:errcheck, all\n}' \
     $'go/internal/query/f1_nosec_mixed.go:::package query\nfunc F4() { _ = 1 // #nosec G304 G101,G204\n}:::package query\nfunc F4() { _ = 1 // #nosec G304 G101,G999\n}' \
     $'go/internal/query/f1_ambig_tail.go:::package query\nfunc F5() { _ = 1 //nolint:errcheck\n}:::package query\nfunc F5() { _ = 1 //nolint:errcheck unknown\n}'
+  assert_mod_equiv pass "go-remove-nolint-filelength" "go/internal/query/c.go" \
+    $'package query //nolint:filelength // old cap\nfunc F() { _ = 1 }' $'package query // old cap\nfunc F() { _ = 1 }'
+  assert_mod_equiv fail "go-add-nolint-filelength" "go/internal/query/c.go" \
+    $'package query\nfunc F() { _ = 1 }' $'package query //nolint:filelength // excuse\nfunc F() { _ = 1 }'
+  assert_mod_equiv fail "go-remove-nolint-errcheck" "go/internal/query/c.go" \
+    $'package query\nfunc F() { _ = 1 //nolint:errcheck\n}' $'package query\nfunc F() { _ = 1\n}'
+  assert_mod_equiv fail "go-remove-nolint-filelength-with-code-change" "go/internal/query/c.go" \
+    $'package query //nolint:filelength // old cap\nfunc F() { _ = 1 }' $'package query // old cap\nfunc F() { _ = 2 }'
+  assert_mod_equiv fail "go-remove-nolint-filelength-with-errcheck-add" "go/internal/query/c.go" \
+    $'package query //nolint:filelength // old cap\nfunc F() { _ = 1 }' $'package query // old cap\nfunc F() { _ = 1 //nolint:errcheck\n}'
   assert_mod_equiv fail "go-add-nolint" "go/internal/query/c.go" \
     $'package query\nfunc F() { _ = 1 }' $'package query\nfunc F() { _ = 1 //nolint:errcheck\n}'
   assert_mod_equiv fail "go-change-nolint-list" "go/internal/query/c.go" \

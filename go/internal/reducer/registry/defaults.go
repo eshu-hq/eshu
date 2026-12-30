@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package registry //nolint:filelength // DefaultHandlers is one wiring struct that cannot split across files; the #5385 handle-ladder dep tipped the at-cap file, and splitting the struct is out of scope.
+package registry // DefaultHandlers is one wiring struct that cannot split across files; the #5385 handle-ladder dep tipped the at-cap file, and splitting the struct is out of scope.
 
 import (
 	"time"

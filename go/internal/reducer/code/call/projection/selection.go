@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package projection //nolint:filelength // 557 lines (base 473): the #7853 absent-acceptance accumulation, drain closure, and exit-path drains close over the selection loop's locals; extracting them would split one scan's progress proof across files.
+package projection // 557 lines (base 473): the #7853 absent-acceptance accumulation, drain closure, and exit-path drains close over the selection loop's locals; extracting them would split one scan's progress proof across files.
 
 import (
 	"context"

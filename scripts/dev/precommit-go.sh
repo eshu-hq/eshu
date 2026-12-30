@@ -17,8 +17,9 @@
 #     plugins included) against plugin .so files built and cached by
 #     scripts/lib/precommit-go-plugins.sh (#12384), so local and CI run the
 #     same analyzers. Only the fmt arms still use the plugin-stripped config:
-#     formatting output does not depend on analyzers. The 500-line cap also
-#     stays enforced separately by `filecap` for staged files outside go/.
+#     formatting output does not depend on analyzers. The 800-line production
+#     Go cap (_test.go exempt) also stays enforced separately by `filecap` for
+#     staged files outside go/.
 #   - Versioned tool binaries are shared across worktrees. Generated configs,
 #     analyzer caches, and SARIF results are isolated to the current worktree.
 set -euo pipefail
@@ -244,8 +245,8 @@ go_install_tool() {
 	GOBIN="${tool_cache_dir}" GOFLAGS=-mod=mod env -u GOROOT go install "$@"
 }
 
-# The 500-line file cap (filecap_skip, filecap_count_lines, filecap_nolint_directive,
-# filecap_check_file) lives in a sourced helper; its design notes are there.
+# The 800-line production Go file cap (_test.go exempt; filecap_skip, filecap_count_lines,
+# filecap_nolint_directive, filecap_check_file) lives in a sourced helper; its design notes are there.
 # shellcheck source=../lib/precommit-go-filecap.sh
 source "${script_root}/scripts/lib/precommit-go-filecap.sh"
 
@@ -355,15 +356,15 @@ case "${cmd}" in
 		run_lint_packages
 		;;
 	filecap)
-		# 500-line cap (the filelength plugin's job), changed-files variant: the
-		# pre-commit hook (.pre-commit-config.yaml go-file-cap) and
-		# scripts/dev/pre-pr.sh's step_filecap both pass a file list here. Same
-		# verdict as filecap-all on any given file — both go through
-		# filecap_check_file above — but NOT the same set of files: this arm
-		# sees every .go path the hook stages, including paths outside go/ that
-		# filecap-all and the CI plugin never look at. The header block above
-		# has the direction and the margin. Self-tested by
-		# scripts/test-precommit-go-filecap.sh.
+		# 800-line production Go cap (_test.go exempt; the filelength plugin's
+		# job), changed-files variant: the pre-commit hook
+		# (.pre-commit-config.yaml go-file-cap) and scripts/dev/pre-pr.sh's
+		# step_filecap both pass a file list here. Same verdict as filecap-all
+		# on any given file — both go through filecap_check_file above — but
+		# NOT the same set of files: this arm sees every .go path the hook
+		# stages, including paths outside go/ that filecap-all and the CI
+		# plugin never look at. The header block above has the direction and
+		# the margin. Self-tested by scripts/test-precommit-go-filecap.sh.
 		status=0
 		for f in "$@"; do
 			filecap_check_file "${f}" || status=1
@@ -371,10 +372,12 @@ case "${cmd}" in
 		exit "${status}"
 		;;
 	dirgate)
-		# Directory-size and naming gate (issue #6054), pre-commit variant:
-		# judges the directories of the staged files against the merge base.
-		# The commit message does not exist yet, so a growth trailer is only a
-		# note here; pre-push and CI enforce it. See go/tools/internal/devcmd/dirgate/README.md.
+		# Directory-size and naming gate (issue #6054), manual-stage pre-commit
+		# variant (`go-dir-gate`, stages: [manual]): judges the directories of
+		# the staged files against the merge base. The commit message does not
+		# exist yet, so a growth trailer is only a note here; `make pre-push`
+		# and CI (`test.yml/dirgate`) enforce it via dirgate-all. See
+		# go/tools/internal/devcmd/dirgate/README.md.
 		bash "${repo_root}/scripts/verify-dirgate.sh" --pre-commit "$@"
 		exit "$?"
 		;;
@@ -459,11 +462,11 @@ case "${cmd}" in
 		exit "$?"
 		;;
 	filecap-all)
-		# Whole-tree 500-line cap over every tracked Go file. This no-arg variant
-		# is what the ci-gates runner invokes (it passes no file list). Shares
-		# filecap_check_file with the `filecap` arm above, which is what mirrors
-		# the authoritative CI plugin's skip()
-		# (tools/golangci-lint-filelength/filelength.go).
+		# Whole-tree 800-line production Go cap (_test.go exempt) over every
+		# tracked Go file. This no-arg variant is what the ci-gates runner
+		# invokes (it passes no file list). Shares filecap_check_file with the
+		# `filecap` arm above, which is what mirrors the authoritative CI
+		# plugin's skip() (tools/golangci-lint-filelength/filelength.go).
 		status=0
 		while IFS= read -r f; do
 			filecap_check_file "${f}" || status=1

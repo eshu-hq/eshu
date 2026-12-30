@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package reducer //nolint:filelength // 632 lines: the #10565 funnel gate column and its scan wiring stay next to the claim statement they describe; #11228 adds one line for the backstop-exit probe hook; #11159/#11173 keep the four fail/retry statements beside the queue they serve.
+package reducer // 632 lines: the #10565 funnel gate column and its scan wiring stay next to the claim statement they describe; #11228 adds one line for the backstop-exit probe hook; #11159/#11173 keep the four fail/retry statements beside the queue they serve.
 
 import (
 	"context"

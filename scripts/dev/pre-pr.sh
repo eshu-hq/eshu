@@ -19,7 +19,7 @@
 #     selects that sibling (pre_pr_cross_package_test_dirs).
 #     Integration suites that need Postgres or a live graph backend are CI's job — see
 #     docs/public/reference/local-testing.md.
-#   - 500-line file cap + package docs: the cheap structural gates.
+#   - 800-line production Go file cap + package docs: the cheap structural gates.
 #   - Nested Go modules (a go.mod under go/ besides go/go.mod itself) run the test and race lanes from their own module roots, partitioned at execution time by nearest go.mod.
 #
 # The selected-gate runner owns the whole-module Go prelude and its later
@@ -404,7 +404,7 @@ fi
 # (eshu-hq/eshu#5935 review). See pre_pr_fast_lane_skip_steps in
 # scripts/lib/pre-pr-lane.sh for the regression guard.
 run_step "go test (changed packages)" step_test
-run_step "500-line file cap" step_filecap
+run_step "800-line Go file cap" step_filecap
 # The build-tag compile sweep (scripts/verify-tagged-builds.sh) reaches this
 # gate through step_exactness, not a step of its own: it is registered as
 # `tagged-builds` in specs/ci-gates.v1.yaml at tier pre-pr, category exactness,

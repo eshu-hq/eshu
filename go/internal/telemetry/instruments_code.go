@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package telemetry //nolint:filelength // Consolidated instrument registrations for the code domain (#13610); the registry is reviewed as one table per domain, mirroring instruments.go.
+package telemetry // Consolidated instrument registrations for the code domain (#13610); the registry is reviewed as one table per domain, mirroring instruments.go.
 
 import (
 	"context"

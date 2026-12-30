@@ -47,13 +47,14 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | check-added-large-files (≤1 MB) | commit | catches a stray committed Go build artifact |
 | `go-fmt` (`golangci-lint fmt --diff`) | commit | the gofumpt formatting gate |
 | `go-lint` (`golangci-lint run`) | commit | the `Lint Go` gate (errcheck, staticcheck, …) |
-| `go-file-cap` | commit | the 500-line file cap (the `filelength` plugin) |
+| `go-file-cap` | commit | the 800-line production Go file cap (`_test.go` exempt; the `filelength` plugin) |
 | `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new ephemeral evidence, review, and plan files (including `go/**/evidence-*.md`) and newly added PR evidence markers in `go/**/*.md` |
 | `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
 | `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes automatically with a logged line and requires no key, trailer, or receipt ([details below](#review-receipt-on-agent-pushes)). CI runs the hook's hermetic self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`); per-push receipt enforcement is local-only. |
 | `naming-glue-gate` | **manual** (opt-in) | model-judged glued-compound directory names (`naming.md` rule 3). It calls the DeepSeek API, so it needs a key, and it fails open without one. CI does not re-run it. |
 | `agent-doc-refs` | **manual** (opt-in) | `contracts.yml` (`Agent hygiene gate`) — every path and Go test named in `AGENTS.md` and `docs/internal/` resolves (`scripts/verify-agent-doc-refs.py`). Also a `make pre-push` floor gate. |
+| `go-dir-gate` | **manual** (opt-in) | `test.yml` / `dirgate` — Go directory-size and sibling-package naming gate (`scripts/verify-dirgate.sh`). Also a `make pre-push` floor gate. |
 | `go-gosec` | **push** | the gosec security gate on the changed packages. Also in `make pre-push` as `gosec-changed` (#8326), so it runs twice per push (0.3-8 s for changed packages; a change to a trigger file such as `go/go.mod` scans the whole module, 40-85 s). Fails closed (#8335): a non-zero gosec exit (143 is SIGTERM), a missing, empty or unparsable result, zero files scanned, a scanned file count that differs from `go list`, or a package with Go errors fails the run. |
 | `go-telemetry-coverage` | **push** | the telemetry-coverage gate (a new metric or pipeline stage must be reflected in `docs/internal/observability/telemetry-coverage.md`, and the doc must not drift from `instruments.go`). Diffs the branch against origin/main. |
 | `docs-build-changed` | **push** | the docs build (`mkdocs build --strict` on changed docs/navigation/project-guidance files). Bounded by `ESHU_DOCS_BUILD_TIMEOUT_SECONDS` (default 600); fails closed past the bound (#7983). |
@@ -88,26 +89,27 @@ hooks use a plugin-stripped config copy.
 
 ## Opt-in manual hooks
 
-Two hooks are for maintainers and agents, not for a contributor's first
-commit. `naming-glue-gate` needs a DeepSeek API key, and `agent-doc-refs`
-checks `AGENTS.md` and `docs/internal/` citations. They sit in the `manual`
-stage of `.pre-commit-config.yaml`, so `pre-commit install` never runs them
-during a normal commit or push.
+Three hooks sit in the `manual` stage of `.pre-commit-config.yaml`, so
+`pre-commit install` never runs them during a normal commit or push.
+`naming-glue-gate` needs a DeepSeek API key, `agent-doc-refs` checks
+`AGENTS.md` and `docs/internal/` citations, and `go-dir-gate` checks Go
+directory-size and sibling-package naming rules.
 
 `review-attest-pre-push` stays on the `pre-push` stage because it classifies
 pushes by process ancestry: human terminal pushes pass automatically with no
 API key, trailer, or receipt (even when `go` is not on `PATH`), while
 agent-harness pushes require a matching review receipt. CI re-runs
-`agent-doc-refs` in `contracts.yml` (`Agent hygiene gate`, and the `make pre-push` floor
-runs it locally); `naming-glue-gate` is local/manual-only, and per-push
-receipt enforcement runs locally in the `pre-push` hook while CI runs its
-hermetic self-test mirror.
+`agent-doc-refs` in `contracts.yml` (`Agent hygiene gate`) and `go-dir-gate` in
+`test.yml` (`dirgate`), and the `make pre-push` floor runs both locally;
+`naming-glue-gate` is local/manual-only, and per-push receipt enforcement runs
+locally in the `pre-push` hook while CI runs its hermetic self-test mirror.
 
 Run the manual hooks on demand:
 
 ```bash
 pre-commit run --hook-stage manual naming-glue-gate
 pre-commit run --hook-stage manual agent-doc-refs --all-files
+pre-commit run --hook-stage manual go-dir-gate --all-files
 ```
 
 ## Review receipt on agent pushes

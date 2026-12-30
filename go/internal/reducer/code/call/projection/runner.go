@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package projection //nolint:filelength // 563 lines (base 467): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processPartitionOnce next to the batch they mark; extracting them would split one cycle's mark path across files.
+package projection // 563 lines (base 467): the #7853 unit-level absent-acceptance drain and mark-count WARN live in processPartitionOnce next to the batch they mark; extracting them would split one cycle's mark path across files.
 
 import (
 	"context"

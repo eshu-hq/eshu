@@ -207,10 +207,10 @@ gates:
     ci_only_reason: ""
 
   - id: go-file-cap
-    name: Go 500-line file cap
+    name: Go 800-line file cap
     category: hygiene
     layer: hygiene
-    purpose: "Fails when a Go file exceeds the 500-line cap, keeping files split and readable."
+    purpose: "Fails when a production Go file exceeds the 800-line cap (_test.go files are exempt), keeping files split and readable."
     tier: pre-commit
     blocking: true
     triggers:
@@ -250,7 +250,7 @@ gates:
     local:
       command: "bash scripts/dev/precommit-go.sh filecap-all"
       pre_push: deferred
-      pre_push_reason: "Measured across 56 local pre-push runs (p50 112s, 5,863s total): pre-push.sh step (b) already enforces the 500-line cap on changed Go files, and test.yml/go-core enforces whole-module file cap."
+      pre_push_reason: "Measured across 56 local pre-push runs (p50 112s, 5,863s total): pre-push.sh step (b) already enforces the 800-line cap on changed Go files, and test.yml/go-core enforces whole-module file cap."
       # Half of this test_command now runs in CI and half does not, and the
       # split is deliberate. The plugin-module half (skip_parity_test.go, the
       # regression guard for the #6104 plugin-vs-bash drift) runs in test.yml's

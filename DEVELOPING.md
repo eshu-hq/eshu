@@ -65,18 +65,21 @@ pre-commit install --hook-type commit-msg
 hooks need no API keys and no maintainer tooling. Never bypass them with
 `--no-verify`.
 
-Two maintainer/agent hooks are opt-in in the `manual` stage:
+Three hooks are opt-in in the `manual` stage:
 
 ```bash
 pre-commit run --hook-stage manual naming-glue-gate               # glued-compound Go directory names (model-judged)
 pre-commit run --hook-stage manual agent-doc-refs --all-files     # AGENTS.md paths and test names resolve
+pre-commit run --hook-stage manual go-dir-gate --all-files        # Go directory-size and sibling-package naming gate
 ```
 
 `review-attest-pre-push` stays on `pre-push` because it classifies pushes by
 process ancestry: human terminal pushes pass automatically with no key,
 trailer, or receipt, while agent-harness pushes require a matching review
-receipt. CI enforces `agent-doc-refs` (`contracts.yml`, `Agent hygiene gate`) and the
-`review-attest-pre-push` self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`);
+receipt. CI enforces `agent-doc-refs` (`contracts.yml`, `Agent hygiene gate`),
+`go-dir-gate` (`test.yml` / `dirgate`), and the `review-attest-pre-push`
+self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`), and
+`make pre-push` runs both `agent-doc-refs` and `go-dir-gate` locally;
 `naming-glue-gate` is local/manual-only and per-push receipt enforcement is
 local-only. The full hook list is in
 [pre-commit hooks](docs/internal/testing/pre-commit-hooks.md).
@@ -88,7 +91,8 @@ This repository follows Google-aligned Go engineering defaults:
 - start with tests for behavior changes
 - write package and exported-symbol documentation that explains runtime intent,
   not just mechanics
-- keep files under 500 lines; split modules before they become hard to review
+- keep production Go files under 800 lines (`_test.go` files are exempt); split
+  modules before they become hard to review
 - run `gofmt`, focused `go test`, and `golangci-lint` before calling work ready
 
 If you change local verification or deployment behavior, update the matching

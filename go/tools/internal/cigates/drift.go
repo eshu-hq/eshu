@@ -45,7 +45,9 @@ var matrixVariableRE = regexp.MustCompile(`\$\{\{\s*matrix\.([A-Za-z0-9_]+)\s*\}
 //  2. Gate hook_id → present + stage match: for every gate whose hook_id is
 //     non-empty, the hook must exist in .pre-commit-config.yaml and its stages
 //     must be consistent with the gate tier (pre-commit gate → hook stage
-//     includes "pre-commit" or "default"; pre-push gate → includes "pre-push").
+//     includes "pre-commit" or "default", or "manual" when backed by
+//     local.pre_push: floor and a blocking CI job; pre-push gate → includes
+//     "pre-push").
 //
 //  3. Workflow ↔ registry completeness: each .github/workflows/*.yml file must
 //     be EITHER referenced by ≥1 gate ci.workflow OR listed in
