@@ -230,3 +230,53 @@ policy_root="${dyn_policy}" run_watcher
 policy_root="${work}/policy"
 check "dynamic matrix: advisory job-key prefix claims concrete shard as green (advisory)" "$(ok out_has 'state=green')"
 check "dynamic matrix: advisory shard opens no issue" "$(ok not_called "${ISSUES_POST}")"
+
+# Multiple distinct blocking schedule failures on the same tip SHA (#13612):
+# every distinct failing blocking run_id must be reported in the issue body,
+# while red_set still lists the workflow once.
+new_case multi-cron-multiple-blocking-runs "${TIP}"
+set_runs "$(run 1 'Build Test' completed success)" \
+	"$(run 2 'Static Contract Gates' completed success)" \
+	"$(run 3 'Frontend' completed success)" \
+	"$(run 100 'Security Scan' completed failure 10 1 schedule)" \
+	"$(run 101 'Security Scan' completed failure 11 1 schedule)"
+cat >"${case_dir}/jobs-100.json" <<'JSON'
+{"jobs":[
+  {"id":1001,"name":"gosec (Go static analysis)","status":"completed","conclusion":"failure","steps":[{"name":"Run gosec","conclusion":"failure"}]}
+]}
+JSON
+printf '%s\n' '--- FAIL: TestGosecRun100' >"${case_dir}/log-1001.txt"
+cat >"${case_dir}/jobs-101.json" <<'JSON'
+{"jobs":[
+  {"id":1011,"name":"go-deadcode","status":"completed","conclusion":"failure","steps":[{"name":"Run deadcode","conclusion":"failure"}]}
+]}
+JSON
+printf '%s\n' '--- FAIL: TestDeadcodeRun101' >"${case_dir}/log-1011.txt"
+run_watcher
+check "multi-cron multi-run: stays red when two distinct blocking schedule runs fail" "$(ok out_has 'state=red')"
+check "multi-cron multi-run: issue body reports first failing run" "$(ok rg -qF 'TestGosecRun100' "${case_dir}/last-body.txt")"
+check "multi-cron multi-run: issue body reports second failing run" "$(ok rg -qF 'TestDeadcodeRun101' "${case_dir}/last-body.txt")"
+check "multi-cron multi-run: red_set deduplicates workflow name" "$(ok rg -qF '<!-- main-health:red=["Security Scan"] -->' "${case_dir}/last-body.txt")"
+
+# Dynamic matrix advisory prefix inside multi-cron reconciliation (#13612).
+new_case multi-cron-dyn-matrix-advisory "${TIP}"
+set_runs "$(run 1 'Build Test' completed success)" \
+	"$(run 2 'Static Contract Gates' completed success)" \
+	"$(run 3 'Frontend' completed success)" \
+	"$(run 110 'Security Scan' completed failure 10 1 schedule)" \
+	"$(run 111 'Security Scan' completed success 11 1 schedule)"
+cat >"${case_dir}/jobs-110.json" <<'JSON'
+{"jobs":[
+  {"id":1101,"name":"dynamic-scan (postgres18) shard (2/8)","status":"completed","conclusion":"failure","steps":[]},
+  {"id":1102,"name":"gosec (Go static analysis)","status":"completed","conclusion":"skipped","steps":[]}
+]}
+JSON
+cat >"${case_dir}/jobs-111.json" <<'JSON'
+{"jobs":[
+  {"id":1111,"name":"dynamic-scan (postgres18) shard (2/8)","status":"completed","conclusion":"skipped","steps":[]},
+  {"id":1112,"name":"gosec (Go static analysis)","status":"completed","conclusion":"success","steps":[]}
+]}
+JSON
+policy_root="${dyn_policy}" run_watcher
+policy_root="${work}/policy"
+check "multi-cron dynamic matrix: advisory prefix stays green across cron ticks" "$(ok out_has 'state=green')"

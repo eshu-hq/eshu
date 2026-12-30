@@ -408,8 +408,8 @@ class RealTreeMutantTest(unittest.TestCase):
         self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
         root_bad = self.mutant(
             "ifa-proofs.yml",
-            "        id: filter\n",
-            "        id: filter\n      - name: Run helper\n        run: bash scripts/lib/ifa_graph_backend.sh\n",
+            "        run: python3 scripts/ci/test-ifa-push-paths-superset.py\n",
+            "        run: python3 scripts/ci/test-ifa-push-paths-superset.py\n      - name: Run helper\n        run: bash scripts/lib/ifa_graph_backend.sh\n",
         )
         res_bad = self.run_gate(root_bad)
         self.assertEqual(res_bad.returncode, 1)

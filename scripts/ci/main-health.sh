@@ -74,8 +74,9 @@
 # API cost per evaluation is bounded and independent of history length: one
 # commit read, two ruleset probes (one 10-run page per allowlisted event), one filtered run listing per
 # event (push, schedule) plus one per required workflow file that has a
-# workflow_run trigger, one job listing per failed run, the open issues, and
-# the tip's combined status (one read).
+# workflow_run trigger, one job listing per failed run (and per schedule run
+# of a multi-cron workflow with a non-ok run), the open issues, and the tip's
+# combined status (one read).
 #
 # Usage: scripts/ci/main-health.sh [--print-required]
 # Exit status is 0 whenever the evaluation itself completed, red or green:
@@ -248,7 +249,7 @@ while IFS= read -r mc_wf; do
 		 | sort_by([.run_number, .run_attempt])[]' <<<"${runs_json}")
 	mc_ev="$(reconcile_schedule_jobs "${mc_wf}" "${gates_json}" <<<"${mc_items}")"
 	events="$(jq -c --arg wf "${mc_wf}" --argjson ev "${mc_ev}" \
-		'map(if .workflow == $wf and .event == "schedule" then $ev else . end)' <<<"${events}")"
+		'[.[] | select(.workflow != $wf or .event != "schedule")] + $ev' <<<"${events}")"
 done < <(multi_cron_non_ok_workflows "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")
 classes='{}'
 while IFS=$'\t' read -r rid wf_file; do
