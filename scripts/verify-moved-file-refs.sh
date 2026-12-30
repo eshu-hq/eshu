@@ -54,10 +54,14 @@
 # historical command transcript or a dated evidence note may legitimately record
 # a path as it stood at the time, where repointing would falsify the record.
 # Entries are pruned once the vacating change merges (#13612), so the file
-# normally holds none. A fixed set of historical referrers (CHANGELOG.md
-# files, top-level testdata/, fixtures/ trees, the agents invariant audit,
-# applied Postgres migrations, and proof-of-value evidence) is excluded by
-# default below; active code, scripts, and docs are never excluded.
+# normally holds none. A fixed set of historical or data-only referrers
+# (CHANGELOG.md files, top-level testdata/, data-only fixture trees under
+# tests/fixtures/, examples/**/fixtures/, and
+# go/tools/internal/replay/parserfixture/testdata/fixtures/, the agents
+# invariant audit, applied Postgres migrations, and proof-of-value evidence)
+# is excluded by default below; active code, scripts, and docs (including
+# go/internal/storage/postgres/fixtures/ and scripts/**/fixtures/) are never
+# excluded.
 #
 # Exit 0 when clean, 1 listing each dangling reference, 2 on a usage or
 # operational error (so a scan that could not run is never a silent pass).
@@ -172,19 +176,21 @@ fi
 # records that name the tree as it stood, where repointing would falsify the
 # record. Applied to every sweep (Go, Markdown full-path, Markdown basename).
 # Deliberately NOT excluded: specs/go-deadcode-baseline.v1.txt, nested
-# go/**/testdata/**, docs/internal/design/**, specs/live-tests.d/**, and all
-# active code, scripts, and docs.
+# go/**/testdata/**, active Go helper packages such as
+# go/internal/storage/postgres/fixtures/**, script stubs under
+# scripts/**/fixtures/**, docs/internal/design/**, specs/live-tests.d/**,
+# and all active code, scripts, and docs.
 exclusions=(
   ':(exclude)scripts/verify-moved-file-refs.sh'
   ':(exclude)scripts/test-verify-moved-file-refs.sh'
   ':(exclude)scripts/test-verify-moved-file-refs-md.sh'
   ':(exclude)scripts/lib/test-verify-moved-file-refs-harness.sh'
   ':(exclude)scripts/moved-file-refs-allowlist.txt'
-  ':(glob,exclude)CHANGELOG.md'
   ':(glob,exclude)**/CHANGELOG.md'
   ':(glob,exclude)testdata/**'
-  ':(glob,exclude)fixtures/**'
-  ':(glob,exclude)**/fixtures/**'
+  ':(glob,exclude)tests/fixtures/**'
+  ':(glob,exclude)examples/**/fixtures/**'
+  ':(glob,exclude)go/tools/internal/replay/parserfixture/testdata/fixtures/**'
   ':(glob,exclude)specs/agents-invariant-audit/**'
   ':(glob,exclude)go/internal/storage/postgres/migrations/*.sql'
   ':(glob,exclude)docs/internal/gates/proofofvalue-evidence/**'

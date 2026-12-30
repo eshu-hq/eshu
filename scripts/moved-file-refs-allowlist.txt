@@ -14,9 +14,12 @@
 # out of date is not an exception: repoint it (without a `:NNN` line
 # suffix). Say why in a comment above the entry.
 #
-# Historical referrers the gate already skips by default (CHANGELOG.md
-# files, top-level testdata/, fixtures/ trees, the agents invariant audit,
-# applied Postgres migrations, and proof-of-value evidence) need no entry.
+# Historical or data-only referrers the gate already skips by default
+# (CHANGELOG.md files, top-level testdata/, data-only fixture trees under
+# tests/fixtures/, examples/**/fixtures/, and
+# go/tools/internal/replay/parserfixture/testdata/fixtures/, the agents
+# invariant audit, applied Postgres migrations, and proof-of-value evidence)
+# need no entry.
 #
 # Prune each entry once the change that vacated its path has merged: after
 # that, the branch-scoped gate can no longer attribute the reference, so a

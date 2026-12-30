@@ -308,9 +308,11 @@ closing-keyword rule.
 
 ## Moved-File Reference Guard
 
-Any `go/**`, `docs/**/*.md`, or `*.md` change selects `scripts/verify-moved-file-refs.sh`. It fails a
-branch that moves or deletes a Go file and leaves a reference **written as the
-full `go/...` path** pointing at the path it vacated:
+`scripts/verify-moved-file-refs.sh` is run manually on branches that move or
+delete Go or Markdown files (it is not currently wired into `specs/ci-gates.d/`
+or CI workflows). It fails a branch that moves or deletes a Go file and leaves a
+reference pointing at the path it vacated (matching both the full `go/...` path
+and the `go/`-stripped suffix):
 
 ```bash
 bash scripts/verify-moved-file-refs.sh              # attribute against origin/main
