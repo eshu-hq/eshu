@@ -255,6 +255,7 @@ workflows:
   - go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
   - go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
   - go/internal/storage/postgres/provenance_edge_identity_upgrade_postgres_live_test.go
+  - go/internal/storage/postgres/python_reachability_fold.go
   - go/internal/storage/postgres/queue_observer_test.go
   - go/internal/storage/postgres/reachability_materializer_live_test.go
   - go/internal/storage/postgres/recovery_replay_superseded_live_test.go
