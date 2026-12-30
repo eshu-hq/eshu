@@ -149,7 +149,7 @@ type FileEntry struct {
 
 ### Telemetry contract
 
-Registered in `go/internal/telemetry/instruments_delta_union.go` and documented across all three required surfaces (`docs/internal/observability/telemetry-coverage-projector-parser.md`, `docs/public/reference/telemetry/metrics.md`, and `go/internal/telemetry/README.md`):
+Registered in `go/internal/telemetry/instruments_ingestion.go` and documented across all three required surfaces (`docs/internal/observability/telemetry-coverage-projector-parser.md`, `docs/public/reference/telemetry/metrics.md`, and `go/internal/telemetry/README.md`):
 
 - `eshu_dp_projector_delta_union_total`: adds closed `outcome` values `fast_path`, `union_cross_file_fallback`, and `union_rebuild`.
 - `eshu_dp_projector_delta_union_facts`: reused (no duplicate histogram) with the new `outcome` values and existing `kind` labels (`base`, `delta`, `union`).

@@ -175,7 +175,7 @@ Host validation bounds (breach fails claim terminal `FailureClassInvalidResult` 
 
 ### 5. Telemetry (`eshu_dp_collector_cursor_decisions_total`)
 
-Registered in `go/internal/telemetry/instruments_collector_cursor.go` and wired in `instruments.go`:
+Registered in `go/internal/telemetry/instruments_ingestion.go` and wired in `instruments.go`:
 - Metric: `eshu_dp_collector_cursor_decisions_total` (`Int64Counter`)
 - Labels (strictly closed and bounded — zero scope IDs, ETags, cursors, or instance IDs):
   - `collector_kind`: normalized via closed `scope.AllCollectorKinds()` (`other` fallback)
