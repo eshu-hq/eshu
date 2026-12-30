@@ -148,12 +148,12 @@ func TestKeyPresenceFillSharesTheWriterExpression(t *testing.T) {
 
 	var found bool
 	for _, column := range supplyChainImpactSupportFillOnlyColumns {
-		if column.name != "key_presence" {
+		if column.Name != "key_presence" {
 			continue
 		}
 		found = true
-		if column.expr != supplyChainImpactKeyPresenceFillExpr("fact") {
-			t.Fatalf("the writer's key_presence expression is not the fill expression over the fact alias:\n%s", column.expr)
+		if column.Expr != supplyChainImpactKeyPresenceFillExpr("fact") {
+			t.Fatalf("the writer's key_presence expression is not the fill expression over the fact alias:\n%s", column.Expr)
 		}
 	}
 	if !found {

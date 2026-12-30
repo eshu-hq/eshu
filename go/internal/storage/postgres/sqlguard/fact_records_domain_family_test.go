@@ -153,7 +153,7 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/supply/chain/index/asset.go":                      2,
 	"go/internal/storage/postgres/supply/chain/index/backfill.go":                   2,
 	"go/internal/storage/postgres/supply/chain/index/catalog.go":                    1,
-	"go/internal/storage/postgres/supply_chain_impact_authorized_targets.go":        1,
+	"go/internal/storage/postgres/supply/evidence/authorized_targets.go":            1,
 	"go/internal/storage/postgres/vulnerability_suppression_store.go":               1,
 }
 

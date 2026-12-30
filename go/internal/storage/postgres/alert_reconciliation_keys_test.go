@@ -355,6 +355,46 @@ func TestRefreshSecurityAlertReconciliationKeysReplacesRows(t *testing.T) {
 	}
 }
 
+func TestRefreshSecurityAlertReconciliationKeysDeleteErrorWraps(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("delete boom")
+	database := &fakeExecQueryer{execErrors: []error{sentinel}}
+	err := refreshSecurityAlertReconciliationKeys(context.Background(), database, []facts.Envelope{
+		{
+			FactID:       "fact-live",
+			ScopeID:      "scope",
+			GenerationID: "gen",
+			FactKind:     "security_alert.repository_alert",
+			Payload:      map[string]any{"repository_id": "acme/app"},
+		},
+	})
+	if !errors.Is(err, sentinel) || !strings.Contains(err.Error(), "delete security alert reconciliation keys: ") {
+		t.Fatalf("refreshSecurityAlertReconciliationKeys() error = %v, want wrapped delete failure", err)
+	}
+}
+
+func TestKeyedSecurityAlertReconciliationDrainStatsKeysCountsFilterArrays(t *testing.T) {
+	t.Parallel()
+
+	filter := securityalert.SecurityAlertReconciliationFactFilter{
+		PackageIDs: []string{"pkg-a", "pkg-b"},
+		CVEIDs:     []string{"CVE-1", "CVE-2", "CVE-3"},
+		GHSAIDs:    []string{"GHSA-1", "GHSA-2", "GHSA-3", "GHSA-4", "GHSA-5"},
+	}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`)}},
+	}}
+	tracker := &supplyChainImpactSupportsCallTracker{Max: 10}
+	loaded, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
+	if err != nil || len(loaded) != 1 {
+		t.Fatalf("drain = (len=%d, err=%v), want one loaded fact and nil error", len(loaded), err)
+	}
+	if drainStats.Keys != 10 {
+		t.Fatalf("drainStats.Keys = %d, want 10 (2 packages + 3 CVEs + 5 GHSAs)", drainStats.Keys)
+	}
+}
+
 // TestListActiveSecurityAlertReconciliationFactsKeyedQueryDrivesFromKeys
 // proves the keyed reader drives from security_alert_reconciliation_keys via
 // four UNION arms over security_alert_reconciliation_keys_lookup_idx and
@@ -497,7 +537,7 @@ func TestSecurityAlertReconciliationKeyedLimitClampsSpentBudget(t *testing.T) {
 		{name: "remaining_negative", max: 10, delivered: 14, want: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tracker := &supplyChainImpactSupportsCallTracker{max: tc.max, delivered: tc.delivered}
+			tracker := &supplyChainImpactSupportsCallTracker{Max: tc.max, Delivered: tc.delivered}
 			if got := securityAlertReconciliationKeyedLimit(tracker); got != tc.want {
 				t.Fatalf("securityAlertReconciliationKeyedLimit(%d, %d) = %d, want %d", tc.max, tc.delivered, got, tc.want)
 			}
@@ -532,8 +572,8 @@ func TestKeyedSecurityAlertReconciliationDrainTruncatesAtRemainingPlusOne(t *tes
 	if truncated.ResumeCursorFactID != "fact-b" {
 		t.Fatalf("resume cursor = %q, want fact-b (last delivered id)", truncated.ResumeCursorFactID)
 	}
-	if truncated.Stats.activeRows != 2 {
-		t.Fatalf("activeRows = %d, want 2", truncated.Stats.activeRows)
+	if truncated.Stats.ActiveRows != 2 {
+		t.Fatalf("activeRows = %d, want 2", truncated.Stats.ActiveRows)
 	}
 	queries := keyedFactQueries(database)
 	if len(queries) != 1 {
@@ -612,9 +652,9 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{rows: [][]any{reconciliationFactRow("fact-1", "security_alert.repository_alert", `{"repository_id":"acme/app"}`)}},
 		}}
-		tracker := &supplyChainImpactSupportsCallTracker{max: 10}
+		tracker := &supplyChainImpactSupportsCallTracker{Max: 10}
 		loaded, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
-		if err != nil || len(loaded) != 1 || drainStats.failed || drainStats.truncated {
+		if err != nil || len(loaded) != 1 || drainStats.Failed || drainStats.Truncated {
 			t.Fatalf("drain = (len=%d, stats=%+v, err=%v), want len=1 failed=false truncated=false err=nil", len(loaded), drainStats, err)
 		}
 	})
@@ -624,9 +664,9 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 		db := &fakeExecQueryer{queryResponses: []queueFakeRows{
 			{err: sentinel},
 		}}
-		tracker := &supplyChainImpactSupportsCallTracker{max: 10}
+		tracker := &supplyChainImpactSupportsCallTracker{Max: 10}
 		_, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
-		if !errors.Is(err, sentinel) || !drainStats.failed || drainStats.truncated {
+		if !errors.Is(err, sentinel) || !drainStats.Failed || drainStats.Truncated {
 			t.Fatalf("drain error = (stats=%+v, err=%v), want failed=true truncated=false wrapped %v", drainStats, err, sentinel)
 		}
 	})
@@ -639,10 +679,10 @@ func TestListActiveSecurityAlertReconciliationFactsPageKeyedErrorsAndDrainStats(
 				reconciliationFactRow("fact-2", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			}},
 		}}
-		tracker := &supplyChainImpactSupportsCallTracker{max: 1}
+		tracker := &supplyChainImpactSupportsCallTracker{Max: 1}
 		_, drainStats, err := NewFactStore(db).drainActiveSecurityAlertReconciliationFacts(context.Background(), filter, tracker, "test")
 		var truncErr *SupplyChainImpactSupportsDrainTruncatedError
-		if !errors.As(err, &truncErr) || drainStats.failed || !drainStats.truncated || truncErr.Stats.failed || !truncErr.Stats.truncated {
+		if !errors.As(err, &truncErr) || drainStats.Failed || !drainStats.Truncated || truncErr.Stats.Failed || !truncErr.Stats.Truncated {
 			t.Fatalf("drain truncation = (stats=%+v, err=%v), want truncated error with failed=false truncated=true", drainStats, err)
 		}
 	})

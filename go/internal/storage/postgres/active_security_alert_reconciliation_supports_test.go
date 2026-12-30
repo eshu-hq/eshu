@@ -157,13 +157,13 @@ func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t 
 	reposOnly := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
 	if got, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", reposOnly); match != nil {
 		t.Fatalf("repos-only read is scoped: scoping an empty key set must be a no-op")
-	} else if !reflect.DeepEqual(got.arms, securityAlertReconciliationSupportsArms) {
+	} else if !reflect.DeepEqual(got.Arms, securityAlertReconciliationSupportsArms) {
 		t.Fatalf("repos-only arms differ from the static arms: scoping an empty key set must be a no-op")
 	}
 	packageOnly := securityalert.SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}}
 	if got, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", packageOnly); match != nil {
 		t.Fatalf("package-only read is scoped: with no repository set there is nothing to intersect")
-	} else if !reflect.DeepEqual(got.arms, securityAlertReconciliationSupportsArms) {
+	} else if !reflect.DeepEqual(got.Arms, securityAlertReconciliationSupportsArms) {
 		t.Fatalf("package-only arms differ from the static arms: with no repository set there is nothing to intersect")
 	}
 	hot := securityalert.SecurityAlertReconciliationFactFilter{
@@ -176,13 +176,13 @@ func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t 
 	if match == nil {
 		t.Fatal("hot read is unscoped: the hot shared key would drain every repository")
 	}
-	if len(drain.arms) != 1 || drain.arms[0].column != "repository_id" {
-		t.Fatalf("scoped arms = %+v, want the repository arm alone: only the (repository_id, fact_id) composite bounds the page", drain.arms)
+	if len(drain.Arms) != 1 || drain.Arms[0].Column != "repository_id" {
+		t.Fatalf("scoped arms = %+v, want the repository arm alone: only the (repository_id, fact_id) composite bounds the page", drain.Arms)
 	}
-	if len(drain.keyArgs) != 1 || !reflect.DeepEqual(drain.keyArgs[0], []string{"acme/app"}) {
-		t.Fatalf("scoped key args = %+v, want the alert repositories alone", drain.keyArgs)
+	if len(drain.KeyArgs) != 1 || !reflect.DeepEqual(drain.KeyArgs[0], []string{"acme/app"}) {
+		t.Fatalf("scoped key args = %+v, want the alert repositories alone", drain.KeyArgs)
 	}
-	statement := drain.firstQuery
+	statement := drain.FirstQuery
 	if strings.Contains(statement, "ANY($") {
 		t.Fatalf("scoped statement filters inside the lateral fence: a hot shared key would walk its whole index range for one page:\n%s", statement)
 	}
@@ -320,8 +320,8 @@ func TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID(t *testing.
 	if match == nil {
 		t.Fatal("read is unscoped, want the scoped drain for the both-ids filter")
 	}
-	if len(drain.keyArgs) != 1 || !reflect.DeepEqual(drain.keyArgs[0], []string{"acme/app"}) {
-		t.Fatalf("scoped key args = %+v, want the alert repository id alone: the consumption-resolved spelling is unknowable at load", drain.keyArgs)
+	if len(drain.KeyArgs) != 1 || !reflect.DeepEqual(drain.KeyArgs[0], []string{"acme/app"}) {
+		t.Fatalf("scoped key args = %+v, want the alert repository id alone: the consumption-resolved spelling is unknowable at load", drain.KeyArgs)
 	}
 	// The predicate passes both spellings: it does not recheck the repository
 	// (the arm implies it), so the exact-id impact is served however the

@@ -63,7 +63,7 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
 
     def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:
         cve_chunks = "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go"
-        engaged = "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go"
+        engaged = "go/internal/storage/postgres/supply/evidence/authorized_loader_engaged_live_test.go"
         self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[-1], cve_chunks)
         self.assertNotIn(engaged, FRAGMENTS.FRAGMENT_BOUNDARIES)
         self.assertEqual(FRAGMENTS.fragment_index(cve_chunks), len(FRAGMENTS.FRAGMENT_BOUNDARIES))

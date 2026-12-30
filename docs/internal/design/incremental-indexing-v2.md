@@ -110,7 +110,7 @@ type FileEntry struct {
 6. `successor_guard.go` & `facts.go` (`countGuardFacts` / `successorPriorForGuard` compute effective live anchor files over `[F, D1, ..., D(k-1)]`, including unfenced incremental filesystem deltas).
 7. `ingestion_queries.go` & `backfill/argocd_scope_index.go` (inherits monotonically from immediate prior active generation `D(k-1)` / chain and updates `ListArgoCDBearingPartitionsParityOracleQuery`).
 8. `backfill/argocd_scope_index_populate.go` (`BackfillArgoCDManifestScopeIndexBatchQuery` inherits monotonically across `[F, D1, ..., D(k-1)]`).
-9. `supply/chain/index/asset.go` & `supply_chain_impact_manifest_generation.go` (folds `[F, D1, ..., Dk]` via `facts.OverlayDeltaChain` for supply-chain asset manifest indexing).
+9. `supply/chain/index/asset.go` & `supply/evidence/manifest_generation.go` (folds `[F, D1, ..., Dk]` via `facts.OverlayDeltaChain` for supply-chain asset manifest indexing).
 
 ### 2B. Incremental pre-scan cache (`eshu-collector-git` prescancache)
 

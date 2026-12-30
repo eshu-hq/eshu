@@ -1,0 +1,21 @@
+{
+  "go/internal/storage/postgres/supply/evidence/authorized_loader_engaged_live_test.go": {
+    "group": "supply_evidence",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence",
+    "tests": [
+      "TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive",
+      "TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive",
+      "TestAuthorizedLoaderEngagedKeepsAGoReachabilityWarningStaticLive",
+      "TestAuthorizedLoaderEngagedRefusesAnImageAnalyzerWarningWithoutReceiptLive",
+      "TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive",
+      "TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive"
+    ]
+  },
+  "go/internal/storage/postgres/supply/evidence/owner_scope_fill_live_test.go": {
+    "group": "supply_evidence",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence",
+    "tests": [
+      "TestSupplyChainImpactOwnerScopeFillConcurrencyExplainWALAndParityLive"
+    ]
+  }
+}

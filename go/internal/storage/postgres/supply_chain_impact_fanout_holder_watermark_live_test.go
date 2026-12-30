@@ -6,6 +6,7 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -19,6 +20,145 @@ import (
 // reopen unions into a succeeded holder's surviving stamp, the shadow
 // outcome reports a would-skip while still reopening, the fail-closed
 // matrix never shadows, and the pass-state watermark is generation-bound.
+
+// Root copies of the stamp helpers the leaf stamp_widen proofs define:
+// this legacy-scheduled file stays at its original root path so the frozen
+// legacy exemption digest keeps binding it, so it cannot import leaf test
+// helpers.
+const (
+	widenCVEA = "CVE-2026-7001"
+	widenCVEB = "CVE-2026-7002"
+)
+
+// widenOriginA is the earlier change the holder's stamp already names.
+var widenOriginA = supplychaincore.FanOutOrigin{
+	SourceScopeID: "scope:source-a", SourceGenerationID: "gen-a", SourceIntentID: "intent-a",
+	CVEIDs: []string{widenCVEA},
+}
+
+// widenOriginB is the later change that reaches the same holder.
+var widenOriginB = supplychaincore.FanOutOrigin{
+	SourceScopeID: "scope:source-b", SourceGenerationID: "gen-b", SourceIntentID: "intent-b",
+	CVEIDs: []string{widenCVEB},
+}
+
+// widenStamp returns the stored stamp JSON for an origin, through the one
+// stamp writer the store uses.
+func widenStamp(t *testing.T, origin supplychaincore.FanOutOrigin) string {
+	t.Helper()
+	stamp, err := supplychaincore.FanOutStampJSON(origin)
+	if err != nil {
+		t.Fatalf("marshal stamp: %v", err)
+	}
+	return string(stamp)
+}
+
+// widenSetStamp writes stamp as the item's fanout_origin and returns the
+// decoded map a claim would carry.
+func widenSetStamp(t *testing.T, ctx context.Context, db *sql.DB, id, stamp string) map[string]any {
+	t.Helper()
+	res, err := db.ExecContext(ctx, `
+UPDATE fact_work_items SET payload = jsonb_set(payload, '{fanout_origin}', $2::jsonb, TRUE)
+WHERE work_item_id = $1`, id, stamp)
+	if err != nil {
+		t.Fatalf("stamp %s: %v", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("stamp %s updated %d rows (err %v), want 1", id, n, err)
+	}
+	var seen map[string]any
+	if err := json.Unmarshal([]byte(stamp), &seen); err != nil {
+		t.Fatal(err)
+	}
+	return seen
+}
+
+// widenRow is the queue state a stamp widen must leave alone, plus the stamp.
+type widenRow struct {
+	status     string
+	attempts   int
+	flag       bool
+	updatedAt  time.Time
+	visibleAt  sql.NullTime
+	leaseOwner sql.NullString
+	claimUntil sql.NullTime
+	failure    sql.NullString
+	cves       string
+	scopeID    string
+	version    string
+}
+
+func widenRead(t *testing.T, ctx context.Context, db *sql.DB, id string) widenRow {
+	t.Helper()
+	var row widenRow
+	var cves, scope sql.NullString
+	if err := db.QueryRowContext(ctx, `
+SELECT status, attempt_count, cross_scope_replay_required, updated_at, visible_at, lease_owner, claim_until,
+       failure_class, (payload->'fanout_origin'->'cves')::text, payload->'fanout_origin'->>'scope_id', xmin::text
+FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&row.status, &row.attempts, &row.flag, &row.updatedAt,
+		&row.visibleAt, &row.leaseOwner, &row.claimUntil, &row.failure, &cves, &scope, &row.version); err != nil {
+		t.Fatalf("read %s: %v", id, err)
+	}
+	row.cves, row.scopeID = cves.String, scope.String
+	return row
+}
+
+// fanOutStampCVEs reads the stamped CVE set back from an item (root copy;
+// the leaf stamp proofs define the same helper in their package).
+func fanOutStampCVEs(t *testing.T, ctx context.Context, db *sql.DB, id string) (cves []string, present bool) {
+	t.Helper()
+	var raw []byte
+	var isNull bool
+	if err := db.QueryRowContext(ctx, `SELECT payload->'fanout_origin'->'cves', payload->'fanout_origin'->'cves' IS NULL FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&raw, &isNull); err != nil {
+		t.Fatalf("read stamp cves: %v", err)
+	}
+	if isNull {
+		return nil, false
+	}
+	rows, err := db.QueryContext(ctx, `SELECT x FROM jsonb_array_elements_text($1::jsonb) AS x ORDER BY x`, string(raw))
+	if err != nil {
+		t.Fatalf("decode stamp cves: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("scan stamp cve: %v", err)
+		}
+		cves = append(cves, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate stamp cves: %v", err)
+	}
+	return cves, true
+}
+
+// deadLetterOldStamp is an origin stamp an earlier fan-out wrote; a reopened
+// dead letter must not keep it, or its next claim would run as a one hop
+// (root copy; the leaf dead-letter proofs define the same helper).
+const deadLetterOldStamp = `{"scope_id":"scope:old","generation_id":"g-old","intent_id":"i-old","cve_ids":["CVE-2026-0001"]}`
+
+// deadLetterSeed turns a seeded item into a dead letter that spent its budget
+// and still owes holders, the shape the QA census found (#11147).
+func deadLetterSeed(t *testing.T, ctx context.Context, db *sql.DB, id, class string) {
+	t.Helper()
+	var classArg any
+	if class != "" {
+		classArg = class
+	}
+	if _, err := db.ExecContext(ctx, `
+UPDATE fact_work_items
+SET status = 'dead_letter', attempt_count = 4, lease_owner = NULL, claim_until = NULL, visible_at = NULL,
+    next_attempt_at = NULL, updated_at = now() - interval '1 hour',
+    failure_class = $2, failure_message = 'canceling statement due to statement timeout', failure_details = 'SQLSTATE 57014',
+    payload = payload || jsonb_build_object(
+        'fanout_origin', $3::jsonb,
+        'fanout_owed', TRUE,
+        'fanout_remaining', '["scope:owed-a","scope:owed-b"]'::jsonb)
+WHERE work_item_id = $1`, id, classArg, deadLetterOldStamp); err != nil {
+		t.Fatalf("seed dead letter %s: %v", id, err)
+	}
+}
 
 // shadowOrigin builds a token-bearing origin for one CVE set, the shape a
 // findings pass fans out with after PR1 stamps its evidence-read token.

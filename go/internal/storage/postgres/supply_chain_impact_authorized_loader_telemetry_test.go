@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"testing"
 
@@ -14,8 +15,32 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// disengagedPolicyDB answers the protection-engagement probe with no rows,
+// the state of a store that never installed role policy, and rejects every
+// other statement: the static expansion under test is a callback that reads
+// nothing.
+type disengagedPolicyDB struct{}
+
+func (disengagedPolicyDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if query == evidence.AuthorizedImpactProtectionEngagedQuery {
+		return &fake.Rows{}, nil
+	}
+	return nil, sql.ErrConnDone
+}
+
+func (disengagedPolicyDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, sql.ErrConnDone
+}
+
+func (disengagedPolicyDB) BeginReadOnlyRepeatableRead(context.Context) (db.Transaction, error) {
+	return nil, sql.ErrConnDone
+}
 
 // TestAuthorizedLoaderStaticExpansionCarriesTelemetry is the #9991 F2
 // regression: the impact read swapped in a bare FactStore, so the manifest

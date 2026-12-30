@@ -19,8 +19,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -272,39 +272,10 @@ func acceptSupplyChainImpactIdentityFact(
 	return cursor, nil
 }
 
-// scanSupplyChainImpactFact decodes the sixteen columns the payload page and the identity function return.
-func scanSupplyChainImpactFact(rows db.Rows) (facts.Envelope, error) {
-	envelope, _, err := scanSizedSupplyChainImpactFact(rows)
-	return envelope, err
-}
-
-// scanSizedSupplyChainImpactFact is scanSupplyChainImpactFact plus the raw
-// payload size in bytes, which the evidence budget charges (#9781).
-func scanSizedSupplyChainImpactFact(rows db.Rows) (facts.Envelope, int, error) {
-	var envelope facts.Envelope
-	var sourceSystem, sourceFactKey, sourceURI, sourceRecordID string
-	var rawPayload []byte
-	if err := rows.Scan(
-		&envelope.FactID, &envelope.ScopeID, &envelope.GenerationID,
-		&envelope.FactKind, &envelope.StableFactKey, &envelope.SchemaVersion,
-		&envelope.CollectorKind, &envelope.FencingToken, &envelope.SourceConfidence,
-		&sourceSystem, &sourceFactKey, &sourceURI, &sourceRecordID,
-		&envelope.ObservedAt, &envelope.IsTombstone, &rawPayload,
-	); err != nil {
-		return facts.Envelope{}, 0, err
-	}
-	decoded, err := payloadstore.UnmarshalFactPayload(rawPayload)
-	if err != nil {
-		return facts.Envelope{}, 0, err
-	}
-	envelope.Payload = decoded
-	envelope.SourceRef = facts.Ref{
-		SourceSystem: sourceSystem,
-		ScopeID:      envelope.ScopeID, GenerationID: envelope.GenerationID,
-		FactKey: sourceFactKey, SourceURI: sourceURI, SourceRecordID: sourceRecordID,
-	}
-	return envelope, len(rawPayload), nil
-}
+// scanSizedSupplyChainImpactFact decodes the sixteen columns the payload page
+// and the identity function return, plus the raw payload size in bytes, which
+// the evidence budget charges (#9781).
+var scanSizedSupplyChainImpactFact = pgshared.ScanSizedSupplyChainImpactFact
 
 // recordSupplyChainImpactLoad emits the per-statement instruments and, when
 // the foreign-key guard returned rows, a WARN line naming the drifted kinds.

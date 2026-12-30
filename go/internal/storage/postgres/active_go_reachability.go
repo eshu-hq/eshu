@@ -6,7 +6,6 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -16,16 +15,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
-
-// canonicalGoRepositoryIDPattern accepts exactly the canonical repository ids
-// a go-reachability scope can name, mirroring scannercomponent's pattern
-// (scannercomponent.GoReachabilityScopeID owns it): "repository:r_" plus 8
-// lowercase hex digits. Anything else (a URL, a local path, a git-scope
-// alias) is refused before it can reach a scope id. The scope prefix is the
-// existing goReachabilityScopePrefix, so the fence, the purge, and this
-// reader build the same scope id.
-var canonicalGoRepositoryIDPattern = regexp.MustCompile(`^repository:r_[0-9a-f]{8}$`)
 
 // goReachabilityEvidenceKinds returns the govulncheck evidence kinds plus
 // the scanner_worker.warning kind the cross-scope Go stage loads, in
@@ -49,7 +40,7 @@ func goReachabilityScopeIDs(repositoryIDs []string) []string {
 	scopes := make([]string, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
-		if !canonicalGoRepositoryIDPattern.MatchString(repositoryID) {
+		if !pgshared.CanonicalGoRepositoryIDPattern.MatchString(repositoryID) {
 			continue
 		}
 		scopeID := goReachabilityScopePrefix + repositoryID

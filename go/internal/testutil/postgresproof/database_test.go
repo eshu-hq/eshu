@@ -222,3 +222,30 @@ func TestTerminateAndDropGivesUpAfterBoundedAttempts(t *testing.T) {
 		t.Fatalf("DROP calls = %d, want %d (bounded, not endless)", admin.dropCalls, disposableDropMaxAttempts)
 	}
 }
+
+type recordingFatalTB struct {
+	testing.TB
+	fatals []string
+}
+
+func (r *recordingFatalTB) Helper() {}
+
+func (r *recordingFatalTB) Fatalf(format string, args ...any) {
+	r.fatals = append(r.fatals, fmt.Sprintf(format, args...))
+}
+
+func TestDisposableAdminDSN(t *testing.T) {
+	t.Parallel()
+
+	got := DisposableAdminDSN(t, "postgres://eshu:change-me@localhost:15432/eshu_supply_evidence_scheduled?sslmode=disable")
+	want := "postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable"
+	if got != want {
+		t.Fatalf("DisposableAdminDSN() = %q, want %q", got, want)
+	}
+
+	rec := &recordingFatalTB{TB: t}
+	_ = DisposableAdminDSN(rec, "://not-a-dsn")
+	if len(rec.fatals) != 1 || !strings.Contains(rec.fatals[0], "derive postgres administrative DSN:") {
+		t.Fatalf("invalid DSN fatals = %v, want 1 derive-error fatal", rec.fatals)
+	}
+}

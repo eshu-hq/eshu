@@ -173,7 +173,9 @@ class EventProofTest(unittest.TestCase):
                 contract
                 + proof_step("Run reducer contention gate", "./internal/storage/postgres/", "^(TestMainLive)$", "contention-storage_postgres")
                 + proof_step("Run readiness wait ledger proofs", "./internal/storage/postgres/readiness/wait/", "^(TestWaitLive)$", "contention-readiness_wait")
-                + proof_step("Run workflow control contention proofs", "./internal/storage/postgres/workflow/control/", "^(TestControlLive)$", "contention-workflow_control"),
+                + proof_step("Run workflow control contention proofs", "./internal/storage/postgres/workflow/control/", "^(TestControlLive)$", "contention-workflow_control")
+                + proof_step("Run supply fan-out package proofs", "./internal/storage/postgres/supply/fanout/", "^(TestFanoutPackageLive)$", "contention-supply_fanout")
+                + proof_step("Run supply evidence package proofs", "./internal/storage/postgres/supply/evidence/", "^(TestEvidencePackageLive)$", "contention-supply_evidence"),
             )
             + job(
                 "contention-gate-storage-b",

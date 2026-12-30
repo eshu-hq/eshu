@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	factoverlay "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/overlay"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 // MaxDeltaChainDepth is the maximum number of incremental delta generations
@@ -30,21 +31,9 @@ const (
 	deltaReadReasonBaseEmpty       = deltachain.ReasonBaseEmpty
 )
 
-// deltaBaseRequest is one legacy cumulative delta whose base full generation
-// resolves at its union-base commit.
-type deltaBaseRequest struct {
-	scopeID      string
-	generationID string
-	commits      deltachain.Commits
-}
+type deltaBaseRequest = pgshared.DeltaBaseRequest
 
-// deltaBaseResolution is one request's outcome: the base generation id, or
-// the fail-closed refusal when the base is missing, pruned, or unconfirmed.
-type deltaBaseResolution struct {
-	baseID   string
-	refused  *projector.DeltaBaseMissingError
-	probeErr error
-}
+type deltaBaseResolution = pgshared.DeltaBaseResolution
 
 // resolveDeltaBaseAtCommit returns the newest projected full generation at
 // commits.UnionBase, the base a delta overlays at projection (#8780: the
@@ -52,15 +41,15 @@ type deltaBaseResolution struct {
 // destructive-successor guard sizes a delta against the same base through
 // this helper, so the guard and the projector cannot disagree on it.
 func (s FactStore) resolveDeltaBaseAtCommit(ctx context.Context, scopeID, generationID string, commits deltachain.Commits) (string, error) {
-	resolved, err := s.resolveDeltaBases(ctx, []deltaBaseRequest{{scopeID: scopeID, generationID: generationID, commits: commits}})
+	resolved, err := s.resolveDeltaBases(ctx, []deltaBaseRequest{{ScopeID: scopeID, GenerationID: generationID, Commits: commits}})
 	if err != nil {
 		return "", err
 	}
 	resolution := resolved[scopeID]
-	if resolution.refused != nil {
-		return "", resolution.refused
+	if resolution.Refused != nil {
+		return "", resolution.Refused
 	}
-	return resolution.baseID, nil
+	return resolution.BaseID, nil
 }
 
 // resolveDeltaBases resolves every request's base by the #7797 rule with at
@@ -70,9 +59,9 @@ func (s FactStore) resolveDeltaBases(ctx context.Context, requests []deltaBaseRe
 	overlayReqs := make([]factoverlay.LegacyBaseRequest, len(requests))
 	for i, request := range requests {
 		overlayReqs[i] = factoverlay.LegacyBaseRequest{
-			ScopeID:      request.scopeID,
-			GenerationID: request.generationID,
-			Commits:      request.commits,
+			ScopeID:      request.ScopeID,
+			GenerationID: request.GenerationID,
+			Commits:      request.Commits,
 		}
 	}
 	resolved, err := factoverlay.ResolveLegacyBases(ctx, s.overlayEnv(), overlayReqs)
@@ -82,9 +71,9 @@ func (s FactStore) resolveDeltaBases(ctx context.Context, requests []deltaBaseRe
 	out := make(map[string]deltaBaseResolution, len(resolved))
 	for scopeID, resolution := range resolved {
 		out[scopeID] = deltaBaseResolution{
-			baseID:   resolution.BaseID,
-			refused:  resolution.Refused,
-			probeErr: resolution.ProbeErr,
+			BaseID:   resolution.BaseID,
+			Refused:  resolution.Refused,
+			ProbeErr: resolution.ProbeErr,
 		}
 	}
 	return out, nil

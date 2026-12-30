@@ -126,7 +126,7 @@ off.
   flagged; a failed set A read flags every claim and the pass succeeds; a
   one-hop pass takes no set A read; set A is read before the writer.
 - Live, real `ReducerQueue.Claim` and the real fan-out store
-  (`storage/postgres/supply_chain_impact_fanout_inflight_two_read_live_test.go`,
+  (`storage/postgres/supply/fanout/inflight_two_read_live_test.go`,
   `supply_chain_impact_fanout_inflight_claims_live_test.go`): a holder claimed
   after the source's load is not flagged and its row version is unchanged; a
   holder claimed before is flagged; a holder that acknowledged and was claimed
@@ -172,7 +172,7 @@ A pass upserts every finding row it derives, but since B3a the upsert
 skips a row that did not change. After PR-C2 the supports table
 (`supply_chain_impact_finding_supports`) is the only store of a finding, and its
 `ON CONFLICT DO UPDATE` carries a write-on-change guard
-(`storage/postgres/supply_chain_impact_supports.go`,
+(`storage/postgres/supply/fanout/supports.go`,
 `supplyChainImpactSupportsGuardIgnoredPayloadKeys`). The guard compares the
 derived columns and the payload without the pass's `intent_id` and `cause`, so
 an unchanged full rerun writes no row version: no new xmin and no index change,

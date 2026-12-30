@@ -83,7 +83,7 @@ reopens, and risking round-cap truncation.
 ### Decision 2 — Holder Fan-Out and AC #2
 
 - `FindSupplyChainImpactHoldersQuery`, `fanout.go`, `fanout/inflight_narrow.go`,
-  and `supply_chain_impact_fanout_reopen.go` remain unchanged. Removing foreign
+  and `supply/fanout/reopen.go` remain unchanged. Removing foreign
   finding copies from `supply_chain_impact_finding_supports` reduces fan-out at
   the source without risking stale-copy convergence bugs or relaxing in-flight
   soundness.

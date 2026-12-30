@@ -13,7 +13,7 @@ reversal, used to reach the other copies on that scope's own cadence. Now, after
 the writer commit and before the queue acknowledgement, a pass that changed or
 retracted rows reopens the `supply_chain_impact` item of every scope that holds
 an active copy of those CVEs (`fanout.go`, `writer_changed.go`, and the store in
-`storage/postgres/supply_chain_impact_fanout.go`, whose reopen statement is in
+`storage/postgres/supply/fanout/fanout.go`, whose reopen statement is in
 `supply_chain_impact_fanout_reopen.go`). The reopened pass
 re-derives its copy, so a retracted CVE reads `advisory_retracted` in a holder's
 copy once that holder's next pass runs, and a restored one returns each copy to

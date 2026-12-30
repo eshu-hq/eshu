@@ -39,12 +39,13 @@ from live_postgres_readiness_inventory_gen_internal_storage_postgres_scannerimag
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_search import TABLE as _TABLE_31
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_search_index_retention import TABLE as _TABLE_32
 from live_postgres_readiness_inventory_gen_internal_storage_postgres_status_summary import TABLE as _TABLE_33
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_tfstate import TABLE as _TABLE_34
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_vulnerability import TABLE as _TABLE_35
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_wake import TABLE as _TABLE_36
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_37
-from live_postgres_readiness_inventory_gen_internal_storage_postgres_workflow_control import TABLE as _TABLE_38
-from live_postgres_readiness_inventory_gen_tools_cmd_ifa import TABLE as _TABLE_39
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_supply_fanout import TABLE as _TABLE_34
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_tfstate import TABLE as _TABLE_35
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_vulnerability import TABLE as _TABLE_36
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_wake import TABLE as _TABLE_37
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_webhook import TABLE as _TABLE_38
+from live_postgres_readiness_inventory_gen_internal_storage_postgres_workflow_control import TABLE as _TABLE_39
+from live_postgres_readiness_inventory_gen_tools_cmd_ifa import TABLE as _TABLE_40
 
 
 PACKAGES = {}
@@ -89,6 +90,7 @@ for _table in (
     _TABLE_37,
     _TABLE_38,
     _TABLE_39,
+    _TABLE_40,
 ):
     for _package, _files in _table.items():
         PACKAGES.setdefault(_package, {}).update(_files)

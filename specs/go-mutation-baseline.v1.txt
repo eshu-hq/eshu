@@ -114,6 +114,15 @@ internal/storage/postgres/content/writer.go:278:82:bool
 # code is left as-is to keep the encode error typed if markerRecord ever grows
 # a field that can fail to encode.
 internal/storage/postgres/facts/carry/store.go:172:22:errwrap
+# Audited equivalent mutant (Wave 1A-L4): factStats.Failed=true at
+# facts_active_security_alert_reconciliation.go:117 is shadowed by
+# Truncated=true on the same sample. The large-drain recorder picks
+# outcome=truncated whenever Truncated is set (Failed only matters when
+# Truncated is false), and the log gate fires on Truncated alone, so
+# flipping Failed has no observable difference through any consumer.
+# The assignment stays so the recorded sample matches the failed+truncated
+# contract if a Failed-sensitive consumer is added.
+internal/storage/postgres/facts_active_security_alert_reconciliation.go:117:44:bool
 # Audited equivalent mutant (#13538 move from repository_retirements_fence.go):
 # exact deadline-equality boundary (< vs <=) in bounded drain-poll loop.
 internal/storage/postgres/retirement/store/fence.go:447:71:cond

@@ -392,7 +392,7 @@ func rowVersionsEqual(a, b map[string]map[string]string) []string {
 // fan-out reopen rerun. It mirrors the production discriminator fanOutOneHop
 // (go/internal/reducer/supplychain/core/fanout_origin.go): a reopen resets
 // attempt_count to 0
-// (go/internal/storage/postgres/supply_chain_impact_fanout_reopen.go) and each
+// (go/internal/storage/postgres/supply/fanout/reopen.go) and each
 // claim increments it
 // (go/internal/storage/postgres/reducer_queue_readiness_sql.go), so a
 // legitimate reopen rerun claims stamped at attempt 1 of a new cycle, while a

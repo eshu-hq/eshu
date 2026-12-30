@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/projector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -44,15 +44,7 @@ func (s FactStore) resolveDeltaUnionChain(
 	scopeID string,
 	generationID string,
 ) (chain []deltachain.Link, target deltachain.Target, wantUnion bool, err error) {
-	if s.database == nil {
-		return nil, deltachain.Target{}, false, fmt.Errorf("fact store database is required")
-	}
-	target, err = deltachain.ReadTarget(ctx, s.database, scopeID, generationID)
-	if err != nil {
-		return nil, deltachain.Target{}, false, err
-	}
-	chain, wantUnion, err = s.resolveDeltaChainForTarget(ctx, scopeID, generationID, target)
-	return chain, target, wantUnion, err
+	return pgshared.ResolveDeltaUnionChain(ctx, s.database, s.logger, scopeID, generationID)
 }
 
 func (s FactStore) resolveDeltaChainForTarget(
@@ -61,27 +53,7 @@ func (s FactStore) resolveDeltaChainForTarget(
 	generationID string,
 	target deltachain.Target,
 ) ([]deltachain.Link, bool, error) {
-	if !target.NeedsChainResolution() {
-		return nil, false, nil
-	}
-	if !target.DeltaIncremental {
-		baseID, err := s.resolveDeltaBaseAtCommit(ctx, scopeID, generationID, target.Commits)
-		if err != nil {
-			return nil, false, err
-		}
-		return []deltachain.Link{
-			{GenerationID: baseID, IsDelta: false},
-			{GenerationID: generationID, IsDelta: true},
-		}, true, nil
-	}
-	links, refused, _, err := deltachain.Resolve(ctx, s.database, s.logger, scopeID, generationID, target.Commits)
-	if err != nil {
-		return nil, false, err
-	}
-	if refused != nil {
-		return nil, false, refused
-	}
-	return links, true, nil
+	return pgshared.ResolveDeltaChainForTarget(ctx, s.database, s.logger, scopeID, generationID, target)
 }
 
 // listFactsUnionChain loads and sequentially folds a verified delta chain

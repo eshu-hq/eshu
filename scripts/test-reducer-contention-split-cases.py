@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 eshu-hq
+"""Focused checks for scripts/lib/reducer_contention_split_cases.py.
+
+The split cases build a TestCase bound to the events verifier; this file runs
+the dropped-proof case that pins the TestGoFence alternative to its shard.
+"""
+
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+
+
+LIB = Path(__file__).parent / "lib"
+
+
+def load(name: str, register: bool = False):
+    """Load one lib module by stem; register it so the verifier imports it."""
+    path = LIB / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    if register:
+        sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+MODULE = load("reducer_contention_events", register=True)
+TwoJobSplitTest = load("reducer_contention_split_cases").build(MODULE)
+
+
+class SplitCasesDroppedProofTest(unittest.TestCase):
+    """Dropping TestGoFence from its shard must be refused as unselected."""
+
+    def test_dropped_proof_case_passes_on_the_real_workflow(self) -> None:
+        case = TwoJobSplitTest("test_a_proof_dropped_from_its_shard_is_refused")
+        case.test_a_proof_dropped_from_its_shard_is_refused()
+
+
+if __name__ == "__main__":
+    unittest.main()

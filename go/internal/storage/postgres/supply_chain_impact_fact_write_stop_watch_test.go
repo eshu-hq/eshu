@@ -124,13 +124,13 @@ func TestFanOutGateDefersWhileTheTriggerIsNotArmed(t *testing.T) {
 
 	armed := &armedQueryer{armed: true}
 	store := SupplyChainImpactFanOutStore{FactWriteStop: &SupplyChainImpactFactWriteStopWatch{DB: armed}}
-	if err := store.requireFactWriteStopArmed(context.Background()); err != nil {
+	if err := store.RequireFactWriteStopArmed(context.Background()); err != nil {
 		t.Fatalf("an enabled trigger was refused: %v", err)
 	}
 
 	disarmed := &armedQueryer{armed: false}
 	store = SupplyChainImpactFanOutStore{FactWriteStop: &SupplyChainImpactFactWriteStopWatch{DB: disarmed}}
-	err := store.requireFactWriteStopArmed(context.Background())
+	err := store.RequireFactWriteStopArmed(context.Background())
 	var notReady *supplychaincore.SupplyChainImpactSupportsNotReadyError
 	if !errors.As(err, &notReady) || notReady.Reader != telemetry.SupplyChainImpactSupportsReaderFactWriteStop {
 		t.Fatalf("a disabled trigger gave %v, want the not-ready refusal under reader %q", err, telemetry.SupplyChainImpactSupportsReaderFactWriteStop)
@@ -138,11 +138,11 @@ func TestFanOutGateDefersWhileTheTriggerIsNotArmed(t *testing.T) {
 
 	broken := &armedQueryer{err: errors.New("boom")}
 	store = SupplyChainImpactFanOutStore{FactWriteStop: &SupplyChainImpactFactWriteStopWatch{DB: broken}}
-	if err := store.requireFactWriteStopArmed(context.Background()); err == nil || errors.As(err, &notReady) {
+	if err := store.RequireFactWriteStopArmed(context.Background()); err == nil || errors.As(err, &notReady) {
 		t.Fatalf("an unreadable trigger gave %v, want a plain error (not a not-ready deferral)", err)
 	}
 
-	if err := (SupplyChainImpactFanOutStore{}).requireFactWriteStopArmed(context.Background()); err != nil {
+	if err := (SupplyChainImpactFanOutStore{}).RequireFactWriteStopArmed(context.Background()); err != nil {
 		t.Fatalf("no watch must skip the check, got %v", err)
 	}
 }

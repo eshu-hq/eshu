@@ -150,3 +150,38 @@ func TestStampRetirementReadmittedPaths(t *testing.T) {
 		t.Fatalf("affected=1 got (%v, %v), want (true, nil)", won, err)
 	}
 }
+
+// TestCanonicalGoRepositoryIDPattern pins the exact canonical repository ID
+// shape: "repository:r_" plus exactly 8 lowercase hex digits, anchored at
+// both ends so near-miss IDs never reach a go-reachability scope.
+func TestCanonicalGoRepositoryIDPattern(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{
+		"repository:r_0123abcd",
+		"repository:r_00000000",
+		"repository:r_ffffffff",
+		"repository:r_deadbeef",
+	} {
+		if !CanonicalGoRepositoryIDPattern.MatchString(id) {
+			t.Errorf("CanonicalGoRepositoryIDPattern should match %q", id)
+		}
+	}
+	for _, id := range []string{
+		"",
+		"repository:r_0123abc",   // 7 digits: too short
+		"repository:r_0123abcde", // 9 digits: too long
+		"repository:r_0123ABCD",  // uppercase hex
+		"repository:r_0123abcg",  // non-hex digit
+		"repository:0123abcd",    // missing r_ marker
+		"repo:r_0123abcd",        // wrong prefix
+		"repository:r_0123abcd/extra",
+		" repository:r_0123abcd", // leading space: anchors must hold
+		"repository:r_0123abcd ", // trailing space: anchors must hold
+		"https://example.com/repository:r_0123abcd",
+	} {
+		if CanonicalGoRepositoryIDPattern.MatchString(id) {
+			t.Errorf("CanonicalGoRepositoryIDPattern should not match %q", id)
+		}
+	}
+}

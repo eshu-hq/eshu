@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Per-group extra env pins for the scheduled PostgreSQL proof steps.
+
+Split out of postgres_scheduled_workflow.py (Wave 1A-L4) so the workflow
+module stays under the 500-line cap; postgres_scheduled_workflow imports
+GROUP_EXTRA_ENVS from here.
+"""
+
+from postgres_scheduled_contract import READ_MODEL_PROOF_ENVS, readiness_envs
+
+
+GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
+    "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "cloudflare": (("ESHU_CLOUDFLARE_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "terraform_catalog": (("ESHU_TERRAFORM_CATALOG_PROOF_DISPOSABLE", "'1'"),),
+    "ssmhost": (("ESHU_SSM_HOST_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "kubernetes_objects": (("ESHU_KUBERNETES_LIVE_OBJECTS_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "observability_assets": (("ESHU_OBSERVABILITY_ASSETS_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "pagerduty_entities": (("ESHU_PAGERDUTY_ENTITIES_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "cloud_posture": (("ESHU_CLOUD_POSTURE_STORE_PROOF_DISPOSABLE", "'1'"),),
+    "supply_readmodel": (("ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DISPOSABLE", "'1'"),), **READ_MODEL_PROOF_ENVS,
+    "supply_evidence": (("ESHU_POSTGRES_DISPOSABLE", "'1'"),),
+    "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
+    "claim": (
+        ("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),  # #12593
+        ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),
+        ("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),
+        ("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),
+    ),
+    "fanout": (("ESHU_REDUCER_FAIRNESS_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable"),
+               ("ESHU_CORRELATION_REOPEN_COST_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_fanout_scheduled?sslmode=disable")),
+    "search": (("ESHU_SEARCH_INDEX_PARTITION_LIVE", '"1"'),),
+    "readiness_a": readiness_envs("eshu_readiness_a_scheduled"),
+    "readiness_b": readiness_envs("eshu_readiness_b_scheduled"),
+    # #12593: the halves' env shape plus the family local proof's own DSN.
+    "readiness_c": (*readiness_envs("ifa_relationship_family_proof"),
+                    ("ESHU_RELATIONSHIP_FAMILY_INDEX_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/ifa_relationship_family_proof?sslmode=disable")),
+    "ack_family": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_scheduled?sslmode=disable"),),
+    "freshness_links_a": (("ESHU_7127_W11_COST", '"1"'),),
+    "freshness_links_scale": (
+        ("ESHU_7127_W11_COST", '"1"'),
+        ("ESHU_RETENTION_TIMING_DSN", "postgres://eshu:change-me@localhost:15432/eshu_freshness_scheduled?sslmode=disable"),
+        ("ESHU_RETENTION_TIMING_LABEL", '"freshness-links-scheduled"'),
+        ("ESHU_RETENTION_TIMING_FIXTURES", '"link"'),
+        ("ESHU_RETENTION_TIMING_FIXTURE", '"link"'),
+        ("ESHU_RETENTION_TIMING_MODE", '"run"'),
+        ("ESHU_CHANGED_SINCE_LINK_SCALE_DSN", "postgres://eshu:change-me@localhost:15432/eshu_freshness_scale?sslmode=disable"),
+        ("ESHU_CHANGED_SINCE_LINK_SCALE_BASE_REF", '"HEAD"'),
+        ("ESHU_CHANGED_SINCE_LINK_SCALE_ROUNDS", '"1"'),
+        ("ESHU_CHANGED_SINCE_LINK_SCALE_VALID_ROUNDS", '"1"'),
+        ("ESHU_CHANGED_SINCE_LINK_SCALE_DEADLINE", '"30m"'),
+        ("ESHU_CHANGED_SINCE_LINK_SCALE_PROOF", '"p3"'),
+    ),
+}

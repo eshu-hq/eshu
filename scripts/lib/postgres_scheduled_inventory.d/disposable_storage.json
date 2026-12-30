@@ -44,16 +44,11 @@
       "TestSecretsIAMTrustChainExpansionScaledBeforeAfterLive"
     ]
   },
-  "go/internal/storage/postgres/supply_chain_impact_authorized_loader_engaged_live_test.go": {
+  "go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go": {
     "group": "disposable_storage",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
-      "TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive",
-      "TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive",
-      "TestAuthorizedLoaderEngagedKeepsAGoReachabilityWarningStaticLive",
-      "TestAuthorizedLoaderEngagedRefusesAnImageAnalyzerWarningWithoutReceiptLive",
-      "TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive",
-      "TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive"
+      "TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive"
     ]
   },
   "go/internal/storage/postgres/workload_candidate_precondition_live_test.go": {
@@ -63,13 +58,6 @@
       "TestListScopeWorkloadCandidateAndOverlayFactsParityLive",
       "TestScopeMayHoldWorkloadCandidatesDifferentialLive",
       "TestScopeMayHoldWorkloadCandidatesLive"
-    ]
-  },
-  "go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go": {
-    "group": "disposable_storage",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestListSSMHostFactEnvelopesReturnsActiveInstanceRowsLive"
     ]
   }
 }

@@ -245,7 +245,7 @@ func TestCensusViolationNamesTheSeededStatements(t *testing.T) {
 	t.Parallel()
 
 	candidates := censusCandidateRead(t)
-	reopen := reopenSupplyChainImpactHolderQuery
+	reopen := reopenSupplyChainImpactHolderQuery()
 	for name, tc := range map[string]struct {
 		statement string
 		want      bool

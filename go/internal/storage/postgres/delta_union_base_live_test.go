@@ -179,7 +179,7 @@ func TestResolveDeltaBasesMatchesPerScopeRuleLive(t *testing.T) {
 		t.Helper()
 		requests := make([]deltaBaseRequest, 0, len(cases))
 		for _, c := range cases {
-			requests = append(requests, deltaBaseRequest{scopeID: c.scopeID, generationID: "delta-" + c.scopeID, commits: c.commits})
+			requests = append(requests, deltaBaseRequest{ScopeID: c.scopeID, GenerationID: "delta-" + c.scopeID, Commits: c.commits})
 		}
 		counted := &countingQueryer{SQLDB: SQLDB{DB: database}}
 		resolved, err := NewFactStore(counted).resolveDeltaBases(ctx, requests)
@@ -202,12 +202,12 @@ func TestResolveDeltaBasesMatchesPerScopeRuleLive(t *testing.T) {
 			if oneErr != nil && !errors.As(oneErr, &missing) {
 				t.Fatalf("%s: %s one-scope error = %v, want nil or a refusal", label, c.scopeID, oneErr)
 			}
-			if oracle != want || batched.baseID != want || one != want || (want == "") != (batched.refused != nil) || (want == "") != (missing != nil) {
+			if oracle != want || batched.BaseID != want || one != want || (want == "") != (batched.Refused != nil) || (want == "") != (missing != nil) {
 				t.Fatalf("%s: %s base: want %q, per-scope %q, batched %+v, one-scope %q (%v)",
 					label, c.scopeID, want, oracle, batched, one, oneErr)
 			}
-			if batched.refused != nil && (batched.refused.ScopeID != c.scopeID || batched.refused.UnionBaseCommitSHA != c.commits.UnionBase || batched.refused.BaselineCommitSHA != c.commits.Baseline) {
-				t.Fatalf("%s: %s refusal = %+v, want the scope and both commits", label, c.scopeID, batched.refused)
+			if batched.Refused != nil && (batched.Refused.ScopeID != c.scopeID || batched.Refused.UnionBaseCommitSHA != c.commits.UnionBase || batched.Refused.BaselineCommitSHA != c.commits.Baseline) {
+				t.Fatalf("%s: %s refusal = %+v, want the scope and both commits", label, c.scopeID, batched.Refused)
 			}
 		}
 	}

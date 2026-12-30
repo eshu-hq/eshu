@@ -6,6 +6,7 @@ package pgshared
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -15,6 +16,11 @@ import (
 // its partition key. The full derived id is this prefix followed by the
 // repository id; every selection compares for equality on that built id.
 const GoReachabilityScopePrefix = "go-reachability://"
+
+// CanonicalGoRepositoryIDPattern matches exactly the canonical repository
+// ID form accepted for go-reachability scopes: the "repository:r_" prefix
+// followed by 8 lowercase hexadecimal digits.
+var CanonicalGoRepositoryIDPattern = regexp.MustCompile(`^repository:r_[0-9a-f]{8}$`)
 
 // QueryTerminalMatchCount runs a terminal statement (a WITH done/marked
 // chain ending in SELECT (SELECT count(*) FROM ...)) and reports the

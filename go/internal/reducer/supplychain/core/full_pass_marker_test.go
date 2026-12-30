@@ -19,7 +19,7 @@ import (
 )
 
 // storeShapedOutOfStampLoader answers the #10415 out-of-stamp check the way the
-// production probe does (storage/postgres/supply_chain_impact_out_of_stamp.go):
+// production probe does (storage/postgres/supply/evidence/out_of_stamp.go):
 // true when the holder's stored finding rows name any CVE the stamp does not.
 // The answer comes from the rows, not from a test flag, so a fixture that gives
 // the holder several CVEs gets the answer the real store would give it.

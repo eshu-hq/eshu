@@ -29,10 +29,10 @@ import (
 // union-base commit differs from its fence commit.
 func deltaBaseTestRequests() []deltaBaseRequest {
 	return []deltaBaseRequest{
-		{scopeID: "scope-a", generationID: "delta-a", commits: deltaUnionCommitsFor("commit-a", "")},
-		{scopeID: "scope-b", generationID: "delta-b", commits: deltaUnionCommitsFor("commit-b", "")},
-		{scopeID: "scope-c", generationID: "delta-c", commits: deltaUnionCommitsFor("commit-c-active", "commit-c")},
-		{scopeID: "scope-d", generationID: "delta-d", commits: deltaUnionCommitsFor("commit-d", "")},
+		{ScopeID: "scope-a", GenerationID: "delta-a", Commits: deltaUnionCommitsFor("commit-a", "")},
+		{ScopeID: "scope-b", GenerationID: "delta-b", Commits: deltaUnionCommitsFor("commit-b", "")},
+		{ScopeID: "scope-c", GenerationID: "delta-c", Commits: deltaUnionCommitsFor("commit-c-active", "commit-c")},
+		{ScopeID: "scope-d", GenerationID: "delta-d", Commits: deltaUnionCommitsFor("commit-d", "")},
 	}
 }
 
@@ -76,22 +76,22 @@ func TestResolveDeltaBasesBatchesEveryScopeInTwoStatements(t *testing.T) {
 	if got := db.queries[1].args; !reflect.DeepEqual(got, wantProbe) {
 		t.Fatalf("probe args = %#v, want only the superseded bases %#v", got, wantProbe)
 	}
-	if got := resolved["scope-a"]; got.baseID != "base-a" || got.refused != nil {
+	if got := resolved["scope-a"]; got.BaseID != "base-a" || got.Refused != nil {
 		t.Fatalf("scope-a = %+v, want the active base", got)
 	}
-	if got := resolved["scope-c"]; got.baseID != "base-c" || got.refused != nil {
+	if got := resolved["scope-c"]; got.BaseID != "base-c" || got.Refused != nil {
 		t.Fatalf("scope-c = %+v, want the intact superseded base", got)
 	}
 	for scopeID, commits := range map[string]deltaUnionCommits{
 		"scope-b": deltaUnionCommitsFor("commit-b", ""),
 		"scope-d": deltaUnionCommitsFor("commit-d", ""),
 	} {
-		got := resolved[scopeID].refused
+		got := resolved[scopeID].Refused
 		if got == nil || got.ScopeID != scopeID || got.BaselineCommitSHA != commits.Baseline || got.UnionBaseCommitSHA != commits.UnionBase {
 			t.Fatalf("%s refusal = %+v, want a DeltaBaseMissingError naming the scope and both commits", scopeID, got)
 		}
-		if resolved[scopeID].baseID != "" {
-			t.Fatalf("%s base = %q, want none on refusal", scopeID, resolved[scopeID].baseID)
+		if resolved[scopeID].BaseID != "" {
+			t.Fatalf("%s base = %q, want none on refusal", scopeID, resolved[scopeID].BaseID)
 		}
 	}
 }
@@ -112,7 +112,7 @@ func TestResolveDeltaBasesSkipsTheProbeWithoutASupersededBase(t *testing.T) {
 	if got := len(db.queries); got != 1 {
 		t.Fatalf("statements = %d, want 1 (no probe without a superseded base)", got)
 	}
-	if resolved["scope-a"].baseID != "base-a" || resolved["scope-b"].baseID != "base-b" {
+	if resolved["scope-a"].BaseID != "base-a" || resolved["scope-b"].BaseID != "base-b" {
 		t.Fatalf("resolved = %+v, want both bases", resolved)
 	}
 }
@@ -134,11 +134,11 @@ func TestResolveDeltaBasesProbeErrorRefusesOnlySupersededBases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveDeltaBases() error = %v, want nil (a probe outage is a refusal)", err)
 	}
-	if resolved["scope-a"].baseID != "base-a" || resolved["scope-a"].refused != nil {
+	if resolved["scope-a"].BaseID != "base-a" || resolved["scope-a"].Refused != nil {
 		t.Fatalf("scope-a = %+v, want the active base kept", resolved["scope-a"])
 	}
 	for _, scopeID := range []string{"scope-b", "scope-c"} {
-		if resolved[scopeID].refused == nil {
+		if resolved[scopeID].Refused == nil {
 			t.Fatalf("%s = %+v, want refused on a probe outage", scopeID, resolved[scopeID])
 		}
 	}

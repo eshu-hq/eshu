@@ -17,24 +17,39 @@
 // RetentionHashID), and the relationship candidate/resolved write helpers
 // (RelationshipDigest,
 // RelationshipCandidateID, InsertCandidateSQL, InsertResolvedSQL,
-// UpsertRelationshipCandidates, UpsertResolvedRelationships).
+// UpsertRelationshipCandidates, UpsertResolvedRelationships), the
+// retirement/content/supersede helpers (QueryTerminalMatchCount,
+// ScanSingleCount, PriorFailureStaleSQL, PriorFailureWorkSQL,
+// StampRetirementReadmitted), the workflow control/readiness/pacing helpers
+// (ValidateClaim*, CollectorInstanceProjection*, ReducerClaimReadiness*,
+// ClaimableReadySQL, ReadSourceBackpressureLatches,
+// BuildSourceClaimableSignalQuery), the supply
+// SQL/fanout/evidence helpers (FanOutHandles, ScopeIDReader,
+// BeginBoundedFanOutRead, ClassifyFanOutReadError,
+// NewGenerationFreshnessCheck, SupplyChainImpactSupportsBackfill*,
+// SupplyChainImpactOwnerScopeIDExpr, SupplyChainImpactCanonicalKey*,
+// ScanSupplyChainImpactFact, ScanSizedSupplyChainImpactFact,
+// ReducerWorkItemID, ResolveDeltaUnionChain, ResolveDeltaBases), the
+// vulnerability advisory factschema decode seam in
+// factschema_decode_vulnerability_advisory.go
+// (DecodeVulnerabilityAdvisorySourceClass, AdvisorySourceClassMatches), and
+// the two registration seams wired by the postgres root package at init
+// (NewReducerBatchEnqueuer and NonCountingFailureClasses).
 //
 // The package is a leaf on purpose, hoisted out of the postgres root package
-// in Wave 1A-0 (#13538) before any domain cluster moves into its own
-// subpackage: the supply, queue, and facts clusters all call these helpers,
-// so leaving them in root would force every moved cluster to import root and
-// close an import cycle the moment root references the cluster. Go's
-// internal rule confines the package to the postgres subtree, so the move
-// adds no public API.
+// so domain clusters under internal/storage/postgres can share helpers
+// without importing root and closing an import cycle. Go's internal rule
+// confines the package to the postgres subtree, so the hoist adds no public
+// API.
 //
-// Imports stay lower-layer only: the standard library, the db contracts
-// leaf, and the pgx pgconn driver error type the wake classifier matches on.
-// This package never imports the postgres root package, reducer, or
-// projector code.
+// Imports stay lower-layer only: the standard library, the db and deltachain
+// leaves, Layer 0 contracts, workflow/component contracts, fact/payload
+// helpers, telemetry, and pgx / pgconn driver types. This package never
+// imports the postgres root package, reducer, or projector code.
 //
 // Behavior is byte-identical to the root helpers it replaces. The snapshot
-// helpers preserve the #11938 fencing contract: multi-scope reads fence on
-// the primary's current WAL LSN, single-generation reads on the target
+// helpers preserve the fencing contract: multi-scope reads fence on the
+// primary's current WAL LSN, single-generation reads on the target
 // generation's committed LSN with a primary-tip fallback, and
 // SetBoundedReadTimeout only ever narrows statement_timeout.
 package pgshared
