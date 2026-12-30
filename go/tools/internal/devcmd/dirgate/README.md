@@ -11,7 +11,7 @@ generated mirror to merge.
 ## Ownership boundary
 
 This tool owns the cap and the sibling-subpackage naming rule. It does not own
-the 500-line file cap (`tools/golangci-lint-filelength`), file-versus-directory
+the 800-line Go file cap (`tools/golangci-lint-filelength`), file-versus-directory
 stutter (`scripts/verify-filename-stutter.sh`), or glued directory names
 (`go/tools/internal/devcmd/naming-glue-gate`). It reads git objects only and never touches the
 working tree.

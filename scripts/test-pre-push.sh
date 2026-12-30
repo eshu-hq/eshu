@@ -439,5 +439,6 @@ rg -q 'failed to write go-test stamp' "${stamp_fixture}.log" || fail "stamp-only
 status="$(run_fixture "${stamp_fixture}" 1)"
 [[ "${status}" != 0 ]] || fail "failing pre-push unexpectedly exited 0"
 ! rg -q '^stamp-stub --stamp-only$' "${stamp_fixture}.args" || fail "failing pre-push must not invoke --stamp-only"
+rg -q 'run_step "800-line Go file cap" step_filecap' "${repo_root}/scripts/dev/pre-push.sh" || fail "pre-push.sh must label step_filecap as 800-line Go file cap"
 
 printf 'test-pre-push: pass\n'

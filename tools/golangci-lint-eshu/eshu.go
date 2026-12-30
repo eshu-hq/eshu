@@ -4,7 +4,7 @@
 // Package main is a golangci-lint Go plugin (loaded as a .so via
 // linters.settings.custom.path) carrying Eshu's project-specific
 // analyzers: eshuclock, eshunolint, and eshuexhaustive. It is a
-// companion to tools/golangci-lint-filelength (the 500-line cap),
+// companion to tools/golangci-lint-filelength (the 800-line Go cap),
 // kept as a separate plugin so the cap plugin's parity contract with
 // scripts/dev/precommit-go.sh filecap stays untouched (#12384).
 package main

@@ -211,6 +211,10 @@ test_equiv_go_cases() {
     $'package query\nfunc F() { _ = 1 }' $'package query //nolint:filelength // excuse\nfunc F() { _ = 1 }'
   assert_mod_equiv fail "go-remove-nolint-errcheck" "go/internal/query/c.go" \
     $'package query\nfunc F() { _ = 1 //nolint:errcheck\n}' $'package query\nfunc F() { _ = 1\n}'
+  assert_mod_equiv fail "go-remove-nolint-filelength-with-code-change" "go/internal/query/c.go" \
+    $'package query //nolint:filelength // old cap\nfunc F() { _ = 1 }' $'package query // old cap\nfunc F() { _ = 2 }'
+  assert_mod_equiv fail "go-remove-nolint-filelength-with-errcheck-add" "go/internal/query/c.go" \
+    $'package query //nolint:filelength // old cap\nfunc F() { _ = 1 }' $'package query // old cap\nfunc F() { _ = 1 //nolint:errcheck\n}'
   assert_mod_equiv fail "go-add-nolint" "go/internal/query/c.go" \
     $'package query\nfunc F() { _ = 1 }' $'package query\nfunc F() { _ = 1 //nolint:errcheck\n}'
   assert_mod_equiv fail "go-change-nolint-list" "go/internal/query/c.go" \

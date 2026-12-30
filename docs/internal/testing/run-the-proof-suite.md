@@ -59,7 +59,7 @@ make pre-pr
 ```
 
 This runs gofumpt and golangci-lint over the whole module, `go build` and
-`go vet`, the focused tests for packages you changed, the 500-line file cap
+`go vet`, the focused tests for packages you changed, the 800-line Go file cap
 and package-docs gates, and the credential-free exactness gates your changed
 paths select from `specs/ci-gates.v1.yaml` — including `ifa-contract-layer`
 and `ifa-load-saturation` when you touch `go/tools/internal/ifa` or `go/tools/cmd/ifa`.

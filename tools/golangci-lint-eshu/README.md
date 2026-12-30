@@ -4,7 +4,7 @@ A [Go plugin](https://golangci-lint.run/docs/plugins/go-plugins) for
 golangci-lint v2.13.0 carrying Eshu's project-specific analyzers.
 It is a companion to
 [tools/golangci-lint-filelength](../golangci-lint-filelength), kept
-separate so the 500-line-cap plugin's parity contract with
+separate so the 800-line-cap plugin's parity contract with
 `scripts/dev/precommit-go.sh filecap` stays untouched. One `.so`
 serves three custom linter entries; each entry's
 `settings.analyzer` selects its analyzer in `New`, so diagnostics

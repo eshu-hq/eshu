@@ -13,7 +13,7 @@
 #       scripts/lib/pre-push-test-dedupe.sh), then go test -race on every
 #       changed Go package (no cap; ESHU_PRE_PUSH_RACE_WARN_PACKAGES,
 #       default 20, sets the package count above which it prints a warning);
-#   (b) the 500-line Go file cap on changed files;
+#   (b) the 800-line production Go file cap on changed files;
 #   (c) gofumpt, golangci-lint, go build, and go vet scoped to changed Go
 #       packages, for fast first feedback;
 #   (c2) `go vet ./...` on the exact merge of the committed HEAD with the base
@@ -370,7 +370,7 @@ else
 	eshu_timing_meta changed_go_packages "$(changed_go_dirs | wc -l | tr -d ' ')"
 	run_step "go test (changed packages)" step_test
 	run_step "go test -race (changed packages)" step_race
-	run_step "500-line file cap" step_filecap
+	run_step "800-line Go file cap" step_filecap
 	run_step "gofumpt + lint + build + vet (changed packages)" step_fmt_lint_build_vet
 	run_step "go vet on HEAD merged with ${base} (merge tree)" step_merge_vet
 	run_step "selected local gates (exactness/telemetry/hygiene/docs/security)" step_exactness

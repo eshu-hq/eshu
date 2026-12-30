@@ -367,3 +367,44 @@ func TestDriftCheck_WorkflowInBothGateAndNonGate(t *testing.T) {
 		t.Errorf("expected error mentioning %q, got: %v", "verify.yml", errs)
 	}
 }
+
+func TestDriftCheck_PreCommitManualStageRequiresFloorAndBlockingCI(t *testing.T) {
+	t.Parallel()
+
+	preCommit := `repos:
+  - repo: local
+    hooks:
+      - id: dir-gate
+        name: dir gate
+        entry: scripts/check.sh
+        language: script
+        stages: [manual]
+`
+	root := buildDriftRepo(t, preCommit, []string{"verify.yml"})
+
+	valid := gateWith("dir-gate", "dir-gate", "verify.yml")
+	valid.Tier = cigates.TierPreCommit
+	valid.Blocking = true
+	valid.CI.Job = "job"
+	valid.Triggers = []string{"go/**", "scripts/check.sh"}
+	valid.Local = &cigates.Local{Command: "scripts/check.sh", PrePushFloor: true}
+	if errs := cigates.DriftCheck(root, minimalReg([]cigates.Gate{valid}, nil, nil)); len(errs) != 0 {
+		t.Fatalf("expected manual pre-commit gate with pre_push: floor + blocking CI to pass, got: %v", errs)
+	}
+
+	cases := map[string]func(*cigates.Gate){
+		"missing pre_push floor": func(g *cigates.Gate) { g.Local.PrePushFloor = false },
+		"non-blocking":           func(g *cigates.Gate) { g.Blocking = false },
+		"missing CI job":         func(g *cigates.Gate) { g.CI.Job = "" },
+	}
+	for name, mutate := range cases {
+		g := valid
+		localCopy := *valid.Local
+		g.Local = &localCopy
+		mutate(&g)
+		errs := cigates.DriftCheck(root, minimalReg([]cigates.Gate{g}, nil, nil))
+		if len(errs) == 0 {
+			t.Errorf("%s: expected drift error for manual pre-commit hook, got none", name)
+		}
+	}
+}

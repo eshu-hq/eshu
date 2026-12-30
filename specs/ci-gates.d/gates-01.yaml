@@ -282,7 +282,7 @@ gates:
     category: hygiene
     layer: hygiene
     purpose: "Fails when a Go directory grows past max(40, its base count) without a Dirgate-Growth trailer, or a new file or package breaks the sibling-package naming rule."
-    tier: pre-pr
+    tier: pre-commit
     blocking: true
     triggers:
       # Every pull request must wait for this gate. The dirgate job runs on every

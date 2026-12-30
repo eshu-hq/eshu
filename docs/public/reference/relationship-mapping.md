@@ -380,7 +380,7 @@ Guardrails:
 - Keep document parsing separate from evidence emission. Turning a source
   document into typed values and building an `EvidenceFact` from those values
   are different jobs, and once a provider family grows they belong in different
-  files. Mixing them is how an extractor file ratchets past the 500-line cap a
+  files. Mixing them is how an extractor file ratchets past the 800-line Go cap a
   few lines at a time: each addition is individually small, and nothing says
   where the next function goes. A test that asserts no function on the parsing
   side returns evidence keeps the seam after the split.
