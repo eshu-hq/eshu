@@ -206,5 +206,5 @@ capitalized name; every other call site is unchanged.
 
 ## Related docs
 
-- [Reducer package](../README.md)
-- [Source layout](../../../../docs/public/reference/source-layout.md)
+- [Reducer package](../../../README.md)
+- [Source layout](../../../../../../docs/public/reference/source-layout.md)

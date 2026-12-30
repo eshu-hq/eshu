@@ -89,7 +89,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
 
 - [Projector architecture](../../README.md)
 - [Intent contract](../../intent/README.md)
-- [Reducer multi-cloud-runtime-drift architecture](../../../reducer/multi-cloud-runtime-drift.md)
+- [Reducer multi-cloud-runtime-drift architecture](../../../reducer/cloud/drift/multi-cloud-runtime.md)
 
 During the earlier extraction, the family's private
 `multiCloudRuntimeDriftSourceSystem` helper was compared

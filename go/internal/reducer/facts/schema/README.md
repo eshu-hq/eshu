@@ -90,5 +90,5 @@ the seam.
 
 ## Related docs
 
-- [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
+- [Telemetry coverage](../../../../../docs/internal/observability/telemetry-coverage.md)
 - `../decode/README.md` — the quarantine and decode-error mechanism below this package

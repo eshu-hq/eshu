@@ -324,7 +324,7 @@ func resolveAllDecodeSeams(resolved Paths) ([]DecodeSeam, RootForwarders, error)
 	}
 
 	// A decode seam relocated into a subpackage (e.g.
-	// go/internal/reducer/schemadecode, issue #6061) is parsed above under its
+	// go/internal/reducer/facts/schema, issue #6061) is parsed above under its
 	// exported name (e.g. "DecodeAWSResource"). The reducer root's own
 	// compatibility forwarders keep handler call sites on the original
 	// lowercase name (e.g. "decodeAWSResource"); resolve every seam back to

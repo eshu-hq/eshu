@@ -21,9 +21,9 @@ import (
 // local to the family, so the adapter bridges the two named types instead
 // of the family depending on the root (issue #6061: a family subpackage
 // never imports the reducer root).
-// The field set matches the gpphase PhaseRepair declaration field for field.
-// The text is not identical: Key and Phase are spelled gpphase.PhaseKey and
-// gpphase.Phase here, since the retired root aliases lived in
+// The field set matches the intents/readiness PhaseRepair declaration field for field.
+// The text is not identical: Key and Phase are spelled readiness.PhaseKey and
+// readiness.Phase here, since the retired root aliases lived in
 // compat_correlation.go until #6626.
 type GraphProjectionPhaseRepair struct {
 	Key           readiness.PhaseKey
@@ -43,14 +43,14 @@ type GraphProjectionPhaseRepair struct {
 // and narrowed to the one method this package calls: Enqueue. But because
 // Enqueue's parameter names GraphProjectionPhaseRepair — a struct, not an
 // interface — Go requires exact type identity between this package's
-// GraphProjectionPhaseRepair and gpphase's, even though every field
-// matches. So a queue built against gpphase's PhaseRepair cannot satisfy
+// GraphProjectionPhaseRepair and intents/readiness's, even though every field
+// matches. So a queue built against intents/readiness's PhaseRepair cannot satisfy
 // this declaration directly; defaults_domain_catalog.go wires it in through
 // semanticEntityRepairQueueAdapter
 // (internal/reducer/registry/semantic_entity_repair_queue_adapter.go), a narrow
 // translation between the two named types. This declaration still earns its
 // place: the package must not import the reducer root (issue #6061), so it
-// cannot reference gpphase's wider PhaseRepairQueue (which also needs
+// cannot reference intents/readiness's wider PhaseRepairQueue (which also needs
 // ListDue/Delete/MarkFailed for the repair runner) at all.
 type GraphProjectionPhaseRepairQueue interface {
 	Enqueue(context.Context, []GraphProjectionPhaseRepair) error
