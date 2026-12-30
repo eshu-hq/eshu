@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -82,7 +83,7 @@ func TestStackedBasePlansSameGateSetAsMain(t *testing.T) {
 // pull_request workflows plus validated callable fragments, so the plan under
 // test is the production plan rather than a subset. The returned set names the
 // callable (workflow_call-only) leaves.
-func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]PRWorkflowDefinition, map[string]bool) {
+func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]prplanmanifest.PRWorkflowDefinition, map[string]bool) {
 	t.Helper()
 	workflowPaths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
 	if err != nil {
@@ -94,7 +95,7 @@ func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]PRWorkflowDefini
 	}
 	workflowPaths = append(workflowPaths, yamlPaths...)
 	sort.Strings(workflowPaths)
-	var defs []PRWorkflowDefinition
+	var defs []prplanmanifest.PRWorkflowDefinition
 	seen := make(map[string]bool)
 	callable := make(map[string]bool)
 	for _, path := range workflowPaths {
@@ -123,7 +124,7 @@ func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]PRWorkflowDefini
 		if err != nil {
 			t.Fatal(err)
 		}
-		parsed, err := ParsePRPlanFragment(raw)
+		parsed, err := prplanmanifest.ParsePRPlanFragment(raw)
 		if err != nil || len(parsed) != 1 {
 			t.Fatalf("fragment %s: definitions=%d error=%v", entry.Name(), len(parsed), err)
 		}
@@ -135,7 +136,7 @@ func trustedPRWorkflowDefsForTest(t *testing.T, root string) ([]PRWorkflowDefini
 		if err != nil {
 			t.Fatal(err)
 		}
-		def, err := ValidateCallablePRWorkflow(parsed[0], workflowRaw)
+		def, err := prplanmanifest.ValidateCallablePRWorkflow(parsed[0], workflowRaw)
 		if err != nil {
 			t.Fatalf("fragment %s: %v", entry.Name(), err)
 		}

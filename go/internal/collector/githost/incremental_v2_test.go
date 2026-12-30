@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
-	fsmanifest "github.com/eshu-hq/eshu/go/internal/discovery/manifest"
+	fsmanifest "github.com/eshu-hq/eshu/go/internal/collector/discovery/manifest"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

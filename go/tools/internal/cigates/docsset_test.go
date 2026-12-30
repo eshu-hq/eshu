@@ -4,6 +4,8 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,8 +32,8 @@ func TestIsDocsSetPath(t *testing.T) {
 		".agents/skills/x/SKILL.md",
 	}
 	for _, path := range docs {
-		if !IsDocsSetPath(path) {
-			t.Errorf("IsDocsSetPath(%q) = false, want true", path)
+		if !dorny.IsDocsSetPath(path) {
+			t.Errorf("dorny.IsDocsSetPath(%q) = false, want true", path)
 		}
 	}
 	code := []string{
@@ -45,8 +47,8 @@ func TestIsDocsSetPath(t *testing.T) {
 		"Makefile",
 	}
 	for _, path := range code {
-		if IsDocsSetPath(path) {
-			t.Errorf("IsDocsSetPath(%q) = true, want false", path)
+		if dorny.IsDocsSetPath(path) {
+			t.Errorf("dorny.IsDocsSetPath(%q) = true, want false", path)
 		}
 	}
 }
@@ -73,8 +75,8 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"docs/dashboards/*.json",
 	}
 	for _, trigger := range selecting {
-		if !triggerSelectsDocsPath(trigger) {
-			t.Errorf("triggerSelectsDocsPath(%q) = false, want true", trigger)
+		if !dorny.TriggerSelectsDocsPath(trigger) {
+			t.Errorf("dorny.TriggerSelectsDocsPath(%q) = false, want true", trigger)
 		}
 	}
 	notSelecting := []string{
@@ -90,8 +92,8 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"go/internal/query/main.go",
 	}
 	for _, trigger := range notSelecting {
-		if triggerSelectsDocsPath(trigger) {
-			t.Errorf("triggerSelectsDocsPath(%q) = true, want false", trigger)
+		if dorny.TriggerSelectsDocsPath(trigger) {
+			t.Errorf("dorny.TriggerSelectsDocsPath(%q) = true, want false", trigger)
 		}
 	}
 }
@@ -101,8 +103,8 @@ func TestContentTreesStaySelectable(t *testing.T) {
 	// Docs-confined content trees hold prose/instruction files, so their
 	// catch-alls must keep selecting for docs-set paths.
 	for _, tree := range []string{"docs/**", ".agents/**"} {
-		if !triggerSelectsDocsPath(tree) {
-			t.Fatalf("triggerSelectsDocsPath(%q) = false, docs-confined tree would deselect", tree)
+		if !dorny.TriggerSelectsDocsPath(tree) {
+			t.Fatalf("dorny.TriggerSelectsDocsPath(%q) = false, docs-confined tree would deselect", tree)
 		}
 	}
 }
@@ -111,7 +113,7 @@ func TestDocsSetSkipsCodeGatedJobs(t *testing.T) {
 	t.Parallel()
 	docsOnly := []string{"docs/public/guide.md"}
 	mixed := []string{"docs/public/guide.md", "go/tools/internal/devcmd/ci-gates/main.go"}
-	for job := range codeGatedCIJobs {
+	for job := range dorny.CodeGatedCIJobs {
 		gate := Gate{
 			ID:       "code-lane",
 			Blocking: true,
@@ -184,7 +186,7 @@ func workflowCodeGatedJobs(t *testing.T, file string) map[string]string {
 	return gated
 }
 
-// TestCodeGatedJobsMatchWorkflowIfs pins codeGatedCIJobs against test.yml:
+// TestCodeGatedJobsMatchWorkflowIfs pins dorny.CodeGatedCIJobs against test.yml:
 // the set must equal exactly the jobs whose own `if` requires
 // needs.changes.outputs.code, so a newly code-gated lane cannot silently
 // strand docs-only PRs.
@@ -195,12 +197,12 @@ func TestCodeGatedJobsMatchWorkflowIfs(t *testing.T) {
 	for job := range gated {
 		names[job] = struct{}{}
 	}
-	if len(names) != len(codeGatedCIJobs) {
-		t.Fatalf("code-gated jobs in test.yml = %v, want %v", keys(names), keys(codeGatedCIJobs))
+	if len(names) != len(dorny.CodeGatedCIJobs) {
+		t.Fatalf("code-gated jobs in test.yml = %v, want %v", keys(names), keys(dorny.CodeGatedCIJobs))
 	}
-	for job := range codeGatedCIJobs {
+	for job := range dorny.CodeGatedCIJobs {
 		if _, ok := gated[job]; !ok {
-			t.Errorf("job %q listed in codeGatedCIJobs but not code-gated in test.yml", job)
+			t.Errorf("job %q listed in dorny.CodeGatedCIJobs but not code-gated in test.yml", job)
 		}
 	}
 }
@@ -238,11 +240,11 @@ func TestLockstepFilterMatchesManifest(t *testing.T) {
 		// Steps resolve through the shared leaf filter files: the workflows
 		// consume .github/leaf-code-filter.yml and
 		// .github/leaf-lockstep-filter.yml instead of inline copies (#10980).
-		steps, err := DornyFilterStepsResolved(root, raw)
+		steps, err := dorny.DornyFilterStepsResolved(root, raw)
 		if err != nil {
 			t.Fatalf("%s dorny filters do not resolve: %v", file, err)
 		}
-		step, ok := DornyFilterStepWithKey(steps, "lockstep")
+		step, ok := dorny.DornyFilterStepWithKey(steps, "lockstep")
 		if !ok {
 			t.Fatalf("%s has no dorny lockstep filter", file)
 		}
@@ -280,15 +282,15 @@ func TestLockstepPathsMatchManifest(t *testing.T) {
 		}
 		manifest = append(manifest, line)
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(lockstepDocsPaths)), manifest) {
-		t.Fatalf("lockstepDocsPaths drifts from the manifest: go=%v manifest=%v",
-			slices.Sorted(slices.Values(lockstepDocsPaths)), manifest)
+	if !slices.Equal(slices.Sorted(slices.Values(dorny.LockstepDocsPaths)), manifest) {
+		t.Fatalf("dorny.LockstepDocsPaths drifts from the manifest: go=%v manifest=%v",
+			slices.Sorted(slices.Values(dorny.LockstepDocsPaths)), manifest)
 	}
 }
 
 func TestTriggerMatchesChangedPathKeepsMixedPRsWhole(t *testing.T) {
 	t.Parallel()
-	if !MatchGlob("go/**", "go/cmd/collector-git/README.md") {
+	if !globmatch.Match("go/**", "go/cmd/collector-git/README.md") {
 		t.Fatal("sanity: go/** must still glob-match the README at the matcher level")
 	}
 	gate := Gate{Triggers: []string{"go/**"}}
@@ -311,23 +313,23 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps, err := DornyFilterStepsResolved(root, raw)
+	steps, err := dorny.DornyFilterStepsResolved(root, raw)
 	if err != nil {
 		t.Fatalf("resolve test.yml dorny steps: %v", err)
 	}
-	codeStep, ok := DornyFilterStepWithKey(steps, "code")
+	codeStep, ok := dorny.DornyFilterStepWithKey(steps, "code")
 	if !ok || !codeStep.Every {
 		t.Fatal("test.yml missing every-quantifier code filter")
 	}
-	lockStep, ok := DornyFilterStepWithKey(steps, "lockstep")
+	lockStep, ok := dorny.DornyFilterStepWithKey(steps, "lockstep")
 	if !ok || lockStep.Every {
 		t.Fatal("test.yml missing some-quantifier lockstep filter")
 	}
-	raceStep, ok := DornyFilterStepWithKey(steps, "go_race")
+	raceStep, ok := dorny.DornyFilterStepWithKey(steps, "go_race")
 	if !ok || raceStep.Every {
 		t.Fatal("test.yml missing some-quantifier positive allowlist go_race filter")
 	}
-	if _, hasLegacy := DornyFilterStepWithKey(steps, "include"); hasLegacy {
+	if _, hasLegacy := dorny.DornyFilterStepWithKey(steps, "include"); hasLegacy {
 		t.Fatal("test.yml still carries redundant inline go_race_include step")
 	}
 	for _, pat := range raceStep.Filters["go_race"] {
@@ -336,9 +338,9 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		}
 	}
 	matchesGoRace := func(path string) bool {
-		code := DornyEveryMatch(codeStep.Filters["code"], []string{path})
-		lockstep := DornySomeMatch(lockStep.Filters["lockstep"], []string{path})
-		race := DornySomeMatch(raceStep.Filters["go_race"], []string{path})
+		code := dorny.DornyEveryMatch(codeStep.Filters["code"], []string{path})
+		lockstep := dorny.DornySomeMatch(lockStep.Filters["lockstep"], []string{path})
+		race := dorny.DornySomeMatch(raceStep.Filters["go_race"], []string{path})
 		return (code && race) || lockstep
 	}
 	for _, path := range []string{
@@ -435,24 +437,24 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		steps, err := DornyFilterStepsResolved(root, raw)
+		steps, err := dorny.DornyFilterStepsResolved(root, raw)
 		if err != nil {
 			t.Fatalf("resolve %s dorny steps: %v", wf, err)
 		}
-		step, ok := DornyFilterStepWithKey(steps, key)
+		step, ok := dorny.DornyFilterStepWithKey(steps, key)
 		if !ok {
 			t.Fatalf("%s missing dorny filter key %q", wf, key)
 		}
 		if step.Every {
 			t.Fatalf("%s %q filter must use predicate-quantifier: some", wf, key)
 		}
-		if DornySomeMatch(step.Filters[key], pr11377) {
+		if dorny.DornySomeMatch(step.Filters[key], pr11377) {
 			t.Errorf("%s %q unexpectedly matched PR #11377 paths", wf, key)
 		}
-		if DornySomeMatch(step.Filters[key], pr11385) {
+		if dorny.DornySomeMatch(step.Filters[key], pr11385) {
 			t.Errorf("%s %q unexpectedly matched PR #11385 paths", wf, key)
 		}
-		if !DornySomeMatch(step.Filters[key], goPR) {
+		if !dorny.DornySomeMatch(step.Filters[key], goPR) {
 			t.Errorf("%s %q failed to match Go code PR", wf, key)
 		}
 	}
@@ -511,21 +513,21 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	buildSteps, err := DornyFilterStepsResolved(root, buildRaw)
+	buildSteps, err := dorny.DornyFilterStepsResolved(root, buildRaw)
 	if err != nil {
 		t.Fatalf("resolve build.yml dorny steps: %v", err)
 	}
-	goBuildStep, ok := DornyFilterStepWithKey(buildSteps, "go_build")
+	goBuildStep, ok := dorny.DornyFilterStepWithKey(buildSteps, "go_build")
 	if !ok || goBuildStep.Every {
 		t.Fatal("build.yml missing some-quantifier go_build filter")
 	}
-	nonTestStep, ok := DornyFilterStepWithKey(buildSteps, "non_test")
+	nonTestStep, ok := dorny.DornyFilterStepWithKey(buildSteps, "non_test")
 	if !ok || !nonTestStep.Every {
 		t.Fatal("build.yml missing every-quantifier non_test filter")
 	}
 	matchesBuildPush := func(path string) bool {
-		return DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
-			DornyEveryMatch(nonTestStep.Filters["non_test"], []string{path})
+		return dorny.DornySomeMatch(goBuildStep.Filters["go_build"], []string{path}) &&
+			dorny.DornyEveryMatch(nonTestStep.Filters["non_test"], []string{path})
 	}
 	for _, want := range []string{"go/cmd/eshu-admin/main.go", "scripts/install.sh", "scripts/test-install-sh.sh"} {
 		if !matchesBuildPush(want) {

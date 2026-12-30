@@ -35,7 +35,7 @@ func TestParseOptionsRejectsBlankRepoRoot(t *testing.T) {
 }
 
 // TestParseOptionsDefaultsOutUnderRepoRoot pins the generated-output default:
-// with no -out, the adapter lands next to the factenvelope package it feeds.
+// with no -out, the adapter lands next to the envelope package it feeds.
 func TestParseOptionsDefaultsOutUnderRepoRoot(t *testing.T) {
 	t.Parallel()
 
@@ -45,7 +45,7 @@ func TestParseOptionsDefaultsOutUnderRepoRoot(t *testing.T) {
 	}
 	// The default -repo-root is ../.. (repository root from go/tools), so
 	// the default output descends from there.
-	want := filepath.Join("..", "..", "go", "internal", "factenvelope", "adapter_generated.go")
+	want := filepath.Join("..", "..", "go", "internal", "facts", "envelope", "adapter_generated.go")
 	if opts.out != want {
 		t.Fatalf("parseOptions(nil).out = %q, want %q", opts.out, want)
 	}

@@ -9,7 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	componentindex "github.com/eshu-hq/eshu/go/internal/discovery/component"
+	componentindex "github.com/eshu-hq/eshu/go/internal/collector/discovery/component"
 	componentcore "github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 

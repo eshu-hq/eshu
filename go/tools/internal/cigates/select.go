@@ -3,7 +3,11 @@
 
 package cigates
 
-import "fmt"
+import (
+	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
+)
 
 // Selection describes whether a gate was selected for the current run,
 // along with the reason it was selected or skipped.
@@ -74,7 +78,7 @@ func selectGate(g Gate, changed []string, requestedTier Tier) Selection {
 
 	// A docs-only change never runs code-gated lanes, so the local lane skips
 	// them too and stays consistent with what the PR aggregate will await.
-	if docsSetSkipsGate(g, changed) {
+	if dorny.DocsSetSkipsGate(g.CI.Workflow, g.CI.Job, changed) {
 		return Selection{
 			Gate:     g,
 			Selected: false,
@@ -101,7 +105,7 @@ func selectGate(g Gate, changed []string, requestedTier Tier) Selection {
 	// markdown and scoped JSON no longer pull in code gates (#9200).
 	for _, trigger := range g.Triggers {
 		for _, path := range changed {
-			if triggerMatchesChangedPath(trigger, path) {
+			if dorny.TriggerMatchesChangedPath(trigger, path) {
 				return Selection{
 					Gate:     g,
 					Selected: true,
@@ -154,7 +158,7 @@ func (r *Registry) pathCovered(p string, want map[Category]struct{}, tier Tier) 
 			continue
 		}
 		for _, trig := range g.Triggers {
-			if MatchGlob(trig, p) {
+			if globmatch.Match(trig, p) {
 				return true
 			}
 		}
@@ -270,7 +274,7 @@ func (g Gate) ShouldRunSelfTest(changed []string) bool {
 	}
 	for _, trigger := range g.SelfTestTriggers {
 		for _, path := range changed {
-			if MatchGlob(trigger, path) {
+			if globmatch.Match(trigger, path) {
 				return true
 			}
 		}

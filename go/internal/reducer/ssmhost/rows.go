@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 )
 
 // ReportedWithRelationship is the closed single-member relationship

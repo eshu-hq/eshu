@@ -4,6 +4,7 @@
 package cigates_test
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -111,7 +112,7 @@ func TestRequiredGates_ReplayTierIsBlockingAndWatchesReducerReplayProof(t *testi
 	if readErr != nil {
 		t.Fatalf("ReadFile(%q): %v", workflowPath, readErr)
 	}
-	definitions, parseErr := cigates.ParsePRPlanFragment(workflow)
+	definitions, parseErr := prplanmanifest.ParsePRPlanFragment(workflow)
 	if parseErr != nil || len(definitions) != 1 || definitions[0].File != "verify-replay-tier.yml" {
 		t.Fatalf("invalid replay-tier PR inventory: %v", parseErr)
 	}

@@ -48,7 +48,7 @@ gates:
       - "go/internal/correlation/**"
       - "go/internal/contract/truth/**"
       - "go/internal/scope/**"
-      - "go/internal/factenvelope/**"
+      - "go/internal/facts/envelope/**"
       - "go/internal/contract/actions/ref/**"
       - "go/internal/security/cipher/**"
       - "go/internal/search/docs/**"

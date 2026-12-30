@@ -5,6 +5,8 @@ package cigates
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,7 +73,7 @@ func DornyFilters(raw []byte) (filters map[string][]string, every bool) {
 // the same randomised-iteration hazard ifGatedFilterKeys reports as
 // ambiguous rather than guessing at (#6145 review).
 func dornyFilters(raw []byte) (map[string][]string, bool, string) {
-	steps := DornyFilterSteps(raw)
+	steps := dorny.DornyFilterSteps(raw)
 	if len(steps) == 0 {
 		return nil, false, ""
 	}
@@ -239,9 +241,9 @@ func ifGatedFilterKeys(raw []byte, filters map[string][]string, hostJob string) 
 // parity (#5546 review).
 func matchesDornyPattern(pattern, path string) bool {
 	if negated, ok := strings.CutPrefix(pattern, "!"); ok {
-		return !MatchGlob(negated, path)
+		return !globmatch.Match(negated, path)
 	}
-	return MatchGlob(pattern, path)
+	return globmatch.Match(pattern, path)
 }
 
 // matchesDornyFilter reports whether path is selected by a filter key's whole
@@ -340,7 +342,7 @@ func checkPathFilterCoverage(repoRoot string, reg *Registry) []error {
 		hostJob := hostJobCache[g.CI.Workflow]
 		if !cached {
 			var filterErr error
-			filters, every, hostJob, filterErr = dornyFiltersFile(filepath.Join(wfDir, filepath.Base(g.CI.Workflow)))
+			filters, every, hostJob, filterErr = dorny.FiltersFileWithJob(filepath.Join(wfDir, filepath.Base(g.CI.Workflow)))
 			if filterErr != nil {
 				errs = append(errs, fmt.Errorf("drift: workflow %q dorny filters: %w", g.CI.Workflow, filterErr))
 				continue

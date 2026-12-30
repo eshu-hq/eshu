@@ -5,6 +5,8 @@ package evidencecontinuity
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path"
 	"path/filepath"
@@ -125,7 +127,7 @@ const validatorPackageDir = "go/tools/internal/evidencecontinuity"
 //
 // The two categories above watch what the validator reads; neither watches what
 // it is built from. validateGateTriggerCoverage calls cigates.Load,
-// cigates.MatchGlob, and cigates.DornyFiltersFile, so a semantic change to
+// globmatch.Match, and dorny.DornyFiltersFile, so a semantic change to
 // MatchGlob or DornyFiltersFile changes what gate_trigger_gap reports -- yet before
 // #6131's follow-up neither trigger set named go/tools/internal/cigates, so a
 // cigates-only edit never selected this gate. The validator's own package is
@@ -300,7 +302,7 @@ func oneGlobMatchesAll(globs, probes []string) bool {
 	for _, glob := range globs {
 		all := true
 		for _, probe := range probes {
-			if !cigates.MatchGlob(glob, probe) {
+			if !globmatch.Match(glob, probe) {
 				all = false
 				break
 			}
@@ -338,7 +340,7 @@ func evidenceGateTriggers(repoRoot string) ([]string, error) {
 // `on.push.paths`, failing loudly if neither path filter is present.
 func evidenceWorkflowFilter(repoRoot string) ([]string, error) {
 	workflowPath := filepath.Join(repoRoot, filepath.FromSlash(gateWorkflowPath))
-	filters, every, err := cigates.DornyFiltersFile(workflowPath)
+	filters, every, err := dorny.DornyFiltersFile(workflowPath)
 	if err != nil {
 		return nil, fmt.Errorf("workflow %s dorny filters: %w", workflowPath, err)
 	}

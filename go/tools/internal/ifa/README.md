@@ -129,7 +129,7 @@ boundary-legal despite living under `go/internal`: it is a synthetic fixture
 generator, not a collector, and its own package doc forbids it from importing
 `go/internal/collector/...`; it emits every payload through the same typed
 `sdk/go/factschema` `Encode*` seam a real collector would use.
-`go/internal/factenvelope` is the existing contracts adapter
+`go/internal/facts/envelope` is the existing contracts adapter
 (`FactSchemaFromInternal`) that maps a durable `facts.Envelope` into the
 `factschema.Envelope` shape `Decode*` expects — not a collector or parser
 internal either.

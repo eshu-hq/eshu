@@ -5,6 +5,7 @@ package cigates
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -366,7 +367,7 @@ func hiddenScriptsInCdPrefixedCommand(command string) []string {
 // anyTriggerMatches reports whether path matches at least one trigger glob.
 func anyTriggerMatches(triggers []string, path string) bool {
 	for _, t := range triggers {
-		if MatchGlob(t, path) {
+		if globmatch.Match(t, path) {
 			return true
 		}
 	}

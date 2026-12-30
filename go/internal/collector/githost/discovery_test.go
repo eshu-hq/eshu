@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	fsrepodiscovery "github.com/eshu-hq/eshu/go/internal/discovery/repo"
+	fsrepodiscovery "github.com/eshu-hq/eshu/go/internal/collector/discovery/repo"
 )
 
 func TestDiscoverFilesystemRepositoryIDsParityWithFSRepoDiscovery(t *testing.T) {

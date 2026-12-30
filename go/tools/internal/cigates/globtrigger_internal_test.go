@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -124,7 +125,7 @@ func TestTrackedPaths_MatchesAnyAgreesWithMatchGlob(t *testing.T) {
 	t.Parallel()
 
 	universe := []string{
-		"go", "go/internal", "go/tools/internal/cigates", "go/tools/internal/cigates/glob.go",
+		"go", "go/internal", "go/tools/internal/cigates", "go/tools/internal/cigates/globmatch/glob.go",
 		"go/internal/query", "go/internal/query/openapi_types.go",
 		"scripts", "scripts/run-remote-e2e-x.sh", "scripts/lib", "scripts/lib/live-gate-lock.sh",
 		".github", ".github/workflows", ".github/workflows/test.yml",
@@ -150,14 +151,14 @@ func TestTrackedPaths_MatchesAnyAgreesWithMatchGlob(t *testing.T) {
 		"go/internal/",                         // directory-style: agreement is vacuous, see above
 		"go",                                   // degenerate single-segment literal
 		"Makefile",                             // degenerate single-segment literal
-		"go/tools/internal/cigates/glob.go/**", // past a file: no match
+		"go/tools/internal/cigates/globmatch/glob.go/**", // past a file: no match
 		"go/**/cigates/**/glob.go",             // two **, one expanding to zero
 	}
 
 	for _, pattern := range patterns {
 		want := false
 		for _, p := range universe {
-			if MatchGlob(pattern, p) {
+			if globmatch.Match(pattern, p) {
 				want = true
 				break
 			}
@@ -186,7 +187,7 @@ func TestTrackedPaths_MatchesAnyAgreesWithMatchGlob(t *testing.T) {
 func TestTrackedPaths_MatchesAnyConsultsTheFirstSegmentIndex(t *testing.T) {
 	t.Parallel()
 
-	tp := universeOf("go", "go/internal", "go/tools/internal/cigates", "go/tools/internal/cigates/glob.go")
+	tp := universeOf("go", "go/internal", "go/tools/internal/cigates", "go/tools/internal/cigates/globmatch/glob.go", "go/tools/internal/cigates/validate.go")
 	tp.all = append(tp.all, strings.Split("go/unindexed/hidden.go", "/"))
 
 	// Positive control: without this, a matchesAny stubbed to return false
@@ -219,7 +220,7 @@ func TestLoadTrackedPaths_EnumeratesTrackedFilesOnly(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
-	for _, rel := range []string{"go/tools/internal/cigates/glob.go", "go/tools/internal/cigates/validate.go", "README.md"} {
+	for _, rel := range []string{"go/tools/internal/cigates/globmatch/glob.go", "go/tools/internal/cigates/validate.go", "README.md"} {
 		p := filepath.Join(root, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -250,7 +251,7 @@ func TestLoadTrackedPaths_EnumeratesTrackedFilesOnly(t *testing.T) {
 	sort.Strings(got)
 	want := []string{
 		"README.md",
-		"go/tools/internal/cigates/glob.go",
+		"go/tools/internal/cigates/globmatch/glob.go",
 		"go/tools/internal/cigates/validate.go",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -470,8 +471,8 @@ func TestMatchSegmentWild_AgreesWithTheExhaustiveForm(t *testing.T) {
 		}
 		s := string(sb)
 		compared++
-		if got, want := matchSegmentWild(p, s), exhaustive(p, s); got != want {
-			t.Fatalf("matchSegmentWild(%q, %q) = %v, exhaustive form = %v", p, s, got, want)
+		if got, want := globmatch.MatchSegmentWild(p, s), exhaustive(p, s); got != want {
+			t.Fatalf("globmatch.MatchSegmentWild(%q, %q) = %v, exhaustive form = %v", p, s, got, want)
 		}
 	}
 	if compared < 100000 {
@@ -491,11 +492,11 @@ func TestMatchSegmentWild_NoMatchIsBoundedWithinASegment(t *testing.T) {
 	pattern := strings.Repeat("*a", n)
 	subject := strings.Repeat("a", n-1) + strings.Repeat("b", n)
 	done := make(chan bool, 1)
-	go func() { done <- matchSegmentWild(pattern, subject) }()
+	go func() { done <- globmatch.MatchSegmentWild(pattern, subject) }()
 	select {
 	case got := <-done:
 		if got {
-			t.Fatalf("matchSegmentWild(%d stars, no-match subject) = true, want false", n)
+			t.Fatalf("globmatch.MatchSegmentWild(%d stars, no-match subject) = true, want false", n)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatalf("matchSegmentWild did not answer within 2s for %d stars; within-segment matching has regressed to backtracking", n)

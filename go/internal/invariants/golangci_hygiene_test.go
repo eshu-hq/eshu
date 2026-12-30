@@ -114,7 +114,7 @@ var allowedDeferInLoopFiles = []string{
 // never add new ones.
 var allowedWeakCondFiles = []string{
 	"go/tools/internal/cigates/dockercache_wiring_test.go",
-	"go/tools/internal/cigates/glob.go",
+	"go/tools/internal/cigates/globmatch/glob.go",
 	"go/tools/internal/cigates/lockstep_discovery_scan_test.go",
 	"go/internal/collector/extensionhost/nvd_baseline_commit_position_test.go",
 	"go/internal/graph/anchor/proof_test.go",

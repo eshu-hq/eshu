@@ -4,6 +4,7 @@
 package main
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"sort"
@@ -166,7 +167,7 @@ func TestToolsCodemodGateTriggersCoverModule(t *testing.T) {
 		for _, f := range files {
 			matched := false
 			for _, trig := range gate.Triggers {
-				if cigates.MatchGlob(trig, f) {
+				if globmatch.Match(trig, f) {
 					matched = true
 					break
 				}
@@ -239,7 +240,7 @@ func TestToolsGoMutateGateTriggersCoverModule(t *testing.T) {
 		for _, f := range files {
 			matched := false
 			for _, trig := range gate.Triggers {
-				if cigates.MatchGlob(trig, f) {
+				if globmatch.Match(trig, f) {
 					matched = true
 					break
 				}

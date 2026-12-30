@@ -10,7 +10,7 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 
 	carrycontract "github.com/eshu-hq/eshu/go/internal/contract/aws/carry"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )

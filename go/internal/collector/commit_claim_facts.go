@@ -16,7 +16,7 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"

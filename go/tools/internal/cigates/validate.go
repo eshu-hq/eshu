@@ -192,7 +192,7 @@ func checkTriggerPathsExist(repoRoot string, g Gate, tracked *trackedPaths) []er
 		// select its gate. Select matches triggers against changed paths, and
 		// those are files — `git diff --name-only` and GitHub's pull-files
 		// response both name files, never the directories containing them —
-		// so MatchGlob("go/tools/internal/cigates", "go/tools/internal/cigates/glob.go")
+		// so globmatch.Match("go/tools/internal/cigates", "go/tools/internal/cigates/globmatch/glob.go")
 		// is false and always will be. #6055 accepted a directory here
 		// because os.Stat does; that was the same mistake the glob half made
 		// by deriving ancestor directories into its universe, and it is

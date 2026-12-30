@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"regexp"
 	"strings"
 )
@@ -105,7 +106,7 @@ func (c *coverage) walk(key string) {
 	c.visited[key] = true
 	job := c.jobs[key]
 	override := overridesStatus(job.If)
-	for _, need := range jobNeeds(job.Needs) {
+	for _, need := range prplanmanifest.JobNeeds(job.Needs) {
 		dep, ok := c.jobs[need]
 		if !ok {
 			continue

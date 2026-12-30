@@ -12,7 +12,7 @@ Owns intent-trigger matching across `aws_dns_record`, `gcp_dns_record`, `azure_d
 
 ## Dependencies
 
-Depends on `internal/factenvelope`, `internal/facts`, `internal/facts/cloud`, `internal/projector/intent`, and `internal/reducer`.
+Depends on `internal/facts/envelope`, `internal/facts`, `internal/facts/cloud`, `internal/projector/intent`, and `internal/reducer`.
 
 ## Telemetry
 

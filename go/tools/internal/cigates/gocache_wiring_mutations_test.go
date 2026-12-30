@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
 	"maps"
 	"os"
 	"path/filepath"
@@ -45,7 +46,7 @@ func stepIndex(t *testing.T, job *readinessJob, match func(readinessStep) bool) 
 	return -1
 }
 
-func isSetupGo(step readinessStep) bool { return setupGoUsesRE.MatchString(step.Uses) }
+func isSetupGo(step readinessStep) bool { return prewarm.SetupGoUsesRE.MatchString(step.Uses) }
 
 func isBuildRestore(step readinessStep) bool {
 	return strings.HasPrefix(step.Uses, "actions/cache/restore@") && step.With["path"] == goBuildCacheDir
@@ -185,13 +186,13 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 	base := loadAllWorkflowJobs(t)
 	t.Run("seeded re-enable fails", func(t *testing.T) {
 		t.Parallel()
-		all := make(map[string]map[string]prewarmJob, len(base))
+		all := make(map[string]map[string]prewarm.Job, len(base))
 		for f, jobs := range base {
 			all[f] = jobs
 		}
-		jobs := make(map[string]prewarmJob, len(all["bench.yml"]))
+		jobs := make(map[string]prewarm.Job, len(all["bench.yml"]))
 		for k, v := range all["bench.yml"] {
-			steps := make([]prewarmStep, len(v.Steps))
+			steps := make([]prewarm.Step, len(v.Steps))
 			for i, step := range v.Steps {
 				step.With = maps.Clone(step.With)
 				steps[i] = step
@@ -203,7 +204,7 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 		seeded := false
 		for key, job := range jobs {
 			for i, step := range job.Steps {
-				if setupGoUsesRE.MatchString(step.Uses) {
+				if prewarm.SetupGoUsesRE.MatchString(step.Uses) {
 					delete(job.Steps[i].With, "cache")
 					seeded = true
 					break
@@ -228,7 +229,7 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 			caching := false
 			for _, job := range base[file] {
 				for _, step := range job.Steps {
-					if setupGoUsesRE.MatchString(step.Uses) && setupGoCachesModule(step.With) {
+					if prewarm.SetupGoUsesRE.MatchString(step.Uses) && prewarm.SetupGoCachesModule(step.With) {
 						caching = true
 					}
 				}
@@ -242,13 +243,13 @@ func TestSetupGoCacheDisabledAllWorkflowsMutations(t *testing.T) {
 
 // loadStaticContractJobs parses the gate job of static-contract-gates.yml
 // for the cache-wiring mutation seeds below.
-func loadStaticContractJobs(t *testing.T) map[string]prewarmJob {
+func loadStaticContractJobs(t *testing.T) map[string]prewarm.Job {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "static-contract-gates.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var parsed prewarmWorkflowFile
+	var parsed prewarm.WorkflowFile
 	if err := yaml.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}
@@ -263,12 +264,12 @@ func TestStaticContractCacheWiringMutations(t *testing.T) {
 	base := loadStaticContractJobs(t)
 	t.Run("bare cache action fails", func(t *testing.T) {
 		t.Parallel()
-		jobs := make(map[string]prewarmJob, len(base))
+		jobs := make(map[string]prewarm.Job, len(base))
 		for k, v := range base {
 			jobs[k] = v
 		}
 		job := jobs["gate"]
-		steps := make([]prewarmStep, len(job.Steps))
+		steps := make([]prewarm.Step, len(job.Steps))
 		copy(steps, job.Steps)
 		seeded := false
 		for i, step := range steps {
@@ -289,12 +290,12 @@ func TestStaticContractCacheWiringMutations(t *testing.T) {
 	})
 	t.Run("unguarded save fails", func(t *testing.T) {
 		t.Parallel()
-		jobs := make(map[string]prewarmJob, len(base))
+		jobs := make(map[string]prewarm.Job, len(base))
 		for k, v := range base {
 			jobs[k] = v
 		}
 		job := jobs["gate"]
-		steps := make([]prewarmStep, len(job.Steps))
+		steps := make([]prewarm.Step, len(job.Steps))
 		copy(steps, job.Steps)
 		seeded := false
 		for i, step := range steps {

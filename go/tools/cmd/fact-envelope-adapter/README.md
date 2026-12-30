@@ -12,7 +12,7 @@ does not own public SDK schema generation, payload validation, fact storage, or
 graph/reducer behavior.
 
 ## Exported surface
-This is a command package. Run it with `go generate ./internal/factenvelope` or
+This is a command package. Run it with `go generate ./internal/facts/envelope` or
 directly with `go run ./cmd/fact-envelope-adapter -check`.
 
 ## Dependencies
@@ -29,5 +29,5 @@ field names. Keep that translation explicit in the generated source, and do not
 rename SDK JSON tags from this command.
 
 ## Related docs
-- `go/internal/factenvelope/README.md`
+- `go/internal/facts/envelope/README.md`
 - `docs/internal/design/contract-system-v1.md`

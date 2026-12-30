@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,7 +91,7 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 	} {
 		matched := false
 		for _, glob := range pushPaths {
-			if MatchGlob(glob, sample) {
+			if globmatch.Match(glob, sample) {
 				matched = true
 				break
 			}

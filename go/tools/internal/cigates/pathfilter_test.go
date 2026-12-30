@@ -4,6 +4,7 @@
 package cigates_test
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"strings"
 	"testing"
 
@@ -234,13 +235,13 @@ func TestDornyFilters_ReportsEveryQuantifier(t *testing.T) {
 	t.Parallel()
 
 	some := []byte("jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          filters: |\n            evidence:\n              - 'go/**'\n")
-	filters, every := cigates.DornyFilters(some)
+	filters, every := dorny.DornyFilters(some)
 	if filters == nil || every {
 		t.Fatalf("default quantifier: filters=%v every=%v, want non-nil filters and every=false", filters, every)
 	}
 
 	everyRaw := []byte("jobs:\n  changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: 'every'\n          filters: |\n            evidence:\n              - 'go/**'\n")
-	filters, every = cigates.DornyFilters(everyRaw)
+	filters, every = dorny.DornyFilters(everyRaw)
 	if filters == nil || !every {
 		t.Fatalf("every quantifier: filters=%v every=%v, want non-nil filters and every=true", filters, every)
 	}
@@ -260,7 +261,7 @@ func TestDornyFilters_PicksFirstJobDeterministically(t *testing.T) {
 		"  aaa-changes:\n    steps:\n      - uses: dorny/paths-filter@v3\n        with:\n          filters: |\n            early:\n              - 'a/**'\n")
 
 	for i := 0; i < 50; i++ {
-		filters, _ := cigates.DornyFilters(raw)
+		filters, _ := dorny.DornyFilters(raw)
 		if _, ok := filters["early"]; !ok {
 			t.Fatalf("attempt %d: want the sorted-first job's filters (key %q), got %v", i, "early", filters)
 		}

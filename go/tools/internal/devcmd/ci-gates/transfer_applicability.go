@@ -5,11 +5,11 @@ package main
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
 	"path/filepath"
 	"slices"
 
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates"
 )
 
 // fullCodeApplicable reads the trusted caller's code filter. This exact
@@ -29,11 +29,11 @@ func fullCodeApplicable(root string, paths []string, truncated bool) (bool, erro
 	// .github/leaf-lockstep-filter.yml instead of carrying its own copies
 	// (#10980). An unresolvable reference fails closed here, so a renamed
 	// filter reads as an unproven policy rather than an empty one.
-	steps, err := cigates.DornyFilterStepsResolved(root, raw)
+	steps, err := dorny.DornyFilterStepsResolved(root, raw)
 	if err != nil {
 		return false, fmt.Errorf("build test code filter has an unrecognized selection policy: %w", err)
 	}
-	var code, lockstep *cigates.DornyFilterStep
+	var code, lockstep *dorny.DornyFilterStep
 	for _, step := range steps {
 		if _, ok := step.Filters["code"]; ok && code == nil {
 			s := step
@@ -55,7 +55,7 @@ func fullCodeApplicable(root string, paths []string, truncated bool) (bool, erro
 	if lockstep == nil || lockstep.Every {
 		return false, fmt.Errorf("build test lockstep filter has an unrecognized selection policy")
 	}
-	manifest, err := cigates.LockstepManifestPaths(root)
+	manifest, err := dorny.LockstepManifestPaths(root)
 	if err != nil {
 		return false, err
 	}
@@ -73,5 +73,5 @@ func fullCodeApplicable(root string, paths []string, truncated bool) (bool, erro
 			return false, fmt.Errorf("changed path is empty")
 		}
 	}
-	return cigates.DornyEveryMatch(patterns, paths) || cigates.DornySomeMatch(lockstep.Filters["lockstep"], paths), nil
+	return dorny.DornyEveryMatch(patterns, paths) || dorny.DornySomeMatch(lockstep.Filters["lockstep"], paths), nil
 }

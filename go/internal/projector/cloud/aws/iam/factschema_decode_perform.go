@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
-	"github.com/eshu-hq/eshu/go/internal/factenvelope"
+	"github.com/eshu-hq/eshu/go/internal/facts/envelope"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 

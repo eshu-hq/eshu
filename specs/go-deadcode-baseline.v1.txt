@@ -244,8 +244,8 @@ internal/env/registry/public_text.go:52:6: unreachable func: publicText
 internal/env/registry/public_text.go:78:6: unreachable func: stripInternalRefs
 internal/env/registry/public_text.go:86:6: unreachable func: tidySeparators
 internal/env/registry/registry.go:129:20: unreachable func: Registry.Entries
-internal/factenvelope/sdkfact.go:23:6: unreachable func: SDKFactFromInternal
-internal/factenvelope/sdkfact.go:50:6: unreachable func: sdkConfidence
+internal/facts/envelope/sdkfact.go:23:6: unreachable func: SDKFactFromInternal
+internal/facts/envelope/sdkfact.go:50:6: unreachable func: sdkConfidence
 internal/facts/code/flow_read_kinds.go:23:6: unreachable func: FlowReadFactKinds
 internal/facts/delta_union.go:138:6: unreachable func: LiveFileRelativePath
 internal/facts/docs/acl.go:42:6: unreachable func: BoundedSourceACLState

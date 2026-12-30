@@ -5,6 +5,7 @@ package ifa
 
 import (
 	"encoding/json"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
 	"path/filepath"
 	"slices"
@@ -301,7 +302,7 @@ func TestCassettePathsAreContractLayerTriggers(t *testing.T) {
 	if !globsCover(triggers, vulnCollectorCassetteRelPath) {
 		t.Errorf("the registry triggers of ifa-contract-layer do not select %s", vulnCollectorCassetteRelPath)
 	}
-	if cigates.IsDocsSetPath(vulnCollectorCassetteRelPath) {
+	if dorny.IsDocsSetPath(vulnCollectorCassetteRelPath) {
 		t.Errorf("%s is classified as docs-set, so test.yml go-core would skip ifa-contract-layer on cassette-only edits", vulnCollectorCassetteRelPath)
 	}
 }

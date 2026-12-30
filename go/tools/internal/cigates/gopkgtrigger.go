@@ -5,6 +5,7 @@ package cigates
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/globmatch"
 	"path"
 	"strings"
 )
@@ -286,7 +287,7 @@ func triggerCoversPackage(triggers []string, pkg goPackageDir) bool {
 	for _, t := range triggers {
 		all := true
 		for _, probe := range probes {
-			if !MatchGlob(t, probe) {
+			if !globmatch.Match(t, probe) {
 				all = false
 				break
 			}

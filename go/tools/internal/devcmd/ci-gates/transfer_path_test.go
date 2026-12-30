@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -443,7 +444,7 @@ func TestProbeSmokeChecksHeadAndTestedMergeDeltas(t *testing.T) {
 
 func TestBuildPRPlanUsesSameBoundTestedInput(t *testing.T) {
 	t.Parallel()
-	defs := []cigates.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
+	defs := []prplanmanifest.PRWorkflowDefinition{{File: "test.yml", Name: "Build Test", Synchronize: true, Jobs: []string{"go-core"}}}
 	reg := &cigates.Registry{
 		Gates:                []cigates.Gate{{ID: "go-build", Tier: cigates.TierPrePR, Triggers: []string{"go/**"}, CI: cigates.CI{Workflow: "test.yml", Job: "go-core"}}},
 		RequiredStatusChecks: []cigates.RequiredStatusCheck{{Context: "go-core-complete"}, {Context: "go-race-complete"}, {Context: "required-gates-complete"}},

@@ -38,7 +38,7 @@ Builders depend on `internal/projector/intent.FactLookup` and
 `internal/projector/intent.ReducerIntent`; this package must not import the
 root projector package. `BuildUsesProfileMaterializationReducerIntent` also
 decodes the `ec2_instance_posture` payload through this package's own
-`factschema_decode_aws.go` (`sdk/go/factschema` plus `internal/factenvelope`
+`factschema_decode_aws.go` (`sdk/go/factschema` plus `internal/facts/envelope`
 directly), rather than importing root's classified decode wrapper
 (`projectorDecodeError` in root's `factschema_decode_aws.go`), because
 importing root would create an import cycle (root already imports this

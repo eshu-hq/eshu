@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 )
 
 func TestSSMHostIndexUsesLayer1SSMHostBounds(t *testing.T) {

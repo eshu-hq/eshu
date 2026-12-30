@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,7 +76,7 @@ func TestDocsTestInputsStayCode(t *testing.T) {
 	_, read, probe, unresolved := dsRepoScan(t)
 	var demands []string
 	for rel := range read {
-		if !IsDocsSetPath(rel) {
+		if !dorny.IsDocsSetPath(rel) {
 			continue
 		}
 		demands = append(demands, rel+": test input stays code, add to the lockstep manifest")
@@ -85,7 +86,7 @@ func TestDocsTestInputsStayCode(t *testing.T) {
 		probes[p] = struct{}{}
 	}
 	for rel := range probe {
-		if !IsDocsSetPath(rel) {
+		if !dorny.IsDocsSetPath(rel) {
 			continue
 		}
 		if _, ok := probes[rel]; !ok {

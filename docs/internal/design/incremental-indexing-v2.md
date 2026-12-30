@@ -19,7 +19,7 @@ Five `O(repository size)` costs remain on single-file edits and single-file PR m
 Every component below obeys these verified repository invariants:
 
 - **Pure-Go core boundary (#13368, #13355):** All core binaries remain `CGO_ENABLED=0` with zero imports of `eshu-parser` or `tree-sitter`.
-- **Directory file caps and import direction:** `go/internal/collector/githost/` stays below the 40-file cap. Reusable collector helpers live in leaf packages (`go/internal/discovery/manifest/`, stdlib-only and used by `go/internal/collector/githost/fscopy`, plus `eshu-collector-git`'s `prescancache`), each with `doc.go`, `README.md`, and telemetry-coverage rows.
+- **Directory file caps and import direction:** `go/internal/collector/githost/` stays below the 40-file cap. Reusable collector helpers live in leaf packages (`go/internal/collector/discovery/manifest/`, stdlib-only and used by `go/internal/collector/githost/fscopy`, plus `eshu-collector-git`'s `prescancache`), each with `doc.go`, `README.md`, and telemetry-coverage rows.
 - **Zero DDL migrations and zero `eshu-sdk` contract edits:** Existing `scope_generations` columns (`is_delta`, `source_commit_sha`, `delta_baseline_commit_sha`, `delta_union_base_commit_sha`, `activated_at`, `status`, `ingested_at`, `payload` JSONB) carry all lineage needed. No new tables, columns, triggers, hot-table indexes, or `eshu-sdk` struct modifications are added.
 - **Partition pruning (`fact_records`):** Every new fixed-`fact_kind` query on `fact_records` includes `domain_family = 'code'`.
 - **Cross-repo `CompleteRunGateSQL` compatibility:** `CompleteRunGateSQL` remains byte-for-byte unchanged (`NOT generation.is_delta`) so `eshu-api`'s single-generation legacy incoming read (`deadCodeIncomingBoundQuery`) keeps its exact drift contract.
@@ -33,7 +33,7 @@ Every component below obeys these verified repository invariants:
 | Per-repo persistent manifest + in-place managed copy + clean-git fast path | Stores per-file `(size, mtime_unix_nano, sha256)` and `head_commit_sha` atomically per repository under `<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json`. Safe under multi-shard execution, stateless restarts, clean git checkouts, dirty worktrees, and non-git directories. | Chosen |
 | OS file-watcher (`fsnotify`) or single shared manifest file | `fsnotify` drops events across restarts/overflows; a single shared manifest races across shards sharing `ReposDir`. | Rejected |
 
-### Shared contract (`go/internal/discovery/manifest/`)
+### Shared contract (`go/internal/collector/discovery/manifest/`)
 
 ```go
 const SchemaVersion = 2

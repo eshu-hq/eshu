@@ -5,6 +5,7 @@ package cigates
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,12 +83,12 @@ func (r *Registry) requiredGates(changed []string, matchAll bool) ([]RequiredGat
 func gateMatchesAnyPath(gate Gate, changed []string) bool {
 	// A docs-only PR never runs code-gated lanes: selecting them strands the
 	// aggregate on checks that are never produced.
-	if docsSetSkipsGate(gate, changed) {
+	if dorny.DocsSetSkipsGate(gate.CI.Workflow, gate.CI.Job, changed) {
 		return false
 	}
 	for _, trigger := range gate.Triggers {
 		for _, path := range changed {
-			if triggerMatchesChangedPath(trigger, path) {
+			if dorny.TriggerMatchesChangedPath(trigger, path) {
 				return true
 			}
 		}

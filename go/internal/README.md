@@ -37,7 +37,7 @@ flowchart TB
     relationships[relationships]
     workflow[workflow]
     runtime[runtime]
-    discovery[discovery]
+    discovery[collector/discovery]
     content[content]
     search[search]
     semantic[semantic]
@@ -55,10 +55,10 @@ flowchart TB
   end
   subgraph "Layer 0 — Dependency-Neutral Contracts & Leaf DTOs"
     contract[contract/*]
-    facts[facts + factenvelope]
+    facts[facts + facts/envelope]
     scope[scope]
     graph[graph]
-    leaf[ssmhost + tfstate]
+    leaf[contract/aws/ssmhost + tfstate]
   end
 
   app --> collector
@@ -90,9 +90,9 @@ flowchart TB
 | `content/` | Layer 2 | Content-store projection, dependency identity, and document shaping |
 | `contract/` | Layer 0 | Strict dependency-neutral domain contracts, ports, IDs, `build/`, `invariant/`, `pkg/identity/`, `vulnsource/`, `iac/reachability/`, `crossplane/chain/`, `code/divergence/suppress/` |
 | `correlation/` | Layer 2 | Correlation engine, rules, admission, `exposure/`, `extraction/`, and `reachability/` |
-| `discovery/` | Layer 2 | Source and target discovery helpers |
+| `collector/discovery/` | Layer 2 | Source and target discovery helpers |
 | `env/` | Layer 2 | Environment and configuration loading |
-| `factenvelope/` | Layer 0 | Canonical fact-envelope encoding and schema adapters |
+| `facts/envelope/` | Layer 0 | Canonical fact-envelope encoding and schema adapters (package `factenvelope`) |
 | `facts/` | Layer 0 | Fact envelope types, domain fact models, and supply-impact snapshot DTOs |
 | `graph/` | Layer 0 | Graph edge types (`edgetype/`), schema vocabulary, and shared graph models |
 | `invariants/` | Gate | Repository-wide structural, layering, import-ban, and directory-cap tests |
@@ -106,7 +106,7 @@ flowchart TB
 | `search/` | Layer 2 | Search indexing and text-matching helpers |
 | `security/` | Layer 2 | Security helpers, `redact/`, and `cipher/` (secret encryption and detection) |
 | `semantic/` | Layer 2 | Semantic code-entity extraction and projection |
-| `ssmhost/` | Layer 0 | SSM host platform identity and attribute models |
+| `contract/aws/ssmhost/` | Layer 0 | SSM host platform identity and attribute models |
 | `status/` | Layer 2 | Operational status reporting and queue diagnostics |
 | `storage/` | Layer 1 | Persistence adapters (`storage/postgres/`, `storage/cypher/`) with zero upward imports (`maxStorageUpwardImportPairs = 0`) |
 | `telemetry/` | Layer 2 | OpenTelemetry metrics, spans, structured logging, and invariant reporter |

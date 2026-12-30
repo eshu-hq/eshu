@@ -11,7 +11,7 @@ import (
 	factdecode "github.com/eshu-hq/eshu/go/internal/contract/fact/decode"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 )
 
 const preferredPlatformSource = "ssm_inventory"

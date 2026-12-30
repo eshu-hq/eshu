@@ -4,6 +4,7 @@
 package cigates
 
 import (
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prplanmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,7 +66,7 @@ func TestManualMirrorJobsKeepGuards(t *testing.T) {
 		if !manualMirrorConditionMatches(key, job.If) {
 			t.Errorf("manual mirror job %s must keep its exact dispatch, repository, and main guards", key)
 		}
-		if len(jobNeeds(job.Needs)) != 0 {
+		if len(prplanmanifest.JobNeeds(job.Needs)) != 0 {
 			t.Errorf("manual mirror job %s must not wait for release queue selection", key)
 		}
 	}

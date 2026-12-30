@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	factsssm "github.com/eshu-hq/eshu/go/internal/ssmhost"
+	factsssm "github.com/eshu-hq/eshu/go/internal/contract/aws/ssmhost"
 )
 
 func TestSSMHostAliases(t *testing.T) {

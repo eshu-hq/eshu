@@ -5,6 +5,9 @@ package cigates
 
 import (
 	"fmt"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/prewarm"
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/trivy"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -211,18 +214,18 @@ func DriftCheck(repoRoot string, reg *Registry) []error {
 	errs = append(errs, checkJobNamesResolve(repoRoot, reg)...)
 	errs = append(errs, checkPathFilterCoverage(repoRoot, reg)...)
 	errs = append(errs, checkVerifyScriptWorkflowMatch(repoRoot, reg)...)
-	errs = append(errs, checkTrivySkipDirsParity(repoRoot)...)
+	errs = append(errs, trivy.CheckSkipDirsParity(repoRoot)...)
 	errs = append(errs, checkScriptTriggerCoverage(repoRoot, reg)...)
 	errs = append(errs, checkRequiredStatusWorkflows(repoRoot, reg)...)
 	errs = append(errs, checkGoPackageTriggerCoverage(reg)...)
 	errs = append(errs, checkCIScriptTriggerCoverage(repoRoot, reg)...)
-	errs = append(errs, checkSetupGoPrewarmOrdering(repoRoot)...)
+	errs = append(errs, prewarm.CheckSetupGoPrewarmOrdering(repoRoot)...)
 	errs = append(errs, checkJobOwnership(repoRoot, reg)...)
 	errs = append(errs, checkOwnerRowTriggers(repoRoot, reg)...)
 	errs = append(errs, checkGeneratorInputCoverageForDrift(repoRoot, reg)...)
 	errs = append(errs, checkGeneratorOutputCoverage(repoRoot, reg)...)
 	errs = append(errs, checkDisabledMarkers(repoRoot, reg)...)
-	errs = append(errs, checkLeafFilterFreshness(repoRoot)...)
+	errs = append(errs, dorny.CheckLeafFilterFreshness(repoRoot)...)
 	errs = append(errs, checkDocsCLIEnvRefsStep(repoRoot, reg)...)
 
 	return errs
