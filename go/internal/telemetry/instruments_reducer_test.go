@@ -5,6 +5,11 @@ package telemetry //nolint:filelength // Consolidated test coverage for the redu
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/attribute"
@@ -12,10 +17,6 @@ import (
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"slices"
-	"strings"
-	"testing"
-	"time"
 )
 
 // --- Consolidated from instruments_admin_replay_ledger_test.go (issue #13610). ---

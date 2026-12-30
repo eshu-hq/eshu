@@ -5,15 +5,16 @@ package telemetry // Consolidated test coverage for the storage domain (#13610);
 
 import (
 	"context"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"net/http"
-	"slices"
-	"strings"
-	"testing"
 )
 
 // --- Consolidated from instruments_content_file_upserts_test.go (issue #13610). ---

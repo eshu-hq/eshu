@@ -6,10 +6,11 @@ package telemetry //nolint:filelength // Consolidated instrument registrations f
 import (
 	"context"
 	"fmt"
+	"slices"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"slices"
 )
 
 // --- Consolidated from instruments_changed_since.go (issue #13610). ---

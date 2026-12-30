@@ -5,13 +5,14 @@ package telemetry // Consolidated test coverage for the runtime domain (#13610);
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"testing"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"slices"
-	"strings"
-	"testing"
 )
 
 // --- Consolidated from instruments_completion_wake_test.go (issue #13610). ---

@@ -6,6 +6,7 @@ package telemetry //nolint:filelength // Consolidated instrument registrations f
 import (
 	"context"
 	"fmt"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )

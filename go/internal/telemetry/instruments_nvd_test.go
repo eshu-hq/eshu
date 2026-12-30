@@ -5,10 +5,11 @@ package telemetry //nolint:filelength // Consolidated test coverage for the nvd 
 
 import (
 	"context"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"slices"
 	"testing"
+
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // --- Consolidated from instruments_nvd_baseline_test.go (issue #13610). ---

@@ -5,14 +5,15 @@ package telemetry //nolint:filelength // Consolidated test coverage for the clou
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"testing"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry/contract"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"slices"
-	"strings"
-	"testing"
 )
 
 // --- Consolidated from instruments_aws_carry_forward_test.go (issue #13610). ---

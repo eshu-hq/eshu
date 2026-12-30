@@ -5,15 +5,16 @@ package telemetry // Consolidated test coverage for the code domain (#13610); th
 
 import (
 	"context"
+	"slices"
+	"testing"
+	"time"
+
 	contentartifacts "github.com/eshu-hq/eshu/go/internal/content/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"slices"
-	"testing"
-	"time"
 )
 
 // --- Consolidated from instruments_config_artifacts_test.go (issue #13610). ---

@@ -5,6 +5,7 @@ package telemetry // Consolidated instrument registrations for the cloud domain 
 
 import (
 	"fmt"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )

@@ -6,14 +6,15 @@ package telemetry //nolint:filelength // Consolidated test coverage for the inge
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sort"
+	"testing"
+
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"slices"
-	"sort"
-	"testing"
 )
 
 // --- Consolidated from instruments_collector_cursor_test.go (issue #13610). ---

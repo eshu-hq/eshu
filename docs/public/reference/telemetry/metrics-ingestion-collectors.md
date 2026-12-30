@@ -53,7 +53,7 @@ The counter is per process (sum across replicas; `increase()` misses the first m
 
 | Metric | Key labels | Use |
 | --- | --- | --- |
-| `eshu_dp_collector_cursor_decisions_total` | `collector_kind` (closed `scope.AllCollectorKinds` or `other`), `outcome` (`injected`, `miss`, `advanced`, `unchanged_short_circuit`, `held`, `cas_conflict`, `invalid_cursor`, `other`) | Per-claim lookup, validation, hold, commit-arming, and CAS-conflict decisions for `collector_scope_cursors` (`go/internal/telemetry/instruments_collector_cursor.go`). `scope_id`, `collector_instance_id`, `etag`, `cursor_value`, and `generation_id` never become labels. See [Collector Performance Envelope](../collector-performance-envelope.md). |
+| `eshu_dp_collector_cursor_decisions_total` | `collector_kind` (closed `scope.AllCollectorKinds` or `other`), `outcome` (`injected`, `miss`, `advanced`, `unchanged_short_circuit`, `held`, `cas_conflict`, `invalid_cursor`, `other`) | Per-claim lookup, validation, hold, commit-arming, and CAS-conflict decisions for `collector_scope_cursors` (`go/internal/telemetry/instruments_ingestion.go`). `scope_id`, `collector_instance_id`, `etag`, `cursor_value`, and `generation_id` never become labels. See [Collector Performance Envelope](../collector-performance-envelope.md). |
 
 ## Component-Extension Host And Satellite Telemetry
 

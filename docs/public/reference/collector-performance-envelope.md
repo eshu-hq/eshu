@@ -154,7 +154,7 @@ AWS, GCP, and Kubernetes coordinator freshness packages add bounded delta contra
 
 ## Operator signal (`eshu_dp_collector_cursor_decisions_total`)
 
-Generic scope-cursor decisions emit one counter (`go/internal/telemetry/instruments_collector_cursor.go`):
+Generic scope-cursor decisions emit one counter (`go/internal/telemetry/instruments_ingestion.go`):
 
 - **Metric:** `eshu_dp_collector_cursor_decisions_total`
 - **Labels (strictly closed and bounded):**

@@ -6,10 +6,11 @@ package telemetry //nolint:filelength // Consolidated instrument registrations f
 import (
 	"context"
 	"fmt"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
 	"sync/atomic"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // --- Consolidated from instruments_advisory_group_projection.go (issue #13610). ---
