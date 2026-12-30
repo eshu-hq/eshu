@@ -16,7 +16,7 @@ if ! rg -q 'image=.*ESHU_LIVE_POSTGRES_IMAGE' scripts/ci/live-postgres-standby-f
 fi
 # Check the actual workflow environment, including callers outside the five
 # direct Compose workflows. A correct helper is insufficient if CI omits pins.
-for workflow in e2e-tests test golden-corpus-gate ifa-determinism-gate live-backend-tests; do
+for workflow in e2e-tests test golden-corpus-gate ifa-proofs live-backend-tests; do
   for variable in POSTGRES_IMAGE NEO4J_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE; do
     expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
     actual="$(yq -r ".env.${variable} // \"\"" ".github/workflows/${workflow}.yml")"
@@ -30,12 +30,12 @@ for workflow in e2e-tests test golden-corpus-gate ifa-determinism-gate live-back
     failures=$((failures + 1))
   fi
 done
-for pair in 'live-postgres-readiness ESHU_LIVE_POSTGRES_IMAGE postgres' 'live-postgres-readiness NEO4J_IMAGE neo4j' 'reducer-contention-gate POSTGRES_IMAGE postgres'; do
-  read -r workflow variable service <<< "${pair}"
+for pair in 'live-postgres ESHU_LIVE_POSTGRES_IMAGE postgres ^(live-postgres-readiness|calibration)-' 'live-postgres POSTGRES_IMAGE postgres ^scheduled-' 'live-postgres NEO4J_IMAGE neo4j .' 'reducer-contention-gate POSTGRES_IMAGE postgres .'; do
+  read -r workflow variable service job_re <<< "${pair}"
   expected="$(jq -r --arg name "${variable}" '.images[] | select(.env == $name) | .destination + "@" + .digest' specs/ci-images.v1.json)"
-  services="$(yq -o=json '.jobs' ".github/workflows/${workflow}.yml" | jq --arg name "${service}" '[.[] | .services[$name] // empty]')"
+  services="$(yq -o=json '.jobs' ".github/workflows/${workflow}.yml" | jq --arg name "${service}" --arg re "${job_re}" '[to_entries[] | select(.key | test($re)) | .value.services[$name] // empty]')"
   if ! jq -e --arg expected "${expected}" 'length > 0 and all(.[]; .image == $expected and .credentials == null)' <<< "${services}" >/dev/null; then
-    printf 'FAIL: %s %s service is not an anonymous canonical GHCR pull\n' "${workflow}" "${service}" >&2
+    printf 'FAIL: %s %s service (%s) is not an anonymous canonical GHCR pull\n' "${workflow}" "${service}" "${job_re}" >&2
     failures=$((failures + 1))
   fi
 done
