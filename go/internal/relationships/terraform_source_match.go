@@ -10,7 +10,7 @@ import (
 
 // genericTerraformLocalDirTokens are single directory tokens too generic to
 // identify an external repository in a relative Terraform/Terragrunt path
-// (extending genericScopedAliasTokens from helm_kustomize_precision.go).
+// (extending genericScopedAliasTokens from catalog_matcher.go).
 var genericTerraformLocalDirTokens = map[string]struct{}{
 	"bucket":        {},
 	"module":        {},

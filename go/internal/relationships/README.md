@@ -71,7 +71,8 @@ provider alias rule is preserved. A per-call `seen` map deduplicates facts
 within a single pass.
 
 Helm and Kustomize `DEPLOYS_FROM` legs use the stricter scoped matcher in
-`helm_kustomize_precision.go` on both raw and structured
+`helm_kustomize_precision.go` (backed by the shared scoped-path helpers in
+`catalog_matcher.go`) on both raw and structured
 paths. Discovery is skipped under a `tests`, `test`, `testdata`, `fixtures`,
 `__fixtures__`, `examples`, `example`, or `templates` directory segment
 (`charts/` stays allowed). `Chart.yaml` never contributes its own `name`,
@@ -235,7 +236,8 @@ overridable place instead of scattered literals.
 - `ResolveArgoCDGeneratorConfigRepos(envelopes, catalog)` — resolve the config
   repositories, the control repository included, that the ArgoCD
   ApplicationSets in `envelopes` target with a git file generator, using the same
-  generator-repoURL matching rules as `discoverArgoCDDocumentEvidence`; lets the
+  generator-repoURL matching rules as `discoverArgoCDDocumentEvidence`
+  (`argocd_evidence.go`); lets the
   two-phase fact load pull in those config files so the edges
   synthesized from their template params are kept (`argocd_generator_config.go`)
 - `ResolvedRelationshipID(generationID, r)` — durable Postgres identity as a

@@ -79,7 +79,7 @@ func TestDiscoverStructuredArgoCDEvidencePreservesApplicationSourceTupleAlignmen
 
 // argocd_document_parse.go holds document parsing only: an ArgoCD
 // Application/ApplicationSet map in, typed values out. Evidence emission stays
-// in yaml_iac_evidence.go.
+// in argocd_evidence.go.
 //
 // That seam is the whole reason the split works, and it is the thing that
 // stopped holding last time. yaml_iac_evidence.go reached 518 lines against a
@@ -142,7 +142,7 @@ func TestArgoCDDocumentParseFileEmitsNoEvidence(t *testing.T) {
 			}
 			t.Errorf("%s: %s returns evidence; this file parses documents and %s owns emission. "+
 				"Putting emission here is how the original file ratcheted past the 500-line cap.",
-				path, fn.Name.Name, "yaml_iac_evidence.go")
+				path, fn.Name.Name, "argocd_evidence.go")
 		}
 	}
 }

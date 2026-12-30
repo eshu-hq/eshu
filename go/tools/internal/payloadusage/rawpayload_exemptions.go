@@ -37,19 +37,20 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		// does not own.
 		{Path: "go/internal/storage/postgres/crossplane/sweep.go", Accessor: rawPayloadIndexAccessor, Key: "entity_metadata"},
 		// The repository-catalog payload parser moved from the Postgres ingestion
-		// path to relationships.RepositoryCatalogEntry so Ifá can derive the same
-		// catalog offline (#4394 T2). The reads are unchanged (still pre-typed
-		// repository payload keys); the exemption follows the code to its new home.
-		{Path: "go/internal/relationships/catalog.go", Accessor: "catalogPayloadString", Key: "graph_id"},
-		{Path: "go/internal/relationships/catalog.go", Accessor: "catalogPayloadString", Key: "name"},
-		{Path: "go/internal/relationships/catalog.go", Accessor: "catalogPayloadString", Key: "repo_id"},
-		{Path: "go/internal/relationships/catalog.go", Accessor: "catalogPayloadString", Key: "repo_name"},
-		{Path: "go/internal/relationships/catalog.go", Accessor: "catalogPayloadString", Key: "repo_slug"},
+		// path to contract/relationship.RepositoryCatalogEntry (aliased in
+		// relationships) so Ifá can derive the same catalog offline (#4394 T2).
+		// The reads are unchanged (still pre-typed repository payload keys);
+		// the exemption follows the code to its current home.
+		{Path: "go/internal/contract/relationship/catalog.go", Accessor: "catalogPayloadString", Key: "graph_id"},
+		{Path: "go/internal/contract/relationship/catalog.go", Accessor: "catalogPayloadString", Key: "name"},
+		{Path: "go/internal/contract/relationship/catalog.go", Accessor: "catalogPayloadString", Key: "repo_id"},
+		{Path: "go/internal/contract/relationship/catalog.go", Accessor: "catalogPayloadString", Key: "repo_name"},
+		{Path: "go/internal/contract/relationship/catalog.go", Accessor: "catalogPayloadString", Key: "repo_slug"},
 		// remote_url feeds CatalogEntry.RemoteURL, the strict cross-repo URL
 		// resolution primitive discoverStructuredFluxEvidence uses (issue #5483
 		// C2). Same untyped repository-payload pattern as the sibling reads
 		// above; the repository fact kind has no typed struct yet.
-		{Path: "go/internal/relationships/catalog.go", Accessor: "catalogPayloadString", Key: "remote_url"},
+		{Path: "go/internal/contract/relationship/catalog.go", Accessor: "catalogPayloadString", Key: "remote_url"},
 		{Path: "go/tools/internal/replay/offlinetier/delta.go", Accessor: rawPayloadIndexAccessor, Key: "path"},
 		{Path: "go/tools/internal/replay/offlinetier/materialization.go", Accessor: "optionalString", Key: "needs"},
 		{Path: "go/tools/internal/replay/offlinetier/materialization.go", Accessor: "requireInt", Key: "depth"},

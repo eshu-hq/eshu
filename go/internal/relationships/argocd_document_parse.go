@@ -10,9 +10,25 @@ import (
 
 // ArgoCD document parsing: turning one parsed YAML document into the repo
 // URLs, destinations and generator targets the evidence appenders in
-// yaml_iac_evidence.go consume. Split out of that file so it fits under the
-// repo's 500-line cap without a nolint (#5573), which also retires the stale
-// audit-section citation the directive carried (#5539).
+// argocd_evidence.go consume. Split out so document parsing stays separate
+// from evidence emission (#5573, #13636).
+
+type argocdDiscoveryTarget struct {
+	repoURL string
+	path    string
+}
+
+type argocdTemplateSourceSpec struct {
+	repoURL string
+	path    string
+	chart   string
+}
+
+type argocdDestination struct {
+	name      string
+	namespace string
+	server    string
+}
 
 func argocdApplicationRepoURLs(document map[string]any) []string {
 	spec, _ := nestedMap(document, "spec")
@@ -257,7 +273,7 @@ func argocdApplicationSources(document map[string]any) []argocdApplicationSource
 // EvidenceFact.Details map matchCatalog's extraDetails parameter expects.
 //
 // This is the #5441 second-P0 fix (discoverArgoCDDocumentEvidence,
-// yaml_iac_evidence.go, is the evidence path that actually fires for a bare
+// argocd_evidence.go, is the evidence path that actually fires for a bare
 // top-level ArgoCD Application YAML manifest, not discoverStructuredArgoCDEvidence
 // — see the caller for the full mechanism), now paired per source (#5441
 // review round 8, P1-b) instead of computing one document-wide revision and
@@ -275,4 +291,32 @@ func argocdSourceRevisionDetails(targetRevision string) map[string]any {
 		return nil
 	}
 	return map[string]any{"source_revision": targetRevision}
+}
+
+func normalizePlatformToken(raw string) string {
+	raw = strings.TrimSpace(strings.ToLower(raw))
+	if raw == "" {
+		return ""
+	}
+	replacer := strings.NewReplacer(" ", "-", "\t", "-", "\n", "-", "\r", "-")
+	return replacer.Replace(raw)
+}
+
+func uniqueDestinations(values []argocdDestination) []argocdDestination {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[argocdDestination]struct{}, len(values))
+	result := make([]argocdDestination, 0, len(values))
+	for _, value := range values {
+		if value.name == "" && value.server == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	return result
 }
