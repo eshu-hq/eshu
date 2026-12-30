@@ -8,8 +8,11 @@ import (
 	"database/sql"
 	"log/slog"
 	"testing"
+	"time"
 
+	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 type fakeScopeRetireWriteRows struct{}
@@ -34,5 +37,17 @@ func TestScopeRetirementRunnerForRequiresGraphWriteRowsRunner(t *testing.T) {
 	}
 	if got.GraphRetractor == nil {
 		t.Fatal("ScopeRetirementRunnerFor(valid writer) returned runner with nil GraphRetractor")
+	}
+}
+
+func TestRetirementClaimedPurgerRejectsEmptyClaimedPurgeRequest(t *testing.T) {
+	t.Parallel()
+
+	adapter := retirementClaimedPurger{purger: retirementstore.NewRetirementPurger(nil, nil)}
+	_, err := adapter.PurgeClaimedRetirement(context.Background(), retirementrunner.ClaimedPurgeRequest{
+		ClaimUntil: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC),
+	})
+	if err == nil {
+		t.Fatal("PurgeClaimedRetirement(empty request) error = nil, want validation error")
 	}
 }

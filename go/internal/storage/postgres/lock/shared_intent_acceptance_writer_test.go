@@ -17,8 +17,8 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 )
 
@@ -26,7 +26,7 @@ func TestSharedIntentAcceptanceWriterUpsertIntentsUsesTransactionWhenAvailable(t
 	t.Parallel()
 
 	database := newSharedIntentAcceptanceWriterDB()
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	rows := []sharedintent.Row{
@@ -81,7 +81,7 @@ func TestSharedIntentAcceptanceWriterUpsertIntentsFallsBackWithoutTransactions(t
 	t.Parallel()
 
 	database := &sharedIntentAcceptanceWriterNoTxDB{}
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	rows := []sharedintent.Row{
@@ -115,7 +115,7 @@ func TestSharedIntentAcceptanceWriterRejectsRepoDependencyWithoutTransaction(t *
 	t.Parallel()
 
 	database := &sharedIntentAcceptanceWriterNoTxDB{}
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	rows := []sharedintent.Row{
 		{
 			IntentID:         "intent-repo-dependency",
@@ -147,7 +147,7 @@ func TestSharedIntentAcceptanceWriterLocksDistinctRepoDependenciesInSortedOrder(
 	t.Parallel()
 
 	database := newSharedIntentAcceptanceWriterDB()
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	rows := []sharedintent.Row{
 		sharedIntentAcceptanceWriterRow("intent-b", reducercontract.DomainRepoDependency, "repository:repo-b", now),
@@ -185,7 +185,7 @@ func TestSharedIntentAcceptanceWriterPreservesDisjointRepoConcurrency(t *testing
 	}
 
 	database := &sharedIntentAcceptanceWriterLockDB{mgr: mgr}
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	sameRepoDone := make(chan error, 1)
 	go func() {
@@ -245,7 +245,7 @@ func TestSharedIntentAcceptanceWriterUpsertIntentsRejectsMissingAcceptanceIdenti
 	t.Parallel()
 
 	database := newSharedIntentAcceptanceWriterDB()
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 
 	rows := []sharedintent.Row{
 		{
@@ -275,7 +275,7 @@ func TestSharedIntentAcceptanceWriterUpsertIntentsRejectsMixedGenerationAcceptan
 	t.Parallel()
 
 	database := newSharedIntentAcceptanceWriterDB()
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	rows := []sharedintent.Row{
@@ -322,7 +322,7 @@ func TestSharedIntentAcceptanceWriterUpsertIntentsRollsBackWhenAcceptanceWriteFa
 
 	database := newSharedIntentAcceptanceWriterDB()
 	database.tx = &sharedIntentAcceptanceWriterTx{failAcceptanceWrite: true}
-	writer := postgres.NewSharedIntentAcceptanceWriter(database)
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(database)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	rows := []sharedintent.Row{

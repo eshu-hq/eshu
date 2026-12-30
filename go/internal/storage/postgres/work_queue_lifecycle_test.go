@@ -20,6 +20,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/semantic"
 )
 
@@ -28,7 +29,7 @@ func TestReducerQueueFailClassifiesGraphWriteTimeoutAfterAttemptBudget(t *testin
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
 	database := &fakeExecQueryer{}
-	queue := NewReducerQueue(database, "reducer-1", time.Minute)
+	queue := reducerqueue.NewReducerQueue(database, "reducer-1", time.Minute)
 	queue.RetryDelay = 2 * time.Minute
 	queue.MaxAttempts = 3
 	queue.Now = func() time.Time { return now }
@@ -71,7 +72,7 @@ func TestReducerQueueAckAndFailUpdateClaimedWork(t *testing.T) {
 
 	now := time.Date(2026, time.April, 12, 11, 0, 0, 0, time.UTC)
 	database := &fakeExecQueryer{}
-	queue := NewReducerQueue(database, "reducer-1", time.Minute)
+	queue := reducerqueue.NewReducerQueue(database, "reducer-1", time.Minute)
 	queue.Now = func() time.Time { return now }
 
 	intent := reducercontract.Intent{IntentID: "intent-1"}

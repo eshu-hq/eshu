@@ -113,6 +113,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -244,7 +245,7 @@ func run(parent context.Context, opts launchOptions) error {
 	service, err := app.NewHostedWithStatusServer(
 		runtimeName,
 		runner,
-		postgres.NewInstrumentedStatusStore(postgres.SQLQueryer{DB: db}, instruments),
+		statusstore.NewInstrumentedStatusStore(statusstore.SQLQueryer{DB: db}, instruments),
 		runtimecfg.WithPrometheusHandler(providers.PrometheusHandler),
 	)
 	if err != nil {
@@ -265,8 +266,8 @@ import (
 	"strings"
 	"time"
 
-	"{{.Source.ImportPath}}"
 	"github.com/eshu-hq/eshu/go/internal/collector"
+	"{{.Source.ImportPath}}"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )

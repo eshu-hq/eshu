@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	"github.com/jackc/pgx/v5"
 )
 
 // Isolated bootstrap template flavour (#10148 PR-B). The isolated flavour

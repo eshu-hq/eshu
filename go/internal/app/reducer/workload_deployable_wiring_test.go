@@ -46,6 +46,7 @@ import (
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -78,7 +79,7 @@ func TestBuildReducerServiceWiresDeployableUnitEdgeVerifier(t *testing.T) {
 	database := &deployableUnitTargetBoundDB{}
 	service, err := buildReducerService(
 		context.Background(), database, edgeAbsentGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
 	)
 	if err != nil {
@@ -117,7 +118,7 @@ func TestBuildReducerServiceWiresDeployableUnitCanonicalQuiescenceFailClosed(t *
 	database := &deployableUnitQuiescenceWiringDB{quiescenceErr: quiescenceErr}
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
 	)
 	if err != nil {
@@ -251,7 +252,7 @@ func TestBuildReducerServiceWiresDeployableUnitBoundExpiryLogger(t *testing.T) {
 	database := &deployableUnitTargetBoundDB{}
 	service, err := buildReducerService(
 		context.Background(), database, &absentTargetProbeExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
 	)
 	if err != nil {
@@ -621,7 +622,7 @@ func TestBuildReducerServiceWiresWorkloadCandidateProbeSignals(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(logged, nil))
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, instruments, logger, nil,
 	)
 	if err != nil {
@@ -856,7 +857,7 @@ func TestBuildReducerServiceWiresCloudSecurityFindingGraphReader(t *testing.T) {
 	graph := &recordingEdgeGraphReader{}
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, graph,
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, graph,
 		obligationConsumerDisabledGetenv(func(key string) string {
 			if key == repositoryRetirementRunnerEnabledEnv {
 				return "false"
@@ -931,7 +932,7 @@ func TestBuildReducerServiceWiresCloudRetractSeams(t *testing.T) {
 	t.Parallel()
 
 	database := &retractWiringDB{}
-	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
@@ -1178,7 +1179,7 @@ func TestBuildReducerServiceRegistersTerraformCatalogProjectionDomain(t *testing
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	intentStore := postgres.NewSharedIntentStore(database)
+	intentStore := intentsstore.NewSharedIntentStore(database)
 	service, err := buildReducerService(
 		context.Background(),
 		database,

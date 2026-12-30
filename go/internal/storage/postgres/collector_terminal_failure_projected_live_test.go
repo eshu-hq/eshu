@@ -18,11 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/jackc/pgx/v5"
 )
 
 // projectedStoreGrants is the role the live proof runs the projected store
@@ -96,7 +97,7 @@ func seedProjectedFixture(f *terminalFailureLiveFixture) {
 	f.item("h1", sa, "hosted", "scope-h", "failed_terminal", "vendor_quota_exceeded", true, 30*time.Minute)
 	f.item("h2", sa, "hosted", "scope-k", "failed_terminal", "vendor_quota_exceeded", true, 7*time.Minute)
 	f.ack(sa, "hosted", "scope-h", "vendor_quota_exceeded", "h1", 30*time.Minute)
-	if _, err := NewWorkflowControlStore(SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
+	if _, err := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
 		f.t.Fatalf("repair seeded projections: %v", err)
 	}
 	if row := projectionRow(f.t, f.ctx, f.database, "hosted"); !row.current || !row.hosted.Valid || !row.hosted.Bool {
@@ -256,7 +257,7 @@ func TestProjectedTerminalFailureStoreFailsClosedLive(t *testing.T) {
 	}
 	// After the repair sweep the disabled hosted row is current again and its
 	// flag (now FALSE, from the new configuration) bounds the record.
-	if _, err := NewWorkflowControlStore(SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
+	if _, err := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database}).RepairCollectorInstanceProjections(f.ctx); err != nil {
 		t.Fatalf("repair: %v", err)
 	}
 	want, err := core.ListTerminalFailureAcks(f.ctx, TerminalFailureAckListFilter{})

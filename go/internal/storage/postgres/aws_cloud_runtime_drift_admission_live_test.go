@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // TestAWSCloudRuntimeDriftInsertAdmissionRejectsStaleWorkerAfterFreshWriteLive
@@ -62,7 +63,7 @@ func TestAWSCloudRuntimeDriftInsertAdmissionRejectsStaleWorkerAfterFreshWriteLiv
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID, scopeID, "active", now)
 
 	writer := awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
+		DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
 	}
 
 	// Step 2: worker B, fresh (larger token), image_version_drift. Runs to
@@ -124,8 +125,8 @@ func TestAWSCloudRuntimeDriftInsertAdmissionRejectsStaleWorkerAfterFreshWriteLiv
 		t.Fatalf("surviving finding_kind = %q, want %q (the fresher evidence read)", kinds[0], cloudruntime.FindingKindImageVersionDrift)
 	}
 
-	store := NewAWSCloudRuntimeDriftFindingStore(SQLDB{DB: sqlDB})
-	findings, err := store.ListActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{ScopeID: scopeID})
+	store := awsdrift.NewAWSCloudRuntimeDriftFindingStore(SQLDB{DB: sqlDB})
+	findings, err := store.ListActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{ScopeID: scopeID})
 	if err != nil {
 		t.Fatalf("ListActiveFindings() error = %v", err)
 	}
@@ -161,7 +162,7 @@ func TestAWSCloudRuntimeDriftInsertAdmissionAppliesEqualTokenRetryLive(t *testin
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID, scopeID, "active", now)
 
 	writer := awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
+		DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
 	}
 
 	write := awscloud.AWSCloudRuntimeDriftWrite{
@@ -213,7 +214,7 @@ func TestAWSCloudRuntimeDriftInsertAdmissionAppliesEqualTokenRetryLive(t *testin
 // correctness check.
 func TestAWSCloudRuntimeDriftFencingTokenIssuerIssuesStrictlyIncreasingValuesLive(t *testing.T) {
 	sqlDB, ctx := awsCloudRuntimeDriftAdmissionLiveDB(t)
-	issuer := PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}}
+	issuer := awsdrift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}}
 
 	t.Run("sequential issuance is strictly increasing", func(t *testing.T) {
 		const calls = 20
@@ -310,7 +311,7 @@ func TestAWSCloudRuntimeDriftRetireRemovesStaleFindingOnReclassificationLive(t *
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID, scopeID, "active", now)
 
 	writer := awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
+		DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
 	}
 
 	olderEvidenceAsOf := now.Add(-10 * time.Minute)
@@ -402,7 +403,7 @@ func awsCloudRuntimeDriftFactID2(scopeID, generationID, arn string, kind cloudru
 		"finding_kind":   string(kind),
 		"candidate_kind": rules.AWSCloudRuntimeDriftPackName,
 	}
-	return AWSCloudRuntimeDriftFindingFactKind + ":" + facts.StableID(AWSCloudRuntimeDriftFindingFactKind, identity)
+	return awsdrift.AWSCloudRuntimeDriftFindingFactKind + ":" + facts.StableID(awsdrift.AWSCloudRuntimeDriftFindingFactKind, identity)
 }
 
 // awsCloudRuntimeDriftCandidateFixture builds a minimal one-ARN admitted

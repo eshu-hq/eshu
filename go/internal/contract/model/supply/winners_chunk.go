@@ -234,7 +234,7 @@ type WinnersDirtyIdentifier struct {
 
 // SupplyChainImpactWinnersContractStore reads the persisted winners contract
 // and runs the full resweep only while that contract is behind this binary's.
-// Implemented by postgres.SupplyChainImpactWinnersStore.
+// Implemented by supplywinners.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersContractStore interface {
 	// WinnersContract reads the stored contract and reports this binary's.
 	WinnersContract(ctx context.Context) (SupplyChainImpactWinnersContract, error)
@@ -260,7 +260,7 @@ type SupplyChainImpactWinnersDirtyLogReader interface {
 // SupplyChainImpactWinnersShardedKeyedRebuilder reconciles one hash-partitioned
 // shard (shardID in 0..shardCount-1) of the dirty log and canonical winners
 // under its own per-shard advisory lock (#11940). Implemented by
-// postgres.SupplyChainImpactWinnersStore.
+// supplywinners.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersShardedKeyedRebuilder interface {
 	ResweepWinnersKeyedShard(ctx context.Context, shardID, shardCount int) (SupplyChainImpactWinnersResweep, error)
 }
@@ -277,7 +277,7 @@ type SupplyChainImpactWinnersKeyedRebuilder interface {
 
 // SupplyChainImpactWinnersCapturer is the optional surface a write transaction
 // offers for appending dirty-log identifiers in the transaction that writes the
-// findings. postgres.SupplyChainImpactBeginner's transaction implements it. A
+// findings. supplywinners.SupplyChainImpactBeginner's transaction implements it. A
 // transaction without it captures nothing, which is only valid in a test: the
 // audit repairs a missed capture in production.
 type SupplyChainImpactWinnersCapturer interface {
@@ -299,7 +299,7 @@ type SupplyChainImpactWinnersWatermarkReader interface {
 
 // SupplyChainImpactWinnersRebuilder reconciles the winners table to the current
 // active impact-fact set and reports what the resweep wrote. Implemented by
-// postgres.SupplyChainImpactWinnersStore.ResweepWinners.
+// supplywinners.SupplyChainImpactWinnersStore.ResweepWinners.
 type SupplyChainImpactWinnersRebuilder interface {
 	ResweepWinners(ctx context.Context) (SupplyChainImpactWinnersResweep, error)
 }

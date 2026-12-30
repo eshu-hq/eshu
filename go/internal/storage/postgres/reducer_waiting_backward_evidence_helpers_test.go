@@ -10,11 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
+
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
@@ -166,4 +170,150 @@ func (w backwardEvidenceIntentSink) ReplaceRepoDependencyGenerationIntents(
 		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
 	}
 	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+}
+
+func addOwnGateItem(t *testing.T, ctx context.Context, db *sql.DB, id, scopeID, genID string, domain reducercontract.Domain, at time.Time) {
+	t.Helper()
+	insertReducerFairnessWorkItem(t, ctx, db, reducerFairnessWorkItem{
+		workItemID: id, scopeID: scopeID, generationID: genID, domain: string(domain),
+		conflictDomain: "scope", conflictKey: id, sourceSystem: "git", updatedAt: at,
+	})
+}
+
+func newOwnGateQueue(db *sql.DB, clock *time.Time, domains ...reducercontract.Domain) reducerqueue.ReducerQueue {
+	return func() reducerqueue.ReducerQueue {
+		queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "own-gate-7597", 5*time.Minute)
+		queue.RetryDelay = 30 * time.Second
+		queue.MaxRetryDelay = time.Hour
+		queue.JitterFraction = 0.1
+		queue.MaxAttempts = 3
+		queue.ClaimDomains = domains
+		queue.Now = func() time.Time { return *clock }
+		return queue
+	}()
+}
+
+func seedOwnGateScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID string, at time.Time) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, parent_scope_id,
+    collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ($1, 'repository', 'git', $1, NULL, 'git', $1, $2, $2, 'active', $3, '{}'::jsonb)`, scopeID, at, genID); err != nil {
+		t.Fatalf("seed scope %s: %v", scopeID, err)
+	}
+	addOwnGateGeneration(t, ctx, db, scopeID, genID, at, "active")
+}
+
+func addOwnGateGeneration(t *testing.T, ctx context.Context, db *sql.DB, scopeID, genID string, at time.Time, status string) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, freshness_hint, observed_at,
+    ingested_at, status, activated_at, superseded_at, payload)
+VALUES ($1, $2, 'snapshot', 'x', $3, $3, $4, $3, NULL, '{}'::jsonb)`, genID, scopeID, at, status); err != nil {
+		t.Fatalf("seed generation %s: %v", genID, err)
+	}
+}
+
+type ownGateConsumer struct {
+	domain reducercontract.Domain
+	class  string
+	run    func(context.Context, reducercontract.Intent) error
+}
+
+func ownGateConsumers(db *sql.DB) []ownGateConsumer {
+	store := NewRelationshipStore(SQLDB{DB: db})
+	active := NewRelationshipGenerationActiveLookup(store)
+	producer := NewResolutionProducerLookup(SQLDB{DB: db})
+	duc := correlation.DeployableUnitCorrelationHandler{
+		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
+		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,
+	}
+	wm := correlation.CorrelatedWorkloadProjectionInputLoader{
+		FactLoader: producerTerminalFactLoader{}, ResolvedLoader: store,
+		ResolutionActiveLookup: active, ResolutionProducerLookup: producer,
+	}
+	return []ownGateConsumer{
+		{
+			domain: reducer.DomainDeployableUnitCorrelation,
+			class:  crossrepo.DeployableUnitCorrelationProducerDeadLetteredFailureClass,
+			run: func(ctx context.Context, intent reducercontract.Intent) error {
+				_, err := duc.Handle(ctx, intent)
+				return err
+			},
+		},
+		{
+			domain: reducer.DomainWorkloadMaterialization,
+			class:  crossrepo.WorkloadMaterializationProducerDeadLetteredFailureClass,
+			run: func(ctx context.Context, intent reducercontract.Intent) error {
+				_, err := wm.LoadWorkloadProjectionScopeInputs(ctx, intent)
+				return err
+			},
+		},
+	}
+}
+
+func consumerFor(db *sql.DB, domain reducercontract.Domain) ownGateConsumer {
+	for _, consumer := range ownGateConsumers(db) {
+		if consumer.domain == domain {
+			return consumer
+		}
+	}
+	panic("unknown own-gate consumer " + string(domain))
+}
+
+type producerTerminalFactLoader struct{}
+
+func (producerTerminalFactLoader) ListFacts(context.Context, string, string) ([]facts.Envelope, error) {
+	now := time.Now().UTC()
+	return []facts.Envelope{
+		{
+			FactID: "fact-repo", FactKind: "repository", ObservedAt: now,
+			Payload: map[string]any{"graph_id": "repo-edge-api", "name": "edge-api"},
+		},
+		{FactID: "fact-file", FactKind: "file", ObservedAt: now, Payload: map[string]any{
+			"repo_id": "repo-edge-api", "language": "dockerfile", "relative_path": "Dockerfile",
+			"parsed_file_data": map[string]any{"dockerfile_stages": []any{map[string]any{"name": "runtime"}}},
+		}},
+	}, nil
+}
+
+func readProducerTerminalRow(t *testing.T, ctx context.Context, db *sql.DB, id string) (string, string, string, int, time.Time) {
+	t.Helper()
+	var status string
+	var class, message sql.NullString
+	var attempts int
+	var visible sql.NullTime
+	if err := db.QueryRowContext(ctx, `SELECT status, failure_class, failure_message, attempt_count, visible_at
+FROM fact_work_items WHERE work_item_id = $1`, id).Scan(&status, &class, &message, &attempts, &visible); err != nil {
+		t.Fatalf("read %s: %v", id, err)
+	}
+	return status, class.String, message.String, attempts, visible.Time
+}
+
+func seedFailureEvidenceScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID, generationID string) {
+	t.Helper()
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	exec(`
+INSERT INTO ingestion_scopes (
+    scope_id, scope_kind, source_system, source_key, collector_kind,
+    partition_key, observed_at, ingested_at, status, active_generation_id, payload
+) VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', $3, '{}'::jsonb)`,
+		scopeID, base, generationID)
+	exec(`
+INSERT INTO scope_generations (
+    generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload
+) VALUES ($1, $2, 'snapshot', $3, $3, 'active', $3, '{}'::jsonb)`,
+		generationID, scopeID, base)
+}
+
+type failureEvidenceProofWriter struct{}
+
+func (failureEvidenceProofWriter) ReconcileAdvisoryGroup(_ context.Context, _ advisorygroup.Group) (advisorygroup.WriteStats, error) {
+	return advisorygroup.WriteStats{}, nil
 }

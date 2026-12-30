@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -167,7 +168,7 @@ func testCrossplaneSatisfiedByRedriveClosesXRDLagWindowLive(t *testing.T) {
 	// trigger it.
 	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: reducerQueue,
 		Owner:    "test-owner",
@@ -284,7 +285,7 @@ func testCrossplaneRedriveDuringRunningClaimReturnsAckToPendingLive(t *testing.T
 	}
 	seedCrossplaneRedriveXRD(ctx, t, db, xrdScopeID, xrdGenerationID, group, claimKind, now.Add(time.Minute))
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: queue,
 		Owner:    "running-redrive-worker",
@@ -362,7 +363,7 @@ func testCrossplaneRedriveDuringClaimedClaimReturnsAckToPendingLive(t *testing.T
 	// lease, and the ACK must return it to pending.
 	seedCrossplaneRedriveXRD(ctx, t, db, xrdScopeID, xrdGenerationID, group, claimKind, now.Add(time.Minute))
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: queue,
 		Owner:    "claimed-redrive-worker",
@@ -751,7 +752,7 @@ func testCrossplaneRedriveTerminalTargetStaysClaimedForCatchUpLive(t *testing.T)
 	seedCrossplaneRedriveXRD(ctx, t, database, xrdScopeID, xrdGenerationID, group, claimKind, now.Add(time.Minute))
 	shortLease := 300 * time.Millisecond
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      queue,
 		Owner:         "projector",
@@ -769,7 +770,7 @@ func testCrossplaneRedriveTerminalTargetStaysClaimedForCatchUpLive(t *testing.T)
 	// still no ledger entry -- reclaimable pending operator repair.
 	time.Sleep(shortLease + 200*time.Millisecond)
 	catchUpSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      queue,
 		Owner:         "projector",
@@ -836,7 +837,7 @@ func testCrossplaneRedriveStaleSweepReplayKeepsSingleSchedulingLive(t *testing.T
 	gate := &crossplaneRedriveGateReplayer{real: realQueue, blockAfter: 1, release: make(chan struct{})}
 	shortLease := 300 * time.Millisecond
 	staleSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      gate,
 		Owner:         "projector",
@@ -864,7 +865,7 @@ func testCrossplaneRedriveStaleSweepReplayKeepsSingleSchedulingLive(t *testing.T
 	time.Sleep(shortLease + 200*time.Millisecond)
 
 	freshSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      realQueue,
 		Owner:         "projector",

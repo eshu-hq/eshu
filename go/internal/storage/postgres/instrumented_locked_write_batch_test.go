@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -42,17 +43,17 @@ func (f *instrumentedTestBatcher) ExecLockedWriteBatch(context.Context, db.Locke
 func TestPartitionLeaseBatchesEmitOneSpanAndOneObservation(t *testing.T) {
 	t.Parallel()
 
-	claim := func(store *SharedIntentStore) error {
+	claim := func(store *intentsstore.SharedIntentStore) error {
 		_, err := store.ClaimPartitionLease(context.Background(), "repo_dependency", 0, 4, "worker-1", time.Minute)
 		return err
 	}
-	release := func(store *SharedIntentStore) error {
+	release := func(store *intentsstore.SharedIntentStore) error {
 		return store.ReleasePartitionLease(context.Background(), "repo_dependency", 0, 4, "worker-1")
 	}
 	batchErr := errors.New("connection reset")
 	for _, tc := range []struct {
 		name        string
-		run         func(*SharedIntentStore) error
+		run         func(*intentsstore.SharedIntentStore) error
 		inner       *instrumentedTestBatcher
 		wantSummary string
 		wantWait    bool
@@ -98,7 +99,7 @@ func TestPartitionLeaseBatchesEmitOneSpanAndOneObservation(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewInstruments() error = %v", err)
 			}
-			store := NewSharedIntentStore(&InstrumentedDB{
+			store := intentsstore.NewSharedIntentStore(&InstrumentedDB{
 				Inner:       tc.inner,
 				Tracer:      provider.Tracer("test"),
 				Instruments: instruments,

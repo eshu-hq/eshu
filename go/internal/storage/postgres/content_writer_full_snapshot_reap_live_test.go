@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 // These live tests prove #7447 item 5 against real Postgres 18 with the real
@@ -120,7 +121,7 @@ func requirePaths(t *testing.T, label string, got []string, want ...string) {
 	t.Fatalf("%s = %v, want %v", label, got, want)
 }
 
-func mustWriteContent(ctx context.Context, t *testing.T, writer ContentWriter, mat content.Materialization) {
+func mustWriteContent(ctx context.Context, t *testing.T, writer contentstore.ContentWriter, mat content.Materialization) {
 	t.Helper()
 	if _, err := writer.Write(ctx, mat); err != nil {
 		t.Fatalf("Write(%s) error = %v", mat.GenerationID, err)
@@ -135,7 +136,7 @@ func mustWriteContent(ctx context.Context, t *testing.T, writer ContentWriter, m
 // where before it left x.go in all three.
 func TestContentWriterFullSnapshotReapsPathsAWriterLeftBehind(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 
 	mustWriteContent(ctx, t, writer, fullSnapshotMaterialization(fullSnapshotReapRepo, "gen-a", true, "keep.go", "w.go", "y.go"))
 
@@ -156,7 +157,7 @@ func TestContentWriterFullSnapshotReapsPathsAWriterLeftBehind(t *testing.T) {
 // reaps: a delta names the paths it touched and must leave every other path.
 func TestContentWriterDeltaNeverReapsUnlistedPaths(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 
 	mustWriteContent(ctx, t, writer, fullSnapshotMaterialization(fullSnapshotReapRepo, "gen-a", true, "a.go", "b.go", "c.go"))
 	mustWriteContent(ctx, t, writer, fullSnapshotMaterialization(fullSnapshotReapRepo, "gen-b", false, "a.go"))
@@ -169,7 +170,7 @@ func TestContentWriterDeltaNeverReapsUnlistedPaths(t *testing.T) {
 // keyed by repo_id: another repository's rows are never touched.
 func TestContentWriterFullSnapshotReapIsScopedToItsRepository(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 	const other = "github.com/acme/other"
 
 	mustWriteContent(ctx, t, writer, fullSnapshotMaterialization(other, "gen-o", true, "o1.go", "o2.go"))
@@ -185,7 +186,7 @@ func TestContentWriterFullSnapshotReapIsScopedToItsRepository(t *testing.T) {
 // than one 500-row delete batch carries, so a chunking slip cannot hide.
 func TestContentWriterFullSnapshotReapsAcrossDeleteChunks(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 
 	const stale = 1200
 	mustExecLive(ctx, t, database, `
@@ -208,7 +209,7 @@ SELECT 'content-entity:old:' || g, $1, 'old/f' || g || '.go', 'Function', 'F', 1
 // that is now empty. The other repository stays.
 func TestContentWriterFullSnapshotOfEmptyRepositoryReapsItsContent(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 	const other = "github.com/acme/other"
 
 	mustWriteContent(ctx, t, writer, fullSnapshotMaterialization(other, "gen-o", true, "o.go"))
@@ -224,7 +225,7 @@ func TestContentWriterFullSnapshotOfEmptyRepositoryReapsItsContent(t *testing.T)
 // which is what a retried projection does, and expects the same tree.
 func TestContentWriterFullSnapshotReapIsIdempotent(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 
 	mustWriteContent(ctx, t, writer, fullSnapshotMaterialization(fullSnapshotReapRepo, "gen-a", true, "keep.go", "stale.go"))
 	for i := 0; i < 2; i++ {

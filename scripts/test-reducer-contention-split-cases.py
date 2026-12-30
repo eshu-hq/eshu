@@ -33,11 +33,15 @@ TwoJobSplitTest = load("reducer_contention_split_cases").build(MODULE)
 
 
 class SplitCasesDroppedProofTest(unittest.TestCase):
-    """Dropping TestGoFence from its shard must be refused as unselected."""
+    """Dropping enrolled contention proofs from their shards must be refused."""
 
     def test_dropped_proof_case_passes_on_the_real_workflow(self) -> None:
         case = TwoJobSplitTest("test_a_proof_dropped_from_its_shard_is_refused")
         case.test_a_proof_dropped_from_its_shard_is_refused()
+
+    def test_split_cases_pin_cross_scope_completion_cicd_recovery_proof(self) -> None:
+        src = (LIB / "reducer_contention_split_cases.py").read_text(encoding="utf-8")
+        self.assertIn("TestCrossScopeCompletionCICDBoundedAndRecovery11966Live", src)
 
 
 if __name__ == "__main__":

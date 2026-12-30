@@ -22,6 +22,7 @@ import (
 	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -215,7 +216,7 @@ func TestProofDomainWorkloadIdentityFlowsCollectorToReducerIntent(t *testing.T) 
 		t.Fatalf("reducer acknowledgements = %d, want %d", got, want)
 	}
 
-	statusStore := NewStatusStore(db)
+	statusStore := statusstore.NewStatusStore(db)
 	rawStatus, err := statusStore.ReadStatusSnapshot(context.Background(), now)
 	if err != nil {
 		t.Fatalf("ReadStatusSnapshot() error = %v, want nil", err)

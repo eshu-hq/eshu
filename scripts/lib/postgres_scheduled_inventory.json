@@ -1,11 +1,11 @@
 {
-  "version": "postgres-scheduled-inventory/v1",
   "fragments": [
     "postgres_scheduled_inventory.d/ack_family.json",
     "postgres_scheduled_inventory.d/ack_family_reducer.json",
     "postgres_scheduled_inventory.d/alert_reconciliation_readmodel.json",
     "postgres_scheduled_inventory.d/aws_cloud.json",
     "postgres_scheduled_inventory.d/claim.json",
+    "postgres_scheduled_inventory.d/claim_intents.json",
     "postgres_scheduled_inventory.d/claim_projector.json",
     "postgres_scheduled_inventory.d/claim_reducer.json",
     "postgres_scheduled_inventory.d/cloud_posture.json",
@@ -31,9 +31,13 @@
     "postgres_scheduled_inventory.d/pagerduty_entities.json",
     "postgres_scheduled_inventory.d/reachability.json",
     "postgres_scheduled_inventory.d/readiness_a.json",
+    "postgres_scheduled_inventory.d/readiness_a_generation.json",
     "postgres_scheduled_inventory.d/readiness_a_queue.json",
     "postgres_scheduled_inventory.d/readiness_b.json",
+    "postgres_scheduled_inventory.d/readiness_b_facts_impact.json",
+    "postgres_scheduled_inventory.d/readiness_b_generation.json",
     "postgres_scheduled_inventory.d/readiness_b_queue.json",
+    "postgres_scheduled_inventory.d/readiness_b_supply_winners.json",
     "postgres_scheduled_inventory.d/readiness_c.json",
     "postgres_scheduled_inventory.d/reducer_lock_session.json",
     "postgres_scheduled_inventory.d/retirement_claim.json",
@@ -49,5 +53,6 @@
     "postgres_scheduled_inventory.d/tfstate.json",
     "postgres_scheduled_inventory.d/vault_readmodel.json",
     "postgres_scheduled_inventory.d/workitem_readmodel.json"
-  ]
+  ],
+  "version": "postgres-scheduled-inventory/v1"
 }

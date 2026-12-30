@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -108,7 +109,7 @@ func fenceBenchRun(t *testing.T, ctx context.Context, db *sql.DB, fenced bool, b
 	if _, err := db.ExecContext(ctx, "CHECKPOINT"); err != nil {
 		t.Fatalf("checkpoint: %v", err)
 	}
-	writer := NewContentWriter(SQLDB{DB: db}).WithEntityBatchSize(batch)
+	writer := contentstore.NewContentWriter(SQLDB{DB: db}).WithEntityBatchSize(batch)
 	var elapsed [2]time.Duration
 	for pass, name := range []string{"n", "m"} {
 		mat := fenceBenchMaterialization(entities, name)

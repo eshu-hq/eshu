@@ -206,43 +206,6 @@ func openClaimDeadlockProofDB(t *testing.T, dsn string, conns int) *sql.DB {
 	return pool
 }
 
-// openPausedClaimPool installs a test-only trigger in the proof database that
-// sleeps 1.5 s inside a claim's supersede UPDATE, after the statement
-// snapshot, and returns a pool whose sessions enable it. Only sessions opened
-// through the returned pool pause; the caller's pool races them.
-func openPausedClaimPool(t *testing.T, database *sql.DB, dsn string) *sql.DB {
-	t.Helper()
-	if _, err := database.Exec(`
-CREATE FUNCTION proof_pause_on_supersede() RETURNS trigger AS $$
-BEGIN
-    IF NEW.status = 'superseded' AND OLD.status <> 'superseded'
-       AND current_setting('eshu_proof.pause', true) = 'on' THEN
-        PERFORM pg_sleep(1.5);
-    END IF;
-    RETURN NEW;
-END $$ LANGUAGE plpgsql;
-CREATE TRIGGER proof_pause_on_supersede BEFORE UPDATE ON fact_work_items
-FOR EACH ROW EXECUTE FUNCTION proof_pause_on_supersede();
-`); err != nil {
-		t.Fatalf("install pause trigger: %v", err)
-	}
-	var searchPath string
-	if err := database.QueryRow("SHOW search_path").Scan(&searchPath); err != nil {
-		t.Fatalf("read search_path: %v", err)
-	}
-	pausedDSN := withDSNParam(withDSNParam(withDSNParam(
-		proofTargetDSN(context.Background(), t, database, dsn),
-		"search_path="+strings.TrimSpace(searchPath)),
-		"eshu_proof.pause=on"),
-		"application_name="+pausedClaimApplicationName)
-	paused, err := sql.Open("pgx", pausedDSN)
-	if err != nil {
-		t.Fatalf("open paused pool: %v", err)
-	}
-	t.Cleanup(func() { _ = paused.Close() })
-	return paused
-}
-
 type projectorRowsAffectedResult struct {
 	rowsAffected int64
 }
@@ -259,18 +222,7 @@ func proofDSN(t *testing.T) string {
 	return dsn
 }
 
-var (
-	genActiveA = fenceGen{id: "gen-a", commit: "A", status: "active", activated: true, minutesAgo: 60}
-	genActiveB = fenceGen{id: "gen-b", commit: "B", status: "active", activated: true, minutesAgo: 30}
-)
-
-// pendingDelta is the pending delta generation diffed from baseline, shared
-// by the delta-baseline fence proofs. It stays at root for
-// projector_queue_delta_baseline_concurrency_live_test.go, which Wave
-// 1A-L3 (#13538) restored to its legacy root path.
-func pendingDelta(baseline string) fenceGen {
-	return fenceGen{id: "gen-d", commit: "D", status: "pending", isDelta: true, baseline: baseline, minutesAgo: 5}
-}
+var genActiveA = fenceGen{id: "gen-a", commit: "A", status: "active", activated: true, minutesAgo: 60}
 
 // proofTargetDSN rewrites adminDSN to the database control is connected to
 // (learned from current_database()), so race and lock-order proofs open
@@ -541,19 +493,6 @@ INSERT INTO scope_generations (
 	}
 }
 
-// seedSortedLockScope inserts one scope for the given source system.
-func seedSortedLockScope(t *testing.T, database *sql.DB, scopeID, sourceSystem string) {
-	t.Helper()
-	if _, err := database.Exec(`
-INSERT INTO ingestion_scopes (
-    scope_id, scope_kind, source_system, source_key, collector_kind,
-    partition_key, observed_at, ingested_at, status
-) VALUES ($1, 'repository', $2, $1, $2, $1, now(), now(), 'active')
-`, scopeID, sourceSystem); err != nil {
-		t.Fatalf("insert scope %s: %v", scopeID, err)
-	}
-}
-
 // seedSupersededClaimScope seeds the #7130 claim hazard: gen-old is
 // superseded, gen-new is active and published, and gen-new's projector row
 // succeeded. The scope's projector_scope_claim_fences row comes from the
@@ -617,46 +556,6 @@ type supersededClaimRow struct {
 	workItemID string
 	status     string
 	claimUntil *time.Duration
-}
-
-// waitForPausedClaimer polls pg_stat_activity until the tagged session is
-// waiting in pg_sleep inside an active statement, with a deadline. It fails the
-// test if the paused state is never reached, because the racing UPDATEs would
-// then not exercise the lock recheck.
-func waitForPausedClaimer(t *testing.T, dsn string) {
-	t.Helper()
-	observer, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatalf("open observer: %v", err)
-	}
-	defer func() { _ = observer.Close() }()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		var paused bool
-		if err := observer.QueryRow(`
-SELECT EXISTS (
-    SELECT 1 FROM pg_stat_activity
-    WHERE application_name = $1
-      AND state = 'active'
-      AND wait_event_type = 'Timeout'
-      AND wait_event = 'PgSleep'
-)`, pausedClaimApplicationName).Scan(&paused); err != nil {
-			t.Fatalf("poll pg_stat_activity: %v", err)
-		}
-		if paused {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("claimer never reached pg_sleep within 10s; the racing UPDATEs would not test the recheck")
-}
-
-// withDSNParam appends one query parameter to a URL-form DSN.
-func withDSNParam(dsn, param string) string {
-	if strings.Contains(dsn, "?") {
-		return dsn + "&" + param
-	}
-	return dsn + "?" + param
 }
 
 // workState reads status, failure_class, and lease owner for one work row.
@@ -743,10 +642,6 @@ INSERT INTO fact_work_items (
 		t.Fatalf("insert projector fairness work %q/%q: %v", scopeID, generationID, err)
 	}
 }
-
-// pausedClaimApplicationName tags the session whose claim the proof trigger
-// pauses, so the test can find it in pg_stat_activity.
-const pausedClaimApplicationName = "eshu_7108_paused_claimer"
 
 type recordedExecCall struct {
 	query string

@@ -19,7 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
 
@@ -263,10 +263,10 @@ VALUES ($1, 'repository', 'git', $2, 'git_collector', $3, NOW(), NOW(), 'active'
 VALUES ($1, $2, 'push', NOW() - interval '10 days', NOW() - interval '10 days', 'superseded', NOW() - interval '9 days', '{}'::jsonb)`, p.generationID, p.scopeID)
 	f.exec(t, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
 VALUES ($1, $2, $3, 'reducer', 'd1', 'superseded', NOW(), NOW())`, "work-"+p.scopeID, p.scopeID, p.generationID)
-	store := postgres.NewRetirementStore(f.database)
-	if _, err := store.InsertPending(f.ctx, postgres.RetirementRequest{
+	store := retirementstore.NewRetirementStore(f.database)
+	if _, err := store.InsertPending(f.ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_" + name, RepoID: p.partition, ScopeID: p.scopeID,
-		ReasonCode: postgres.RetirementReasonOperatorRetired, ActorClass: "operator", IdempotencyKeyHash: name + "-key",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator", IdempotencyKeyHash: name + "-key",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
@@ -306,7 +306,7 @@ func (f *liveFixture) drainPurgeCounts(t *testing.T, p drainPurgeScope) drainPur
 
 // drainPurgeOutcome is what one PurgeRetired call returned.
 type drainPurgeOutcome struct {
-	result postgres.PurgeResult
+	result retirementstore.PurgeResult
 	err    error
 }
 
@@ -314,8 +314,8 @@ type drainPurgeOutcome struct {
 func (f *liveFixture) startDrainPurge(p drainPurgeScope) <-chan drainPurgeOutcome {
 	done := make(chan drainPurgeOutcome, 1)
 	go func() {
-		purger := postgres.NewRetirementPurger(f.database, f.database)
-		result, err := purger.PurgeRetired(f.ctx, postgres.PurgeRequest{RepoIDs: []string{p.partition}})
+		purger := retirementstore.NewRetirementPurger(f.database, f.database)
+		result, err := purger.PurgeRetired(f.ctx, retirementstore.PurgeRequest{RepoIDs: []string{p.partition}})
 		done <- drainPurgeOutcome{result: result, err: err}
 	}()
 	return done

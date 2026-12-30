@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // TestRetirementFenceCaptureInFenceLive proves the #10822 S1 in-fence
@@ -38,12 +40,12 @@ func TestRetirementFenceCaptureInFenceLive(t *testing.T) {
 		t.Fatalf("seed repository fact: %v", err)
 	}
 
-	fencer := NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
-	if _, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements: []FenceRetirement{
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
+	if _, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements: []retirementstore.FenceRetirement{
 			{RetirementID: "rr_fcap01", RepoID: partition, ScopeID: "fcap-main"},
 		},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "h",
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "fcap-key",
@@ -82,10 +84,10 @@ func TestRetirementFenceCaptureInFenceLive(t *testing.T) {
 // graph capture preserved, while a different key still refuses.
 func TestRetirementSameKeyFailedResetLive(t *testing.T) {
 	database, ctx := openRetirementMarkRaceDB(t)
-	store := NewRetirementStore(SQLDB{DB: database})
-	req := RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	req := retirementstore.RetirementRequest{
 		RetirementID: "rr_reset01", RepoID: "PARTITION:reset", ScopeID: "reset-main",
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "reset-key",
 	}
 	if _, err := store.InsertPending(ctx, req); err != nil {
@@ -104,7 +106,7 @@ func TestRetirementSameKeyFailedResetLive(t *testing.T) {
 	different := req
 	different.RetirementID = "rr_reset02"
 	different.IdempotencyKeyHash = "other-key"
-	if _, err := store.InsertPending(ctx, different); !errors.Is(err, ErrRetirementAlreadyOpen) {
+	if _, err := store.InsertPending(ctx, different); !errors.Is(err, retirementstore.ErrRetirementAlreadyOpen) {
 		t.Fatalf("different key err = %v, want ErrRetirementAlreadyOpen", err)
 	}
 
@@ -112,7 +114,7 @@ func TestRetirementSameKeyFailedResetLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("same-key InsertPending over a failed row: %v", err)
 	}
-	if rec.RetirementID != "rr_reset01" || rec.State != RetirementStatePending {
+	if rec.RetirementID != "rr_reset01" || rec.State != retirementstore.RetirementStatePending {
 		t.Fatalf("reset record = %+v, want rr_reset01 pending", rec)
 	}
 	var failureClass, blockedReason, details string

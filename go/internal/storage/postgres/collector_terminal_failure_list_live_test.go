@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -215,7 +216,7 @@ func TestTerminalFailureListUsesTheWindowIndexLive(t *testing.T) {
 	started := time.Now()
 	f := newTerminalFailureLiveFixture(t, "terminal_failure_list_plan")
 	seedTerminalFailureIndexBacklog(f)
-	cutoff := terminalFailureCutoff(f.asOf, 15*time.Minute)
+	cutoff := statusstore.TerminalFailureCutoff(f.asOf, 15*time.Minute)
 	explain := func(state string) string {
 		t.Helper()
 		rows, err := f.database.QueryContext(f.ctx, "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) "+terminalFailureListQuery,

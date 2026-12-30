@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -16,10 +17,10 @@ import (
 // the retired alert-reconciliation and relationship-reference key backfills
 // (#12922) at reducer startup and emits a structured warning if either
 // sidecar is unconverged after a skipped intermediate upgrade.
-func WarnIfRetiredKeyBackfillsUnconverged(ctx context.Context, queryer postgres.SQLQueryer, logger *slog.Logger) {
+func WarnIfRetiredKeyBackfillsUnconverged(ctx context.Context, queryer statusstore.SQLQueryer, logger *slog.Logger) {
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	warnRetiredKeyBackfillConvergence(probeCtx, func(ctx context.Context, q postgres.SQLQueryer) (postgres.RetiredKeyBackfillConvergence, error) {
+	warnRetiredKeyBackfillConvergence(probeCtx, func(ctx context.Context, q statusstore.SQLQueryer) (postgres.RetiredKeyBackfillConvergence, error) {
 		return postgres.CheckRetiredKeyBackfillConvergence(ctx, q)
 	}, queryer, logger)
 }
@@ -29,8 +30,8 @@ func WarnIfRetiredKeyBackfillsUnconverged(ctx context.Context, queryer postgres.
 // hop when either retired sidecar still has unconverged rows.
 func warnRetiredKeyBackfillConvergence(
 	ctx context.Context,
-	check func(context.Context, postgres.SQLQueryer) (postgres.RetiredKeyBackfillConvergence, error),
-	queryer postgres.SQLQueryer,
+	check func(context.Context, statusstore.SQLQueryer) (postgres.RetiredKeyBackfillConvergence, error),
+	queryer statusstore.SQLQueryer,
 	logger *slog.Logger,
 ) {
 	if logger == nil {

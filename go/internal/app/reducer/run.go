@@ -37,6 +37,7 @@ import (
 	auditstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -95,8 +96,8 @@ func Run(parent context.Context) error {
 	defer func() { _ = db.Close() }()
 	// The fence in migration 109 marks content writes from connections
 	// without the derive-aware writer setting; say loudly if ours lack it.
-	inventory.VerifyWriterSession(parent, postgres.SQLQueryer{DB: db}, logger)
-	if _, err := graphschemacompat.RequireCompatibleForRuntime(parent, postgres.SQLQueryer{DB: db}, os.Getenv); err != nil {
+	inventory.VerifyWriterSession(parent, statusstore.SQLQueryer{DB: db}, logger)
+	if _, err := graphschemacompat.RequireCompatibleForRuntime(parent, statusstore.SQLQueryer{DB: db}, os.Getenv); err != nil {
 		return err
 	}
 
@@ -116,7 +117,7 @@ func Run(parent context.Context) error {
 		return err
 	}
 	statusReader := statuspkg.WithRetryPolicies(
-		postgres.NewInstrumentedStatusStore(postgres.SQLQueryer{DB: db}, instruments),
+		statusstore.NewInstrumentedStatusStore(statusstore.SQLQueryer{DB: db}, instruments),
 		statuspkg.MergeRetryPolicies(
 			statuspkg.DefaultRetryPolicies(),
 			statuspkg.RetryPolicySummary{
@@ -183,7 +184,7 @@ func Run(parent context.Context) error {
 	// context when service.Run returns an error.
 	waitGraphRefresher := apptelemetry.StartGraphGaugeRefresher(ctx, graphRefresher)
 	waitPostgresRefresher := apptelemetry.StartPostgresGaugeRefresher(ctx, postgresRefresher)
-	maintenance.WarnIfRetiredKeyBackfillsUnconverged(ctx, postgres.SQLQueryer{DB: db}, logger)
+	maintenance.WarnIfRetiredKeyBackfillsUnconverged(ctx, statusstore.SQLQueryer{DB: db}, logger)
 	waitGeneralMaintenance := startGeneralMaintenanceLoops(ctx, startupCfg.maintenanceEnabled, startupCfg.backstopEnabled, startupCfg.backstop, startupCfg.iacReachabilityRefresh, db, argoCDScopeIndexLockPool, iacReachabilityLockPool, graphBackend, neo4jReader, graphReader, tracer, instruments, logger, gate)
 	waitSupportsBackfill := maintenance.StartKnownExploitedFillIfEnabled(ctx, startupCfg.winnersEnabled, db, logger, gate)
 	// Stage 2 (#11943, #12921): the live asset dirty-trigger consumer, the

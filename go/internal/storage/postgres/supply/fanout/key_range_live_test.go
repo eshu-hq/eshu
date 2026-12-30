@@ -15,6 +15,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -254,12 +255,12 @@ VALUES ($1 || '/g9', $1, 'synthetic', now(), now(), 'pending', now(), '{}'::json
 	}
 	pinned := false
 	for _, q := range seen {
-		if strings.Contains(q, "plan_cache_mode") && strings.Contains(q, postgres.HolderKeyRangePlanCacheMode) {
+		if strings.Contains(q, "plan_cache_mode") && strings.Contains(q, supplyfanout.HolderKeyRangePlanCacheMode) {
 			pinned = true
 		}
 	}
 	if !pinned {
-		t.Fatalf("the key-range read never pinned plan_cache_mode=%s; queries: %v", postgres.HolderKeyRangePlanCacheMode, seen)
+		t.Fatalf("the key-range read never pinned plan_cache_mode=%s; queries: %v", supplyfanout.HolderKeyRangePlanCacheMode, seen)
 	}
 	if !slices.Equal(read.Scopes, before) {
 		t.Fatalf("key-range read across the flip = %v, want the pre-flip snapshot %v", read.Scopes, before)

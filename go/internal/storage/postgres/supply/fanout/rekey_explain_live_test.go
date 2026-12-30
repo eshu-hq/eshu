@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -103,7 +103,7 @@ CROSS JOIN generate_series(1, 30000) g`, facts.ReducerSupplyChainImpactFindingFa
 	if len(got) != 2 || got[0] != "scope:10408:bulk-b" || got[1] != "scope:10408:bulk-c" {
 		t.Fatalf("FindHolderScopes = %v, want both holder scopes", got)
 	}
-	rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+postgres.FindSupplyChainImpactHoldersQuery, ids, "scope:10408:bulk-a")
+	rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+supplyfanout.FindSupplyChainImpactHoldersQuery, ids, "scope:10408:bulk-a")
 	if err != nil {
 		t.Fatalf("explain: %v", err)
 	}
@@ -134,7 +134,7 @@ CROSS JOIN generate_series(1, 30000) g`, facts.ReducerSupplyChainImpactFindingFa
 		{"cve", "CVE-2026-0001", "supply_chain_impact_finding_supports_cve_scope_gen_idx"},
 		{"advisory", "GHSA-0401-0003", "supply_chain_impact_finding_supports_advisory_scope_gen_idx"},
 	} {
-		rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+postgres.FindSupplyChainImpactHoldersQuery, []string{tc.id}, "scope:10408:bulk-a")
+		rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+supplyfanout.FindSupplyChainImpactHoldersQuery, []string{tc.id}, "scope:10408:bulk-a")
 		if err != nil {
 			t.Fatalf("explain %s: %v", tc.name, err)
 		}

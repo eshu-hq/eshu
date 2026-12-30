@@ -23,6 +23,8 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 const goFence11357LeaseOwner = "11357-projector"
@@ -145,16 +147,16 @@ func isDeadlockErr(err error) bool {
 	return err != nil && errors.As(err, &pgErr) && pgErr.Code == "40P01"
 }
 
-func wiredGoProjectorQueue(db *sql.DB, leaseOwner string) postgres.ProjectorQueue {
-	q := postgres.NewProjectorQueue(postgres.SQLDB{DB: db}, leaseOwner, 5*time.Minute)
+func wiredGoProjectorQueue(db *sql.DB, leaseOwner string) projectorqueue.ProjectorQueue {
+	q := projectorqueue.NewProjectorQueue(postgres.SQLDB{DB: db}, leaseOwner, 5*time.Minute)
 	q.MaxAttempts = 1
 	q.GoEvidenceFencer = goEvidenceFenceStore(db, nil)
 	return q
 }
 
-func wiredGoRetirementFencer(db *sql.DB) postgres.RetirementFencer {
+func wiredGoRetirementFencer(db *sql.DB) retirementstore.RetirementFencer {
 	handle := postgres.SQLDB{DB: db}
-	fencer := postgres.NewRetirementFencer(handle, handle).WithGoEvidenceFencer(goEvidenceFenceStore(db, nil))
+	fencer := retirementstore.NewRetirementFencer(handle, handle).WithGoEvidenceFencer(goEvidenceFenceStore(db, nil))
 	fencer.Options.DrainPollInterval = 20 * time.Millisecond
 	fencer.Options.RetryMinSleep = 10 * time.Millisecond
 	fencer.Options.RetryMaxSleep = 30 * time.Millisecond
@@ -179,9 +181,9 @@ func TestRetirementFencesGoEvidenceAndReopensCrossScopeHolderLive(t *testing.T) 
 	}
 
 	handle := postgres.SQLDB{DB: c.db}
-	req := postgres.FenceRequest{
-		Retirements:        []postgres.FenceRetirement{{RetirementID: "rr_11357_ret1", RepoID: repoID, ScopeID: gitScope}},
-		ReasonCode:         postgres.RetirementReasonOperatorRetired,
+	req := retirementstore.FenceRequest{
+		Retirements:        []retirementstore.FenceRetirement{{RetirementID: "rr_11357_ret1", RepoID: repoID, ScopeID: gitScope}},
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "key-rr-11357-ret1",
 	}
@@ -204,7 +206,7 @@ func TestRetirementFencesGoEvidenceAndReopensCrossScopeHolderLive(t *testing.T) 
 		t.Fatalf("second FenceRepository moved %d generations, want 0", again.GenerationsFenced)
 	}
 
-	purged, err := postgres.NewRetirementPurger(handle, handle).PurgeRetired(c.ctx, postgres.PurgeRequest{RepoIDs: []string{repoID}})
+	purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(c.ctx, retirementstore.PurgeRequest{RepoIDs: []string{repoID}})
 	if err != nil || len(purged.Completed) != 1 {
 		t.Fatalf("PurgeRetired = %+v, %v, want 1 completion", purged, err)
 	}
@@ -303,7 +305,7 @@ WHERE generation_id = $1`, seed.generations[0]); err != nil {
 			seed.goScopes[0], seed.generations[0], goFence11357LeaseOwner, 2)
 		stale := work
 		stale.AttemptCount = 1
-		if err := queue.Fail(c.ctx, stale, errors.New("stale terminal failure")); !errors.Is(err, postgres.ErrProjectorClaimRejected) {
+		if err := queue.Fail(c.ctx, stale, errors.New("stale terminal failure")); !errors.Is(err, projectorqueue.ErrProjectorClaimRejected) {
 			t.Fatalf("stale Fail error = %v, want ErrProjectorClaimRejected", err)
 		}
 		if ptr := readScopeActiveGen(t, c.ctx, c.db, seed.goScopes[0]); ptr.String != seed.generations[0] {
@@ -334,9 +336,9 @@ func TestGoEvidenceCrashSafetyBetweenFenceAndRetirementOrFailLive(t *testing.T) 
 		if err != nil || res.Fenced != 1 || res.HoldersReopened != 1 {
 			t.Fatalf("pre-crash fence = %+v, %v, want 1 fenced and 1 reopened", res, err)
 		}
-		req := postgres.FenceRequest{
-			Retirements:        []postgres.FenceRetirement{{RetirementID: "rr_11357_crash1", RepoID: repoID, ScopeID: gitScope}},
-			ReasonCode:         postgres.RetirementReasonOperatorRetired,
+		req := retirementstore.FenceRequest{
+			Retirements:        []retirementstore.FenceRetirement{{RetirementID: "rr_11357_crash1", RepoID: repoID, ScopeID: gitScope}},
+			ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 			ActorClass:         "operator",
 			IdempotencyKeyHash: "key-rr-11357-crash1",
 		}

@@ -179,6 +179,11 @@ tests:
     class: postgres_ci
     reason: "#10532 & #12884 sanctioned and automatic never-claimed retirement proofs on real PostgreSQL: terminal outcome, idempotency, gate refusals (including paused claims_enabled=false), claim-versus-retire race (operator and automatic) with exactly-once and no deadlock, held-row SKIP LOCKED, LATERAL EXPLAIN index-probe plan proof over active backlog, run-reconcile close, guard release, and status-registry/failure-read containment; isolated disposable databases, under 4 minutes locally"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/retirement/store/census_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10820 disposable PostgreSQL 18 proof that the census 2e tables are purged with the repository: per-table deletion with a neighbor repository untouched, ledger counts, trigger re-creation, service snapshot cascade, and writer lock-order probes"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/retirement/store/purge_lockbusy_live_test.go
     tag: ~
     class: postgres_ci
@@ -193,11 +198,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#10794 retirement table census on a disposable PostgreSQL 18 schema: every scope- or repo-keyed table resolves to a census row and the seeded source_repo_id probe is reported, so a new scope-keyed migration cannot merge unclassified; each test builds its own isolated schema"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/run_watermark_guard_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10063 disposable PostgreSQL proof of the CI/CD run watermark save guard on its real conflict filter: the fence decides inside one generation, the numeric run ID decides across generations, so a retried claim cannot wedge later first-attempt claims and an older generation cannot regress the row, also under concurrent saves on one key; reuses the #7978 bootstrapped proof schema; wall time is logged, not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/satisfied_by_read_delta_live_test.go
     tag: ~
@@ -263,6 +263,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#8231 disposable PostgreSQL 18 proof of the superseded-generation search index sweep: only a superseded generation with a live active pointer elsewhere loses rows while the active generation's rows and its active-generation reader view stay byte-identical, and generations with running work, a NULL active pointer, a missing generation row, or the active pointer itself lose nothing; enrolled in the live-postgres-readiness runner; reads ESHU_GENERATION_RETENTION_PROOF_DSN (with its DISPOSABLE flag) and creates one isolated bootstrapped schema per test. local run passed both tests in 6.5s wall on PostgreSQL 18 (container postgres:18) on 2026-10-18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/security/alerts/retirement/alert_shard_planner_cost_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9019 disposable PostgreSQL 18 measurement of the security-alert planner's scan cost on 50 collector instances, each with one org target of 150 repositories (2 shards) whose scopes hold active generations, beside 8,000 unrelated scopes: one-repository repository-target planning (a different input, the floor of the planner's own cost), partition-only planning, and partition plus the Postgres retirement read, median of 15 scans; creates and drops its own database from the bootstrap schema; about 3 s on PostgreSQL 18.6 locally; timings are logged, not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/security_alert_impact_producer_store_live_test.go
     tag: ~
@@ -334,14 +339,74 @@ tests:
     class: postgres_ci
     reason: "#8750 disposable PostgreSQL 18 measurement of the destructive-successor guard's in-tx recheck reads (the candidate read and the active read) with EXPLAIN (ANALYZE, BUFFERS) on a proof scope seeded with 3,000 generations beside 3,000 other-scope generations; reuses the #7978 bootstrapped proof schema; plans and timings are logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/evidence/advisory_groups_synthetic_seed_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10566 disposable PostgreSQL proof that migration 295 seeds the synthetic advisory-groups anchor (synthetic kind, active, pointing at the active genesis) with no work item, and that re-applying the bootstrap converges once; seeded rows carry no work items with nothing to clean; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/evidence/supply_chain_impact_sbom_product_holders_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11743 disposable PostgreSQL 18 proof for NVD-to-SBOM arrival-order convergence: validates FindSBOMProductHolderCandidates active/superseded/tombstone/escaped-colon/uppercase semantics, pins EXPLAIN (ANALYZE, BUFFERS) on fact_records_sbom_component_cpe_product_idx under custom, force_generic_plan, and forced-bitmap regimes with seeded-RED drop verification, and proves ReopenHolderDetailed + FindQueuedHolderScopes sentinel full-pass reopen/widen/replay-flag queue semantics; wall time is logged, not gated"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply/fanout/first_seen_11031_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11031 disposable PostgreSQL 18 proof of the durable set-once finding first-seen stamp: a seeded NVD advisory with a known published_at drives the real finding build and the production writer, the publish-to-finding lag equals first-seen minus publish at the pinned write time, a rewrite with an advanced clock keeps the original stamp, a backfilled historical advisory is stamped but excluded from the steady-state cohort, and concurrent first claims of one key leave exactly one stamp row; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_advisory_group_winners_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_10643_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10643 disposable PostgreSQL 18 proof for HolderMassProbeQuery/HolderRoutingMassQuery short-circuit (One-Time Filter + 0/0 EXCEPT ALL) and WITH RECURSIVE loose index scan on migrations 380/381 (0/0 EXCEPT ALL); isolated schemas; under 1 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/enrichment_carry_11466_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11466 disposable PostgreSQL 18 proof of the durable set-once-per-value enrichment first-carry stamp: a seeded EPSS rescore and KEV listing drive the real finding build and the production writer, the real full and keyed resweeps stamp first_carried_at per (canonical_key, enrichment_source) with set-once-per-value semantics, the QA-shaped lag join measures a finite arrival-to-rescore lag after the stamp where none was measurable before it, rewrites and same-value re-ingests never move the stamp, a KEV delist moves it observably, a backfilled value is stamped but excluded from the steady-state cohort, and concurrent resweeps leave exactly one stamp row; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_advisory_group_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10411 disposable PostgreSQL proof that the advisory-group winners reader returns members plus purl from the winner fact for qualifying rows and returns the #12258 subject_digest and workload_ids for both a repository-only row (column defaults) and a workload-bearing row, and excludes every non-qualifying row (status, effective suppression, expiry, repository, derived scope, scan association, other group); seeded rows carry a unique prefix with cleanup on both paths; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_disengaged_build_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9299 disposable PostgreSQL proof that the disengaged impact load runs the full legacy expansion, so the os-package advisory evidence reaches the build and a finding is derived exactly as the unwired legacy path derives it"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_go_evidence_lock_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11327 real PostgreSQL proof that a supply-chain impact pass, which takes the shared go-evidence lock as the last statements before its commit, and the Go-modules fence cannot both commit around the same go scope: a fence between the Go evidence load and the pass write aborts the pass with the non-counting class, a pass that spends 3 s in its writes loses to a fence that takes its lock at once, a fence behind a pass paused between recheck and commit waits then reopens it, and a second pass queues behind a waiting fence"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_go_evidence_lock_marker_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11327 real PostgreSQL proof of the owed marker that follows the go-evidence lock: the recorded footprint of a changed pass through the real handler, 40 rounds each of a fence queued behind a pass paused before its marker and of a fence-style reopen holding the marker's row, a retirement-style table lock under the marker, and a marker row held 3 s while a fence on that go scope times out and detaches nothing"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_go_evidence_lock_protected_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11327 real PostgreSQL proof, through the least-privilege runtime-writer login and the protected-scan authorization and publication, that a pass taking the shared go-evidence lock last and a Go-modules fence reopening that pass's own work item never deadlock in 40 rounds"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_go_evidence_lock_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11327 real PostgreSQL race proofs of the go-evidence lock: 40 rounds of the fence reopening the work item of a pass already in flight (zero deadlocks), a successor ack that commits while a pass holds the shared lock for 3 s and ends on the successor, a multi-repository pass with fences on two of its go scopes in parallel, the recheck covering exactly the pairs the loader resolved, and 40 free-interleaving rounds whose invariant is that no support derived from a retracted generation survives without a reopened holder"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_go_evidence_lock_suppression_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11327 real PostgreSQL proof for the suppression family before the go-evidence lock: 40 rounds of a pass whose suppression diff really runs racing a fence that reopens its work item with zero deadlocks and a clean recorded footprint, and the production suppression candidate read returning under a 1 s lock_timeout while a side transaction holds LOCK TABLE fact_work_items IN EXCLUSIVE MODE"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_hotkey_staging_shim_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10837 prove-theory shim for direction C: N writers (1,2,4) mark the same 162 hot keys through the staging plain INSERT and the shipped capture upsert on one host and run, plus GROUP BY collapse over a 162x150 staged wave, a mostly-distinct worst-partition wave, and a staging vacuum note; the pre-registered kill is the same-run staging/upsert p95 ratio at the 4-writer stratum, and the 3.41ms absolute envelope is a host-bound reference that is logged, not gated (#12127)"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_keyed_settle_skip_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9975 drain discriminator: the applied drain skip split (rows queued outside the chunk vs inside with a moved version) on scratch PostgreSQL 18, with a mid-tick version bump emulating the convert self-bump effect and a staged re-mark folded between passes emulating the next-tick collapse re-bump"
     runner: live-postgres-readiness
 # Generated by scripts/generate-live-postgres-readiness.py; do not hand-edit.

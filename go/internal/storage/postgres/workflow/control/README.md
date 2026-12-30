@@ -23,8 +23,7 @@ not own status publication (the root status readers), fact storage, or the
 reducer claim path. Helpers shared with the root package — collector
 projection derivation, claim-readiness SQL, claim validation, and pacing
 latch fragments — live in `internal/pgshared`, so this package never
-imports the root package and the root reaches the store only through
-compatibility aliases.
+imports the root package and callers import this package directly.
 
 ## Exported surface
 

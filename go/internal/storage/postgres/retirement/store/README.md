@@ -3,9 +3,9 @@
 Package `store` is the single-transaction retirement store over the
 `repository_retirements` tombstone table. It opens tombstones, fences
 repositories, purges retired repositories, stamps the intent barrier,
-captures graph retract keys, and reads tombstone state. The parent
-`postgres` package keeps compatibility aliases for existing callers and
-owns the ingestion-side derived-scope gate. The sibling `retirement`
+captures graph retract keys, and reads tombstone state. Callers import
+this package directly; the parent `postgres` package owns the
+ingestion-side derived-scope gate. The sibling `retirement`
 package owns the runner's lease-claim lifecycle over the same table.
 
 ## Ownership boundary

@@ -126,7 +126,6 @@ var allowedWeakCondFiles = []string{
 	"go/internal/storage/postgres/config/artifacts/fence_guard_test.go",
 	"go/internal/storage/postgres/config/artifacts/versions_guard_test.go",
 	"go/internal/storage/postgres/content/sql_guard_test.go",
-	"go/internal/storage/postgres/ddl_migration_parity_objects_test.go",
 	"go/internal/storage/postgres/supply/evidence/fact_write_stop_trigger_test.go",
 	"go/internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test.go",
 	"go/internal/storage/postgres/unchanged_guard_lockstep_test.go",

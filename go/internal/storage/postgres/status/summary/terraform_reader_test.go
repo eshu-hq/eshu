@@ -16,9 +16,9 @@ import (
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/tfstate"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 )
@@ -70,7 +70,7 @@ func liveEvidence(t *testing.T) statestore.TerraformStateAdminEvidence {
 	return evidence
 }
 
-func tfSnapshot(t *testing.T, store pgstatus.StatusStore) statuspkg.RawSnapshot {
+func tfSnapshot(t *testing.T, store statusstore.StatusStore) statuspkg.RawSnapshot {
 	t.Helper()
 	snapshot, err := store.ReadStatusSnapshotFiltered(context.Background(), sourceTestNow, statuspkg.FullSnapshotSelection())
 	if err != nil {
@@ -176,7 +176,7 @@ func TestTerraformReaderDecidesEachModelOnItsOwn(t *testing.T) {
 	t.Parallel()
 
 	q := tfQueryer(t, tfStoredRow(t, sourceTestNow.Add(-40*time.Second), statestore.SummarySourceSHA256(), tfEntries(t)))
-	q.row = storedRow(sourceTestNow.Add(-5*time.Second), summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))
+	q.row = storedRow(sourceTestNow.Add(-5*time.Second), summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))
 	snapshot := tfSnapshot(t, readerStore(q, true))
 
 	if got := snapshot.ActiveWorkSource; got.Source != statuspkg.ActiveWorkSourceModel {
@@ -236,7 +236,7 @@ func TestTerraformReadSpanAttributesUseTheirOwnPrefix(t *testing.T) {
 	tracer := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 	ctx, span := tracer.Start(context.Background(), "postgres.status_snapshot")
 	q := tfQueryer(t, tfStoredRow(t, sourceTestNow.Add(-40*time.Second), statestore.SummarySourceSHA256(), tfEntries(t)))
-	q.row = storedRow(sourceTestNow.Add(-5*time.Second), summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))
+	q.row = storedRow(sourceTestNow.Add(-5*time.Second), summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))
 	if _, err := readerStore(q, true).ReadStatusSnapshotFiltered(ctx, sourceTestNow, statuspkg.FullSnapshotSelection()); err != nil {
 		t.Fatal(err)
 	}

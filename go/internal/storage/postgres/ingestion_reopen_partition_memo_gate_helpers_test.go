@@ -12,6 +12,7 @@ import (
 	"time"
 
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // seedSucceededReopenWorkItem inserts one succeeded reducer work item for the
@@ -109,7 +110,7 @@ func resolveCrossRepoIntents(t *testing.T, ctx context.Context, db *sql.DB, scop
 	adapter := SQLDB{DB: db}
 	handler := crossrepo.CrossRepoRelationshipHandler{
 		EvidenceLoader: NewRelationshipStore(adapter),
-		IntentWriter:   NewSharedIntentAcceptanceWriter(adapter),
+		IntentWriter:   intentsstore.NewSharedIntentAcceptanceWriter(adapter),
 	}
 	count, err := handler.Resolve(ctx, scopeID, generationID)
 	if err != nil {
@@ -133,7 +134,7 @@ func ensureResolverSchema(t *testing.T, ctx context.Context, db *sql.DB) {
 	if err := NewRelationshipStore(adapter).EnsureSchema(ctx); err != nil {
 		t.Fatalf("RelationshipStore.EnsureSchema() error = %v", err)
 	}
-	if err := NewSharedIntentStore(adapter).EnsureSchema(ctx); err != nil {
+	if err := intentsstore.NewSharedIntentStore(adapter).EnsureSchema(ctx); err != nil {
 		t.Fatalf("SharedIntentStore.EnsureSchema() error = %v", err)
 	}
 }

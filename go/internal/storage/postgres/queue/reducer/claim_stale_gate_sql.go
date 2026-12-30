@@ -3,7 +3,9 @@
 
 package reducer
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // ReducerClaimStaleGateCTEs renders the read-only stale-generation fence
 // the reducer claim statement (and the batch funnel census) composes

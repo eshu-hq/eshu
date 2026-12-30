@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 func TestBootstrapSkipsAppliedMigrationsUnderReaderLockLive(t *testing.T) {
@@ -512,7 +513,7 @@ func TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive(t *testing.T) {
 	if full, _ := baselineReceiptCount(t, ctx, db, "go/internal/storage/postgres/migrations/558_kubernetes_live_object_ownership_current.sql"); full != 1 {
 		t.Fatalf("558 receipt lost in 597 drill: full=%d", full)
 	}
-	if err := NewStatusStore(SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
+	if err := statusstore.NewStatusStore(statusstore.SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
 		t.Fatalf("readiness after adoption: %v", err)
 	}
 }
@@ -603,7 +604,7 @@ func TestBootstrapAdoptsDeferredBaselineOnDeferred004Live(t *testing.T) {
 	if exists {
 		t.Fatal("promotion executed 001 DDL (sentinel index recreated); want ledger-only promotion")
 	}
-	if err := NewStatusStore(SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
+	if err := statusstore.NewStatusStore(statusstore.SQLQueryer{DB: db}).CheckStatusReadiness(ctx); err != nil {
 		t.Fatalf("readiness after promotion: %v", err)
 	}
 }

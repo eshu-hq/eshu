@@ -16,6 +16,7 @@ import (
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // Real-Postgres proofs for #7258: the service catalog correlation handler,
@@ -140,7 +141,7 @@ VALUES ($1, $2, 'repo-checkout', $3, $4, 0.9, 1, 'seed', 'inferred', '{}'::jsonb
 type serviceCatalogFenceHarness struct {
 	ctx         context.Context
 	db          *sql.DB
-	status      StatusStore
+	status      statusstore.StatusStore
 	correlation *serviceCatalogFenceNoopCorrelationWriter
 	handler     servicecatalog.ServiceCatalogCorrelationHandler
 }
@@ -163,7 +164,7 @@ func newServiceCatalogFenceHarness(t *testing.T, prefix string, unfenced bool) s
 	}
 	correlation := &serviceCatalogFenceNoopCorrelationWriter{}
 	return serviceCatalogFenceHarness{
-		ctx: ctx, db: db, status: NewStatusStore(SQLDB{DB: db}), correlation: correlation,
+		ctx: ctx, db: db, status: statusstore.NewStatusStore(SQLDB{DB: db}), correlation: correlation,
 		handler: servicecatalog.ServiceCatalogCorrelationHandler{
 			FactLoader: serviceCatalogFenceFactLoader{},
 			Writer:     correlation,

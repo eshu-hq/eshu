@@ -13,6 +13,8 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -53,8 +55,8 @@ func assetIndexBackfillDelay(rows int64) time.Duration {
 	return time.Duration(ns)
 }
 
-func assetIndexBackfillLimits() postgres.StableKeyFillLimits {
-	return postgres.StableKeyFillLimits{MaxReplayLag: 60 * time.Second, MinFreeDiskBytes: 0}
+func assetIndexBackfillLimits() supplyevidence.StableKeyFillLimits {
+	return supplyevidence.StableKeyFillLimits{MaxReplayLag: 60 * time.Second, MinFreeDiskBytes: 0}
 }
 
 func startAssetIndexBackfillIfEnabled(ctx context.Context, consumerAllowed bool, getenv func(string) string, database *sql.DB, instruments *telemetry.Instruments, logger *slog.Logger) func() {
@@ -77,8 +79,8 @@ func startAssetIndexBackfillIfEnabled(ctx context.Context, consumerAllowed bool,
 
 func newAssetIndexBackfillRunner(database *sql.DB, assetOwnedEvaluationEnabled bool, instruments *telemetry.Instruments, logger *slog.Logger) supplychainindex.BackfillRunner {
 	sqldb := postgres.SQLDB{DB: database}
-	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{DB: sqldb, MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker}
-	store := supplychainindex.NewStore(sqldb).WithInstruments(instruments).WithManifestReader(postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, Instruments: instruments})
+	ownerV2 := supplyevidence.SupplyChainImpactOwnerScopeFill{DB: sqldb, MarkerName: supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker}
+	store := supplychainindex.NewStore(sqldb).WithInstruments(instruments).WithManifestReader(supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, Instruments: instruments})
 	return supplychainindex.BackfillRunner{
 		Store: store, AssetOwnedEvaluationEnabled: assetOwnedEvaluationEnabled, Logger: logger,
 		ExtractVulnCatalogKeys: supplychaincore.ExtractVulnCatalogKeys,
@@ -92,7 +94,7 @@ func newAssetIndexBackfillRunner(database *sql.DB, assetOwnedEvaluationEnabled b
 
 func runSupplyChainImpactAssetIndexBackfill(ctx context.Context, database *sql.DB, assetOwnedEvaluationEnabled bool, instruments *telemetry.Instruments, logger *slog.Logger) error {
 	runner := newAssetIndexBackfillRunner(database, assetOwnedEvaluationEnabled, instruments, logger)
-	probe := postgres.StableKeyFillProbe{DB: postgres.SQLDB{DB: database}}
+	probe := supplyevidence.StableKeyFillProbe{DB: postgres.SQLDB{DB: database}}
 	for {
 		outcome, err := runAssetIndexBackfillLeaderPass(ctx, database, probe.Read, runner.RunStep, logger)
 		if ctx.Err() != nil {
@@ -119,7 +121,7 @@ func runSupplyChainImpactAssetIndexBackfill(ctx context.Context, database *sql.D
 	}
 }
 
-func runAssetIndexBackfillLeaderPass(ctx context.Context, database *sql.DB, probeFn func(context.Context) (postgres.StableKeyFillPauseState, error), stepFn func(context.Context) (supplychainindex.BackfillStepReport, error), logger *slog.Logger) (assetIndexBackfillOutcome, error) {
+func runAssetIndexBackfillLeaderPass(ctx context.Context, database *sql.DB, probeFn func(context.Context) (supplyevidence.StableKeyFillPauseState, error), stepFn func(context.Context) (supplychainindex.BackfillStepReport, error), logger *slog.Logger) (assetIndexBackfillOutcome, error) {
 	outcome := assetIndexBackfillRan
 	ran, err := withAdvisoryLeadership(ctx, database, supportsBackfillAdvisoryLockClass, assetIndexBackfillLockID, func(passCtx context.Context) error {
 		o, stepErr := runAssetIndexBackfillPass(passCtx, probeFn, stepFn, logger)
@@ -135,7 +137,7 @@ func runAssetIndexBackfillLeaderPass(ctx context.Context, database *sql.DB, prob
 	return outcome, nil
 }
 
-func runAssetIndexBackfillPass(ctx context.Context, probeFn func(context.Context) (postgres.StableKeyFillPauseState, error), stepFn func(context.Context) (supplychainindex.BackfillStepReport, error), logger *slog.Logger) (assetIndexBackfillOutcome, error) {
+func runAssetIndexBackfillPass(ctx context.Context, probeFn func(context.Context) (supplyevidence.StableKeyFillPauseState, error), stepFn func(context.Context) (supplychainindex.BackfillStepReport, error), logger *slog.Logger) (assetIndexBackfillOutcome, error) {
 	deadline := time.Now().Add(assetIndexBackfillPassBudget)
 	limits := assetIndexBackfillLimits()
 	for i := 0; i < assetIndexBackfillPassSteps && time.Now().Before(deadline); i++ {

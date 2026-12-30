@@ -13,6 +13,7 @@ import (
 
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // TestAcceptedGenerationPrefetchSingleQueryPerRound is the #7724 1A RED
@@ -154,7 +155,7 @@ func TestAcceptedGenerationPrefetchMatchesPerKeyLookup(t *testing.T) {
 		t.Fatalf("prefetch() error = %v", err)
 	}
 
-	store := NewSharedProjectionAcceptanceStore(database)
+	store := intentsstore.NewSharedProjectionAcceptanceStore(database)
 	probeKeys := []sharedintent.AcceptanceKey{
 		{ScopeID: "scope-a", AcceptanceUnitID: "unit-a", SourceRunID: "run-1"},
 		{ScopeID: "scope-b", AcceptanceUnitID: "unit-b", SourceRunID: "run-1"},

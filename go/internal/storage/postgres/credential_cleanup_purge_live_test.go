@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
 	"github.com/eshu-hq/eshu/go/internal/security/cipher/detect"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
@@ -33,7 +34,7 @@ type cleanupFixture struct {
 	ctx      context.Context
 	db       *sql.DB
 	w        time.Time
-	writer   ContentWriter
+	writer   contentstore.ContentWriter
 	scopeSeq int
 }
 
@@ -132,7 +133,7 @@ func (f *cleanupFixture) census(census map[string]string) map[string]int64 {
 
 func TestCredentialCleanupPurgeFromThePageLive(t *testing.T) {
 	proof := openReprojectProof(t)
-	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: NewContentWriter(SQLDB{DB: proof.db})}
+	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: contentstore.NewContentWriter(SQLDB{DB: proof.db})}
 	censusFence, purgeFence := credentialCleanupFences(t)
 	census := splitSections(t, censusFence, censusHeadPattern)
 	purge := splitSections(t, purgeFence, statementHeadPattern)
@@ -187,7 +188,7 @@ VALUES ('repository', 'requested', $1)`, f.w)
 	if before["npmrc.files_with_raw_finding"] != 1 {
 		t.Errorf("census before the purge: npmrc.files_with_raw_finding = %d, want 1 (the seed must be detector-visible)", before["npmrc.files_with_raw_finding"])
 	}
-	gauge := NewContentPolicyRawRowsStore(SQLDB{DB: f.db}, contentpolicy.DefaultContentStorePathPattern)
+	gauge := contentstore.NewContentPolicyRawRowsStore(SQLDB{DB: f.db}, contentpolicy.DefaultContentStorePathPattern)
 	if n, err := gauge.ContentPolicyRawRows(f.ctx); err != nil || n == 0 {
 		t.Fatalf("raw-rows gauge before = %d (%v), want raw rows", n, err)
 	}

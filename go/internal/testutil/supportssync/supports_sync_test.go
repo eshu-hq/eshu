@@ -13,9 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // The fakes below stand in for the database at the db.* seams the sync
@@ -150,7 +150,7 @@ func TestSyncSupportsFromFactsEmptySetStillDeletesTombstones(t *testing.T) {
 	queryer := &fakeSyncQueryer{}
 	beginner := &fakeSyncBeginner{tx: &fakeSyncTx{}}
 	syncSupportsFromFacts(t, context.Background(), queryer,
-		storagepostgres.SupplyChainImpactBeginner{Beginner: beginner})
+		supplywinners.SupplyChainImpactBeginner{Beginner: beginner})
 
 	if beginner.begins != 0 {
 		t.Fatalf("begins = %d, want 0 for an empty fact set", beginner.begins)
@@ -173,7 +173,7 @@ func TestSyncSupportsFromFactsChunksRowsAndDeletesTombstones(t *testing.T) {
 	tx := &fakeSyncTx{}
 	beginner := &fakeSyncBeginner{tx: tx}
 	syncSupportsFromFacts(t, context.Background(), queryer,
-		storagepostgres.SupplyChainImpactBeginner{Beginner: beginner})
+		supplywinners.SupplyChainImpactBeginner{Beginner: beginner})
 
 	if beginner.begins != 2 {
 		t.Fatalf("begins = %d, want 2 for %d facts at chunk %d", beginner.begins, len(queryer.facts), supportsSyncChunk)
@@ -195,7 +195,7 @@ func TestSyncSupportsChunkSetsWriterGUCAndCommitsEmptyChunk(t *testing.T) {
 	tx := &fakeSyncTx{}
 	beginner := &fakeSyncBeginner{tx: tx}
 	err := syncSupportsChunk(context.Background(),
-		storagepostgres.SupplyChainImpactBeginner{Beginner: beginner}, nil)
+		supplywinners.SupplyChainImpactBeginner{Beginner: beginner}, nil)
 	if err != nil {
 		t.Fatalf("syncSupportsChunk() error = %v", err)
 	}

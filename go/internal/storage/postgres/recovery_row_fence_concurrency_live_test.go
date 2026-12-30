@@ -27,8 +27,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgshared "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // Pinned copies of fence statements that moved to the retirement store
@@ -73,13 +75,13 @@ func TestRowFenceConcurrencyAllowsUnrelatedScopesAndFencesTargetLive(t *testing.
 			defer func() { _ = fenceTx.Rollback() }()
 
 			if form == "retirement" {
-				if _, err := scanSingleCount(ctx, SQLTx{Tx: fenceTx}, fenceLockWorkItemsQuery, []string{targetScope}); err != nil {
+				if _, err := pgshared.ScanSingleCount(ctx, SQLTx{Tx: fenceTx}, fenceLockWorkItemsQuery, []string{targetScope}); err != nil {
 					t.Fatalf("retirement row-lock fence pass 1: %v", err)
 				}
 				if err := lockstore.AcquireReducerWorkItemScopeFenceExclusiveLocks(ctx, SQLTx{Tx: fenceTx}, []string{targetScope}); err != nil {
 					t.Fatalf("retirement scope advisory lock: %v", err)
 				}
-				locked, err := scanSingleCount(ctx, SQLTx{Tx: fenceTx}, fenceLockWorkItemsQuery, []string{targetScope})
+				locked, err := pgshared.ScanSingleCount(ctx, SQLTx{Tx: fenceTx}, fenceLockWorkItemsQuery, []string{targetScope})
 				if err != nil {
 					t.Fatalf("retirement row-lock fence pass 2: %v", err)
 				}
@@ -305,14 +307,14 @@ func TestRowFenceExpiredProjectorHeartbeatRejectsAfterSupersedeLive(t *testing.T
 		locked:   locked,
 		release:  release,
 	}
-	fencer := NewRetirementFencer(SQLDB{DB: database}, fenceDB)
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, fenceDB)
 	fenceDone := make(chan error, 1)
 	go func() {
-		_, fenceErr := fencer.FenceRepository(ctx, FenceRequest{
-			Retirements: []FenceRetirement{
+		_, fenceErr := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+			Retirements: []retirementstore.FenceRetirement{
 				{RetirementID: "rr_hb01", RepoID: partition, ScopeID: scopeID},
 			},
-			ReasonCode:         RetirementReasonOperatorRetired,
+			ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 			ReasonHash:         "h",
 			ActorClass:         "operator",
 			IdempotencyKeyHash: "hb-key-1",
@@ -401,14 +403,14 @@ func TestRowFencePhantomReducerEnqueueRestartsAndConvergesLive(t *testing.T) {
 		beginAttempts: &beginAttempts,
 		onReducerMark: injectPhantom,
 	}
-	fencer := NewRetirementFencer(SQLDB{DB: database}, wrappedDB)
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, wrappedDB)
 	fencer.Options.Sleep = func(time.Duration) {}
 
-	result, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements: []FenceRetirement{
+	result, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements: []retirementstore.FenceRetirement{
 			{RetirementID: "rr_phantom01", RepoID: partition, ScopeID: scopeID},
 		},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "h",
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "phantom-key-1",
@@ -680,20 +682,20 @@ func TestRowFenceRetirementAdvisoryBlocksTargetEnqueueAllowsUnrelatedLive(t *tes
 	releaseFence := func() { releaseOnce.Do(func() { close(release) }) }
 	t.Cleanup(releaseFence)
 
-	fencer := NewRetirementFencer(SQLDB{DB: database}, &fenceAfterPass2PauseDB{
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, &fenceAfterPass2PauseDB{
 		beginner: claimFenceConn{Conn: fenceConn},
 		locked:   locked,
 		release:  release,
 	})
 	type fenceOutcome struct {
-		result FenceResult
+		result retirementstore.FenceResult
 		err    error
 	}
 	fenceDone := make(chan fenceOutcome, 1)
 	go func() {
-		res, fenceErr := fencer.FenceRepository(ctx, FenceRequest{
-			Retirements:        []FenceRetirement{{RetirementID: "rr_adv01", RepoID: partA, ScopeID: scopeA}},
-			ReasonCode:         RetirementReasonOperatorRetired,
+		res, fenceErr := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+			Retirements:        []retirementstore.FenceRetirement{{RetirementID: "rr_adv01", RepoID: partA, ScopeID: scopeA}},
+			ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 			ReasonHash:         "h",
 			ActorClass:         "operator",
 			IdempotencyKeyHash: "adv-ret-key-1",
@@ -976,12 +978,12 @@ func TestRowFenceRollingUpgradePhantomLiveLeaseCaughtByBothFencesLive(t *testing
 			onReducerMark:   injectLivePhantom,
 			onFirstRollback: expireLivePhantom,
 		}
-		fencer := NewRetirementFencer(SQLDB{DB: database}, wrappedDB)
+		fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, wrappedDB)
 		fencer.Options.Sleep = func(time.Duration) {}
 
-		result, err := fencer.FenceRepository(ctx, FenceRequest{
-			Retirements:        []FenceRetirement{{RetirementID: "rr_ru01", RepoID: partition, ScopeID: scopeID}},
-			ReasonCode:         RetirementReasonOperatorRetired,
+		result, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+			Retirements:        []retirementstore.FenceRetirement{{RetirementID: "rr_ru01", RepoID: partition, ScopeID: scopeID}},
+			ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 			ReasonHash:         "h",
 			ActorClass:         "operator",
 			IdempotencyKeyHash: "ru-ret-key-1",

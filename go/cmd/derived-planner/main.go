@@ -25,7 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	derivedplanner "github.com/eshu-hq/eshu/go/internal/workflow/planner"
@@ -166,7 +166,7 @@ func run(parent context.Context, args []string) error {
 		Logger:  logger,
 	}
 
-	statusReader := postgres.NewInstrumentedStatusStore(postgres.SQLQueryer{DB: sqlDB}, instruments)
+	statusReader := statusstore.NewInstrumentedStatusStore(statusstore.SQLQueryer{DB: sqlDB}, instruments)
 	application, err := app.NewHostedWithStatusServer(
 		"derived-planner",
 		service,

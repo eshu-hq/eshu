@@ -15,6 +15,7 @@ import (
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
@@ -338,8 +339,8 @@ func measureSupersedeScopeKeyWait(ctx context.Context, t *testing.T, sqlDB *sql.
 	t.Helper()
 	resetSupersedeCostGenerations(ctx, t, sqlDB)
 	database := SQLDB{DB: sqlDB}
-	queueG := NewReducerQueue(database, "owner-g", time.Minute)
-	queueH := NewReducerQueue(database, "owner-h", time.Minute)
+	queueG := reducerqueue.NewReducerQueue(database, "owner-g", time.Minute)
+	queueH := reducerqueue.NewReducerQueue(database, "owner-h", time.Minute)
 	enqueue := func(gen string) {
 		if _, err := queueG.Enqueue(ctx, []projectorruntime.ReducerIntent{{
 			ScopeID: supersedeProofScope, GenerationID: gen, Domain: eshusearch.DomainEshuSearchDocument,

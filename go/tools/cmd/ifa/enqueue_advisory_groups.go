@@ -22,6 +22,8 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // advisoryGroupListFlag collects repeated -group flags.
@@ -227,7 +229,7 @@ func admitFindingRowsInTx(ctx context.Context, tx supplychaincore.SupplyChainImp
 // resweep in flight (the reducer's own maintainer tick) writes nothing
 // and stamps nothing, so the verb waits it out on a bounded budget
 // instead of enqueueing against a watermark that never moved.
-func rebuildWinnersOnce(ctx context.Context, store postgres.SupplyChainImpactWinnersStore) (inserted, updated, deleted, unchanged int64, err error) {
+func rebuildWinnersOnce(ctx context.Context, store supplywinners.SupplyChainImpactWinnersStore) (inserted, updated, deleted, unchanged int64, err error) {
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		result, rebuildErr := store.ResweepWinners(ctx)
@@ -283,13 +285,13 @@ func runEnqueueAdvisoryGroupsCommand(ctx context.Context, args []string, stdout,
 	}
 	defer func() { _ = db.Close() }()
 
-	admitted, err := admitCassetteFindings(ctx, postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}, o)
+	admitted, err := admitCassetteFindings(ctx, supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}, o)
 	if err != nil {
 		return fmt.Errorf("ifa enqueue-advisory-groups: %w", err)
 	}
 	_, _ = fmt.Fprintf(stdout, "admitted %d finding fact(s) and their supports from cassette through the impact writer's seam\n", admitted)
 
-	store := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
+	store := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
 	inserted, updated, deleted, unchanged, err := rebuildWinnersOnce(ctx, store)
 	if err != nil {
 		return fmt.Errorf("ifa enqueue-advisory-groups: rebuild winners before enqueue: %w", err)
@@ -297,7 +299,7 @@ func runEnqueueAdvisoryGroupsCommand(ctx context.Context, args []string, stdout,
 	_, _ = fmt.Fprintf(stdout, "winners rebuild before enqueue: inserted=%d updated=%d deleted=%d unchanged=%d\n", inserted, updated, deleted, unchanged)
 
 	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "ifa-enqueue-advisory-groups", time.Minute)
-	enqueuer := postgres.NewAdvisoryGroupProjectionEnqueuer(queue)
+	enqueuer := supplyevidence.NewAdvisoryGroupProjectionEnqueuer(queue)
 	origin := reducercontract.Intent{
 		ScopeID:      o.scopeID,
 		GenerationID: o.generationID,

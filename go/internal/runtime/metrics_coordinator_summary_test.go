@@ -10,8 +10,8 @@ import (
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/snapshot"
 )
@@ -31,7 +31,7 @@ func coordinatorScrapeRow(t *testing.T, asOf time.Time) [][]any {
 		t.Fatal(err)
 	}
 	return [][]any{{
-		summary.ModelCoordinatorSnapshot, summary.SchemaVersion, postgres.CoordinatorSummarySourceSHA256(),
+		summary.ModelCoordinatorSnapshot, summary.SchemaVersion, statusstore.CoordinatorSummarySourceSHA256(),
 		asOf, asOf, float64(140), len(entries), payload,
 	}}
 }
@@ -68,8 +68,8 @@ func TestStatusMetricsServeTheStoredCoordinatorWithItsOwnMarker(t *testing.T) {
 		}
 		return &fake.Rows{}, true
 	}}
-	store := postgres.NewStatusStore(queryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
+	store := statusstore.NewStatusStore(queryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
 
 	// No row yet: no coordinator gauges, stale 1 and NaN age.
 	body := scrapeBody(t, store)

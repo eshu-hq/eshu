@@ -15,6 +15,5 @@
 // Helpers shared with the root package — collector-instance projection
 // derivation, reducer claim-readiness SQL, claim validation, and the
 // source-pacing latch and signal fragments — live in internal/pgshared so
-// neither package imports the other. The root package re-exports the store
-// under compatibility aliases until external callers move to this import.
+// neither package imports the other. Callers import this package directly.
 package control

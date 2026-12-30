@@ -25,16 +25,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/collectorcursor"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
 // cancelWhenEmptyControlStore delegates every claim lifecycle call to the real
-// postgres.WorkflowControlStore and cancels ClaimedService.Run once the queue
+// workflowcontrol.WorkflowControlStore and cancels ClaimedService.Run once the queue
 // drains so each conformance step terminates deterministically.
 type cancelWhenEmptyControlStore struct {
-	*postgres.WorkflowControlStore
+	*workflowcontrol.WorkflowControlStore
 	cancel context.CancelFunc
 	once   sync.Once
 }
@@ -148,7 +149,7 @@ func runLiveClaimedService(
 	var claimSeq atomic.Int64
 	svc := collector.ClaimedService{
 		ControlStore: &cancelWhenEmptyControlStore{
-			WorkflowControlStore: postgres.NewWorkflowControlStore(sqlDB),
+			WorkflowControlStore: workflowcontrol.NewWorkflowControlStore(sqlDB),
 			cancel:               cancel,
 		},
 		Source:              source,
@@ -415,7 +416,7 @@ func TestScopeCursorConformanceLive(t *testing.T) {
 		rbCommitter.Now = func() time.Time { return t0 }
 		rbSvc := collector.ClaimedService{
 			ControlStore: &cancelWhenEmptyControlStore{
-				WorkflowControlStore: postgres.NewWorkflowControlStore(sqlDBLocal),
+				WorkflowControlStore: workflowcontrol.NewWorkflowControlStore(sqlDBLocal),
 				cancel:               rbCancel,
 			},
 			Source:              rbSource,
@@ -642,7 +643,7 @@ INSERT INTO scope_generations (
 // WorkflowControlStore and cancels ClaimedService.Run on the next poll so
 // concurrent workers never steal each other's retryable items.
 type singleItemControlStore struct {
-	*postgres.WorkflowControlStore
+	*workflowcontrol.WorkflowControlStore
 	cancel  context.CancelFunc
 	mu      sync.Mutex
 	claimed bool
@@ -705,7 +706,7 @@ func runSingleItemLiveClaimedService(
 
 	svc := collector.ClaimedService{
 		ControlStore: &singleItemControlStore{
-			WorkflowControlStore: postgres.NewWorkflowControlStore(sqlDB),
+			WorkflowControlStore: workflowcontrol.NewWorkflowControlStore(sqlDB),
 			cancel:               cancel,
 		},
 		Source:              source,

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -143,7 +144,7 @@ func countAWSCloudRuntimeDriftFindingRows(
 		FROM fact_records
 		WHERE scope_id = $1 AND generation_id = $2 AND fact_kind = $3
 		ORDER BY fact_id ASC`,
-		scopeID, generationID, AWSCloudRuntimeDriftFindingFactKind,
+		scopeID, generationID, awsdrift.AWSCloudRuntimeDriftFindingFactKind,
 	)
 	if err != nil {
 		t.Fatalf("query aws cloud runtime drift findings: %v", err)

@@ -11,12 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestDeltaBasePackageManifestDependencyQueryDerivesEveryBranch pins the

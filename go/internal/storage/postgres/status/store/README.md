@@ -2,10 +2,9 @@
 
 Package `store` is the operator status read surface of the Postgres
 storage layer: `StatusStore`, `LiveActivityStore`, and
-`StatusSummaryReader`, plus every statement they issue. The parent
-`postgres` package keeps compatibility aliases for existing callers
-(`aliases_status_store.go`) and binds the leaf's exported SQL fragments
-for its live proofs (`aliases_status_store_test.go`).
+`StatusSummaryReader`, plus every statement they issue. Callers import
+this package directly; root `storage/postgres` keeps no compatibility
+aliases.
 
 ## Ownership boundary
 
@@ -51,7 +50,7 @@ proven by `layering_port_test.go`.
   fact-work-item CTE family, the active collector scopes CTE, the
   retention hash) live in `internal/pgshared`; fragments only the
   root live tests still compose are exported from this package and
-  bound in `aliases_status_store_test.go`, never copied.
+  imported directly by those tests, never copied.
 
 ## Telemetry
 

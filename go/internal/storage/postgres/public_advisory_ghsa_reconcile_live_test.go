@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -113,7 +115,7 @@ func TestPublicAdvisoryReconcileRefusesUnsupportedSourcesLive(t *testing.T) {
 		Scan(&class, &kinds); err != nil {
 		t.Fatalf("read osv registration: %v", err)
 	}
-	if class != "osv" || !authorizedImpactAllowedKinds(class, kinds) {
+	if class != "osv" || !supplyevidence.AuthorizedImpactAllowedKinds(class, kinds) {
 		t.Fatalf("osv registration class = %q, kinds = %s, want osv with kinds the reader allows", class, kinds)
 	}
 }
@@ -151,7 +153,7 @@ func TestPublicAdvisoryReconcileThroughStoreRefusesGHSAConfigLive(t *testing.T) 
 	if err := workflow.ValidateVulnerabilityIntelligenceCollectorConfiguration(string(configuration)); err != nil {
 		t.Fatalf("workflow validator rejects the fixture: %v", err)
 	}
-	store := NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})
+	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})
 	reconcileConfiguration := func(document string) error {
 		return store.ReconcilePublicAdvisoryRegistrations(ctx, workflow.PublicAdvisoryPolicyReconcile{
 			ExpectedRevision: 0, DesiredRevision: 1,

@@ -21,6 +21,7 @@ import (
 
 	secretcrypto "github.com/eshu-hq/eshu/go/internal/security/cipher"
 	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	identitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/identity"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -54,14 +55,14 @@ func TestOpenBootstrapCredentialPayloadDecryptFailureIsActionable(t *testing.T) 
 		t.Fatalf("NewKeyring() error = %v", err)
 	}
 
-	aad := pgstorage.BootstrapCredentialAAD(pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+	aad := identitystore.BootstrapCredentialAAD(identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID)
 	sealed, err := sealingKeyring.Seal([]byte(`{"username":"admin","password":"x","recovery_code":"y"}`), aad)
 	if err != nil {
 		t.Fatalf("Seal() error = %v", err)
 	}
 
 	database := &fakeAdminCredDB{sealed: sealed, keyID: "key-a", found: true}
-	store := pgstorage.NewIdentitySubjectStore(database)
+	store := identitystore.NewIdentitySubjectStore(database)
 
 	_, gotKeyID, err := openBootstrapCredentialPayload(context.Background(), store, wrongKeyring)
 	if err == nil {
@@ -84,7 +85,7 @@ func TestOpenBootstrapCredentialPayloadNotFoundIsActionable(t *testing.T) {
 		t.Fatalf("NewKeyring() error = %v", err)
 	}
 	database := &fakeAdminCredDB{found: false}
-	store := pgstorage.NewIdentitySubjectStore(database)
+	store := identitystore.NewIdentitySubjectStore(database)
 
 	_, _, err = openBootstrapCredentialPayload(context.Background(), store, keyring)
 	if err == nil {
@@ -164,8 +165,8 @@ VALUES ($1, $2, 'totp', 'active', 'sha256:totp-handle', NULL, $3, $3, NULL, NULL
 	if err != nil {
 		t.Fatalf("KeyringFromEnv() error = %v", err)
 	}
-	store := pgstorage.NewIdentitySubjectStore(pgstorage.SQLDB{DB: database})
-	aad := pgstorage.BootstrapCredentialAAD(pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+	store := identitystore.NewIdentitySubjectStore(pgstorage.SQLDB{DB: database})
+	aad := identitystore.BootstrapCredentialAAD(identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID)
 	sealed, err := keyring.Seal([]byte(`{"username":"admin","password":"initial-pw","recovery_code":"initial-rc"}`), aad)
 	if err != nil {
 		t.Fatalf("Seal() error = %v", err)
@@ -174,9 +175,9 @@ VALUES ($1, $2, 'totp', 'active', 'sha256:totp-handle', NULL, $3, $3, NULL, NULL
 	if keyID == "" {
 		t.Fatalf("EnvelopeKeyID() returned empty for a freshly sealed envelope: %q", sealed)
 	}
-	inserted, err := store.GenerateBootstrapCredential(ctx, pgstorage.BootstrapCredentialSeal{
-		TenantID:         pgstorage.BootstrapAdminTenantID,
-		WorkspaceID:      pgstorage.BootstrapAdminWorkspaceID,
+	inserted, err := store.GenerateBootstrapCredential(ctx, identitystore.BootstrapCredentialSeal{
+		TenantID:         identitystore.BootstrapAdminTenantID,
+		WorkspaceID:      identitystore.BootstrapAdminWorkspaceID,
 		SubjectIDHash:    subjectIDHash,
 		UsernameHash:     "sha256:admin-username",
 		SealedCredential: sealed,
@@ -235,9 +236,9 @@ VALUES ($1, $2, 'totp', 'active', 'sha256:totp-handle', NULL, $3, $3, NULL, NULL
 		t.Fatalf("newLocalIdentityFactorID() error = %v", err)
 	}
 	newRecoveryCodeHash := identityHash(newRecovery)
-	if err := store.ResetBootstrapCredential(ctx, pgstorage.ResetBootstrapCredentialInput{
-		TenantID:               pgstorage.BootstrapAdminTenantID,
-		WorkspaceID:            pgstorage.BootstrapAdminWorkspaceID,
+	if err := store.ResetBootstrapCredential(ctx, identitystore.ResetBootstrapCredentialInput{
+		TenantID:               identitystore.BootstrapAdminTenantID,
+		WorkspaceID:            identitystore.BootstrapAdminWorkspaceID,
 		SealedCredential:       newSealed,
 		KeyID:                  newKeyID,
 		PasswordHash:           newHash,
@@ -341,14 +342,14 @@ func seedIdentityFixture(
 	t *testing.T, ctx context.Context, database *sql.DB, userID, subjectIDHash, recoveryCode string, now time.Time,
 ) {
 	t.Helper()
-	store := pgstorage.NewIdentitySubjectStore(pgstorage.SQLDB{DB: database})
+	store := identitystore.NewIdentitySubjectStore(pgstorage.SQLDB{DB: database})
 	mfaFactorID, err := newLocalIdentityFactorID()
 	if err != nil {
 		t.Fatalf("newLocalIdentityFactorID() error = %v", err)
 	}
-	err = store.BootstrapLocalIdentity(ctx, pgstorage.LocalIdentityBootstrapRecord{
-		TenantID:               pgstorage.BootstrapAdminTenantID,
-		WorkspaceID:            pgstorage.BootstrapAdminWorkspaceID,
+	err = store.BootstrapLocalIdentity(ctx, identitystore.LocalIdentityBootstrapRecord{
+		TenantID:               identitystore.BootstrapAdminTenantID,
+		WorkspaceID:            identitystore.BootstrapAdminWorkspaceID,
 		UserID:                 userID,
 		SubjectIDHash:          subjectIDHash,
 		ProfileHandleHash:      "sha256:cli-round-trip-handle",

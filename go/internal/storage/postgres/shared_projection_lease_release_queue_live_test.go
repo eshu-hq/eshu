@@ -19,6 +19,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -79,7 +80,7 @@ func TestReleasePartitionLeaseQueuesBehindBlockedClaimAgainstPostgres(t *testing
 				t.Fatalf("acquire holder advisory lock: %v", err)
 			}
 
-			store := NewSharedIntentStore(SQLDB{DB: database})
+			store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 			claimDone := make(chan error, 1)
 			go func() {
 				claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute)
@@ -219,7 +220,7 @@ func proveReleaseCommitHonorsDeadline(t *testing.T, dsn string, wrap func(*sql.D
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	database, schemaName := openReleaseQueueProofDB(ctx, t, dsn, "")
-	store := NewSharedIntentStore(wrap(database))
+	store := intentsstore.NewSharedIntentStore(wrap(database))
 	claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute)
 	if err != nil || !claimed {
 		t.Fatalf("seed claim = (%t, %v), want (true, nil)", claimed, err)
@@ -401,7 +402,7 @@ func openReleaseQueueProofDB(ctx context.Context, t *testing.T, dsn, defaultIsol
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	database.SetMaxOpenConns(6)
-	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := database.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof tables: %v", err)
 	}
 	var gotName string

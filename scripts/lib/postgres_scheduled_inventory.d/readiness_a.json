@@ -94,14 +94,6 @@
       "TestFactRecordsStopWriteTriggersFailClosedAfterPartitionCutoverLive"
     ]
   },
-  "go/internal/storage/postgres/generation_retention_lease_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestGenerationRetentionPartitionLeaseContentionAndLossLive",
-      "TestGenerationRetentionStoreRealPruneBeforeAfterIOLive"
-    ]
-  },
   "go/internal/storage/postgres/generation_transitions_live_test.go": {
     "group": "readiness_a",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -148,21 +140,6 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestOwnedPackageTargetsDomainFamilyPruningLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_failure_evidence_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReducerQueueClaimCarriesFailureEvidenceLive",
-      "TestWinnersStaleWaitParksWakesAndDrainsLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go": {
-    "group": "readiness_a",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReducerQueueZeroRefreshIntentLive"
     ]
   },
   "go/internal/storage/postgres/relationship_backstop_live_test.go": {

@@ -13,6 +13,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -165,7 +166,7 @@ func TestScopedFallbackConvergesLive(t *testing.T) {
 
 	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 		Now: func() time.Time { return replaceSetLiveNow },
 	}
 	stamp := []string{"CVE-2026-9001"}

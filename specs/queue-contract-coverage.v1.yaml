@@ -54,9 +54,9 @@ rows:
     tag: ~
     reason: "Dropped full holder claimed after the snapshot, generation locked by a marker txn, and marker-vs-sweep races recheck under EvalPlanQual with guard/fence agreement across clocks (#7473, #7469); enrolled in the live-postgres-readiness runner"
     proving_tests:
-      - file: go/internal/storage/postgres/projector_queue_claim_full_guard_epq_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/claim_full_guard_epq_live_test.go
         tests: [TestProjectorClaimDropsFullHolderClaimedAfterSnapshot, TestProjectorClaimFullGuardAgreesWithFenceAcrossClocks]
-      - file: go/internal/storage/postgres/projector_queue_claim_marked_guard_epq_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/claim_marked_guard_epq_live_test.go
         tests: [TestProjectorClaimSweepSkipsGenerationLockedByMarkerTxn, TestProjectorClaimDropsHolderClaimedAfterSnapshot, TestProjectorClaimGuardAgreesWithFenceAcrossClocks, TestProjectorClaimMarkerSweepRace]
 
   - contract_ref: lease:wall-clock-expiry
@@ -143,7 +143,7 @@ rows:
     tag: ~
     reason: "Only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer; stamp-free, acknowledged, never-activated and refinalize dead letters fail the generation (#7978, rulings a9-130); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     proving_tests:
-      - file: go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
+      - file: go/internal/storage/postgres/queue/projector/dead_letter_live_test.go
         tests: [TestProjectorDeadLetterGuardCellsLive]
 
   - contract_ref: conflict:one-per-group-committed/pending

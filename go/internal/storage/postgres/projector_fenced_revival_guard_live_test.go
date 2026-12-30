@@ -42,7 +42,7 @@ import (
 //     write.
 //
 // fenceSupersedeGenerationsQuery and fenceMarkProjectorRowsQuery are bound in
-// aliases_retirement_store_test.go directly to retirement/store's shipped SQL.
+// root_retirement_store_sql_test.go directly to retirement/store's shipped SQL.
 
 func TestPostFenceRevivalGuardChainDerivedFromShippedSQL(t *testing.T) {
 	t.Parallel()

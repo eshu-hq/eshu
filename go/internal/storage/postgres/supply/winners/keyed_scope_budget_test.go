@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -211,7 +210,7 @@ func TestWinnersKeyedScopePairIdentsReadNoPayload(t *testing.T) {
 func TestWinnersKeyedExplainExportsRunTheTickPhase(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "supply_chain_impact_winners_keyed_explain_export_test.go"))
+	raw, err := os.ReadFile("keyed_explain_export_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +225,7 @@ func TestWinnersKeyedExplainExportsRunTheTickPhase(t *testing.T) {
 		}
 		body := string(raw[m[0]:end])
 		name := string(raw[m[2]:m[3]])
-		if !strings.Contains(body, "buildWinnersKeyedIdentsPhase(") {
+		if !strings.Contains(body, "BuildWinnersKeyedIdentsPhase(") {
 			t.Errorf("%s does not build identifiers through buildWinnersKeyedIdentsPhase", name)
 		}
 		if strings.Contains(body, "range winnersKeyedBuildIdentsStmts") {

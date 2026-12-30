@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -21,7 +22,7 @@ import (
 // the microsecond so a stored timestamptz compares equal.
 var deadLetterNow = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 
-func deadLetterStore(db *sql.DB) postgres.SupplyChainImpactFanOutStore {
+func deadLetterStore(db *sql.DB) supplyfanout.SupplyChainImpactFanOutStore {
 	store := fanOutLiveStore(db)
 	store.Now = func() time.Time { return deadLetterNow }
 	return store

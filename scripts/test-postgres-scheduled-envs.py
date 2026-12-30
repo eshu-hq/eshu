@@ -44,6 +44,20 @@ class PostgresScheduledEnvsTests(unittest.TestCase):
     def test_workflow_reexports_the_same_mapping(self) -> None:
         self.assertIs(WORKFLOW.GROUP_EXTRA_ENVS, ENVS.GROUP_EXTRA_ENVS)
 
+    def test_generation_readiness_and_claim_intents_groups_pin_expected_envs(self) -> None:
+        for group in (
+            "readiness_a_generation",
+            "readiness_b_generation",
+            "readiness_b_facts_impact",
+            "readiness_b_supply_winners",
+        ):
+            envs = dict(ENVS.GROUP_EXTRA_ENVS[group])
+            self.assertEqual(envs["ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE"], "'1'")
+            self.assertIn(f"eshu_{group}_scheduled", envs["ESHU_POSTGRES_DSN"])
+        claim_intents_envs = dict(ENVS.GROUP_EXTRA_ENVS["claim_intents"])
+        self.assertEqual(claim_intents_envs["ESHU_POSTGRES_DISPOSABLE"], "'1'")
+        self.assertIn("eshu_claim_intents_scheduled", claim_intents_envs["ESHU_POSTGRES_TEST_DSN"])
+
 
 if __name__ == "__main__":
     unittest.main()

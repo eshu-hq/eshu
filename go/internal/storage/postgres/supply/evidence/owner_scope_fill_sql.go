@@ -3,7 +3,9 @@
 
 package evidence
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // The owner_scope_id fill walks supply_chain_impact_finding_supports and fills
 // owner_scope_id on pre-Stage-1 rows in resumable steps (#11943 Stage 2A). It

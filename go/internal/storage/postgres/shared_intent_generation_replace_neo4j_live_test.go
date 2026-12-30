@@ -23,6 +23,7 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
 
 // The #12724 graph-truth proof on Neo4j. The real resolver writes through the
@@ -119,7 +120,7 @@ func openReplaceNeo4j(t *testing.T, ctx context.Context) replaceNeo4jExecutor {
 // intent of the reader's generation is completed.
 func drainReplaceLiveLane(t *testing.T, ctx context.Context, db *sql.DB, w replaceLiveWorld, exec replaceNeo4jExecutor, round string) {
 	t.Helper()
-	queue := NewReducerQueue(SQLDB{DB: db}, "lane-12724-"+round, time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: db}, "lane-12724-"+round, time.Minute)
 	runner := refinalizeResetLaneRunner(db, queue, edgewriter.NewEdgeWriter(exec, 0), "12724-"+round)
 	stop := startCausalFenceRunner(ctx, t, runner)
 	defer stop()

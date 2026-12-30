@@ -20,6 +20,8 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -77,7 +79,7 @@ WHERE schemaname = current_schema() AND tablename = 'supply_chain_impact_finding
 INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
 VALUES ($1, $2, NOW())
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`,
-		postgres.SupplyChainImpactSupportsBackfillMarker, postgres.SupplyChainImpactSupportsContractVersion); err != nil {
+		postgres.SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion); err != nil {
 		t.Fatalf("seed supports backfill marker: %v", err)
 	}
 
@@ -262,7 +264,7 @@ WHERE w.winner_scope_id NOT LIKE 'image://derived/%'
 	postFillGrants := append(append([]grantCase(nil), mixedGrants...), grantCase{scopes: []string{"vuln-intel://nvd/cve"}})
 
 	// Resweep winners on mixed/partial table and prove bidirectional EXCEPT ALL = 0/0 BEFORE fill.
-	winnersStore := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
+	winnersStore := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
 	if _, err := winnersStore.ResweepWinners(ctx); err != nil {
 		t.Fatalf("ResweepWinners (mixed/partial): %v", err)
 	}
@@ -273,7 +275,7 @@ WHERE w.winner_scope_id NOT LIKE 'image://derived/%'
 	// Measure isolated cold (post-CHECKPOINT FPI when permitted) and warm 500-row
 	// WAL bytes/row across all 21 finding_supports indexes using RunStep on the two
 	// bulk scopes before launching concurrent writers.
-	fill := postgres.SupplyChainImpactOwnerScopeFill{DB: postgres.SQLDB{DB: db}, ChunkSize: 500, VerifySliceSize: 200}
+	fill := evidence.SupplyChainImpactOwnerScopeFill{DB: postgres.SQLDB{DB: db}, ChunkSize: 500, VerifySliceSize: 200}
 	measureWALChunk := func(label string, doCheckpoint bool) (filled int64, walPerRow float64, cpOK bool) {
 		t.Helper()
 		if doCheckpoint {
@@ -315,7 +317,7 @@ WHERE w.winner_scope_id NOT LIKE 'image://derived/%'
 	concWG.Add(1)
 	go func() {
 		defer concWG.Done()
-		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		beginner := supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
 		for round := range 4 {
 			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 			if err != nil {

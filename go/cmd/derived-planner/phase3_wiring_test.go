@@ -13,7 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
 	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
@@ -201,5 +203,25 @@ func TestBuildDomainAdaptersPreservesWorkflowCoordinatorCaller(t *testing.T) {
 	}
 	if overlay.Caller != pgtfstate.TerraformBackendCallerWorkflowCoordinator {
 		t.Fatalf("overlay.Caller = %q, want %q", overlay.Caller, pgtfstate.TerraformBackendCallerWorkflowCoordinator)
+	}
+}
+
+func TestBuildVulnerabilityAndTerraformAdaptersWireLeafStores(t *testing.T) {
+	t.Parallel()
+
+	vp := &derivedvuln.Planner{}
+	buildVulnerabilityAdapters(nil, vp)
+	if _, ok := vp.SlotProgressAdvancer.(*workflowcontrol.WorkflowControlStore); !ok {
+		t.Fatalf("SlotProgressAdvancer = %T, want *workflowcontrol.WorkflowControlStore", vp.SlotProgressAdvancer)
+	}
+
+	tfp := &derivedtfstate.Planner{}
+	buildTerraformStateAdapters(nil, tfp, nil, nil)
+	checker, ok := tfp.GitReadiness.(pgtfstate.TerraformStateGitReadinessChecker)
+	if !ok {
+		t.Fatalf("GitReadiness = %T, want pgtfstate.TerraformStateGitReadinessChecker", tfp.GitReadiness)
+	}
+	if _, ok := checker.DB.(statusstore.SQLQueryer); !ok {
+		t.Fatalf("GitReadiness.DB = %T, want statusstore.SQLQueryer", checker.DB)
 	}
 }

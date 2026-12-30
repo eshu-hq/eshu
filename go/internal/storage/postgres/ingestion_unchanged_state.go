@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/collector"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -75,7 +76,7 @@ func (s IngestionStore) CommitClaimedUnchangedState(
 	switch {
 	case s.ClaimPlane == nil:
 		mutation.ObservedAt = s.now()
-		controlStore := NewWorkflowControlStore(tx)
+		controlStore := workflowcontrol.NewWorkflowControlStore(tx)
 		if err := controlStore.HeartbeatClaim(ctx, mutation); err != nil {
 			return fmt.Errorf("verify active workflow claim before unchanged state commit: %w", err)
 		}

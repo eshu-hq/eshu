@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -78,7 +79,7 @@ func TestClaimPartitionLeaseCountFenceAfterDomainLockAgainstPostgres(t *testing.
 				t.Fatalf("acquire holder advisory lock: %v", err)
 			}
 
-			store := NewSharedIntentStore(SQLDB{DB: database})
+			store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 			type claimResult struct {
 				claimed bool
 				err     error
@@ -134,7 +135,7 @@ func TestClaimPartitionLeaseCountFenceAfterDomainLockAgainstPostgres(t *testing.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		database, _ := openReleaseQueueProofDB(ctx, t, dsn, "")
-		store := NewSharedIntentStore(SQLDB{DB: database})
+		store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 		const domain = "count-fence-control-domain"
 
 		claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, "count-fence-owner-a", time.Minute)

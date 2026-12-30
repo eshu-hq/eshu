@@ -15,8 +15,8 @@ import (
 	"time"
 
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -98,7 +98,7 @@ func TestWriterKilledMidPassKeepsTheOldRowLive(t *testing.T) {
 
 	killed := newLiveWriter(database)
 	killed.Statement.Compute = func(ctx context.Context, q db.Queryer, asOf time.Time) ([]store.Entry, error) {
-		entries, err := postgres.ReadActiveWorkSummaryEntries(ctx, q, asOf)
+		entries, err := statusstore.ReadActiveWorkSummaryEntries(ctx, q, asOf)
 		if err != nil {
 			return nil, err
 		}
@@ -219,7 +219,7 @@ func TestWriterPassRunsReadCommittedLive(t *testing.T) {
 			}
 		}
 		_ = rows.Close()
-		return postgres.ReadActiveWorkSummaryEntries(ctx, q, asOf)
+		return statusstore.ReadActiveWorkSummaryEntries(ctx, q, asOf)
 	}
 	var defaultLevel string
 	if err := database.QueryRowContext(ctx, `SHOW default_transaction_isolation`).Scan(&defaultLevel); err != nil {
@@ -247,7 +247,7 @@ func TestSecondWriterSkipsWhileTheFirstHoldsTheLockLive(t *testing.T) {
 	first.Statement.Compute = func(ctx context.Context, q db.Queryer, asOf time.Time) ([]store.Entry, error) {
 		close(entered)
 		<-release
-		return postgres.ReadActiveWorkSummaryEntries(ctx, q, asOf)
+		return statusstore.ReadActiveWorkSummaryEntries(ctx, q, asOf)
 	}
 	done := make(chan statussummary.Pass, 1)
 	go func() { done <- first.RunOnce(ctx) }()
@@ -257,7 +257,7 @@ func TestSecondWriterSkipsWhileTheFirstHoldsTheLockLive(t *testing.T) {
 	second := newLiveWriter(database)
 	second.Statement.Compute = func(ctx context.Context, q db.Queryer, asOf time.Time) ([]store.Entry, error) {
 		secondRan = true
-		return postgres.ReadActiveWorkSummaryEntries(ctx, q, asOf)
+		return statusstore.ReadActiveWorkSummaryEntries(ctx, q, asOf)
 	}
 	if pass := second.RunOnce(ctx); pass.Outcome != statussummary.OutcomeSkippedLock || secondRan {
 		t.Fatalf("second writer = %+v (ran statement: %v), want skipped_lock without the statement", pass, secondRan)

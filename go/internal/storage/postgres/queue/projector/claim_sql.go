@@ -3,7 +3,9 @@
 
 package projector
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // claimProjectorWorkSweepSQL is the maintenance half of the projector claim
 // statement: the stale-lease reclaim and the stale-generation sweep. The pool

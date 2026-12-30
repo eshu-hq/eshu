@@ -5,9 +5,11 @@ package latencygate
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -70,5 +72,27 @@ func TestVacuumAnalyzeSeededTablesRunsExactlyOneStatement(t *testing.T) {
 	err := VacuumAnalyzeSeededTables(context.Background(), &recordingExecer{err: boom})
 	if !errors.Is(err, boom) {
 		t.Fatalf("error = %v, want it to wrap %v: a failed maintenance step must fail the seed", err, boom)
+	}
+}
+
+func TestSeedAndRebuildWinnersFailClosedOnClosedDB(t *testing.T) {
+	t.Parallel()
+
+	db, err := sql.Open("pgx", "postgres://127.0.0.1:1/test?sslmode=disable")
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close() error = %v", err)
+	}
+
+	err = SeedWinnersSupports(context.Background(), db, nil, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
+	if err == nil || !strings.Contains(err.Error(), "begin winners supports seed") || !strings.Contains(err.Error(), "sql: database is closed") {
+		t.Fatalf("SeedWinnersSupports(closed db) error = %v, want wrapped begin winners supports seed / sql: database is closed", err)
+	}
+
+	_, _, _, _, err = RebuildWinnersReadModel(context.Background(), db)
+	if err == nil || !strings.Contains(err.Error(), "rebuild supply chain impact winners") || !strings.Contains(err.Error(), "sql: database is closed") {
+		t.Fatalf("RebuildWinnersReadModel(closed db) error = %v, want wrapped rebuild supply chain impact winners / sql: database is closed", err)
 	}
 }

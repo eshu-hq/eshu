@@ -92,7 +92,7 @@ func resolveReplaceLive(t *testing.T, ctx context.Context, db *sql.DB, w replace
 	t.Helper()
 	handler := crossrepo.CrossRepoRelationshipHandler{
 		EvidenceLoader:  w.store,
-		IntentWriter:    NewSharedIntentAcceptanceWriter(SQLDB{DB: db}),
+		IntentWriter:    intents.NewSharedIntentAcceptanceWriter(SQLDB{DB: db}),
 		Persister:       w.store,
 		CorrelationWake: wake,
 	}

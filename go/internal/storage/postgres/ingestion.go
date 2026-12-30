@@ -20,6 +20,7 @@ import (
 	relationships "github.com/eshu-hq/eshu/go/internal/contract/relationship"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -211,7 +212,7 @@ func (s IngestionStore) commitScopeGeneration(
 		switch {
 		case s.ClaimPlane == nil:
 			mutation.ObservedAt = s.now()
-			controlStore := NewWorkflowControlStore(tx)
+			controlStore := workflowcontrol.NewWorkflowControlStore(tx)
 			if err := controlStore.HeartbeatClaim(ctx, mutation); err != nil {
 				return fmt.Errorf("verify active workflow claim before ingestion commit: %w", err)
 			}

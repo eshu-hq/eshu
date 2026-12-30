@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // TestRetirementSummaryCountsLive proves the index-status retirement block
@@ -23,17 +24,17 @@ import (
 func TestRetirementSummaryCountsLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "retire_summary",
 		"set ESHU_POSTGRES_DSN to run the retirement summary Postgres proof")
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 
-	for i, req := range []RetirementRequest{
+	for i, req := range []retirementstore.RetirementRequest{
 		{
 			RetirementID: "rr_sum01", RepoID: "PARTITION:sum-a",
-			ScopeID: "sum-scope-a", ReasonCode: RetirementReasonOperatorRetired,
+			ScopeID: "sum-scope-a", ReasonCode: retirementstore.RetirementReasonOperatorRetired,
 			ActorClass: "operator", IdempotencyKeyHash: "sum-key-a",
 		},
 		{
 			RetirementID: "rr_sum02", RepoID: "PARTITION:sum-b",
-			ScopeID: "sum-scope-b", ReasonCode: RetirementReasonOperatorRetired,
+			ScopeID: "sum-scope-b", ReasonCode: retirementstore.RetirementReasonOperatorRetired,
 			ActorClass: "operator", IdempotencyKeyHash: "sum-key-b",
 		},
 	} {
@@ -46,8 +47,8 @@ func TestRetirementSummaryCountsLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadRetirementSummary: %v", err)
 	}
-	if summary.CountsByState[RetirementStatePending] != 2 {
-		t.Fatalf("pending = %d, want 2: %+v", summary.CountsByState[RetirementStatePending], summary.CountsByState)
+	if summary.CountsByState[retirementstore.RetirementStatePending] != 2 {
+		t.Fatalf("pending = %d, want 2: %+v", summary.CountsByState[retirementstore.RetirementStatePending], summary.CountsByState)
 	}
 	if !summary.HasPending {
 		t.Fatal("HasPending = false, want true with two pending rows")
@@ -117,12 +118,12 @@ func TestRetirementFenceLive(t *testing.T) {
 	partition := "PARTITION:fence-live"
 	scopeIDs := seedFenceLiveScope(t, ctx, database, partition)
 
-	fencer := NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
-	result, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements: []FenceRetirement{
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
+	result, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements: []retirementstore.FenceRetirement{
 			{RetirementID: "rr_fencelive01", RepoID: partition, ScopeID: "fence-live-main"},
 		},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "h",
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "fence-live-key",
@@ -172,12 +173,12 @@ func TestRetirementFenceLive(t *testing.T) {
 		t.Fatalf("reindex rows = %d, want 0 after the fence", reindex)
 	}
 
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 	open, err := store.GetOpen(ctx, partition)
 	if err != nil {
 		t.Fatalf("GetOpen: %v", err)
 	}
-	if open == nil || open.State != RetirementStatePending || open.Phase != RetirementPhaseFenced {
+	if open == nil || open.State != retirementstore.RetirementStatePending || open.Phase != retirementstore.RetirementPhaseFenced {
 		t.Fatalf("open = %+v, want pending/fenced", open)
 	}
 
@@ -207,11 +208,11 @@ func TestRetirementFenceLive(t *testing.T) {
 	}
 
 	// A re-fence with the same idempotency key resumes the same row.
-	second, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements: []FenceRetirement{
+	second, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements: []retirementstore.FenceRetirement{
 			{RetirementID: "rr_fencelive02", RepoID: partition, ScopeID: "fence-live-main"},
 		},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "h",
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "fence-live-key",
@@ -243,7 +244,7 @@ func TestReadRepositoryFreshnessReadsTombstoneFirst(t *testing.T) {
 	if snapshot.Retirement == nil {
 		t.Fatal("snapshot.Retirement is nil, want the open tombstone row")
 	}
-	if snapshot.Retirement.State != RetirementStatePending {
+	if snapshot.Retirement.State != retirementstore.RetirementStatePending {
 		t.Fatalf("retirement state = %q, want pending", snapshot.Retirement.State)
 	}
 	if got := statuspkg.ComputeRepositoryFreshnessVerdict(snapshot, ""); got != statuspkg.RepositoryFreshnessRetiring {
@@ -296,12 +297,12 @@ func TestRetirementFence11081SupersedesExpiredClaimedRow(t *testing.T) {
 		t.Fatalf("seed expired claimed reducer row: %v", err)
 	}
 
-	fencer := NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
-	result, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements: []FenceRetirement{
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
+	result, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements: []retirementstore.FenceRetirement{
 			{RetirementID: "rr_fencelive11081", RepoID: partition, ScopeID: "fence-live-main"},
 		},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "h",
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "fence-11081-key",

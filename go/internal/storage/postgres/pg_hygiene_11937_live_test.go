@@ -15,6 +15,7 @@ import (
 	"time"
 
 	retentioncache "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/cache"
+	retentiongeneration "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
@@ -216,9 +217,9 @@ func TestGenerationRetentionRowCountCacheParityAndLatencyLive(t *testing.T) {
 	assertParity("partial_miss", gotPartial, wantAll)
 
 	// 4. Full PruneSupersededGenerations on 10 generations + trigger cleanup check.
-	store := NewGenerationRetentionStore(SQLDB{DB: database})
+	store := retentiongeneration.NewGenerationRetentionStore(SQLDB{DB: database})
 	store.Now = func() time.Time { return now }
-	policy := DefaultGenerationRetentionPolicy()
+	policy := retentiongeneration.DefaultGenerationRetentionPolicy()
 	policy.MinSupersededGenerations = 0
 	policy.MaxSupersededAge = time.Hour
 	policy.BatchGenerationLimit = 10

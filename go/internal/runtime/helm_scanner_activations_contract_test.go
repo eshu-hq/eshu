@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
+	"gopkg.in/yaml.v3"
 )
 
 // scannerActivationValues carries the reviewed eshu-side activation contract

@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // Real-Postgres proofs for the #4594 disaster-recovery rebuild.
@@ -222,7 +223,7 @@ func refinalizeResetAcceptedGeneration(
 ) (string, bool) {
 	t.Helper()
 
-	generation, ok, err := NewSharedProjectionAcceptanceStore(SQLDB{DB: db}).Lookup(ctx, scopeID, acceptanceUnitID, sourceRunID)
+	generation, ok, err := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: db}).Lookup(ctx, scopeID, acceptanceUnitID, sourceRunID)
 	if err != nil {
 		t.Fatalf("Lookup acceptance %s/%s/%s: %v", scopeID, acceptanceUnitID, sourceRunID, err)
 	}
@@ -261,7 +262,7 @@ func seedRefinalizeResetRepoDependencyIntent(
 ) {
 	t.Helper()
 
-	if err := NewSharedIntentStore(SQLDB{DB: db}).UpsertIntents(ctx, []sharedintent.Row{row}); err != nil {
+	if err := intentsstore.NewSharedIntentStore(SQLDB{DB: db}).UpsertIntents(ctx, []sharedintent.Row{row}); err != nil {
 		t.Fatalf("seed repo_dependency intent %s: %v", row.IntentID, err)
 	}
 }
@@ -330,7 +331,7 @@ func refinalizeResetLaneRunner(
 ) *dependency.RepoDependencyProjectionRunner {
 	const partitionCount = 1_000_000_000
 	partitionID := int(crc32.ChecksumIEEE([]byte(suffix)) % partitionCount)
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,

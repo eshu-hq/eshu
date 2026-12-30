@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -55,7 +55,7 @@ func NewSourcePacer(
 	if !ok {
 		return nil, errors.New("source pacer requires an exec-capable database handle for the shared latch")
 	}
-	store := postgres.NewWorkflowControlStore(execQueryer)
+	store := workflowcontrol.NewWorkflowControlStore(execQueryer)
 	store.Instruments = instruments
 	return &SourcePacer{writer: reducerAdmissionWriter{
 		sourceChecker: store,

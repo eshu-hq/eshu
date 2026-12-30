@@ -39,6 +39,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
@@ -390,7 +391,7 @@ func TestBuildReducerServiceWiresDefaultRuntimeAndQueue(t *testing.T) {
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
@@ -542,7 +543,7 @@ func TestBuildReducerServiceWiresSearchVectorBuildRunnerWhenLocalEmbedderEnabled
 		database,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database),
+		intentsstore.NewSharedIntentStore(database),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string {
@@ -602,7 +603,7 @@ func TestBuildReducerServiceWiresSharedEdgeGroupBatchOverrides(t *testing.T) {
 		database,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database),
+		intentsstore.NewSharedIntentStore(database),
 		stubCypherReader{},
 		stubCypherReader{},
 		getenv,
@@ -638,7 +639,7 @@ func TestBuildReducerServiceWiresRepoDependencyRetractStatementTiming(t *testing
 		database,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database),
+		intentsstore.NewSharedIntentStore(database),
 		stubCypherReader{},
 		stubCypherReader{},
 		getenv,
@@ -664,7 +665,7 @@ func TestBuildReducerServiceWiresPostgresWorkloadIdentityWriter(t *testing.T) {
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
@@ -708,7 +709,7 @@ func TestBuildReducerServiceWiresPostgresCloudAssetResolutionWriter(t *testing.T
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
@@ -755,7 +756,7 @@ func TestBuildReducerServiceWiresRetryConfigFromEnv(t *testing.T) {
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
+	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
 		switch name {
 		case reducerRetryDelayEnv:
 			return "2m"
@@ -1116,7 +1117,7 @@ func TestBuildReducerServiceMaxInFlightWrapsAllWriters(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		func(name string) string {
@@ -1153,7 +1154,7 @@ func TestBuildReducerServiceMaxInFlightWithGroupedWritesEnabled(t *testing.T) {
 		db,
 		stubGroupExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		func(name string) string {
@@ -1195,7 +1196,7 @@ func TestBuildReducerServiceWiresReducerClaimDomains(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		getenv,
@@ -1300,7 +1301,7 @@ func buildReducerService(
 	database db.ExecQueryer,
 	neo4jExec sourcecypher.Executor,
 	cypherExec contractwrite.Executor,
-	intentStore *postgres.SharedIntentStore,
+	intentStore *intentsstore.SharedIntentStore,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
 	getenv func(string) string,
@@ -1319,7 +1320,7 @@ func TestBuildReducerServiceLeavesProjectorDrainDisabledByDefault(t *testing.T) 
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
+	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
 		if name == "ESHU_GRAPH_BACKEND" {
 			return string(runtimecfg.GraphBackendNeo4j)
 		}

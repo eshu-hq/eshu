@@ -9,7 +9,7 @@ import (
 )
 
 // SupplyChainImpactWinnersSupportsGateReader reads the gate. Implemented by
-// postgres.SupplyChainImpactWinnersStore.
+// supplywinners.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersSupportsGateReader interface {
 	WinnersSupportsGate(ctx context.Context) (SupplyChainImpactWinnersSupportsGate, error)
 }

@@ -6,8 +6,8 @@
 // repositories (including derived go-reachability scopes), purges retired
 // repositories, stamps the intent barrier, captures graph retract keys,
 // and reads tombstone summaries and pages. It is a clean leaf of
-// storage/postgres with no upward or parent-package imports. The parent
-// package keeps compatibility aliases for existing callers and owns the
+// storage/postgres with no upward or parent-package imports. Callers
+// import this package directly; the parent package owns the
 // ingestion-side derived-scope gate that stays with the ingestion store.
 //
 // [RetirementStore] inserts and reads open tombstones and previews a

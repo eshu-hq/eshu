@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestMain runs the package's tests, then drops every bootstrap template the

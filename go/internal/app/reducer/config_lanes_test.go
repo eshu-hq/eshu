@@ -33,8 +33,8 @@ import (
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
@@ -1351,7 +1351,7 @@ func TestBuildReducerServiceWiresRetentionLeaseAndCooldown(t *testing.T) {
 	t.Parallel()
 
 	db := &fakeReducerTransactionalDB{}
-	intentStore := postgres.NewSharedIntentStore(db)
+	intentStore := intentsstore.NewSharedIntentStore(db)
 	service, err := buildReducerService(
 		context.Background(),
 		db,
@@ -1391,7 +1391,7 @@ func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	db := &fakeReducerBeginnerDB{}
-	intentStore := postgres.NewSharedIntentStore(db)
+	intentStore := intentsstore.NewSharedIntentStore(db)
 	service, err := buildReducerService(
 		context.Background(),
 		db,
@@ -1468,7 +1468,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 				db,
 				stubGraphExecutor{},
 				stubCypherExecutor{},
-				postgres.NewSharedIntentStore(db),
+				intentsstore.NewSharedIntentStore(db),
 				stubCypherReader{},
 				stubCypherReader{},
 				func(key string) string { return env[key] },
@@ -1491,7 +1491,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 			db,
 			stubGraphExecutor{},
 			stubCypherExecutor{},
-			postgres.NewSharedIntentStore(db),
+			intentsstore.NewSharedIntentStore(db),
 			stubCypherReader{},
 			stubCypherReader{},
 			obligationConsumerDisabledGetenv(func(key string) string {
@@ -1520,7 +1520,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 			db,
 			stubGraphExecutor{},
 			stubCypherExecutor{},
-			postgres.NewSharedIntentStore(db),
+			intentsstore.NewSharedIntentStore(db),
 			stubCypherReader{},
 			stubCypherReader{},
 			func(key string) string { return env[key] },
@@ -1552,7 +1552,7 @@ func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		func(key string) string { return env[key] },
@@ -1812,7 +1812,7 @@ func TestBuildReducerServiceRejectsInvalidMaintenanceOnlyConfigurations(t *testi
 				db,
 				stubGraphExecutor{},
 				stubCypherExecutor{},
-				postgres.NewSharedIntentStore(db),
+				intentsstore.NewSharedIntentStore(db),
 				stubCypherReader{},
 				stubCypherReader{},
 				obligationConsumerDisabledGetenv(func(key string) string { return tc.env[key] }),
@@ -1871,7 +1871,7 @@ func TestCanonicalWorkerLanesParseAndWireWithoutMaintenance(t *testing.T) {
 				db,
 				stubGraphExecutor{},
 				stubCypherExecutor{},
-				postgres.NewSharedIntentStore(db),
+				intentsstore.NewSharedIntentStore(db),
 				stubCypherReader{},
 				stubCypherReader{},
 				getenv,
@@ -1933,7 +1933,7 @@ func TestMaintenanceOnlyLaneWiresMaintenanceRunnersWithZeroWorkers(t *testing.T)
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		getenv,

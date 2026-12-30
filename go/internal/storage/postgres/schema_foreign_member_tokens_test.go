@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // foreignMemberTokensBodySHA256 pins the body of the shipped token function
@@ -45,13 +47,13 @@ func TestForeignMemberTokensFunctionIsTheFrozenV4(t *testing.T) {
 		t.Fatalf("token function DDL does not open with %q:\n%s", header, ddl)
 	}
 	// The Go lookup tokens (HolderMemberTokens) bucket by the same alphabet.
-	if want := "strpos('" + holderMemberTokenAlphabet + "', right(p_fact_id, 1))"; strings.Count(ddl, want) != 3 {
+	if want := "strpos('" + supplyfanout.HolderMemberTokenAlphabet + "', right(p_fact_id, 1))"; strings.Count(ddl, want) != 3 {
 		t.Fatalf("token function DDL must bucket with %q in each of its 3 branches", want)
 	}
 	// Arbiter ruling 10643m: every branch tokenizes a string only up to
 	// HolderMemberTokenMaxBytes bytes, so no stored value can make a GIN
 	// entry exceed its 2,712-byte limit and fail the finding insert.
-	limit := strconv.Itoa(HolderMemberTokenMaxBytes)
+	limit := strconv.Itoa(supplyfanout.HolderMemberTokenMaxBytes)
 	for _, guard := range []string{
 		"AND octet_length(e #>> '{}') <= " + limit + "\n",
 		"WHERE octet_length(k) <= " + limit + "\n",

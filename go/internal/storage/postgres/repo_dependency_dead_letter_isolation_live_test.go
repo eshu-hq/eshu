@@ -22,6 +22,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 func openRepoDependencyDeadLetterLiveDB(t *testing.T) (*sql.DB, context.Context) {
@@ -235,7 +236,7 @@ func TestRepoDependencyDeadLetterHealthyPartitionProbeOverheadAgainstPostgres(t 
 	now := time.Now().UTC()
 
 	intentID := "dl-healthy-" + suffix
-	if err := NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{{
+	if err := intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     "dep:" + repoID + "->target-0",
@@ -364,7 +365,7 @@ func TestRepoDependencyDeadLetterIsolationContentionAndRecoveryAgainstPostgres(t
 					},
 				})
 			}
-			if err := NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, rows); err != nil {
+			if err := intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, rows); err != nil {
 				t.Fatalf("seed repo_dependency intents: %v", err)
 			}
 
@@ -451,7 +452,7 @@ func deadLetterLiveRunner(
 	suffix string,
 	workers int,
 ) *dependency.RepoDependencyProjectionRunner {
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,

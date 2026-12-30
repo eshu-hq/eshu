@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -109,7 +110,7 @@ func StartRelationshipMaintenanceBackstop(
 	sqlDB := postgres.SQLDB{DB: database}
 	runner := &backstop.Runner{
 		Store:       postgres.NewRelationshipBackstopStore(sqlDB, nil, instruments),
-		LeaseStore:  postgres.NewSharedIntentStore(sqlDB),
+		LeaseStore:  intentsstore.NewSharedIntentStore(sqlDB),
 		Config:      cfg,
 		Instruments: instruments,
 		Logger:      logger,

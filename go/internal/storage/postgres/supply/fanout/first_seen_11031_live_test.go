@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // Failing-first proof for eshu-hq/eshu#11031 criterion 6 (arbiter fork
@@ -71,7 +72,7 @@ func firstSeenLiveNextToken() int64 { return firstSeenLiveTokens.Add(1) }
 
 func firstSeenLiveWriter(db *sql.DB, now time.Time) supplychaincore.PostgresSupplyChainImpactWriter {
 	return supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 		Now: func() time.Time { return now },
 	}
 }
@@ -394,7 +395,7 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 		}
 		shortKey := "supply_chain_impact:CVE-2026-12883:CVE-2026-12883:pypi://pypi.org/simple/short:pkg:pypi/short:::==1.0.0:affected_exact:repository:r_12883:"
 
-		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		beginner := supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
 		claimOnce := func(now time.Time) map[string]supplychaincore.FirstSeenStamp {
 			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 			if err != nil {
@@ -453,7 +454,7 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 	// earliest alias stamp atomically on first canonical claim, and an
 	// already-stamped canonical key keeps its stored stamp.
 	t.Run("alias_to_cve_fallback_inheritance_13212", func(t *testing.T) {
-		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		beginner := supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
 		claim := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) map[string]supplychaincore.FirstSeenStamp {
 			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 			if err != nil {
@@ -635,7 +636,7 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 	// deadlock or diverge (always one durable canonical row and universal
 	// claimant convergence under READ COMMITTED MVCC).
 	t.Run("concurrent_fallback_claimants_converge_13212", func(t *testing.T) {
-		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		beginner := supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
 		claimTx := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) (map[string]supplychaincore.FirstSeenStamp, error) {
 			tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 			if err != nil {
@@ -773,7 +774,7 @@ func TestSupplyChainImpactFirstSeenStamp11031Live(t *testing.T) {
 			batchSize       = 500
 			aliasesPerBatch = 2
 		)
-		beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+		beginner := supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
 		runClaim := func(now time.Time, claims []supplychaincore.SupplyChainImpactFirstSeenClaim) (map[string]supplychaincore.FirstSeenStamp, time.Duration) {
 			started := time.Now()
 			tx, err := beginner.BeginSupplyChainImpactTx(ctx)

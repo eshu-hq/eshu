@@ -19,6 +19,9 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -118,10 +121,10 @@ func newImpactHandler(
 	database *sql.DB,
 	instruments *telemetry.Instruments,
 	backfillEnabled, assetOwned, cutover bool,
-) (supplychaincore.SupplyChainImpactHandler, supplychainindex.Store, postgres.SupplyChainImpactFanOutStore) {
+) (supplychaincore.SupplyChainImpactHandler, supplychainindex.Store, supplyfanout.SupplyChainImpactFanOutStore) {
 	sqldb := postgres.SQLDB{DB: database}
 	factStore := postgres.NewFactStore(sqldb)
-	fanOut := postgres.SupplyChainImpactFanOutStore{
+	fanOut := supplyfanout.SupplyChainImpactFanOutStore{
 		DB:          sqldb,
 		Beginner:    sqldb,
 		LeaseOwner:  "stage2b1-test",
@@ -131,7 +134,7 @@ func newImpactHandler(
 		WithInstruments(instruments).
 		WithManifestReader(fanOut)
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:          postgres.SupplyChainImpactBeginner{Beginner: sqldb, Instruments: instruments},
+		DB:          supplywinners.SupplyChainImpactBeginner{Beginner: sqldb, Instruments: instruments},
 		Instruments: instruments,
 	}
 	handler := supplychaincore.SupplyChainImpactHandler{
@@ -139,9 +142,9 @@ func newImpactHandler(
 		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
 		RequireAuthorizedEvidenceLoader: true,
 		Writer:                          writer,
-		FencingTokenIssuer:              postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},
+		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},
 		FanOut:                          fanOut,
-		AssetDirtyTriggers:              postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(instruments),
+		AssetDirtyTriggers:              supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(instruments),
 		CatalogAssetIndex:               idxStore,
 		AssetIndexBackfillEnabled:       backfillEnabled,
 		AssetOwnedEvaluationEnabled:     assetOwned,
@@ -157,13 +160,13 @@ func newImpactHandler(
 func runStage2B1BackfillAndDrain(tb testing.TB, ctx context.Context, database *sql.DB, idxStore supplychainindex.Store, chunkSize int) {
 	tb.Helper()
 	sqldb := postgres.SQLDB{DB: database}
-	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
+	ownerV2 := supplyevidence.SupplyChainImpactOwnerScopeFill{
 		DB:         sqldb,
-		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
+		MarkerName: supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker,
 	}
-	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
-	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "stage2b1-backfill-drain"}
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	triggerStore := supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "stage2b1-backfill-drain"}
+	consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:                       triggerStore,
 		Reopener:                    fanOut,
 		BatchSize:                   50,
@@ -263,7 +266,7 @@ func runImpactIntent(tb testing.TB, ctx context.Context, db *sql.DB, h supplycha
 
 func rebuildWinners(tb testing.TB, ctx context.Context, database *sql.DB) {
 	tb.Helper()
-	store := postgres.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: database}}
+	store := supplywinners.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: database}}
 	if _, err := store.ResweepWinners(ctx); err != nil {
 		tb.Fatalf("ResweepWinners() error = %v", err)
 	}

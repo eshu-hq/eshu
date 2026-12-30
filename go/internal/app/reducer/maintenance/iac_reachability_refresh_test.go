@@ -19,7 +19,7 @@ import (
 	"time"
 
 	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 func TestLoadIaCReachabilityRefreshConfig(t *testing.T) {
@@ -59,8 +59,8 @@ func TestLoadIaCReachabilityRefreshConfig(t *testing.T) {
 func healthyIaCGate(maxConcurrent int) *maintgate.Gate {
 	return maintgate.New(maintgate.Config{
 		MaxConcurrent: maxConcurrent,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		},
 	})
 }
@@ -107,8 +107,8 @@ func TestIaCReachabilityRefreshPassSkipsWhenGatePaused(t *testing.T) {
 
 	pausedGate := maintgate.New(maintgate.Config{
 		MaxConcurrent: 1,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{IndexBuilding: true}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{IndexBuilding: true}, nil
 		},
 	})
 	var calls atomic.Int32

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -74,31 +75,31 @@ func seedDerivedLiveRepository(t *testing.T, ctx context.Context, database *sql.
 }
 
 // retireDerivedLive runs the operator trigger's store sequence: mark, fence, purge.
-func retireDerivedLive(t *testing.T, ctx context.Context, database *sql.DB, repoID, gitScopeID, retirementID string) (FenceResult, PurgeResult) {
+func retireDerivedLive(t *testing.T, ctx context.Context, database *sql.DB, repoID, gitScopeID, retirementID string) (retirementstore.FenceResult, retirementstore.PurgeResult) {
 	t.Helper()
 	handle := SQLDB{DB: database}
-	if _, err := NewRetirementStore(handle).InsertPending(ctx, RetirementRequest{
+	if _, err := retirementstore.NewRetirementStore(handle).InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: retirementID, RepoID: repoID, ScopeID: gitScopeID,
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "key-" + retirementID,
 	}); err != nil {
 		t.Fatalf("InsertPending %s: %v", repoID, err)
 	}
-	fenced, err := NewRetirementFencer(handle, handle).FenceRepository(ctx, derivedLiveFenceRequest(repoID, gitScopeID, retirementID))
+	fenced, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx, derivedLiveFenceRequest(repoID, gitScopeID, retirementID))
 	if err != nil {
 		t.Fatalf("FenceRepository %s: %v", repoID, err)
 	}
-	purged, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repoID}})
+	purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repoID}})
 	if err != nil {
 		t.Fatalf("PurgeRetired %s: %v", repoID, err)
 	}
 	return fenced, purged
 }
 
-func derivedLiveFenceRequest(repoID, gitScopeID, retirementID string) FenceRequest {
-	return FenceRequest{
-		Retirements:        []FenceRetirement{{RetirementID: retirementID, RepoID: repoID, ScopeID: gitScopeID}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+func derivedLiveFenceRequest(repoID, gitScopeID, retirementID string) retirementstore.FenceRequest {
+	return retirementstore.FenceRequest{
+		Retirements:        []retirementstore.FenceRetirement{{RetirementID: retirementID, RepoID: repoID, ScopeID: gitScopeID}},
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "key-" + retirementID,
 	}
@@ -149,7 +150,7 @@ func TestRetirementRetiresDerivedScopeLive(t *testing.T) {
 	plainScope := seedDerivedLiveRepository(t, ctx, database, plain, false)
 	longerScope := seedDerivedLiveRepository(t, ctx, database, longer, true)
 
-	preview, err := NewRetirementStore(SQLDB{DB: database}).Preview(ctx, retired, []string{retiredScope})
+	preview, err := retirementstore.NewRetirementStore(SQLDB{DB: database}).Preview(ctx, retired, []string{retiredScope})
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}
@@ -171,7 +172,7 @@ func TestRetirementRetiresDerivedScopeLive(t *testing.T) {
 		t.Fatalf("derived residue = %d scopes, %d generations, %d facts, want none", scopes, generations, factRows)
 	}
 	state, ledger := derivedLiveLedger(t, ctx, database, "rr_derived_a")
-	if state != RetirementStateComplete {
+	if state != retirementstore.RetirementStateComplete {
 		t.Fatalf("tombstone state = %q, want complete", state)
 	}
 	if ledger["ingestion_scopes"] != preview.Scopes ||
@@ -196,7 +197,7 @@ func TestRetirementRetiresDerivedScopeLive(t *testing.T) {
 
 	// A second purge of the completed tombstone is the crash-restart no-op.
 	handle := SQLDB{DB: database}
-	again, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{retired}})
+	again, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{retired}})
 	if err != nil {
 		t.Fatalf("second PurgeRetired: %v", err)
 	}
@@ -209,7 +210,7 @@ func TestRetirementRetiresDerivedScopeLive(t *testing.T) {
 	}
 
 	// A repository with no derived scope retires exactly as it did before.
-	plainPreview, err := NewRetirementStore(handle).Preview(ctx, plain, []string{plainScope})
+	plainPreview, err := retirementstore.NewRetirementStore(handle).Preview(ctx, plain, []string{plainScope})
 	if err != nil {
 		t.Fatalf("Preview plain: %v", err)
 	}
@@ -318,7 +319,7 @@ func TestRetirementCaptureIncludesDerivedScopeLive(t *testing.T) {
 		WHERE scope_id = $1 AND fact_kind = 'repository'`, gitScope); err != nil {
 		t.Fatalf("seed root: %v", err)
 	}
-	keys, err := CaptureGraphRetractKeys(ctx, SQLDB{DB: database}, repo)
+	keys, err := retirementstore.CaptureGraphRetractKeys(ctx, SQLDB{DB: database}, repo)
 	if err != nil {
 		t.Fatalf("CaptureGraphRetractKeys: %v", err)
 	}
@@ -357,8 +358,8 @@ func scanUnderLockBudgets(
 	ctx context.Context,
 	tx db.Transaction,
 	scopeIDs []string,
-) (map[string]FenceRepoBudget, int64, int64, error) {
-	budgets := make(map[string]FenceRepoBudget)
+) (map[string]retirementstore.FenceRepoBudget, int64, int64, error) {
+	budgets := make(map[string]retirementstore.FenceRepoBudget)
 	var generations, reducerRows int64
 	for _, query := range []struct {
 		text    string

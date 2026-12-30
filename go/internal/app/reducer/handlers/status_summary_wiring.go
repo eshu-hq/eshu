@@ -18,8 +18,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -159,7 +159,7 @@ func statusSummaryWriterFor(
 	if err != nil {
 		return nil, err
 	}
-	var coordinatorClient postgres.CoordinatorStatusClient
+	var coordinatorClient statusstore.CoordinatorStatusClient
 	if claimPlaneClient != nil {
 		coordinatorClient = claimPlaneClient
 	}
@@ -167,8 +167,8 @@ func statusSummaryWriterFor(
 		DB: beginner,
 		Statement: statussummary.Statement{
 			ModelKey:     snapshots.ModelActiveWorkSummary,
-			SourceSHA256: postgres.ActiveWorkSummarySourceSHA256(),
-			Compute:      postgres.ReadActiveWorkSummaryEntries,
+			SourceSHA256: statusstore.ActiveWorkSummarySourceSHA256(),
+			Compute:      statusstore.ReadActiveWorkSummaryEntries,
 		},
 		// The Terraform-state admin evidence is a second row in the same pass
 		// (#7009): its own digest, as_of guard and compute time.
@@ -182,9 +182,9 @@ func statusSummaryWriterFor(
 			// The workflow coordinator snapshot is the third row of the pass
 			// (#8828), last so its cost never delays the others.
 			ModelKey:     snapshots.ModelCoordinatorSnapshot,
-			SourceSHA256: postgres.CoordinatorSummarySourceSHA256(),
+			SourceSHA256: statusstore.CoordinatorSummarySourceSHA256(),
 			Compute: func(ctx context.Context, queryer db.Queryer, asOf time.Time) ([]snapshots.Entry, error) {
-				return postgres.ReadCoordinatorSummaryEntriesWithClient(ctx, queryer, coordinatorClient, asOf, sourceBackpressure)
+				return statusstore.ReadCoordinatorSummaryEntriesWithClient(ctx, queryer, coordinatorClient, asOf, sourceBackpressure)
 			},
 		}},
 		Interval:    cfg.Interval,

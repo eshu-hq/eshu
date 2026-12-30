@@ -24,6 +24,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 type liveBlockingPruner struct {
@@ -51,7 +52,7 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 	defer cancel()
 	require.NoError(t, db.PingContext(ctx))
 
-	_, err = db.ExecContext(ctx, postgres.SharedIntentSchemaSQL())
+	_, err = db.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL())
 	require.NoError(t, err)
 
 	cleanLease := func() {
@@ -65,7 +66,7 @@ func TestGenerationRetentionRunnerPartitionLeaseLivePostgres(t *testing.T) {
 	cleanLease()
 	t.Cleanup(cleanLease)
 
-	leaseStore := postgres.NewSharedIntentStore(postgres.SQLDB{DB: db})
+	leaseStore := intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: db})
 
 	entered := make(chan struct{})
 	proceed := make(chan struct{})

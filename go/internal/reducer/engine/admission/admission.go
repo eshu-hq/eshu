@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
@@ -235,7 +236,7 @@ func reducerIntentWriterWithGlobalGate(
 		if !ok {
 			return nil, errors.New("source backpressure requires an exec-capable database handle for the shared latch")
 		}
-		store := postgres.NewWorkflowControlStore(execQueryer)
+		store := workflowcontrol.NewWorkflowControlStore(execQueryer)
 		store.Instruments = instruments
 		writer.sourceChecker = store
 	}

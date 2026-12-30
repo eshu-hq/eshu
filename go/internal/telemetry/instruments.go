@@ -2695,7 +2695,7 @@ type Instruments struct {
 	// live-activity Postgres query backing GET /api/v0/status/operations
 	// (#5137: the live operations board's in-flight work-item read model).
 	//
-	// Owned by postgres.LiveActivityStore. Nil-tolerant so the store stays
+	// Owned by statusstore.LiveActivityStore. Nil-tolerant so the store stays
 	// operable when telemetry is not wired.
 	LiveActivityQueryErrors metric.Int64Counter
 
@@ -2725,7 +2725,7 @@ type Instruments struct {
 	RepositoryCatalogLoadBytes metric.Int64Histogram
 	// LiveActivityQueryDuration measures the bounded live-activity Postgres
 	// query duration in seconds for GET /api/v0/status/operations (#5137).
-	// Owned by postgres.LiveActivityStore; nil-tolerant.
+	// Owned by statusstore.LiveActivityStore; nil-tolerant.
 	LiveActivityQueryDuration metric.Float64Histogram
 	// RepositoryFreshnessQueryDuration measures the bounded
 	// repository-freshness Postgres composite read duration in seconds for

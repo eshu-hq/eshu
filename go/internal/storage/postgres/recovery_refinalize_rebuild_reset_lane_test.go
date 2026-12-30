@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // Lane-level proofs for #7673: a refinalize must clear the acceptance rows
@@ -145,7 +146,7 @@ func TestRefinalizeRetiredGenerationLaneWritesNoEdgesForBypassRun(t *testing.T) 
 	// Phase C: the re-projection re-advances acceptance to G2 and the lane
 	// drains again.
 	intentC := "lane-7673-c-" + suffix
-	if err := NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{
+	if err := intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{
 		dependsOn(intentC, nextGeneration),
 	}); err != nil {
 		t.Fatalf("commit G2 intent with acceptance: %v", err)
@@ -246,7 +247,7 @@ func TestRefinalizeClearsResolverAcceptanceSoLaneLosesAuthority(t *testing.T) {
 
 	lookup := refinalizeResetGatedAcceptedGen(database)
 	readRows := func() []sharedintent.Row {
-		rows, err := NewSharedIntentStore(SQLDB{DB: database}).ListAcceptanceUnitDomainIntents(
+		rows, err := intentsstore.NewSharedIntentStore(SQLDB{DB: database}).ListAcceptanceUnitDomainIntents(
 			ctx, repoID, reducercontract.DomainRepoDependency, 100)
 		if err != nil {
 			t.Fatalf("list acceptance unit intents: %v", err)

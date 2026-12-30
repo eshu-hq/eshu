@@ -16,6 +16,11 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
+type containerImageIdentityRetryableFailure struct{}
+
+func (containerImageIdentityRetryableFailure) Error() string   { return "synthetic retryable failure" }
+func (containerImageIdentityRetryableFailure) Retryable() bool { return true }
+
 func TestContainerImageIdentityFailureStatusAuthorizationLive(t *testing.T) {
 	db := openContainerImageIdentityAckDMLProofDB(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)

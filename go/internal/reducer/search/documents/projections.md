@@ -358,7 +358,7 @@ gating on the serial path;
 and `TestSearchVectorBuildRunnerBatchPathDoesNotPublishReadyWithPendingScopes`
 (`searchvector/search_vector_build_runner_batch_test.go`) prove the same gating on the
 production batch fast path. `TestSearchVectorReadyWatermarkIsIdentityScopedLive`
-(`go/internal/storage/postgres/eshu_search_vector_build_ready_test.go`, gated
+(`go/internal/storage/postgres/search/vector_build_ready_sql_test.go`, gated
 on `ESHU_SEARCH_VECTOR_READY_LIVE=1` + `ESHU_POSTGRES_DSN`) proves the
 identity-keyed watermark against a live Postgres: a publish for identity A
 does not create a row satisfying identity B. `TestApplySearchVectorFreshness*`

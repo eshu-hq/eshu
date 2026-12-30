@@ -13,6 +13,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -81,7 +82,7 @@ func TestSupplyChainImpactSupportsFactWriteStopAsRuntimeWriterLive(t *testing.T)
 			t.Fatalf("PgError code=%q constraint=%q, want 55000 and fact_records_reject_supply_chain_impact_finding (42501 would be a missing grant, not the stop)", pgErr.Code, pgErr.ConstraintName)
 		}
 
-		tx, err := (postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: worker}}).BeginSupplyChainImpactTx(ctx)
+		tx, err := (supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: worker}}).BeginSupplyChainImpactTx(ctx)
 		if err != nil {
 			t.Fatalf("begin the impact transaction as the runtime-writer: %v", err)
 		}
@@ -143,7 +144,7 @@ func TestSupplyChainImpactWriterPathLeavesFindingsInSupportsAsRuntimeWriterLive(
 		StaticNonAdvisoryEvidenceFactIDs: []string{factID},
 		ProtectedCompleteSet:             true,
 	}
-	writer := supplychaincore.PostgresSupplyChainImpactWriter{DB: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: worker}}}
+	writer := supplychaincore.PostgresSupplyChainImpactWriter{DB: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: worker}}}
 	if _, err := writer.WriteSupplyChainImpactFindings(ctx, write); err != nil {
 		t.Fatalf("WriteSupplyChainImpactFindings() as the runtime-writer error = %v, want nil", err)
 	}

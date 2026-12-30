@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // TestPartitionLeaseBatchSimpleProtocolFailsClosedAgainstPostgres proves the
@@ -28,7 +29,7 @@ func TestPartitionLeaseBatchSimpleProtocolFailsClosedAgainstPostgres(t *testing.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	proof := openLeaseBatchProofDBMode(ctx, t, dsn, "simple_protocol")
-	store := NewSharedIntentStore(SQLDB{DB: proof.pool})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: proof.pool})
 	const domain = "lease-batch-simple-proof-domain"
 	const owner = "lease-batch-simple-proof-owner"
 	dials := proof.dials.Load()

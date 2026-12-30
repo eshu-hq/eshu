@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -111,11 +112,11 @@ type tokenStatement func(i int, r supplychaincore.HolderKeyRange) (string, []any
 // shipped constants with HolderMemberTokens, exactly as the store binds them.
 func shippedTokenStatement(ids []string, n int) tokenStatement {
 	return func(i int, r supplychaincore.HolderKeyRange) (string, []any) {
-		tokens := postgres.HolderMemberTokens(ids, i, n)
+		tokens := supplyfanout.HolderMemberTokens(ids, i, n)
 		if r.Upper == "" {
-			return postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, []any{ids, tokenOwn, tokens}
+			return supplyfanout.FindSupplyChainImpactHolderOpenKeyRangeQuery, []any{ids, tokenOwn, tokens}
 		}
-		return postgres.FindSupplyChainImpactHolderKeyRangeQuery, []any{tokens, tokenOwn}
+		return supplyfanout.FindSupplyChainImpactHolderKeyRangeQuery, []any{tokens, tokenOwn}
 	}
 }
 
@@ -128,7 +129,7 @@ func tokenRead(t *testing.T, ctx context.Context, sqldb *sql.DB, build tokenStat
 		t.Fatalf("begin: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, postgres.HolderKeyRangePlanCacheMode); err != nil {
+	if _, err := tx.ExecContext(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, supplyfanout.HolderKeyRangePlanCacheMode); err != nil {
 		t.Fatalf("plan mode: %v", err)
 	}
 	set := map[string]struct{}{}
@@ -197,12 +198,12 @@ func TestHolderKeyRangeTokenReadMatchesShippedLive(t *testing.T) {
 		if err != nil || len(coalesced.Statements) != 1 || !slices.Equal(coalesced.Scopes, shipped) {
 			t.Fatalf("%s: coalesced holders = %v (stmts=%d), %v; want 1 statement matching %v", tc.id, coalesced.Scopes, len(coalesced.Statements), err, shipped)
 		}
-		allTokens := postgres.HolderMemberTokens(ids, 0, 1)
+		allTokens := supplyfanout.HolderMemberTokens(ids, 0, 1)
 		for _, diff := range []struct {
 			name, left, right string
 		}{
-			{"coalesced EXCEPT ALL legacy", postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery, postgres.FindSupplyChainImpactHoldersQuery},
-			{"legacy EXCEPT ALL coalesced", postgres.FindSupplyChainImpactHoldersQuery, postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery},
+			{"coalesced EXCEPT ALL legacy", supplyfanout.FindSupplyChainImpactHolderOpenKeyRangeQuery, supplyfanout.FindSupplyChainImpactHoldersQuery},
+			{"legacy EXCEPT ALL coalesced", supplyfanout.FindSupplyChainImpactHoldersQuery, supplyfanout.FindSupplyChainImpactHolderOpenKeyRangeQuery},
 		} {
 			var extra int
 			q := `SELECT count(*) FROM ((` + diff.left + `) EXCEPT ALL (` + diff.right + `)) AS d`

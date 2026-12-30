@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -168,7 +169,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	// surfaces the sentinel with a healthy transaction.
 	denySkip := func(name string, target workflow.ScannerImageTarget, source workflow.ScannerImageSourceBinding, request workflow.RunningImageDiscoveryRequest) {
 		t.Helper()
-		if err := proveInTx(target, source, request); !errors.Is(err, ErrScannerTargetNotAuthorized) {
+		if err := proveInTx(target, source, request); !errors.Is(err, workflowcontrol.ErrScannerTargetNotAuthorized) {
 			t.Fatalf("%s: prove error = %v, want unauthorized skip", name, err)
 		}
 	}
@@ -177,7 +178,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 	// never on a later one.
 	denyMutate := func(name string, target workflow.ScannerImageTarget, source workflow.ScannerImageSourceBinding, request workflow.RunningImageDiscoveryRequest, restore func()) {
 		t.Helper()
-		if err := proveInTx(target, source, request); !errors.Is(err, ErrScannerTargetNotAuthorized) {
+		if err := proveInTx(target, source, request); !errors.Is(err, workflowcontrol.ErrScannerTargetNotAuthorized) {
 			t.Fatalf("%s: prove error = %v, want unauthorized skip", name, err)
 		}
 		restore()
@@ -364,7 +365,7 @@ func TestScannerAdmissionAuthorityDenialMatrixLive(t *testing.T) {
 		}
 		_, proveErr := proveScannerSource(ctx, tx, proveItem, target, source, request)
 		_ = tx.Rollback()
-		if proveErr == nil || errors.Is(proveErr, ErrScannerTargetNotAuthorized) || !strings.Contains(proveErr.Error(), want) {
+		if proveErr == nil || errors.Is(proveErr, workflowcontrol.ErrScannerTargetNotAuthorized) || !strings.Contains(proveErr.Error(), want) {
 			t.Fatalf("%s: prove error = %v, want fatal PostgreSQL %q", name, proveErr, want)
 		}
 	}

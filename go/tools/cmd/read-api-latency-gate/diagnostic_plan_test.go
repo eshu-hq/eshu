@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/jackc/pgx/v5"
-
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 func TestDiagnosticPlanUsesCompiledProductionSQL(t *testing.T) {
@@ -25,7 +24,7 @@ func TestDiagnosticPlanUsesCompiledProductionSQL(t *testing.T) {
 		t.Fatalf("query selection failed: err=%v args=%v", err, args)
 	}
 	sum := sha256.Sum256([]byte(query))
-	if hex.EncodeToString(sum[:]) != postgres.ActiveWorkSummarySourceSHA256() {
+	if hex.EncodeToString(sum[:]) != statusstore.ActiveWorkSummarySourceSHA256() {
 		t.Fatal("plan query does not match actual compiled status statement")
 	}
 }

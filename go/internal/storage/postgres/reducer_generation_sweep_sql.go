@@ -3,7 +3,9 @@
 
 package postgres
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // The stale-generation sweep SQL fragments live in internal/pgshared (Wave
 // 1A-L3, #13538) so the reducer queue package shares them without importing

@@ -3,7 +3,9 @@
 
 package projector
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // claimProjectorWorkPoolSQL is the pool half of the projector claim
 // statement: the candidate pool, the fenced lock step, the claim, the fence

@@ -20,8 +20,8 @@ import (
 // This file keeps the shared fake query harness the root package tests
 // script store reads through. The status store leaf carries its own copy
 // for its package tests; the query-routing branches here reference the
-// leaf's exported query constants through aliases_status_store_test.go so
-// no shipped SQL is copied.
+// shared query constants from internal/pgshared so no shipped SQL is
+// copied.
 
 type fakeQueryer struct {
 	responses []fakeRows

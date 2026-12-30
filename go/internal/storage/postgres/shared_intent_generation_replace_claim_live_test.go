@@ -18,6 +18,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // replaceClaimWorkItem is the reader's deployment_mapping work item.
@@ -59,7 +60,7 @@ func resolveReplaceClaimed(
 ) error {
 	handler := crossrepo.CrossRepoRelationshipHandler{
 		EvidenceLoader:  pinnedReplaceEvidence{facts: facts},
-		IntentWriter:    NewSharedIntentAcceptanceWriter(SQLDB{DB: db}),
+		IntentWriter:    intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: db}),
 		Persister:       w.store,
 		CorrelationWake: w.store,
 	}

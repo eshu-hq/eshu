@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 func seedStandaloneScopeLive(
@@ -161,7 +162,7 @@ func TestScopeRetirementsEndToEndLive(t *testing.T) {
 		}
 		_, fenceErr := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 			Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_refused_" + tc.kind, ScopeID: tc.scopeID, ScopeIDHash: sha256HexString(tc.scopeID)}},
-			ReasonCode:         RetirementReasonOperatorRetired,
+			ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 			ReasonHash:         sha256HexString("unsupported test"),
 			ActorClass:         "operator",
 			ActorIDHash:        sha256HexString("op-1"),
@@ -234,7 +235,7 @@ func TestScopeRetirementsEndToEndLive(t *testing.T) {
 		Items: []ScopeRetirementMarkItem{
 			{RetirementID: "sr_12770_a", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)},
 		},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphaned oci scope"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -418,7 +419,7 @@ func TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive(t *testing.T
 
 	_, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f3_1", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphan"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -477,7 +478,7 @@ func TestScopeRetirementsPurgeRefusesLiveWorkAdmittedAfterFenceLive(t *testing.T
 		VALUES ('fwi-retry-fence-1', $1, $2, 'projector', 'oci', 'retrying', 1, $3, $3, $3)`, scopeRetry, genRetry, now)
 	if _, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f3_retry", ScopeID: scopeRetry, ScopeIDHash: sha256HexString(scopeRetry)}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphan"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -510,7 +511,7 @@ func TestScopeRetirementsAccumulateGraphCountsAcrossRetriesLive(t *testing.T) {
 
 	_, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f7_1", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("orphan"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),
@@ -556,7 +557,7 @@ func TestScopeRetirementsConcurrentClaimAndStaleLeaseLive(t *testing.T) {
 
 	_, err := store.FenceScopes(ctx, ScopeRetirementFenceRequest{
 		Items:              []ScopeRetirementMarkItem{{RetirementID: "sr_f5_1", ScopeID: scopeA, ScopeIDHash: sha256HexString(scopeA)}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         sha256HexString("race test"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256HexString("op-1"),

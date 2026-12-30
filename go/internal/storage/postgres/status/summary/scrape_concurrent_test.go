@@ -13,8 +13,8 @@ import (
 	"time"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -54,7 +54,7 @@ func (q *movingQueryer) QueryContext(_ context.Context, query string, _ ...any) 
 func TestScrapeLastRowIsSafeAndWholeUnderParallelScrapes(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	base := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	rowFor := func(id int, asOf time.Time) []any {
 		payload := encodedEntries(t,
@@ -67,8 +67,8 @@ func TestScrapeLastRowIsSafeAndWholeUnderParallelScrapes(t *testing.T) {
 	q.now.Store(&base)
 	first := rowFor(1, base.Add(time.Second))
 	q.row.Store(&first)
-	reader := pgstatus.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
-	store := pgstatus.NewStatusStore(q).WithSummaryReader(reader)
+	reader := statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
+	store := statusstore.NewStatusStore(q).WithSummaryReader(reader)
 
 	stop := make(chan struct{})
 	var writer sync.WaitGroup

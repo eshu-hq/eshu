@@ -3,7 +3,9 @@
 
 package store
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // Phase-1 fence statements (#7766). Bindings are the amended tuned form:
 // the retire unit is the whole scope, every generation, so 7d binds

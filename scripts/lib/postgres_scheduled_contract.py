@@ -47,12 +47,17 @@ PACKAGES = {
     # Wave 1A-L3 (#13538): the projector/reducer queue packages own the live
     # proofs that moved out of the root storage package with them.
     "claim_projector": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "claim_intents": "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents",
     "claim_reducer": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
     "liveness_projector": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
     "fanout_reducer": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
     "ack_family_reducer": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
     "readiness_a_queue": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
     "readiness_b_queue": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "readiness_a_generation": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation",
+    "readiness_b_generation": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation",
+    "readiness_b_facts_impact": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact",
+    "readiness_b_supply_winners": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -60,12 +65,14 @@ PACKAGES = {
 # measured) and the rest reuse it, so they share the scheduled-storage leg.
 STORAGE_GROUPS = ("claim", "claim_projector", "claim_reducer", "liveness",
                   "liveness_projector", "fanout", "fanout_reducer", "search",
-                  "disposable_storage")
+                  "disposable_storage", "claim_intents")
 
 # #12599/#12593: readiness_a/readiness_b (~340s halves, 12m each) + readiness_c
 # (ifa_relationship_family_proof); retained-data mode stays manual.
 READINESS_GROUPS = ("readiness_a", "readiness_b", "readiness_c",
-                    "readiness_a_queue", "readiness_b_queue")
+                    "readiness_a_queue", "readiness_b_queue",
+                    "readiness_a_generation", "readiness_b_generation",
+                    "readiness_b_facts_impact", "readiness_b_supply_winners")
 
 
 def readiness_envs(database: str) -> tuple[tuple[str, str], ...]:
@@ -84,12 +91,17 @@ DSNS = {
     "infra_inventory": "ESHU_POSTGRES_DSN",
     "ack_family": "ESHU_POSTGRES_TEST_DSN",
     "claim_projector": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
+    "claim_intents": "ESHU_POSTGRES_DSN",
     "claim_reducer": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness_projector": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout_reducer": "ESHU_POSTGRES_DSN",
     "ack_family_reducer": "ESHU_POSTGRES_TEST_DSN",
     "readiness_a_queue": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "readiness_b_queue": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_a_generation": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_generation": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_facts_impact": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
+    "readiness_b_supply_winners": "ESHU_REDUCER_FAIRNESS_PROOF_DSN",
     "claim": "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN",
     "liveness": "ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN",
     "fanout": "ESHU_POSTGRES_DSN",
@@ -143,12 +155,17 @@ DATABASES = {
     "infra_inventory": "eshu_inventory_scheduled",
     "ack_family": "eshu_ack_scheduled",
     "claim_projector": "eshu_claim_projector_scheduled",
+    "claim_intents": "eshu_claim_intents_scheduled",
     "claim_reducer": "eshu_claim_reducer_scheduled",
     "liveness_projector": "eshu_liveness_projector_scheduled",
     "fanout_reducer": "eshu_fanout_reducer_scheduled",
     "ack_family_reducer": "eshu_ack_reducer_scheduled",
     "readiness_a_queue": "eshu_readiness_a_queue_scheduled",
     "readiness_b_queue": "eshu_readiness_b_queue_scheduled",
+    "readiness_a_generation": "eshu_readiness_a_generation_scheduled",
+    "readiness_b_generation": "eshu_readiness_b_generation_scheduled",
+    "readiness_b_facts_impact": "eshu_readiness_b_facts_impact_scheduled",
+    "readiness_b_supply_winners": "eshu_readiness_b_supply_winners_scheduled",
     "claim": "eshu_claim_scheduled",
     "liveness": "eshu_liveness_scheduled",
     "fanout": "eshu_fanout_scheduled",
@@ -219,11 +236,16 @@ GROUP_LABELS = {
     "readiness_b": "readiness B", "readiness_c": "readiness C",
     "ack_family_reducer": "ACK reducer queue", "claim_projector": "claim projector queue",
     "claim_reducer": "claim reducer queue", "fanout_reducer": "fanout reducer queue",
+    "claim_intents": "claim intents",
     "liveness_projector": "liveness projector queue",
     "readiness_a_queue": "readiness A queue", "readiness_b_queue": "readiness B queue",
+    "readiness_a_generation": "readiness A generation", "readiness_b_generation": "readiness B generation",
+    "readiness_b_facts_impact": "readiness B facts impact", "readiness_b_supply_winners": "readiness B supply winners",
 }
 QUEUE_GROUP_TIMEOUTS = {"claim_projector": "15m", "ack_family_reducer": "10m",
-                        "readiness_a_queue": "12m", "readiness_b_queue": "12m"}
+                        "readiness_a_queue": "12m", "readiness_b_queue": "12m",
+                        "readiness_a_generation": "12m", "readiness_b_generation": "12m",
+                        "readiness_b_facts_impact": "12m", "readiness_b_supply_winners": "12m"}
 QUEUE_ACK_STEPS = ("Create fresh ACK reducer queue database",
                    "Run ACK reducer queue proofs", "Upload ACK reducer queue proof stream")
 QUEUE_STORAGE_STEPS = (
@@ -234,6 +256,11 @@ QUEUE_STORAGE_STEPS = (
 QUEUE_READINESS_STEPS = (
     "Create fresh readiness A queue database", "Run readiness A queue proofs",
     "Create fresh readiness B queue database", "Run readiness B queue proofs")
+GENERATION_READINESS_STEPS = (
+    "Create fresh readiness A generation database", "Run readiness A generation proofs",
+    "Create fresh readiness B generation database", "Run readiness B generation proofs",
+    "Create fresh readiness B facts impact database", "Run readiness B facts impact proofs",
+    "Create fresh readiness B supply winners database", "Run readiness B supply winners proofs")
 
 MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "completion": (1, 1),
@@ -246,13 +273,18 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "ack_family": (17, 36),  # Wave 2A retired pre-529 triggers; Wave 1A-L3 moved 2 files / 6 tests to ack_family_reducer
     "ack_family_reducer": (2, 6),
     "claim_projector": (14, 30),
+    "claim_intents": (2, 2),
     "claim_reducer": (2, 2),
     "liveness_projector": (6, 20),
     "fanout_reducer": (2, 2),
     "readiness_a_queue": (2, 3),
     "readiness_b_queue": (2, 7),
+    "readiness_a_generation": (1, 2),
+    "readiness_b_generation": (1, 4),
+    "readiness_b_facts_impact": (2, 4),
+    "readiness_b_supply_winners": (1, 5),
     "claim": (13, 36),
-    "liveness": (5, 19),
+    "liveness": (4, 18),
     "fanout": (3, 3),
     "search": (5, 8),
     "readiness_a": (5, 8),
@@ -333,7 +365,6 @@ PR_PATHS = {
     "go/internal/reducer/supplychain/core/scanner_analysis_load.go",
     "go/internal/storage/postgres/generation_retention*.go",
     "go/internal/storage/postgres/retention/generation/*.go",
-    "go/internal/storage/postgres/projector_queue*.go",
     "go/internal/storage/postgres/queue/projector/*.go",
     "go/internal/storage/postgres/queue/reducer/*.go",
     "go/internal/storage/postgres/internal/pgshared/*.go",
@@ -382,9 +413,9 @@ PR_PATHS = {
     # projector_queue_supersession_live_test.go rides projector_queue*.go
     # above; its separate line cost the spec fragment one capped line.
     "go/internal/storage/postgres/queue_observer_test.go",
-    "go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go",
+    "go/internal/storage/postgres/queue/reducer/cross_scope_readiness_gate_coverage_test.go",
     "go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go",
-    "go/internal/storage/postgres/reducer_queue_supersede_readiness_live_test.go",
+    "go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go",
     # #12593: helper files of the proof files enrolled through the inventory
     # fragments (QA-shape bench harness, relationship-family Odù helpers,
     # correlation-reopen schema provision, deferred-partition fixtures).
@@ -392,7 +423,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
     "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
     "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
-    "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go",
+    "go/internal/storage/postgres/queue/reducer/claim_bench_live_test.go",
     "go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
     "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
@@ -400,8 +431,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
     "go/internal/storage/postgres/active_generation_index_bench_live_test.go",
     "go/internal/storage/postgres/status/store/*.go",
-    "go/internal/storage/postgres/status_active_work_plan_states_test.go",
-    "go/internal/storage/postgres/status_active_work_plan_test.go",
+    "go/internal/storage/postgres/status/store/status_active_work_plan_states_test.go",
+    "go/internal/storage/postgres/status/store/status_active_work_plan_test.go",
     "go/internal/storage/postgres/testfixtures/deferred_partition.go",
     "go/internal/storage/postgres/relationship_backstop_lease_spy_test.go",
     "go/internal/storage/postgres/relationship_backstop_store.go",

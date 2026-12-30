@@ -243,7 +243,7 @@ func TestBuilderDedupesDuplicateDocumentIDsWithinOnePage(t *testing.T) {
 	// duplicate (removing dedupeValueBatch/dedupeMetadataBatch) would send two
 	// same-key rows in one batch and fail against a real Postgres ON CONFLICT
 	// DO UPDATE statement (proven separately in
-	// eshu_search_vector_upsert_batch_scale_live_test.go's underlying store).
+	// vector_upsert_batch_scale_live_test.go's underlying store).
 	if got, want := len(values.batches), 1; got != want {
 		t.Fatalf("value UpsertBatch calls = %d, want %d", got, want)
 	}

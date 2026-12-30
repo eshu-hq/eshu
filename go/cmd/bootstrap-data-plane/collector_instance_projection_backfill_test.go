@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 )
 
 const projectionListQueryMarker = "FROM collector_instances\nWHERE NOT projection_current"
@@ -96,10 +96,10 @@ func TestRunFailsClosedWhenBackfillSuppressedRowsRemain(t *testing.T) {
 		{},
 	}}
 	neo4jOpened, err := projectionBackfillRun(t, db, func(context.Context, bootstrapExecutor) error { return nil }, productionRunOptions()...)
-	if !errors.Is(err, postgres.ErrCollectorInstanceProjectionBackfillSuppressed) {
+	if !errors.Is(err, workflowcontrol.ErrCollectorInstanceProjectionBackfillSuppressed) {
 		t.Fatalf("run() error = %v, want ErrCollectorInstanceProjectionBackfillSuppressed", err)
 	}
-	var typed *postgres.CollectorInstanceProjectionBackfillSuppressedError
+	var typed *workflowcontrol.CollectorInstanceProjectionBackfillSuppressedError
 	if !errors.As(err, &typed) || typed.Suppressed != 1 {
 		t.Fatalf("run() error = %v, want the typed error with suppressed=1", err)
 	}

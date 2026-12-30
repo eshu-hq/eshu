@@ -7,31 +7,21 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
-	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func ackFanoutProbeConnection(t *testing.T, ctx context.Context, database *sql.DB, name string) ackFanoutProbeConn {
@@ -72,97 +62,6 @@ func applyReducerClaimBenchmarkSchema(ctx context.Context, database db.Executor)
 		}
 	}
 	return nil
-}
-
-// auditWakeCensus checks every wake site across all wake kinds against
-// registry and returns the violations, sorted.
-func auditWakeCensus(files map[string]*ast.File, registry map[string]wakeCensusEntry) []string {
-	var violations []string
-	seen := map[string]bool{}
-	for _, site := range collectWakeCensusSites(files) {
-		seen[site.key] = true
-		entry, ok := registry[site.key]
-		switch {
-		case !ok:
-			violations = append(violations, site.key+": unregistered "+site.callee+" wake site (db "+site.dbArg+
-				"): register it with a post-commit re-wake or a written reason (#11228/#11250)")
-		case entry.class == wakeCensusForwarder:
-			if !wakeCensusParams(site.function)[site.dbArg] || !waitingWakeHelpers[site.function.Name.Name] {
-				violations = append(violations, site.key+": registered forwarder but "+site.dbArg+" is not its own database parameter of a wake helper")
-			}
-		case entry.class == wakeCensusPostCommitHelper:
-			if strings.TrimSpace(entry.reason) == "" {
-				violations = append(violations, site.key+": post_commit_helper site without a written reason")
-			}
-			callers, bad := postCommitHelperCallersSafe(files, site.function.Name.Name)
-			if callers == 0 {
-				violations = append(violations, site.key+": post_commit_helper has no callers in package")
-			}
-			for _, caller := range bad {
-				violations = append(violations, site.key+": post_commit_helper called before Commit by "+caller)
-			}
-		case entry.class == wakeCensusCallerOwnedTx:
-			if strings.TrimSpace(entry.reason) == "" {
-				violations = append(violations, site.key+": caller_owned_tx site without a written reason")
-			}
-		case site.inTx && entry.class != wakeCensusInTxRewoken:
-			violations = append(violations, site.key+": "+site.callee+" wakes on open transaction "+site.dbArg+
-				" but is registered "+string(entry.class)+": it needs a post-commit re-wake (#11228/#11250)")
-		case entry.class == wakeCensusInTxRewoken && !site.inTx:
-			violations = append(violations, site.key+": registered in_tx_rewoken but "+site.dbArg+
-				" is not an open transaction: reclassify the site")
-		case entry.class == wakeCensusInTxRewoken && !callsAfterCommit(site.function, entry.rewake):
-			violations = append(violations, site.key+": in-tx wake without a call to "+entry.rewake+" after Commit")
-		case entry.class == wakeCensusPostCommit && !wakeFollowsAnyCommit(site):
-			violations = append(violations, site.key+": registered post_commit but the function opens a transaction "+
-				"and does not commit it before this wake, or commits after it")
-		case entry.class != wakeCensusInTxRewoken && strings.TrimSpace(entry.reason) == "":
-			violations = append(violations, site.key+": "+string(entry.class)+" site without a written reason")
-		}
-	}
-	for key := range registry {
-		if !seen[key] {
-			violations = append(violations, key+": stale census entry, no wake site found")
-		}
-	}
-	sort.Strings(violations)
-	return violations
-}
-
-// backendPID reads the Postgres backend pid serving conn. Because the fixture
-// connections cap MaxOpenConns at 1, this pid is stable for every subsequent
-// statement on conn, including the one the waiter parks on.
-func backendPID(t *testing.T, ctx context.Context, conn *sql.DB) int {
-	t.Helper()
-	var pid int
-	if err := conn.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
-		t.Fatalf("read backend pid: %v", err)
-	}
-	return pid
-}
-
-// callsAfterCommit reports whether fn calls target after a Commit call or
-// Commit method-value invocation.
-func callsAfterCommit(fn *ast.FuncDecl, target string) bool {
-	var commitPos token.Pos
-	found := false
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		if pos, ok := isCommitRef(n); ok {
-			if commitPos == token.NoPos {
-				commitPos = pos
-			}
-			return true
-		}
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if wakeCensusCallee(call) == target && commitPos != token.NoPos && call.Pos() > commitPos {
-			found = true
-		}
-		return true
-	})
-	return found
 }
 
 func countRefreshCompletionEvents(t *testing.T, ctx context.Context, db *sql.DB, domain string) (events int, items int64) {
@@ -222,10 +121,6 @@ func enrolledBackwardEvidenceRow() []gpphase.PhaseState {
 		gpphase.KeyspaceCrossRepoEvidence, gpphase.PhaseBackwardEvidenceCommitted)}
 }
 
-// fallbackResolvedMetric is the #11228 counter of waits a fallback (the
-// audit or the backstop) resolved instead of a wake.
-const fallbackResolvedMetric = "eshu_dp_reducer_waiting_fallback_resolved_total"
-
 func insertReducerFairnessWorkItem(t *testing.T, ctx context.Context, db *sql.DB, item reducerFairnessWorkItem) {
 	t.Helper()
 	sourceSystem := strings.TrimSpace(item.sourceSystem)
@@ -253,71 +148,11 @@ func intentIDSet(intents []reducercontract.Intent) map[string]bool {
 	return out
 }
 
-func keyBoundedCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
-	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("collect metrics: %v", err)
-	}
-	out := map[string]int64{}
-	for _, scope := range rm.ScopeMetrics {
-		for _, metric := range scope.Metrics {
-			if metric.Name != "eshu_dp_reducer_waiting_key_bounded_total" {
-				continue
-			}
-			sum, ok := metric.Data.(metricdata.Sum[int64])
-			if !ok {
-				t.Fatalf("key bounded metric data is %T, want Sum[int64]", metric.Data)
-			}
-			for _, point := range sum.DataPoints {
-				reason, _ := point.Attributes.Value("reason")
-				out[reason.AsString()] += point.Value
-			}
-		}
-	}
-	return out
-}
-
 func mustExecGateArgs(t *testing.T, ctx context.Context, db *sql.DB, query string, args ...any) {
 	t.Helper()
 	if _, err := db.ExecContext(ctx, query, args...); err != nil {
 		t.Fatalf("seed gate-precompute fixture: %v\nquery:\n%s\nargs: %#v", err, query, args)
 	}
-}
-
-// narrowCapCause is a retryable workload resolution deferral that carries the
-// verdict-time sets, as the real error does.
-type narrowCapCause struct {
-	repos    []string
-	blocking []string
-}
-
-func (e narrowCapCause) Error() string { return "narrow cap cause" }
-
-func (e narrowCapCause) Retryable() bool { return true }
-
-func (e narrowCapCause) FailureClass() string {
-	return "workload_materialization_resolution_not_ready"
-}
-
-func (e narrowCapCause) CorpusWaitRepoIDs() []string { return e.repos }
-
-func (e narrowCapCause) CorpusWaitBlockingScopeIDs() []string { return e.blocking }
-
-// openCrossScopeReadinessProofDB builds the fairness schema and then applies
-// the two later fact_work_items migrations this proof needs.
-//
-// Retry and acknowledgement both write columns the base fairness fixture does
-// not create: cross_scope_replay_required (migration 093, the completion
-// fanout's replay flag) and provenance_edge_identity_upgrade_required
-// (migration 096). Without them Fail and Ack fail with "column ... does not
-// exist" -- which is a fixture gap, not a product defect, and exactly the kind
-// of thing only a real-Postgres run surfaces.
-func openCrossScopeReadinessProofDB(t *testing.T, ctx context.Context, dsn string) *sql.DB {
-	t.Helper()
-
-	db, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
-	return db
 }
 
 // openReducerAckFanoutFreshProofDB mirrors openReducerAckFanoutProofDB but
@@ -412,29 +247,6 @@ func openReducerFairnessDBWithSchema(t *testing.T, ctx context.Context, dsn stri
 	return database, target
 }
 
-func planCTESection(t *testing.T, plan []string, name string) []string {
-	t.Helper()
-	start := -1
-	for i, line := range plan {
-		if strings.TrimSpace(line) == "CTE "+name {
-			start = i
-			break
-		}
-	}
-	if start < 0 {
-		t.Fatalf("explain plan has no CTE %q section:\n%s", name, strings.Join(plan, "\n"))
-	}
-	end := len(plan)
-	for i := start + 1; i < len(plan); i++ {
-		trimmed := strings.TrimSpace(plan[i])
-		if strings.HasPrefix(trimmed, "CTE ") && !strings.HasPrefix(trimmed, "CTE Scan") {
-			end = i
-			break
-		}
-	}
-	return plan[start:end]
-}
-
 func readReducerSupersedeReadinessWorkItemStatus(
 	t *testing.T, ctx context.Context, db *sql.DB, workItemID string,
 ) (status string, failureClass string) {
@@ -448,17 +260,6 @@ WHERE work_item_id = $1`, workItemID)
 	}
 	return status, failureClass
 }
-
-// readinessMissError stands in for any of the reducer's in-handler
-// readiness-gate errors: retryable, self-classifying, and carrying the class
-// under test. Every one of them has this exact shape (a Retryable() returning
-// true plus a FailureClass() returning the class), which is what the go/ast
-// guard in reducer_queue_readiness_enrollment_test.go keys on.
-type readinessMissError struct{ class string }
-
-func (e readinessMissError) Error() string        { return e.class }
-func (readinessMissError) Retryable() bool        { return true }
-func (e readinessMissError) FailureClass() string { return e.class }
 
 type reducerClaimBenchmarkConn struct {
 	conn *sql.Conn
@@ -571,35 +372,6 @@ func refreshAckResult(writes int, signals map[string]float64) reducercontract.Re
 	return reducercontract.Result{CanonicalWrites: writes, SubSignals: signals}
 }
 
-// requeuePoints returns the requeue counter's data points keyed by reason.
-func requeuePoints(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
-	t.Helper()
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("Collect() error = %v", err)
-	}
-	points := map[string]int64{}
-	for _, scopeMetrics := range rm.ScopeMetrics {
-		for _, m := range scopeMetrics.Metrics {
-			if m.Name != requeueMetric {
-				continue
-			}
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if !ok {
-				t.Fatalf("%s data = %T, want Sum[int64]", requeueMetric, m.Data)
-			}
-			for _, p := range sum.DataPoints {
-				for _, attr := range p.Attributes.ToSlice() {
-					if string(attr.Key) == telemetry.MetricDimensionReason {
-						points[attr.Value.AsString()] += p.Value
-					}
-				}
-			}
-		}
-	}
-	return points
-}
-
 // requireParkedWait fails unless exactly one wait of the given kind parks
 // the scope generation: the #10876 set-aside, not a counting retry. The
 // parked row stays invisible until the providing save wakes it (or the
@@ -618,65 +390,12 @@ func requireParkedWait(t *testing.T, ctx context.Context, db *sql.DB, scopeID, g
 	}
 }
 
-func requireRequeuePoints(t *testing.T, got, want map[string]int64) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("%s points = %v, want %v", requeueMetric, got, want)
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Fatalf("%s points = %v, want %v", requeueMetric, got, want)
-		}
-	}
-}
-
-// retryableReducerTestError is a retryable reducer failure used to prove
-// the queue retries within the attempt budget and dead-letters past it.
-type retryableReducerTestError struct {
-	message string
-}
-
-func (e retryableReducerTestError) Error() string {
-	return e.message
-}
-
-func (e retryableReducerTestError) Retryable() bool {
-	return true
-}
-
 type rowsAffectedResult struct {
 	rowsAffected int64
 }
 
 func (r rowsAffectedResult) LastInsertId() (int64, error) { return 0, nil }
 func (r rowsAffectedResult) RowsAffected() (int64, error) { return r.rowsAffected, nil }
-
-// runtimeFenceGraph models the canonical graph: the repository's two
-// WorkloadInstance rows exist only once the producer committed them.
-type runtimeFenceGraph struct {
-	committed atomic.Bool
-	reads     atomic.Int64
-}
-
-func (g *runtimeFenceGraph) GetRuntimeInstancesForRepos(
-	_ context.Context,
-	repoIDs []string,
-) (map[string][]servicecatalog.ServiceRuntimeInstance, error) {
-	g.reads.Add(1)
-	if !g.committed.Load() {
-		return map[string][]servicecatalog.ServiceRuntimeInstance{}, nil
-	}
-	out := map[string][]servicecatalog.ServiceRuntimeInstance{}
-	for _, repoID := range repoIDs {
-		if repoID == runtimeFenceRepoID {
-			out[repoID] = []servicecatalog.ServiceRuntimeInstance{
-				{PlatformKind: "kubernetes", Environment: "prod", WorkloadRef: "workload-instance:checkout:prod"},
-				{PlatformKind: "kubernetes", Environment: "stage", WorkloadRef: "workload-instance:checkout:stage"},
-			}
-		}
-	}
-	return out, nil
-}
 
 func runtimeFenceQueue(db *sql.DB, owner string, domain reducercontract.Domain, clock func() time.Time) reducerqueue.ReducerQueue {
 	return func() reducerqueue.ReducerQueue {
@@ -687,90 +406,6 @@ func runtimeFenceQueue(db *sql.DB, owner string, domain reducercontract.Domain, 
 		queue.Now = clock
 		return queue
 	}()
-}
-
-func seedGateScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID, generationID string, now time.Time) {
-	t.Helper()
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO ingestion_scopes (
-    scope_id, scope_kind, source_system, source_key, parent_scope_id,
-    collector_kind, partition_key, observed_at, ingested_at, status,
-    active_generation_id, payload
-) VALUES ($1, 'cloud', 'aws', $1, NULL, 'aws', $1, $2, $2, 'active', $3, '{}'::jsonb)`,
-		scopeID, now, generationID)
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, freshness_hint, observed_at,
-    ingested_at, status, activated_at, superseded_at, payload
-) VALUES ($1, $2, 'snapshot', 'fair', $3, $3, 'active', $3, NULL, '{}'::jsonb)`,
-		generationID, scopeID, now)
-}
-
-func seedReducerAckReclaimGeneration(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	scopeID string,
-	generationID string,
-) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, is_delta,
-    observed_at, ingested_at, status
-) VALUES (
-    $2, $1, 'synthetic', FALSE,
-    clock_timestamp(), clock_timestamp(), 'active'
-)
-ON CONFLICT DO NOTHING
-`, scopeID, generationID); err != nil {
-		t.Fatalf("seed ACK reclaim generation: %v", err)
-	}
-}
-
-func seedReducerAckReclaimScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID string) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO ingestion_scopes (
-    scope_id, scope_kind, source_system, source_key, collector_kind,
-    partition_key, observed_at, ingested_at, status
-) VALUES (
-    $1, 'repository', 'git', $1, 'reducer', $1,
-    clock_timestamp(), clock_timestamp(), 'active'
-)
-`, scopeID); err != nil {
-		t.Fatalf("seed ACK reclaim scope: %v", err)
-	}
-}
-
-func seedReducerAckReclaimWorkItem(
-	t *testing.T,
-	ctx context.Context,
-	db *sql.DB,
-	workItemID string,
-	scopeID string,
-	generationID string,
-) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_work_items (
-    work_item_id, scope_id, generation_id, stage, domain,
-    conflict_domain, conflict_key, status, attempt_count,
-    payload, created_at, updated_at
-) VALUES (
-    $1, $2, $3, 'reducer', 'gcp_resource_materialization',
-    'intent', $1, 'pending', 0,
-    jsonb_build_object(
-        'entity_key', $1::text,
-        'reason', 'issue 6162 ack reclaim lease-safety proof',
-        'fact_id', $1::text,
-        'source_system', 'git'
-    ),
-    clock_timestamp(), clock_timestamp()
-)
-`, workItemID, scopeID, generationID); err != nil {
-		t.Fatalf("seed ACK reclaim work item: %v", err)
-	}
 }
 
 func seedReducerClaimBenchmarkScopes(ctx context.Context, database db.Executor, scopeCount int, now time.Time) error {
@@ -839,20 +474,6 @@ INSERT INTO scope_generations (
 	}
 }
 
-// seedStaleGateScope plants one scope whose active generation is
-// gen-active (ingested at now) with an older superseded generation
-// gen-old (ingested a day earlier), for the #10863 gate proofs.
-func seedStaleGateScope(t *testing.T, ctx context.Context, db *sql.DB, scopeID string, now time.Time) {
-	t.Helper()
-	seedGateScope(t, ctx, db, scopeID, "gen-active-"+scopeID, now)
-	mustExecGateArgs(t, ctx, db, `
-INSERT INTO scope_generations (
-    generation_id, scope_id, trigger_kind, freshness_hint, observed_at,
-    ingested_at, status, activated_at, superseded_at, payload
-) VALUES ($1, $2, 'snapshot', 'fair', $3, $3, 'superseded', $3, $4, '{}'::jsonb)`,
-		"gen-old-"+scopeID, scopeID, now.Add(-24*time.Hour), now)
-}
-
 func seedValueFlowRefreshAckWorkItem(
 	t *testing.T,
 	ctx context.Context,
@@ -913,22 +534,6 @@ func valueFlowRefreshAckQueue(db *sql.DB, owner string, now time.Time) reducerqu
 	}()
 }
 
-func waitForReducerRowLockWaiter(t *testing.T, ctx context.Context, db *sql.DB, pid, blockerPID int) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		var blocked bool
-		if err := db.QueryRowContext(ctx, `SELECT $2::int = ANY(pg_blocking_pids($1))`, pid, blockerPID).Scan(&blocked); err != nil {
-			t.Fatal(err)
-		}
-		if blocked {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("backend %d never reached held first row", pid)
-}
-
 // waitingWakeCountRows stubs the one-row (reopened, cleared) result of a
 // #10876 waiting-wake statement for hermetic Ack/activation tests.
 type waitingWakeCountRows struct {
@@ -943,46 +548,6 @@ func (r *waitingWakeCountRows) Scan(dest ...any) error {
 	*dest[0].(*int64) = r.reopened
 	*dest[1].(*int64) = r.cleared
 	return nil
-}
-
-// wakeCensusEntry registers one call site, keyed "file:function".
-type wakeCensusEntry struct {
-	class wakeCensusClass
-	// rewake names the post-commit re-wake an in_tx_rewoken site must call
-	// after its Commit.
-	rewake string
-	// reason is the written reason the window cannot occur.
-	reason string
-}
-
-// wakeCensusParseSources parses the non-test Go files in each dir. Files in "."
-// are keyed by basename; files in subdirectories are keyed by their slash path
-// relative to "." (for example "queue/projector/ack.go").
-func wakeCensusParseSources(t *testing.T, dirs ...string) map[string]*ast.File {
-	t.Helper()
-	fset := token.NewFileSet()
-	files := map[string]*ast.File{}
-	for _, dir := range dirs {
-		paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, path := range paths {
-			if strings.HasSuffix(path, "_test.go") {
-				continue
-			}
-			src, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			file, err := parser.ParseFile(fset, path, src, 0)
-			if err != nil {
-				t.Fatalf("parse %s: %v", path, err)
-			}
-			files[filepath.ToSlash(filepath.Clean(path))] = file
-		}
-	}
-	return files
 }
 
 type zeroRowsResult struct{}
@@ -1065,38 +630,6 @@ func queueTestBootstrapCurrentSchema(ctx context.Context, exec db.Executor) (str
 	return "", false
 }
 
-// collectWakeCensusSites returns every wake helper call across all wake kinds
-// in files.
-func collectWakeCensusSites(files map[string]*ast.File) []wakeCensusSite {
-	var sites []wakeCensusSite
-	for name, file := range files {
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			txNames := wakeCensusTxIdents(fn)
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				callee := wakeCensusCallee(call)
-				if !waitingWakeHelpers[callee] || len(call.Args) < 2 {
-					return true
-				}
-				dbArg := wakeCensusExprText(call.Args[1])
-				sites = append(sites, wakeCensusSite{
-					key: name + ":" + fn.Name.Name, callee: callee, dbArg: dbArg,
-					inTx: txNames[dbArg], callPos: call.Pos(), function: fn,
-				})
-				return true
-			})
-		}
-	}
-	return sites
-}
-
 // currentProofDatabase returns the database a proof handle is connected to.
 func currentProofDatabase(ctx context.Context, t *testing.T, db *sql.DB) string {
 	t.Helper()
@@ -1105,245 +638,6 @@ func currentProofDatabase(ctx context.Context, t *testing.T, db *sql.DB) string 
 		t.Fatalf("read proof database: %v", err)
 	}
 	return database
-}
-
-// isCommitRef reports whether n is either a Commit() call or a Commit method
-// value (such as s.timePhase(..., tx.Commit)).
-func isCommitRef(n ast.Node) (token.Pos, bool) {
-	switch v := n.(type) {
-	case *ast.CallExpr:
-		if wakeCensusCallee(v) == "Commit" {
-			return v.Pos(), true
-		}
-	case *ast.SelectorExpr:
-		if v.Sel.Name == "Commit" {
-			return v.Pos(), true
-		}
-	}
-	return token.NoPos, false
-}
-
-// postCommitHelperCallersSafe reports whether every caller of helperName in
-// files calls it after a Commit (and at least one caller exists).
-func postCommitHelperCallersSafe(files map[string]*ast.File, helperName string) (int, []string) {
-	callers := 0
-	var bad []string
-	for fileName, file := range files {
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || fn.Name.Name == helperName {
-				continue
-			}
-			called := false
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				if call, ok := n.(*ast.CallExpr); ok && wakeCensusCallee(call) == helperName {
-					called = true
-				}
-				return true
-			})
-			if !called {
-				continue
-			}
-			callers++
-			if !callsAfterCommit(fn, helperName) {
-				bad = append(bad, fileName+":"+fn.Name.Name)
-			}
-		}
-	}
-	sort.Strings(bad)
-	return callers, bad
-}
-
-// requeueMetric is the per-reason reducer requeue counter (#11615).
-const requeueMetric = "eshu_dp_reducer_requeue_total"
-
-// waitingWakeHelpers are EVERY function or method that issues or forwards a
-// reducer_waiting_items wake across ALL seven reducerqueue.WaitingWakeKind values (#11228,
-// #11250). Every helper carries its database/transaction argument at Args[1].
-var waitingWakeHelpers = map[string]bool{
-	"WakeWaitingByKey":                            true,
-	"WakeGenerationActiveWaits":                   true,
-	"WakeGenerationActiveWaitsBestEffort":         true,
-	"WakeTerminalGenerationActiveWaits":           true,
-	"WakeTerminalGenerationActiveWaitsBestEffort": true,
-	"WakeAckActivationWaits":                      true,
-	"WakeProducerTerminalAfterAck":                true,
-	"wakeProducerTerminalAfterAckWithPlan":        true,
-	"wakeProducerTerminalCrossScope":              true,
-	"WakeNarrowedCorpusWaitsForScope":             true,
-	"WakeWinnersWatermark":                        true,
-	"wakeWinnersWaits":                            true,
-	"WakeExactPhaseWaits":                         true,
-	"lockAndWake":                                 true,
-}
-
-// wakeCensusCallee returns the called function or method name.
-func wakeCensusCallee(call *ast.CallExpr) string {
-	switch fn := call.Fun.(type) {
-	case *ast.Ident:
-		return fn.Name
-	case *ast.SelectorExpr:
-		return fn.Sel.Name
-	}
-	return ""
-}
-
-// wakeCensusClass is how one waiting wake call site avoids the #11228/#11250
-// window: a wake inside an open provider transaction cannot see a wait row
-// that commits inside that window, so it needs a post-commit re-wake or a
-// verified structural guarantee that the window cannot occur.
-type wakeCensusClass string
-
-const (
-	// wakeCensusForwarder passes its own database or transaction parameter to
-	// another wake helper; because the forwarder itself is in
-	// waitingWakeHelpers, every caller of it is censused instead.
-	wakeCensusForwarder wakeCensusClass = "forwarder"
-	// wakeCensusInTxRewoken wakes on an open transaction and re-runs the
-	// same wake after the commit through the named re-wake function.
-	wakeCensusInTxRewoken wakeCensusClass = "in_tx_rewoken"
-	// wakeCensusPostCommit wakes on the pool after the provider's own
-	// statement committed (autocommit) or inside a post-commit re-wake helper,
-	// so the provider write is visible to every park re-check that starts
-	// after it.
-	wakeCensusPostCommit wakeCensusClass = "post_commit"
-	// wakeCensusPostCommitHelper opens its own short transaction solely to
-	// run a waiting wake (for example to pin SET LOCAL lock_timeout) AFTER its
-	// caller's provider transaction already committed. Every caller in the
-	// package must invoke it after Commit.
-	wakeCensusPostCommitHelper wakeCensusClass = "post_commit_helper"
-	// wakeCensusCallerOwnedTx wakes on a store handle that may be either a
-	// pool (autocommit) or a caller-owned transaction (audited by
-	// TestWaitingWakeCallerOwnedTxPhaseStoreAudit).
-	wakeCensusCallerOwnedTx wakeCensusClass = "caller_owned_tx"
-	// wakeCensusParker is a parker waking its own key after its re-check
-	// saw the provider: not a provider site.
-	wakeCensusParker wakeCensusClass = "parker"
-	// wakeCensusAudit is the slow audit, a fallback that reads committed
-	// state on the pool.
-	wakeCensusAudit wakeCensusClass = "audit"
-)
-
-// wakeCensusParams returns fn's parameter names.
-func wakeCensusParams(fn *ast.FuncDecl) map[string]bool {
-	names := map[string]bool{}
-	for _, field := range fn.Type.Params.List {
-		for _, n := range field.Names {
-			names[n.Name] = true
-		}
-	}
-	return names
-}
-
-// wakeFollowsAnyCommit reports whether a pool wake is ordered after its
-// function's own transaction: a function that begins a transaction must
-// commit it before the wake, and no Commit may follow the wake.
-func wakeFollowsAnyCommit(site wakeCensusSite) bool {
-	begins := false
-	var firstCommit, lastCommit token.Pos
-	ast.Inspect(site.function.Body, func(n ast.Node) bool {
-		if pos, ok := isCommitRef(n); ok {
-			if firstCommit == token.NoPos {
-				firstCommit = pos
-			}
-			if pos > lastCommit {
-				lastCommit = pos
-			}
-			return true
-		}
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if strings.Contains(wakeCensusCallee(call), "Begin") {
-			begins = true
-		}
-		return true
-	})
-	if lastCommit > site.callPos {
-		return false
-	}
-	return !begins || (firstCommit != token.NoPos && firstCommit < site.callPos)
-}
-
-// wakeCensusExprText renders a short expression (identifier, selector, star).
-func wakeCensusExprText(e ast.Expr) string {
-	switch v := e.(type) {
-	case *ast.Ident:
-		return v.Name
-	case *ast.SelectorExpr:
-		return wakeCensusExprText(v.X) + "." + v.Sel.Name
-	case *ast.StarExpr:
-		return "*" + wakeCensusExprText(v.X)
-	}
-	return ""
-}
-
-// wakeCensusSite is one call of a wake helper found in the source.
-type wakeCensusSite struct {
-	key      string // file:function
-	callee   string
-	dbArg    string
-	inTx     bool
-	callPos  token.Pos
-	function *ast.FuncDecl
-}
-
-// wakeCensusTxIdents names the identifiers in fn bound to an open
-// transaction: assigned from a Begin call, or a parameter typed as a
-// transaction.
-func wakeCensusTxIdents(fn *ast.FuncDecl) map[string]bool {
-	names := map[string]bool{}
-	for _, field := range fn.Type.Params.List {
-		if t := wakeCensusExprText(field.Type); strings.Contains(t, "Transaction") || strings.HasSuffix(t, "sql.Tx") {
-			for _, n := range field.Names {
-				names[n.Name] = true
-			}
-		}
-	}
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		assign, ok := n.(*ast.AssignStmt)
-		if !ok || len(assign.Rhs) != 1 {
-			return true
-		}
-		call, ok := assign.Rhs[0].(*ast.CallExpr)
-		if !ok || !strings.Contains(wakeCensusCallee(call), "Begin") {
-			return true
-		}
-		if id, ok := assign.Lhs[0].(*ast.Ident); ok {
-			names[id.Name] = true
-		}
-		return true
-	})
-	return names
-}
-
-const (
-	boundedShutdownTestBoundedClass  = "reducer_handler_abandoned_at_shutdown_bounded"
-	boundedShutdownTestOriginalClass = "reducer_handler_abandoned_at_shutdown"
-	runtimeFenceRepoID               = "repo-checkout"
-	runtimeFenceRepoScope            = "git-repository-scope:repo-checkout"
-	runtimeFenceRepoGen              = "gen-checkout-7816"
-	runtimeFenceCatalogScope         = "git-repository-scope:repo-catalog-7816"
-	runtimeFenceCatalogGen           = "gen-catalog-7816"
-	runtimeFenceProducerItem         = "wm-checkout-7816"
-	runtimeFenceCatalogItem          = "catalog-7816"
-)
-
-// openReducerAckReclaimProofDB opens the ACK-reclaim proof's disposable
-// schema for reducer_queue_reenqueue_live_test.go, restored to its legacy
-// root path by Wave 1A-L3 (#13538); the queue/reducer copy serves the
-// batch ACK-reclaim proof that moved with the lane.
-func openReducerAckReclaimProofDB(t *testing.T) *sql.DB {
-	t.Helper()
-	ctx, db := postgresproof.OpenDisposableDatabase(t,
-		strings.TrimSpace(os.Getenv("ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN")),
-		os.Getenv("ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE"),
-		90*time.Second)
-	if err := applyQueueTestBootstrap(ctx, SQLDB{DB: db}); err != nil {
-		t.Fatalf("apply ACK reclaim schema: %v", err)
-	}
-	return db
 }
 
 // parsePositiveInt parses a benchmark shape field as a positive integer.

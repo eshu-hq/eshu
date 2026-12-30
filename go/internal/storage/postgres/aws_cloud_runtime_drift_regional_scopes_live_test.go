@@ -16,6 +16,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -277,12 +278,12 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	ctx, database := openAWSDriftRegionalScopesLiveDB(t)
 	seedAWSDriftRegionalScopesCorpus(t, ctx, database)
 
-	store := NewAWSCloudRuntimeDriftFindingStore(SQLDB{DB: database})
+	store := awsdrift.NewAWSCloudRuntimeDriftFindingStore(SQLDB{DB: database})
 
 	// 1. Unscoped ListActiveFindings(account+region): matches 3-part + 4-part
 	//    us-east-1 (9 rows) and excludes us-east-10, us-west-2, tombstones,
 	//    and superseded generations.
-	unscopedRows, err := store.ListActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{
+	unscopedRows, err := store.ListActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID: "123456789012",
 		Region:    "us-east-1",
 		Limit:     100,
@@ -308,7 +309,7 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 
 	// 2. Scoped ListActiveFindings(account+region) granted only the 3-part scope:
 	//    returns ONLY the 4 exact 3-part rows with zero bleed from :ec2/:lambda.
-	scoped3PartRows, err := store.ListActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{
+	scoped3PartRows, err := store.ListActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID:       "123456789012",
 		Region:          "us-east-1",
 		Scoped:          true,
@@ -328,7 +329,7 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	}
 
 	// Cross-region grant must yield 0 rows (AND precedence over exact-or-prefix OR).
-	crossRegionRows, err := store.ListActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{
+	crossRegionRows, err := store.ListActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID:       "123456789012",
 		Region:          "us-east-1",
 		Scoped:          true,
@@ -343,13 +344,13 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	}
 
 	// 3. CountActiveFindings (unscoped & scoped).
-	if got, err := store.CountActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{
+	if got, err := store.CountActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID: "123456789012",
 		Region:    "us-east-1",
 	}); err != nil || got != 9 {
 		t.Fatalf("CountActiveFindings(unscoped) = (%d, %v), want (9, nil)", got, err)
 	}
-	if got, err := store.CountActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{
+	if got, err := store.CountActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID:       "123456789012",
 		Region:          "us-east-1",
 		Scoped:          true,
@@ -357,7 +358,7 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	}); err != nil || got != 4 {
 		t.Fatalf("CountActiveFindings(scoped 3-part) = (%d, %v), want (4, nil)", got, err)
 	}
-	if got, err := store.CountActiveFindings(ctx, AWSCloudRuntimeDriftFindingFilter{
+	if got, err := store.CountActiveFindings(ctx, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID:       "123456789012",
 		Region:          "us-east-1",
 		Scoped:          true,
@@ -373,14 +374,14 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListActiveReplatformingScopesPage(unscoped): %v", err)
 	}
-	byScope := make(map[string]AWSReplatformingScopeSelectorRow, len(unscopedSelectors.Scopes))
+	byScope := make(map[string]awsdrift.AWSReplatformingScopeSelectorRow, len(unscopedSelectors.Scopes))
 	for _, s := range unscopedSelectors.Scopes {
 		byScope[s.ScopeID] = s
 	}
 	if _, leaked := byScope["aws:123456789012:us-east-1:"]; leaked {
 		t.Fatalf("ListActiveReplatformingScopesPage(unscoped) admitted malformed trailing-colon canary")
 	}
-	wantTargetSelectors := []AWSReplatformingScopeSelectorRow{
+	wantTargetSelectors := []awsdrift.AWSReplatformingScopeSelectorRow{
 		{ScopeID: "aws:123456789012:us-east-1", AccountID: "123456789012", Region: "us-east-1", Service: "", FindingCount: 4},
 		{ScopeID: "aws:123456789012:us-east-1:ec2", AccountID: "123456789012", Region: "us-east-1", Service: "ec2", FindingCount: 3},
 		{ScopeID: "aws:123456789012:us-east-1:lambda", AccountID: "123456789012", Region: "us-east-1", Service: "lambda", FindingCount: 2},
@@ -411,7 +412,7 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListActiveReplatformingScopesPage(scoped): %v", err)
 	}
-	wantScopedSelectors := []AWSReplatformingScopeSelectorRow{
+	wantScopedSelectors := []awsdrift.AWSReplatformingScopeSelectorRow{
 		{ScopeID: "aws:123456789012:us-east-1", AccountID: "123456789012", Region: "us-east-1", Service: "", FindingCount: 4},
 		{ScopeID: "aws:123456789012:us-east-1:ec2", AccountID: "123456789012", Region: "us-east-1", Service: "ec2", FindingCount: 3},
 		{ScopeID: "aws:123456789012:us-east-1:s3", AccountID: "123456789012", Region: "us-east-1", Service: "s3", FindingCount: 0},
@@ -430,7 +431,7 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	scopedListSQL, _ := buildAWSCloudRuntimeDriftFindingQuery(false, AWSCloudRuntimeDriftFindingFilter{
+	scopedListSQL, _ := buildAWSCloudRuntimeDriftFindingQuery(false, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID:       "123456789012",
 		Region:          "us-east-1",
 		Scoped:          true,
@@ -444,7 +445,7 @@ func TestAWSCloudRuntimeDriftRegionalScopesLive(t *testing.T) {
 		"'reducer_aws_cloud_runtime_drift_finding', 'aws:123456789012:us-east-1', 'aws:123456789012:us-east-1:%', ARRAY['aws:123456789012:us-east-1']::text[], 100, 0",
 	)
 
-	scopedCountSQL, _ := buildAWSCloudRuntimeDriftFindingQuery(true, AWSCloudRuntimeDriftFindingFilter{
+	scopedCountSQL, _ := buildAWSCloudRuntimeDriftFindingQuery(true, awsdrift.AWSCloudRuntimeDriftFindingFilter{
 		AccountID:       "123456789012",
 		Region:          "us-east-1",
 		Scoped:          true,

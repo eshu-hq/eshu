@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // TestRetirementBarrierWaitsPreBarrierLeaseLive is the #8659 RED test for
@@ -21,18 +24,18 @@ func TestRetirementBarrierWaitsPreBarrierLeaseLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "retire_barrier",
 		"set ESHU_POSTGRES_DSN to run the retirement barrier Postgres proof")
 
-	store := NewRetirementStore(SQLDB{DB: database})
-	marker, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	marker, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_barrier_live", RepoID: "PARTITION:barrier-live",
 		ScopeID:    "barrier-live-main",
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "barrier-live-key",
 	})
 	if err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
 
-	intents := NewSharedIntentStore(SQLDB{DB: database})
+	intents := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	// A pre-barrier lease: claimed before the barrier stamp.
 	if _, err := database.ExecContext(ctx, `INSERT INTO shared_projection_intents
 		(intent_id, projection_domain, partition_key, scope_id, repository_id,
@@ -47,7 +50,7 @@ func TestRetirementBarrierWaitsPreBarrierLeaseLive(t *testing.T) {
 		t.Fatalf("claim pre-barrier lease: claimed=%v err=%v", claimed, err)
 	}
 
-	barrier := NewRetirementBarrierStore(SQLDB{DB: database})
+	barrier := retirementstore.NewRetirementBarrierStore(SQLDB{DB: database})
 	// The 2b intent delete runs before the barrier stamp.
 	if _, err := database.ExecContext(ctx, `DELETE FROM shared_projection_intents
 		WHERE repository_id = 'PARTITION:barrier-live'`); err != nil {
@@ -189,7 +192,7 @@ func TestRetirementReassertScopesQuiescedLive(t *testing.T) {
 			'{}'::jsonb, NOW(), NOW())`); err != nil {
 		t.Fatalf("seed work items: %v", err)
 	}
-	counts, err := ReassertScopesQuiesced(ctx, sqlDB, []string{"reassert-main"})
+	counts, err := retirementstore.ReassertScopesQuiesced(ctx, sqlDB, []string{"reassert-main"})
 	if err != nil {
 		t.Fatalf("ReassertScopesQuiesced: %v", err)
 	}
@@ -209,7 +212,7 @@ func TestRetirementReassertScopesQuiescedLive(t *testing.T) {
 		WHERE scope_id = 'reassert-main'`); err != nil {
 		t.Fatalf("complete work items: %v", err)
 	}
-	counts, err = ReassertScopesQuiesced(ctx, sqlDB, []string{"reassert-main"})
+	counts, err = retirementstore.ReassertScopesQuiesced(ctx, sqlDB, []string{"reassert-main"})
 	if err != nil {
 		t.Fatalf("ReassertScopesQuiesced quiet: %v", err)
 	}
@@ -225,7 +228,7 @@ func TestRetirementReassertScopesQuiescedLive(t *testing.T) {
 			'semantic_entity_materialization', 'retrying', NULL, NULL, '{}'::jsonb, NOW(), NOW())`); err != nil {
 		t.Fatalf("reopen reducer row: %v", err)
 	}
-	counts, err = ReassertScopesQuiesced(ctx, sqlDB, []string{"reassert-main"})
+	counts, err = retirementstore.ReassertScopesQuiesced(ctx, sqlDB, []string{"reassert-main"})
 	if err != nil {
 		t.Fatalf("ReassertScopesQuiesced reopened: %v", err)
 	}
@@ -243,22 +246,22 @@ func TestRetirementBarrierHeartbeatKeepsEpochLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "retire_barrier_hb",
 		"set ESHU_POSTGRES_DSN to run the retirement barrier heartbeat Postgres proof")
 
-	store := NewRetirementStore(SQLDB{DB: database})
-	marker, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	marker, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_barrier_hb", RepoID: "PARTITION:barrier-hb",
 		ScopeID:    "barrier-hb-main",
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "barrier-hb-key",
 	})
 	if err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
-	intents := NewSharedIntentStore(SQLDB{DB: database})
+	intents := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	claimed, err := intents.ClaimPartitionLease(ctx, "code_calls", 0, 4, "barrier-hb-worker", time.Minute)
 	if err != nil || !claimed {
 		t.Fatalf("claim lease: claimed=%v err=%v", claimed, err)
 	}
-	barrier := NewRetirementBarrierStore(SQLDB{DB: database})
+	barrier := retirementstore.NewRetirementBarrierStore(SQLDB{DB: database})
 	stamped, err := barrier.StampIntentBarrier(ctx, marker.RetirementID)
 	if err != nil {
 		t.Fatalf("StampIntentBarrier: %v", err)
@@ -319,18 +322,18 @@ func TestRetirementBarrierIgnoresExpiredLeaseLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "retire_barrier_exp",
 		"set ESHU_POSTGRES_DSN to run the retirement barrier expiry Postgres proof")
 
-	store := NewRetirementStore(SQLDB{DB: database})
-	marker, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	marker, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_barrier_exp", RepoID: "PARTITION:barrier-exp",
 		ScopeID:    "barrier-exp-main",
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "barrier-exp-key",
 	})
 	if err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
 
-	intents := NewSharedIntentStore(SQLDB{DB: database})
+	intents := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	// A negative TTL expires on commit: the row exists but holds no live
 	// lease, so it must not block.
 	claimed, err := intents.ClaimPartitionLease(ctx, "code_calls", 0, 4, "barrier-exp-worker", -time.Second)
@@ -338,7 +341,7 @@ func TestRetirementBarrierIgnoresExpiredLeaseLive(t *testing.T) {
 		t.Fatalf("claim expired lease: claimed=%v err=%v", claimed, err)
 	}
 
-	barrier := NewRetirementBarrierStore(SQLDB{DB: database})
+	barrier := retirementstore.NewRetirementBarrierStore(SQLDB{DB: database})
 	stamped, err := barrier.StampIntentBarrier(ctx, marker.RetirementID)
 	if err != nil {
 		t.Fatalf("StampIntentBarrier: %v", err)

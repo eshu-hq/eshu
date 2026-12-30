@@ -24,10 +24,23 @@ def _fanout_extra_envs(database: str) -> tuple[tuple[str, str], ...]:
 
 QUEUE_GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "claim_projector": _claim_extra_envs("eshu_claim_projector_scheduled"),
-    "claim_reducer": _claim_extra_envs("eshu_claim_reducer_scheduled"),
+    "claim_reducer": (
+        *_claim_extra_envs("eshu_claim_reducer_scheduled"),
+        ("ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable"),
+        ("ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE", "'1'"),
+    ),
     "fanout_reducer": _fanout_extra_envs("eshu_fanout_reducer_scheduled"),
     "readiness_a_queue": readiness_envs("eshu_readiness_a_queue_scheduled"),
     "readiness_b_queue": readiness_envs("eshu_readiness_b_queue_scheduled"),
+    "readiness_a_generation": readiness_envs("eshu_readiness_a_generation_scheduled"),
+    "readiness_b_generation": readiness_envs("eshu_readiness_b_generation_scheduled"),
+    "readiness_b_facts_impact": readiness_envs("eshu_readiness_b_facts_impact_scheduled"),
+    "readiness_b_supply_winners": (
+        *readiness_envs("eshu_readiness_b_supply_winners_scheduled"),
+        ("ESHU_POSTGRES_TEST_DSN", "postgres://eshu:change-me@localhost:15432/eshu_readiness_b_supply_winners_scheduled?sslmode=disable"),
+        ("ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable"),
+        ("ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE", "'1'"),
+    ),
     "ack_family_reducer": (("ESHU_POSTGRES_DSN", "postgres://eshu:change-me@localhost:15432/eshu_ack_reducer_scheduled?sslmode=disable"),),
 }
 
@@ -45,6 +58,10 @@ GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
     "supply_readmodel": (("ESHU_SUPPLY_CHAIN_READ_MODELS_STORE_PROOF_DISPOSABLE", "'1'"),), **READ_MODEL_PROOF_ENVS,
     "supply_evidence": (("ESHU_POSTGRES_DISPOSABLE", "'1'"),),
     "crossplane": (("ESHU_CROSSPLANE_REDRIVE_PROOF_DISPOSABLE", "'1'"),),
+    "claim_intents": (
+        ("ESHU_POSTGRES_TEST_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_intents_scheduled?sslmode=disable"),
+        ("ESHU_POSTGRES_DISPOSABLE", "'1'"),
+    ),
     "claim": (
         ("ESHU_SHARED_PROJECTION_HEARTBEAT_PROOF_DSN", "postgres://eshu:change-me@localhost:15432/eshu_claim_scheduled?sslmode=disable"),  # #12593
         ("ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE", "'1'"),

@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestChangedSinceFullToDeltaActiveOverlayLive proves that a full -> delta-active
@@ -37,7 +38,7 @@ func TestChangedSinceFullToDeltaActiveOverlayLive(t *testing.T) {
 	if err := ApplyBootstrap(ctx, SQLDB{DB: sqlDB}); err != nil {
 		t.Fatalf("ApplyBootstrap: %v", err)
 	}
-	store := NewStatusStore(SQLDB{DB: sqlDB})
+	store := statusstore.NewStatusStore(SQLDB{DB: sqlDB})
 
 	t.Run("full to linked active delta computes exact overlay diff and pagination", func(t *testing.T) {
 		scopeID := "cs-delta-comparable"
@@ -440,7 +441,7 @@ func TestDeltaActiveNoRegressionExplainLive(t *testing.T) {
 	}
 
 	docStore := search.NewEshuSearchDocumentStore(SQLDB{DB: sqlDB})
-	statusStore := NewStatusStore(SQLDB{DB: sqlDB})
+	statusStore := statusstore.NewStatusStore(SQLDB{DB: sqlDB})
 	measure("ListActiveDocuments(full)", 30, func() error {
 		rows, err := docStore.ListActiveDocuments(ctx, search.EshuSearchDocumentFilter{ScopeID: fullScope, Limit: 50})
 		if err != nil || len(rows) != 50 {

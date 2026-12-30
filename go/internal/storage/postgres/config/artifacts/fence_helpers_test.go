@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
@@ -106,8 +107,8 @@ func fileMaterialization(repoID, scopeID, prefix string, files int) content.Mate
 }
 
 // newWriter returns the production content writer over db.
-func newWriter(db *sql.DB) postgres.ContentWriter {
-	return postgres.NewContentWriter(postgres.SQLDB{DB: db})
+func newWriter(db *sql.DB) contentstore.ContentWriter {
+	return contentstore.NewContentWriter(postgres.SQLDB{DB: db})
 }
 
 // writeContent runs the production ContentWriter.Write.

@@ -15,6 +15,10 @@ TABLE = {
         "go/internal/storage/postgres/queue/projector/claim_full_guard_contention_live_test.go": (
             "TestProjectorClaimFullGuardContention",
         ),
+        "go/internal/storage/postgres/queue/projector/claim_full_guard_epq_live_test.go": (
+            "TestProjectorClaimDropsFullHolderClaimedAfterSnapshot",
+            "TestProjectorClaimFullGuardAgreesWithFenceAcrossClocks",
+        ),
         "go/internal/storage/postgres/queue/projector/claim_full_guard_live_test.go": (
             "TestProjectorClaimFullSurvivesNewerDelta",
             "TestProjectorClaimFailedFullStillHoldsDelta",
@@ -32,6 +36,12 @@ TABLE = {
         ),
         "go/internal/storage/postgres/queue/projector/claim_marked_guard_contention_live_test.go": (
             "TestProjectorClaimMarkedGuardContention",
+        ),
+        "go/internal/storage/postgres/queue/projector/claim_marked_guard_epq_live_test.go": (
+            "TestProjectorClaimSweepSkipsGenerationLockedByMarkerTxn",
+            "TestProjectorClaimDropsHolderClaimedAfterSnapshot",
+            "TestProjectorClaimGuardAgreesWithFenceAcrossClocks",
+            "TestProjectorClaimMarkerSweepRace",
         ),
         "go/internal/storage/postgres/queue/projector/claim_marked_guard_interleave_live_test.go": (
             "TestProjectorClaimRetryAgainstNewerInterleave",
@@ -56,6 +66,9 @@ TABLE = {
         "go/internal/storage/postgres/queue/projector/duplicate_enqueue_proof_live_test.go": (
             "TestProjectorEnqueueCollapsesConcurrentDuplicateWorkItems",
             "TestProjectorEnqueueAdmitsDisjointGenerationsConcurrently",
+        ),
+        "go/internal/storage/postgres/queue/projector/osv_slot_supersession_live_test.go": (
+            "TestProjectorAckSupersedesSlotScopePredecessor",
         ),
         "go/internal/storage/postgres/queue/projector/slot_scope_ack_live_test.go": (
             "TestProjectorAckLeavesOneActiveGenerationPerSlotScope",

@@ -15,8 +15,8 @@ legacy_scheduled_exemptions:
   baseline_main: 4ba12b3152a837e0e77b259b91e2312b5288023d
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 216
-  sha256: 9616a8a93e7e47508825fdf1eefc5a9c588460323960a5ef33ac47198dcc53a7
+  count: 208
+  sha256: 055c2db45acb6856842f2a34255d2eb0a827bcd2127067a163b1c0fa29d4f250
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -134,7 +134,7 @@ non_dsn_proofs:
     reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
   - file: go/internal/status/collector_promotion_proof_test.go
     reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend
-  - file: go/internal/storage/postgres/reducer_claim_partition_proof_test.go
+  - file: go/internal/storage/postgres/queue/reducer/claim_partition_proof_test.go
     reason: hermetic design proof for 11430 with pinned PostgreSQL md5 vectors, in-process election and watermark models, and a structural check on shipped SQL text; no database, no env read
 
 fragments:

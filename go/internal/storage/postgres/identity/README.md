@@ -9,10 +9,9 @@ sealed first-run bootstrap credential.
 Moves the `IdentitySubjectStore` cluster (schema DDL, local-identity
 bootstrap, bootstrap-credential envelope lifecycle, setup reopen, sign-in
 policy types, and built-in authorization catalog seeding) out of the
-`storage/postgres` root package into a storage leaf. Root
-`storage/postgres` re-exports the public types, constants, error values,
-and constructors through documented aliases in `aliases_identity.go`, so
-existing callers keep their current import path.
+`storage/postgres` root package into a storage leaf. Callers import
+`storage/postgres/identity` directly; root `storage/postgres` keeps no
+compatibility aliases.
 
 ## Ownership boundary
 

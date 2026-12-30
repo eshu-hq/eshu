@@ -1,88 +1,358 @@
 tests:
-  - file: go/internal/storage/postgres/reducer_queue_active_indexes_11941_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/active_indexes_11941_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11941 disposable PostgreSQL 18 proof of migrations 547-550 (partial active-queue indexes fact_work_items_reducer_active_claim_idx and fact_work_items_reducer_live_fence_idx, covering ingestion_scopes_active_gen_scope_cover_idx, and the concurrent drop of fact_work_items_reducer_conflict_claim_idx): verifies clean apply through 550 plus idempotent re-apply, seeds 60,000 fact_work_items (97.5% terminal, 1,500 active, 40 claimed/running) and 5,000 wide ingestion_scopes, and measures EXPLAIN (ANALYZE, BUFFERS) before (547-549 dropped) vs after on the shipped active_reducer_work (filtered and empty lanes), live_fence_keys, and stale-gate active-scope scans, asserting the new indexes and an Index Only Scan with zero heap fetches for ingestion_scopes; creates and drops its own database from the bootstrap schema"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_advisory_coalescing_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/advisory_coalescing_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#10566 disposable PostgreSQL proof for the advisory-coalescing re-homing design: a concurrent enqueue+retouch storm over one synthetic-slot group converges to one row with one insert and one live lease (A-1), the periodic stale-generation sweep retires real stale rows while never touching the synthetic active-generation row and N touches over M groups leave M rows with the synthetic genesis absent from the real retention-candidate selection (A-2), and fail-after-touch then retry reclaims the same slot with the winners-watermark bound covering the second touch (A-3); seeded rows carry a unique prefix with cleanup on both paths; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_bounded_shutdown_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/audit_repark_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12621 waiting-audit reconcile versus re-park proofs: with the audit held between its queue status read and its wait-row DELETE, a concurrent re-park Fail keeps its wait row whether it commits before the reconcile lock, holds the wait row uncommitted (the audit skips without waiting), or arrives while the audit already holds the wait row; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/backstop_claim_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11228 backstop exit signal: a parked wait claimed at the 10-minute backstop with its wait row still present counts outcome=backstop by failure_class and the class's registered wake_site, through Claim and ClaimBatch; a row woken on one key with a sibling wait row left, and a row whose wait row is gone, do not; disposable database per subtest; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_ack_reclaim_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8009 queue-fence proof that a stale reducer ACK cannot change its successor's row: the superseded-only ACK is rejected and leaves the row claimed, the duplicate-claim batch acks the survivor, and the expiry-interleave replacement claim completes while the stale heartbeat and ACK are rejected; disposable PostgreSQL databases through postgresproof with the production expiry helper; enrolled in the live-postgres-readiness runner; TestReducerQueueAckBatchFencesSupersededClaimLive 5.30s and TestReducerQueueExpiryInterleaveLive 10.27s (15.9s package) on local PostgreSQL 16.15 on 2026-10-12; CI PostgreSQL 18: TestReducerQueueAckBatchFencesSupersededClaimLive 2.160s and TestReducerQueueExpiryInterleaveLive 2.160s (242/242 PASS) in run 38359196081 on 2026-10-13"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_gate_priority_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10972 drain-gated priority tier: a live generation a gate waits on must win a claim slot ahead of older ordinary backlog (capped at one per batch, FIFO among gating generations), and non-gating relative order plus auto-expiry on drain must hold; disposable PostgreSQL through postgresproof with the production claim path"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_gate_undrained_set_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "eshu-hq/eshu#11380 the batch-claim gate set and the checkpoint family read name the same undrained generations: both list the checkpoint lasts and the orphaned older window of an incomplete year while excluding ordinary rows, terminal windows, completed years, and other runs, so a re-split of either definition fails; disposable PostgreSQL through postgresproof with the production batch claim query and the shared set"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_rank_once_diff_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "rank-once rewrite differential proof (the new candidate SELECT returns the identical work_item_id set as the pre-rewrite correlated-subquery candidate SELECT, in the identical order up to the intentional reclaim-first reorder, on multiple pending siblings sharing a conflict key, an expired claimed holder over an older pending sibling, and multi-domain fairness competition), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_scan_cleanup_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "claim CTE scan-cleanup differential and EXPLAIN proof (the shipped claim hands out the identical ordered ids as the frozen pre-cleanup claim across single and multi-requirement readiness, the observability exemption, stale fan-out spares, live fences, the reserved search-doc slot at limits 1 and 2, and the NVD gate boost, and reads fewer fact_work_items buffers on a 10,000-row backlog under both plan cache modes), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_single_detoast_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "claim single-detoast differential and EXPLAIN proof (#11941 Pivot 1d: active_reducer_work and live_fence_keys materialize (work_item_id || '') and (COALESCE(conflict_key, scope_id) || '') AS ckey once per row while keeping scope_id plain and omitted from base so downstream Sort/WindowAgg/Incremental Sort comparisons in reps_ranked, reps, and source_heads stop re-fetching pg_toast on every comparison without spilling past default work_mem; the shipped claim hands out identical ordered ids as the derived pre-detoast claim under both plan cache modes on a verified out-of-line TOAST fixture of 600 active rows with >2,500-byte ids, reads significantly fewer shared buffers, and incurs zero temp-disk spills), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_sort_collapse_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "claim sort and window collapse (#12919 PR 3b) differential and EXPLAIN proof (reps_ranked single-window collapse, source_heads DISTINCT ON, gate_boost_winner 1-row CTE, and fixed-width-first lock-arm projection hand out identical ordered ids as the frozen pre-collapse claim across pending siblings, expired holds, dual expired holds, search-doc tie-breaking, empty/single/multi-year NVD gate boost including reserved-slot runner-up handoff, and funnel reconciliation; executes fewer Sort and WindowAgg nodes, <= buffers, and faster median warm execution on a 10,000-row backlog under both plan cache modes), gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_source_heads_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11891 source_heads admitted-representative filter proofs on disposable PostgreSQL: shadowed same_rn>1, live_fence_keys, and projector-blocked oldest rows never strip reducer_source_fair_rank=0 from surviving (domain, source_system) representatives, funnel representative counts match candidate admission, and four concurrent single-connection claimers race across shared platform_graph keys without duplicate claims, lease theft, or deployment_mapping starvation; gated by ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/batch_wide_fail_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11350 TEST1 (and #11297 exit-1): a 4-intent FailBatch with one 600-scope fence parks every item under the btree row limit and returns nil instead of the fatal 54000; disposable database per test, about 10 s locally"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/bounded_shutdown_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11109 disposable PostgreSQL 18 proof, on the production bootstrap schema, that bounded shutdown releases freeze attempt_count across 20 consecutive releases while the failure_details marker counts them and the retry delay escalates to the max; release 21 flips to the counting original class, resumes the attempt budget from the frozen count, and dead-letters under the original class; unbounded releases keep spending budget and dead-lettering as before; and the triage coexists with replay baselines, cross-scope replay flags, and fanout_origin strips"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_fail_park_atomic_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/code_call_delta_scope_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10023 code_call_materialization fails closed on an unusable delta file scope through the real ReducerQueue claim/Fail SQL: the handler's non-Retryable self-classified error dead-letters the work item on attempt 1 with failure_class code_call_delta_scope_unusable and triage input_invalid with a non_retryable disposition that agrees with the retry authority, and the dead-lettered row is never re-claimed; isolated schema with the full production bootstrap, 9 to 42 s across three local runs (the bootstrap dominates); enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/conflict_claim_proof_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "reducer conflict-key fencing proof for issue #3558 (eight concurrent claimers on one shared key hold at most one live lease, disjoint keys both claim concurrently so the fence never serializes, and the fenced sibling drains after ack), untagged and gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/digest_replay_11619_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11619 digest-fenced deployment-evidence replay proof: an unchanged resolved-set rerun leaves a finished workload item alone (status and timestamps untouched) while a changed digest reopens it, plus an 8-way concurrent unchanged rerun staying quiet; untagged, bootstraps an isolated schema per test on a disposable PostgreSQL database"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "claim:batch fairness proof (a single ClaimBatch lane over two domains never lets an older continuously-regenerated high-volume backlog starve a newer lower-volume domain, and the fairness rank excludes non-claimable inactive-generation rows so they cannot inflate a domain rank), untagged and gated by the ESHU_REDUCER_FAIRNESS_PROOF_DSN env Skip; Postgres only; about 10s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/fail_park_atomic_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#12617 atomic failIntent park proofs: a crash between the wait-row write and retry write cannot strand a retrying item without a wait row, claim-lost returns before any wait-row write, SQLSTATE 54000 commits the retry without a wait row, and concurrent failers plus a projector Ack waker on one key converge without deadlocks; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_fail_park_lockorder_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/fail_park_deadlock_retry_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12617 R1 park deadlock retry proof: session A holds FOR UPDATE on the committed wait row of a claimed item, the re-park Fail blocks on that wait row behind its own queue-row lock, and A then updates the queue row so Postgres aborts the park transaction with 40P01; Fail retries the whole transaction and parks (without the retry, Fail returns the 40P01); disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/fail_park_lockorder_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#12617 atomic park lock-order and real-crash proofs: a re-park Fail against an activation holding lockInflightOwnGateConsumersSQL on the same fact_work_items row converges with no 40P01/55P03 under UPDATE-first (the INSERT-first order deadlocks), a backend killed with pg_terminate_backend mid-transaction leaves the item claimed and reclaimable with no partial write, and Fail latency for a parked item is timed for base-vs-head comparison; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_flagged_fail_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/fanout_origin_strip_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11173 disposable PostgreSQL 18 proof, on the production bootstrap schema, that a flagged retry strips payload.fanout_origin while keeping fanout_owed, fanout_remaining and every other key, for all three enrolled non-counting classes plus one counting class; unflagged retries keep the stamp; non-SCI payloads stay byte-identical; both concurrent flag/retry orders resolve with the lease fence intact; the next claim after a flagged retry runs the full pass; and EXPLAIN (ANALYZE, BUFFERS) shows the retry/fail UPDATEs keep their key probe with no plan regression; local run about 60s on postgres:18, timings logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/flagged_fail_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11159 disposable PostgreSQL 18 proof, on the production bootstrap schema, that a flagged reducer row failing terminally reopens immediately for safe classes (pending, zeroed attempts and baseline, consumed flag, cross_scope_replay reason, stripped stamp, requeue counted, no dead letter) and dead-letters with the flag preserved for unsafe classes (dead_letter, kept failure evidence, stripped stamp, dead letter counted, WARN logged); covers supply_chain_impact, container_image_identity and workload_materialization, order independence, a concurrent fan-out race, and replay consumption; local run about 60s on postgres:18, timings logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_producer_refinalize_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/heartbeat_startup_window_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9545 reducer lease-expiry startup-window proof: the immediate pre-heartbeat extends the 150 ms startup claim before the executor enters, so a concurrent reclaim sweep never sees an expired claim_until while the worker holds the intent; a rejected pre-heartbeat fails as executor-never-entered rather than a lease lost mid-execution; disposable PostgreSQL databases through postgresproof with the production claim token; enrolled in the live-postgres-readiness runner; TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres 4.77s on local PostgreSQL 18.6 on 2026-10-30"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/producer_refinalize_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#7597 a refinalize (real reset statements) retires the relationship generation and deletes the succeeded producer; the deferring consumer keeps the non-counting class through re-resolution, and the re-run producer's activation reopens an already dead-lettered consumer and lets the other succeed; isolated schema, about 2 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_producer_terminal_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/producer_terminal_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#7597 own gate bounded by its deployment_mapping producer through the real reducerqueue.ReducerQueue claim/Fail SQL and the production Postgres lookups: a dead-lettered producer dead-letters the deployable-unit and workload consumers within MaxAttempts in the counting producer-terminal class, a producer retrying on backward evidence keeps them non-counting with attempt_count frozen; isolated schema per subtest, about 6 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_replay_baseline_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/replay_baseline_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11184 disposable PostgreSQL proof that a replayed reducer dead letter keeps its attempt count with the baseline rebased to it: a code_call_materialization row dead-lettered at attempt 3 replays to pending with attempt 3 and baseline 3, claims at attempt 4 on the production claim path, and its first counting failure retries instead of dead-lettering; isolated bootstrapped database per test; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_service_catalog_runtime_retrigger_batch_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/retouch_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10411 disposable PostgreSQL proof that a same-generation retouch advances a pending row's cycle start and marks a claimed row for replay so its ACK returns it to pending instead of succeeding against pre-commit state; seeded rows carry a unique prefix with cleanup on both paths; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/security_alert_impact_wait_concurrent_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8827 disposable PostgreSQL 18 contention proof that six workers on independent connections draining twelve scopes that each hold a pending reconciliation (the older row) and a pending supply_chain_impact row never run the two domains of one scope at once, defer every reconciliation that runs first without spending an attempt, and finish with every reconciliation matched at attempt_count 1 and every producer succeeded; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local run about 4s on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/security_alert_impact_wait_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8827 disposable PostgreSQL 18 proof, on the real ReducerQueue claim/fail/ack SQL, the real readiness/producer.ImpactStore, and the real SecurityAlertReconciliationHandler, that a reconciliation waiting on its own scope generation's supply_chain_impact work keeps attempt_count frozen at 1 through more cycles than MaxAttempts and past the handler's own cap, is fenced while the producer is claimed, matches once the producer acks, and that without the fence or after the producer dead-letters it still gives up visibly after three counting attempts; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local run about 3s on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/security_alert_settled_skip_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9053 disposable PostgreSQL 18 proof, on the real ReducerQueue claim/fail/ack SQL, the real readiness/producer.ImpactStore, and the real SecurityAlertReconciliationHandler, that a reconciliation whose same-generation supply_chain_impact work already succeeded writes its genuine no-match on the first attempt (one claim, terminal succeeded at attempt 1, no impact_wait_outcome), and that a reconciliation whose producer finishes late still waits without spending an attempt and matches once the finding lands; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local run about 3s on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_bound_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7816 disposable PostgreSQL 18 proof that the runtime fence bound is measured from the producer row's last-workable time (GREATEST of COALESCE(reopened_at, created_at), COALESCE(last_attempt_at, created_at), COALESCE(visible_at, created_at), COALESCE(claim_until, created_at)), not the catalog row's age: a 45-minute-old catalog row defers on a one-minute-old producer; a producer enqueued 45 minutes ago that is polling its corpus fence, sleeping in a counting backoff, claimed one minute ago, holding a lease that expired 29 minutes ago, heartbeating a run claimed 31 minutes ago, or reclaimed by a second owner keeps a young catalog row deferring, and a retry leaves claim_until NULL; a producer with no claim, heartbeat, scheduled visibility, or cycle start for 31 minutes (never claimed, corpus-fence retry starved, counting retry visible and unclaimed, lease expired 31 minutes ago) lets the catalog row commit and ack; and a producer reopened through ReopenSucceeded waits a fresh bound; every producer row is shaped by the real Claim, Heartbeat, Fail, and ReopenSucceeded SQL; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local runs about 1s to 6s each on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_interleave_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7816 disposable PostgreSQL 18 proof that a workload_materialization producer acking between the runtime fence check and the read still defers the catalog intent, and that three catalog workers racing one producer on separate connections produce complete mock materialization calls and settle the real queue, including one owed replay; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local runs about 1s each on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_readiness_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7816 disposable PostgreSQL 18 proof that the service_catalog_correlation_runtime_not_ready deferral keeps attempt_count frozen at 1 past MaxAttempts on the real queue and sends both runtime rows to the mock materialization writer once the producer acks; enrolled in the live-postgres-readiness runner and the reducer contention gate. Local run about 2s on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_batch_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8169 disposable PostgreSQL 18 proof that the batch workload_materialization ACK re-triggers the linked service catalog row once and records eshu_dp_service_catalog_runtime_retrigger_total and the re-trigger log line; a later ACK with nothing to re-trigger records outcome none. Local run about 2s on postgres:18; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_service_catalog_runtime_retrigger_fence_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_fence_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8169 disposable PostgreSQL 18 proof that a pending repo_dependency RUNS_ON intent holds the service catalog runtime fence with nothing written, and that two concurrent workload_materialization ACKs on separate connections reopen the catalog row once and produce one catalog run. Local run about 3s on postgres:18; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_service_catalog_runtime_retrigger_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8169 disposable PostgreSQL 18 proof that a workload_materialization ACK re-triggers the service_catalog_correlation rows whose decisions name its repository: a succeeded row reopens, a claimed row is flagged for replay, and the next catalog run commits a generation carrying the runtime family. Local run about 3s on postgres:18; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_queue_service_catalog_runtime_retrigger_window_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_window_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#8169 disposable PostgreSQL 18 regression proof that a workload_materialization ACK landing between a catalog re-run's runtime read and its decision write flags that in-flight run, even when the scope's older decisions do not name the repository; the run's ACK returns it to pending instead of committing an empty runtime family. Local run about 2s on postgres:18; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/unstamped_redrive_10972_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10972 disposable PostgreSQL proof that the unstamped re-drive fix holds behaviorally: a retouch keeps an outstanding row's queue position while advancing its cycle bound, and a fenced workload replay reopens a succeeded row only on a fence change"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/wake_locality_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11114 producer-terminal wake locality: a foreign scope's supply_chain_impact Ack leaves a same-scope reconciliation wait parked while its own scope's Ack reopens it, and a catalog runtime wait (cross-scope provider) still reopens on a workload_materialization Ack in a different repository scope; disposable database per test, about 10 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/queue/reducer/wake_locality_matrix_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11114 no-lost-wake matrix for same-scope producer-terminal waits once the cross-scope leg no longer reaches them, with no foreign ack present: park-after-ack race on separate connections, duplicate ack, ack without wake then one audit pass, mixed AckBatch across cross-scope and same-scope domains, and a superseded generation's ack; disposable database per test, about 20 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_ack_contention_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11228 contention proof: concurrent projector Acks (the activating Ack and a stale-owner duplicate), reducer Fail parks inside and across the Ack's open window, reducer and projector claims, and the waiting audit on one scope generation end with zero 40P01 and no parked waiter once the Ack committed, before any audit pass after the commit; run under -race; disposable database per round; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_ack_park_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11228 Ack/park interleave proofs: a generation_active wait that parks between the projector Ack's in-tx wake and its commit is reopened without the audit or backstop, in both orders (park-first, ack-first) and the held window, and the crash residual (Ack re-wake skipped) resolves through the audit and counts on the fallback counter; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_audit_resolved_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11228 audit-resolved signal: a parked wait whose provider committed without a wake is counted reopened by failure_class, and a wait whose queue row already left the set-aside (backstop claim) is counted reconciled; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_cross_scope_orders_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11000 cross-scope producer-terminal waits: both claim orders converge, per-domain independence across the two declared producers, and the same-scope narrowed waits keep their byte-identical keys and wakes; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_cross_scope_park_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11000 cross-scope producer-terminal waits re-keyed to the producer domain alone: park shape, reopen on the producer reducer Ack and on the projector-Ack generation activation with the audit disabled, and audit satisfiability through the shared quiescence probe; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_cross_scope_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11000 cross-scope producer-terminal waits under -race: concurrent parks, a mid-flight producer reducer Ack, and a concurrent projector-Ack activation converge on exactly-once reopen with the attempt budget frozen; disposable database, about 45 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_ec2_exact_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12919 PR3d waiting-system proofs: an aws_relationship_ec2_instance_nodes_not_ready wait parked after the aws_resource phase already committed stays parked through the post-commit re-check and the audit (no tight spin), wakes in the ec2_instance_node_materialization phase Upsert, a pre-upgrade coarse phase_committed row still wakes on any phase Upsert, and a secrets_iam_endpoint_not_ready target_committed wait is never woken by a phase publish; disposable database per test, about 20 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_key_bound_converge_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11256 bounded narrowed key under contention: many waiters with more than 16 blockers each, activations in sorted, reverse and random order concurrent with parks and re-parks through the production Service loop, converge on the wake path alone with no backstop, no 40P01 and no attempt burn"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_key_bound_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11256 wide verdict sets through the real queue: reducerqueue.ReducerQueue.Fail parks one wait row for 600 blockers and for one blocker beside 600 read-set repositories, Service.Run keeps going past a wide deferral and stops cleanly on shutdown, and a wait row parked before the key bound still wakes and audits"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10876 waiting-wake proofs: a deferred intent parks with the 10-minute backstop instead of the backoff delay, past-maxAttempts Fail cycles never count and never dead-letter, both claim orders converge on byte-equal terminal state, and the audit reopens a planted satisfied wait within its bound; disposable database per test, about 30 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_narrow_bound_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11297 bounded narrowed corpus wait key: a 600-scope fence parks through reducerqueue.ReducerQueue.Fail under the btree row limit, the worst-case incompressible key fits, an unrepresentable key parks nothing, a prefix activation wakes and an outside-prefix one does not, adversarial-order and audit convergence re-park on fresh prefixes, and a repeated Fail keeps one row (the cut-key-versus-activation race belongs to #11256); disposable database per test, about 40 s locally"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_narrow_cutkey_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11256 cut-key park versus activation race on the production schema: a bounded-prefix narrowed wait parks while every scope in its prefix activates, and the activation wake or the park's rendezvous must reopen it (the proof #11297 left to #11256's lost-wake fix); disposable database per run"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_narrow_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10877 narrowed corpus waits: park, selective activation wake, audit reopen, and concurrent convergence on the production schema"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10876 waiting-race proofs: competing claimers drain parked waits while the provider commits mid-flight with exactly-once execution; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_relationship_park_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11250 relationship-activation park/commit interleave and contention proofs: coarse and narrowed relationship_generation_active waits parked in an activation's open window past the rendezvous timeout are reopened by the post-commit re-wake without audit/backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_rendezvous_contended_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11256 contended rendezvous measurement: activation lock wait and park latency with concurrent activators and multi-scope parkers"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_rendezvous_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11256 rendezvous cost contract: a park waiting on one scope holds no lock another scope's activation needs, and a many-scope blocking set takes bounded locks"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_winners_park_race_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11250 winners-watermark park/commit interleave and contention proofs: keyed, sharded (shard 0 and advancing non-zero shard), and full-rebuild resweeps reopen waits parked between the in-tx wake and commit without the audit or backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/readiness/wait/reducer_waiting_winners_wake_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10876 winners-watermark wake proofs: a keyed winners tick reopens advisory waits parked on the watermark without the audit running, and an audit-reopened wait converges through the next tick with its bound covered instead of stranding at the drain deadline; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_refinalize_delta_active_fence_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7797 PostgreSQL 18 proofs that the refinalize delta-active reindex request rolls back with the refinalize transaction and that, while the refinalize holds EXCLUSIVE on fact_work_items and the reindex row lock, the collector watermark read does not block and the admin reindex upsert waits then commits with no deadlock; isolated schema per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_refinalize_delta_active_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7797 PostgreSQL 18 proofs that a refinalize of a delta-active git default-branch scope records a per-repository reindex watermark the collector read path sees, reports the delta-active outcome matrix and counter, writes no row for full-active, ref, or other-collector scopes, and is idempotent; isolated schema per test; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_refinalize_fence_admission_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7852 PostgreSQL 18.3 lock-admission proofs: admission stops after lock acceptance, persistent holders exhaust without convoy, retry transaction acquisition stays inside the budget, caller cancellation is preserved, and write/commit errors keep their causes; all seven refinalize contention proofs across this file and recovery_refinalize_lock_convoy_live_test.go passed on isolated disposable schemas; enrolled in live-postgres-readiness"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_refinalize_lock_convoy_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7852 PostgreSQL 18.3 queue-concurrency proofs: an unrelated writer completes while a queued refinalize fence waits, and the retry budget includes reducer drain; all seven refinalize contention proofs across this file and recovery_refinalize_fence_admission_live_test.go passed on isolated disposable schemas; enrolled in live-postgres-readiness"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_replay_lock_order_interleave_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8205 deterministic two-session proofs with a test-schema-only pg_sleep BEFORE UPDATE trigger: a scoped and a stage-only recovery replay wait one way on pg_blocking_pids and both succeed with exact accounting (main: mutual block, then 40P01), the held-middle-row race of the same pair completes (main: 40P01), and the EvalPlanQual case drops a row another session made pending or claimed before the replay could lock it; isolated schemas; about 15 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_replay_lock_order_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8205 150 rounds of three concurrent recovery replays (scoped plus failure class, stage-only, bounded per scope in reverse) over 400,000 analyzed background rows, with an EXPLAIN check that the scoped and stage-only replays reach their rows through different indexes and never seq-scan fact_work_items; requires 0 x 40P01 and every row replayed exactly once (main: 145 of 150 rounds deadlocked); isolated schema from ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN; about 17-19 s locally including a 10 s seed; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/recovery_row_fence_concurrency_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#12919 PostgreSQL 18 row-lock + per-scope advisory fence concurrency and scale proofs: 16 concurrent projector and reducer workers continue claiming unrelated scopes B..Q with zero 40P01 while scope A is fenced by either the retirement or refinalize fence and zero rows of scope A are claimed during the hold window; an expired-lease projector heartbeat on scope A blocks on the row lock and returns projectorqueue.ErrProjectorClaimRejected after the retirement fence commits its supersede; per-scope advisory locks block concurrent reducerqueue.ReducerQueue.Enqueue on target scope A (verified via pg_blocking_pids) for both retirement and refinalize while unrelated scope B enqueues and claims freely; rolling-upgrade raw-INSERT phantom rows (pending and live-leased) are caught before commit by both assertRetirementFenced (restart+converge) and AssertRetirementFenced (InflightReducersError even when retired > 0); EXPLAIN (ANALYZE, BUFFERS) verifies both lock-select queries at 20,000 non-terminal reducer rows and 5,000 generations over a 60,000-row table with Index Scan/Bitmap + LockRows; isolated schema per test; enrolled in live-postgres-readiness"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_claim_sweep_lock_order_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8205/#10863 reducer standalone supersede sweep lock order over 400,000 analyzed background rows: two-session sweep (bounded SKIP LOCKED since #10863, so it never waits) against scoped and stage-only recovery replays in both start orders completes with no 40P01 and the held-middle-row race of the same pairs completes (main: mutual block, then 40P01), 150 rounds of the sweep racing scoped, stage-only and bounded replays with 0 x 40P01 and every stale row superseded exactly once after follow-up passes (main: 111 of 150 deadlocked), the active-generation guard keeps every active-generation row, and the held-row case keeps a row claimed before the sweep's lock step; isolated schemas; about 60 s locally; enrolled in the live-postgres-readiness runner"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_fact_owner_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11213 and #11215 disposable PostgreSQL 18 proofs: the reducer single-row, batch and versioned fact statements never rewrite a row another scope holds and report it as a typed non-retryable owner conflict with the stored scope, while an own-scope re-save with a newer generation still lands (no generation leg) and a fenced-out stale write is not a conflict; two writers racing one new fact id from two scopes in both orders leave one owner and one typed conflict with no deadlock; enqueue refuses a reducer intent whose derived work item id a different intent holds (directly seeded row) while a plain duplicate stays a benign coalesce; reuses the #7978 bootstrapped proof schema; wall time logged not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/reducer_fact_owner_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11213 before/after cost proof for the reducer scope owner leg on disposable PostgreSQL 18: EXPLAIN (ANALYZE, BUFFERS) of a 1000-row conflicting batch and of a single-row upsert with and without the leg (the pre statements are derived from the shipped constants), and a 15-run paired median-and-spread table over three 1000-row mixes (all changed, identical replay, one foreign row) on a 200,000-row table; wall time logged not gated"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_superseded_null_active_11703_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11703 disposable PostgreSQL 18 proof that Claim, ClaimBatch, SupersedeStaleReducerGenerations, and active_fact_work_items fence, hide, and sweep unleased reducer work items on retired scopes (active_generation_id IS NULL and scope_generations.status = 'superseded') while sparing failed/pending generations, dangling active pointers, claimed/projector rows, and fan-out-debt continuations, plus EvalPlanQual recheck and concurrent SKIP LOCKED sweep safety; isolated schemas; about 4 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_ack_contention_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11228 contention proof: concurrent projector Acks (the activating Ack and a stale-owner duplicate), reducer Fail parks inside and across the Ack's open window, reducer and projector claims, and the waiting audit on one scope generation end with zero 40P01 and no parked waiter once the Ack committed, before any audit pass after the commit; run under -race; disposable database per round; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_ack_park_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11228 Ack/park interleave proofs: a generation_active wait that parks between the projector Ack's in-tx wake and its commit is reopened without the audit or backstop, in both orders (park-first, ack-first) and the held window, and the crash residual (Ack re-wake skipped) resolves through the audit and counts on the fallback counter; disposable database per test; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_audit_resolved_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11228 audit-resolved signal: a parked wait whose provider committed without a wake is counted reopened by failure_class, and a wait whose queue row already left the set-aside (backstop claim) is counted reconciled; disposable database per test; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_backward_evidence_contention_live_test.go
     tag: ~
@@ -94,95 +364,15 @@ tests:
     class: postgres_ci
     reason: "#11104 backward-evidence wake proofs: a deployment_mapping row deferred by the real cross-repo gate reopens when the real deferred-backfill fan-in publishes its generation's exact backward_evidence_committed phase, in both orders, across the publisher/Fail overlap, and through the audit after a missed wake; other phases, generations, and scopes never wake it; disposable database per test, about 20 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_cross_scope_orders_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11000 cross-scope producer-terminal waits: both claim orders converge, per-domain independence across the two declared producers, and the same-scope narrowed waits keep their byte-identical keys and wakes; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_cross_scope_park_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11000 cross-scope producer-terminal waits re-keyed to the producer domain alone: park shape, reopen on the producer reducer Ack and on the projector-Ack generation activation with the audit disabled, and audit satisfiability through the shared quiescence probe; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_cross_scope_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11000 cross-scope producer-terminal waits under -race: concurrent parks, a mid-flight producer reducer Ack, and a concurrent projector-Ack activation converge on exactly-once reopen with the attempt budget frozen; disposable database, about 45 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_ec2_exact_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#12919 PR3d waiting-system proofs: an aws_relationship_ec2_instance_nodes_not_ready wait parked after the aws_resource phase already committed stays parked through the post-commit re-check and the audit (no tight spin), wakes in the ec2_instance_node_materialization phase Upsert, a pre-upgrade coarse phase_committed row still wakes on any phase Upsert, and a secrets_iam_endpoint_not_ready target_committed wait is never woken by a phase publish; disposable database per test, about 20 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_key_bound_converge_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11256 bounded narrowed key under contention: many waiters with more than 16 blockers each, activations in sorted, reverse and random order concurrent with parks and re-parks through the production Service loop, converge on the wake path alone with no backstop, no 40P01 and no attempt burn"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_key_bound_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11256 wide verdict sets through the real queue: reducerqueue.ReducerQueue.Fail parks one wait row for 600 blockers and for one blocker beside 600 read-set repositories, Service.Run keeps going past a wide deferral and stops cleanly on shutdown, and a wait row parked before the key bound still wakes and audits"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10876 waiting-wake proofs: a deferred intent parks with the 10-minute backstop instead of the backoff delay, past-maxAttempts Fail cycles never count and never dead-letter, both claim orders converge on byte-equal terminal state, and the audit reopens a planted satisfied wait within its bound; disposable database per test, about 30 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_narrow_bound_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11297 bounded narrowed corpus wait key: a 600-scope fence parks through reducerqueue.ReducerQueue.Fail under the btree row limit, the worst-case incompressible key fits, an unrepresentable key parks nothing, a prefix activation wakes and an outside-prefix one does not, adversarial-order and audit convergence re-park on fresh prefixes, and a repeated Fail keeps one row (the cut-key-versus-activation race belongs to #11256); disposable database per test, about 40 s locally"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_narrow_cutkey_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11256 cut-key park versus activation race on the production schema: a bounded-prefix narrowed wait parks while every scope in its prefix activates, and the activation wake or the park's rendezvous must reopen it (the proof #11297 left to #11256's lost-wake fix); disposable database per run"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_narrow_interleave_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11256 deterministic interleaving of a narrowed wait park against the in-flight activation wake on the production schema"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_narrow_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10877 narrowed corpus waits: park, selective activation wake, audit reopen, and concurrent convergence on the production schema"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_waiting_phase_park_race_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11250 tx-backed phase_committed park/commit interleave and contention proofs: both coarse and exact phase_committed waits parked inside the deferred-backfill fan-in publish transaction window are reopened after commit without audit/backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10876 waiting-race proofs: competing claimers drain parked waits while the provider commits mid-flight with exactly-once execution; disposable database per test; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_relationship_park_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11250 relationship-activation park/commit interleave and contention proofs: coarse and narrowed relationship_generation_active waits parked in an activation's open window past the rendezvous timeout are reopened by the post-commit re-wake without audit/backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_rendezvous_contended_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11256 contended rendezvous measurement: activation lock wait and park latency with concurrent activators and multi-scope parkers"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_rendezvous_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11256 rendezvous cost contract: a park waiting on one scope holds no lock another scope's activation needs, and a many-scope blocking set takes bounded locks"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11250 winners-watermark park/commit interleave and contention proofs: keyed, sharded (shard 0 and advancing non-zero shard), and full-rebuild resweeps reopen waits parked between the in-tx wake and commit without the audit or backstop, in all orders, with zero 40P01 under concurrency; disposable database per test; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/reducer_waiting_winners_wake_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10876 winners-watermark wake proofs: a keyed winners tick reopens advisory waits parked on the watermark without the audit running, and an audit-reopened wait converges through the next tick with its bound covered instead of stranding at the drain deadline; disposable database per test, about 60 s locally; enrolled in the live-postgres-readiness runner"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/reducer_work_item_id_transition_live_test.go
     tag: ~
@@ -238,16 +428,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9320 PostgreSQL 18.6 full-bootstrap proof that every terminal-to-outstanding fact_work_items writer stamps reopened_at: the recovery replay, the bounded dead-letter drain, the poison sweep, the reconcile re-projection, the generation-liveness re-drive, the zombie heal, and the refinalize re-enqueue, each beside an expired claimed or running row that keeps its earlier stamp, plus a refinalize-reopened shared projection intent that ages from the reopen; seven subtests, about 1-2 s locally in an isolated schema"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/repository_catalog_projection_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8082/#11902 disposable PostgreSQL 18 differential proof that the repository-catalog loader's SQL key projection returns the same entries and observed_at freshness keys as the whole-payload statement and Go decode over git repository facts, excludes non-git repository facts without shadowing git rows, and ships no row over 4 KiB although two 1 MiB payloads are seeded; reuses the ESHU_TARGETED_MAINTENANCE_PROOF_DSN disposable server; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/repository_retirements_census_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10820 disposable PostgreSQL 18 proof that the census 2e tables are purged with the repository: per-table deletion with a neighbor repository untouched, ledger counts, trigger re-creation, service snapshot cascade, and writer lock-order probes"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/repository_retirements_census_lock_live_test.go
     tag: ~

@@ -30,6 +30,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -253,7 +254,7 @@ func TestBuildReducerServiceStartsTheActivationObligationConsumerOnlyWhenEnabled
 			return ""
 		}
 		service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{},
-			postgres.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, getenv, nil, nil, nil, nil)
+			intentsstore.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, getenv, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("enabled=%t: buildReducerService() error = %v", enabled, err)
 		}
@@ -268,7 +269,7 @@ func TestBuildReducerServiceStartsTheActivationObligationConsumerOnlyWhenEnabled
 	// the explicit cases above keep passing either way.
 	db := txFakeReducerDB{fakeReducerDB: &fakeReducerDB{}}
 	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, func(string) string { return "" }, nil, nil, nil, nil)
+		intentsstore.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, func(string) string { return "" }, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("blank env: buildReducerService() error = %v", err)
 	}
@@ -323,7 +324,7 @@ func TestBuildReducerServiceWiresActiveGenerationRebind(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }),
@@ -379,7 +380,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionInProduction(t *te
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string {
@@ -416,7 +417,7 @@ func TestBuildReducerServiceAllowsDisabledGenerationRetentionForLocalProfiles(t 
 				db,
 				stubGraphExecutor{},
 				stubCypherExecutor{},
-				postgres.NewSharedIntentStore(db),
+				intentsstore.NewSharedIntentStore(db),
 				stubCypherReader{},
 				stubCypherReader{},
 				func(key string) string {
@@ -455,7 +456,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithProductionProf
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		func(key string) string {
@@ -489,7 +490,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithInvalidProfile
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		func(key string) string {
@@ -580,7 +581,7 @@ func TestBuildReducerServiceWithLSNReaderWiresSupplyChainStoresAndKeepsPrimaryHa
 	}
 	service, err := buildReducerServiceWithLSNReader(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string { return env[key] }),
 		nil, nil, nil, nil, slot, nil,
 	)
@@ -761,7 +762,7 @@ func TestBuildReducerServiceStartsTheProducerActivationConsumerOnlyWhenEnabled(t
 			return ""
 		}
 		service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{},
-			postgres.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, getenv, nil, nil, nil, nil)
+			intentsstore.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, getenv, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("enabled=%t: buildReducerService() error = %v", enabled, err)
 		}
@@ -772,7 +773,7 @@ func TestBuildReducerServiceStartsTheProducerActivationConsumerOnlyWhenEnabled(t
 
 	db := txFakeReducerDB{fakeReducerDB: &fakeReducerDB{}}
 	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, func(string) string { return "" }, nil, nil, nil, nil)
+		intentsstore.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{}, func(string) string { return "" }, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("blank env: buildReducerService() error = %v", err)
 	}
@@ -796,7 +797,7 @@ func TestBuildReducerServiceWiresSupersededGenerationDrain(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }),
@@ -828,7 +829,7 @@ func TestBuildReducerServiceWiresTheWinnersContract(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }),

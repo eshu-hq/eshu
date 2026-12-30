@@ -16,6 +16,7 @@ import (
 	crossrepo "github.com/eshu-hq/eshu/go/internal/contract/cross/repo"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	"github.com/eshu-hq/eshu/go/internal/contract/maint/accepted"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // RelationshipGenerationActiveChecker reports whether a relationship generation
@@ -187,7 +188,7 @@ func NewResolutionProducerLookup(database db.Queryer) crossrepo.ProducerLookup {
 // request-scoped cancellation is enforced by the fence and queue layers
 // above (#6730).
 func NewAcceptedGenerationLookup(database db.ExecQueryer) sharedintent.AcceptedGenerationLookup {
-	store := NewSharedProjectionAcceptanceStore(database)
+	store := intentsstore.NewSharedProjectionAcceptanceStore(database)
 	return func(key sharedintent.AcceptanceKey) (string, bool) {
 		generationID, found, err := store.Lookup(
 			context.Background(),
@@ -213,7 +214,7 @@ func NewAcceptedGenerationLookup(database db.ExecQueryer) sharedintent.AcceptedG
 // TrimSpace normalization, and the batch-error-fails-selection contract
 // are unchanged.
 func NewAcceptedGenerationPrefetch(database db.ExecQueryer) sharedintent.AcceptedGenerationPrefetch {
-	store := NewSharedProjectionAcceptanceStore(database)
+	store := intentsstore.NewSharedProjectionAcceptanceStore(database)
 
 	return func(ctx context.Context, intents []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
 		keys := make([]sharedintent.AcceptanceKey, 0, len(intents))

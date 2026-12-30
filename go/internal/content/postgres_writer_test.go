@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	pg "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 func TestPostgresContentWriterUpsertsFileAndEntityRowsAndDeletesTombstones(t *testing.T) {
@@ -21,7 +21,7 @@ func TestPostgresContentWriterUpsertsFileAndEntityRowsAndDeletesTombstones(t *te
 
 	now := time.Date(2026, time.April, 12, 12, 0, 0, 0, time.UTC)
 	database := &recordingExecQueryer{}
-	writer := pg.NewContentWriter(database)
+	writer := contentstore.NewContentWriter(database)
 	writer.Now = func() time.Time { return now }
 
 	result, err := writer.Write(context.Background(), content.Materialization{
@@ -277,7 +277,7 @@ func TestPostgresContentWriterUpsertsFileAndEntityRowsAndDeletesTombstones(t *te
 func TestPostgresContentWriterRejectsMissingRepoID(t *testing.T) {
 	t.Parallel()
 
-	writer := pg.NewContentWriter(&recordingExecQueryer{})
+	writer := contentstore.NewContentWriter(&recordingExecQueryer{})
 	_, err := writer.Write(context.Background(), content.Materialization{
 		ScopeID:      "scope-123",
 		GenerationID: "generation-456",

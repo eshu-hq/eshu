@@ -47,7 +47,7 @@ func TestIngesterGoEvidenceFencerWiringHasNoSupportsReadinessGate(t *testing.T) 
 		t.Error("wiring.go still references WithSupportsReadiness (retired in #12921)")
 	}
 	for _, kept := range []string{
-		"WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction)",
+		"WithHolderReopener(supplyfanout.ReopenSupplyChainImpactHolderInTransaction)",
 		"WithGoEvidenceLockObserver(",
 	} {
 		if !strings.Contains(source, kept) {

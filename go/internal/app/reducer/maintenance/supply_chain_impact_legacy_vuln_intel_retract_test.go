@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 // TestLegacyVulnIntelRetractAdvisoryLockIDUnique pins the P2 polish lock-ID
@@ -203,7 +203,7 @@ func TestRunLegacyVulnIntelRetractStepNotReadyReturnsNil(t *testing.T) {
 		{rows: [][]any{{int64(0)}}},
 	}}
 	store := supplychainindex.NewStore(storeDB)
-	probe := postgres.StableKeyFillProbe{DB: probeDB}
+	probe := supplyevidence.StableKeyFillProbe{DB: probeDB}
 	completed, err := runLegacyVulnIntelRetractStep(context.Background(), store, probe, retractStepLimits(), defaultLegacyVulnIntelRetractConfig(), nil)
 	if err != nil {
 		t.Fatalf("runLegacyVulnIntelRetractStep() error = %v, want nil waiting state", err)
@@ -228,7 +228,7 @@ func TestRunLegacyVulnIntelRetractStepPausedSkipsWork(t *testing.T) {
 	}}
 	storeDB := &retractStepFakeDB{}
 	store := supplychainindex.NewStore(storeDB)
-	probe := postgres.StableKeyFillProbe{DB: probeDB}
+	probe := supplyevidence.StableKeyFillProbe{DB: probeDB}
 	completed, err := runLegacyVulnIntelRetractStep(context.Background(), store, probe, retractStepLimits(), defaultLegacyVulnIntelRetractConfig(), nil)
 	if err != nil {
 		t.Fatalf("runLegacyVulnIntelRetractStep() error = %v, want nil while paused", err)
@@ -252,7 +252,7 @@ func TestRunLegacyVulnIntelRetractStepErrorPropagates(t *testing.T) {
 	}}
 	storeDB := &retractStepFakeDB{err: errRetractStepSentinel}
 	store := supplychainindex.NewStore(storeDB)
-	probe := postgres.StableKeyFillProbe{DB: probeDB}
+	probe := supplyevidence.StableKeyFillProbe{DB: probeDB}
 	if _, err := runLegacyVulnIntelRetractStep(context.Background(), store, probe, retractStepLimits(), defaultLegacyVulnIntelRetractConfig(), nil); !errors.Is(err, errRetractStepSentinel) {
 		t.Fatalf("error = %v, want wrapped %v", err, errRetractStepSentinel)
 	}

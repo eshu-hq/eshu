@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 func TestRepoDependencyLeaseOwnerActiveUsesWallClockTimestamp(t *testing.T) {
@@ -57,7 +58,7 @@ func TestReducerContentionGateRepoDependencyAcceptanceUnitGateRejectsLeaseExpire
 		repoID = "repository:gate-expiry-proof"
 		owner  = "process-a/worker-0-of-4"
 	)
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, 30*time.Second)
 	if err != nil || !claimed {
 		t.Fatalf("claim owner lease = %v, %v; want true, nil", claimed, err)
@@ -190,7 +191,7 @@ func TestRepoDependencyRunsOnFenceComposesQueuePhaseAndProjectionLive(t *testing
 				GenerationID: generationID, CreatedAt: now,
 				Payload: map[string]any{"repo_id": repoID, "platform_id": "platform:kubernetes:test", "relationship_type": "RUNS_ON", "evidence_source": crossrepo.CrossRepoEvidenceSource},
 			}
-			if err := NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{row}); err != nil {
+			if err := intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{row}); err != nil {
 				t.Fatalf("seed RUNS_ON intent: %v", err)
 			}
 			phaseStore := NewGraphProjectionPhaseStateStore(SQLDB{DB: database})
@@ -307,7 +308,7 @@ func (w *causalFenceEdgeWriter) retractCount() int {
 }
 
 func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer sharedintent.EdgeWriter, suffix string) *dependency.RepoDependencyProjectionRunner {
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	const partitionCount = 1_000_000_000
 	partitionID := int(crc32.ChecksumIEEE([]byte(suffix)) % partitionCount)
 	return &dependency.RepoDependencyProjectionRunner{

@@ -169,6 +169,10 @@ class EventProofTest(unittest.TestCase):
             ("Run supply evidence package proofs", "supply/evidence", "evidence", "TestEvidencePackageLive", "contention-supply_evidence"),
             ("Run projector queue contention proofs", "queue/projector", "projector", "TestProjectorQueueLive", "contention-queue_projector"),
             ("Run reducer queue contention proofs", "queue/reducer", "reducer", "TestReducerQueueLive", "contention-queue_reducer"),
+            ("Run shared intents package proofs", "intents", "intents", "TestIntentsLive", "contention-intents"),
+            ("Run status store package proofs", "status/store", "store", "TestStatusStoreLive", "contention-status_store"),
+            ("Run generation retention package proofs", "retention/generation", "generation", "TestGenerationLive", "contention-generation_retention"),
+            ("Run supply winners package proofs", "supply/winners", "winners", "TestWinnersLive", "contention-supply_winners"),
         )
         workflow = (
             "name: fixture\n"

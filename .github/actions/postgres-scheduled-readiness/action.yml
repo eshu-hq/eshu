@@ -138,6 +138,113 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh readiness A generation database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_a_generation_scheduled'
+    - name: Run readiness A generation proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_generation_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_generation_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_a_generation_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_a_generation)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/retention/generation -run "${selector}" | tee "${RUNNER_TEMP}/readiness_a_generation.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_a_generation.jsonl" --group readiness_a_generation
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh readiness B generation database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_b_generation_scheduled'
+    - name: Run readiness B generation proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_generation_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_generation_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_generation_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_b_generation)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/retention/generation -run "${selector}" | tee "${RUNNER_TEMP}/readiness_b_generation.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_b_generation.jsonl" --group readiness_b_generation
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh readiness B facts impact database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_b_facts_impact_scheduled'
+    - name: Run readiness B facts impact proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_facts_impact_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_facts_impact_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_facts_impact_scheduled?sslmode=disable
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_b_facts_impact)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/facts/impact -run "${selector}" | tee "${RUNNER_TEMP}/readiness_b_facts_impact.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_b_facts_impact.jsonl" --group readiness_b_facts_impact
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+    - name: Create fresh readiness B supply winners database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_readiness_b_supply_winners_scheduled'
+    - name: Run readiness B supply winners proofs
+      working-directory: go
+      env:
+        ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_supply_winners_scheduled?sslmode=disable
+        ESHU_REDUCER_FAIRNESS_PROOF_DISPOSABLE: '1'
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_supply_winners_scheduled?sslmode=disable
+        ESHU_DEFERRED_PARTITION_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_supply_winners_scheduled?sslmode=disable
+        ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_readiness_b_supply_winners_scheduled?sslmode=disable
+        ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+        ESHU_SUPPLY_CHAIN_IMPACT_PROOF_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group readiness_b_supply_winners)"
+        go test -json -race -count=1 -timeout=12m ./internal/storage/postgres/supply/winners -run "${selector}" | tee "${RUNNER_TEMP}/readiness_b_supply_winners.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/readiness_b_supply_winners.jsonl" --group readiness_b_supply_winners
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload readiness proof streams
       if: always()
       uses: actions/upload-artifact@v7
@@ -149,5 +256,9 @@ runs:
           ${{ runner.temp }}/readiness_c.jsonl
           ${{ runner.temp }}/readiness_a_queue.jsonl
           ${{ runner.temp }}/readiness_b_queue.jsonl
+          ${{ runner.temp }}/readiness_a_generation.jsonl
+          ${{ runner.temp }}/readiness_b_generation.jsonl
+          ${{ runner.temp }}/readiness_b_facts_impact.jsonl
+          ${{ runner.temp }}/readiness_b_supply_winners.jsonl
         if-no-files-found: error
         retention-days: 14

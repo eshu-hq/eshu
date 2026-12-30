@@ -5,10 +5,14 @@ package admission
 
 import (
 	"context"
+	"database/sql"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 )
 
 // virtualClock is a test clock for the admission gate. Sleepers block until
@@ -220,4 +224,31 @@ func expectedBackoffReads(span, poll, backoffCap time.Duration) int {
 		elapsed += step
 	}
 	return reads
+}
+
+func TestNewSourcePacerWiresWorkflowControlLeafStore(t *testing.T) {
+	t.Parallel()
+
+	pacer, err := NewSourcePacer(
+		postgres.SQLDB{DB: &sql.DB{}},
+		mapGetenv(map[string]string{
+			sourceBackpressureEngageAgeEnv:     "5m",
+			sourceBackpressureReleaseAgeEnv:    "1m",
+			sourceBackpressureDepthFloorEnv:    "10",
+			sourceBackpressureGrantDelayEnv:    "5s",
+			sourceBackpressureMaxEngagementEnv: "30m",
+		}),
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("NewSourcePacer() error = %v", err)
+	}
+	sp, ok := pacer.(*SourcePacer)
+	if !ok || sp == nil {
+		t.Fatalf("NewSourcePacer() = %T, want non-nil *SourcePacer", pacer)
+	}
+	if _, ok := sp.writer.sourceChecker.(*workflowcontrol.WorkflowControlStore); !ok {
+		t.Fatalf("sourceChecker = %T, want *workflowcontrol.WorkflowControlStore", sp.writer.sourceChecker)
+	}
 }

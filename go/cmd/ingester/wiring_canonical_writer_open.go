@@ -21,6 +21,7 @@ import (
 	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -108,7 +109,7 @@ func openIngesterCanonicalWriter(
 	// Re-checks the applied graph schema marker while this process runs, so a
 	// schema application recorded underneath an already-started ingester stops
 	// its canonical writes instead of only refusing the next one to start.
-	schemaFence, err := graphschemacompat.NewWriteFenceForRuntime(postgres.SQLQueryer(database), getenv)
+	schemaFence, err := graphschemacompat.NewWriteFenceForRuntime(statusstore.SQLQueryer(database), getenv)
 	if err != nil {
 		return nil, nil, err
 	}

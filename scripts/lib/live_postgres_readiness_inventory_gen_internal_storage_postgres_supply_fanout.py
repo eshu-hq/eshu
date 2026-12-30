@@ -10,5 +10,9 @@ TABLE = {
         "go/internal/storage/postgres/supply/fanout/first_seen_11031_live_test.go": (
             "TestSupplyChainImpactFirstSeenStamp11031Live",
         ),
+        "go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_10643_live_test.go": (
+            "TestSupplyChainImpactSupportsHolderMassShortCircuitLive",
+            "TestSupplyChainImpactSupportsHolderLooseIndexScanLive",
+        ),
     },
 }

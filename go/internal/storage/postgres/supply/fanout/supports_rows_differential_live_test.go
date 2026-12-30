@@ -14,6 +14,7 @@ import (
 	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // The byte-identical differential of PR-C2 h (arbiter-prc-design section 5): the supports the writer's in-memory
@@ -64,7 +65,7 @@ func TestSupplyChainImpactSupportsRowsUpsertEqualsFactDerivedLive(t *testing.T) 
 		if _, err := db.ExecContext(ctx, `DELETE FROM supply_chain_impact_finding_supports`); err != nil {
 			t.Fatalf("clear supports: %v", err)
 		}
-		tx, err := (postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}).BeginSupplyChainImpactTx(ctx)
+		tx, err := (supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}).BeginSupplyChainImpactTx(ctx)
 		if err != nil {
 			t.Fatalf("begin: %v", err)
 		}

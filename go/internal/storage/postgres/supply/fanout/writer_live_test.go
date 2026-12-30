@@ -13,6 +13,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // TestMutualFanOutHasNoDeadlockLive runs concurrent sessions that reopen the same
@@ -80,7 +81,7 @@ func TestWriterReportsChangesAgainstThePreviousGenerationLive(t *testing.T) {
 	ctx, db := fanOutLiveDB(t)
 	fanOutSeedScope(t, ctx, db, "source", "g2", "g1")
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
-		DB: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+		DB: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 	}
 	token := int64(0)
 	write := func(generation string, recovery bool, cves ...string) supplychaincore.SupplyChainImpactWriteResult {

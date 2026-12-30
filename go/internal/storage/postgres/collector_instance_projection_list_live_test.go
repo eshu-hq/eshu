@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 )
 
 // connQueryer runs a store on one pinned connection, so the store reads as
@@ -43,7 +44,7 @@ var terminalFailureReaderGrants = []string{
 func TestCollectorInstanceProjectionTerminalFailureListEqualsCoreLive(t *testing.T) {
 	f := newTerminalFailureLiveFixture(t, "collector_instance_projection_list")
 	seedListFixture(f)
-	controlStore := NewWorkflowControlStore(SQLDB{DB: f.database})
+	controlStore := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database})
 	if _, err := controlStore.RepairCollectorInstanceProjections(f.ctx); err != nil {
 		t.Fatalf("repair seeded rows: %v", err)
 	}

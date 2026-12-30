@@ -56,7 +56,7 @@ func proveScannerSource(
 		request.WorkspaceID != target.WorkspaceID ||
 		request.SubjectClass != target.SubjectClass ||
 		request.PolicyRevisionHash != target.PolicyRevisionHash {
-		return struct{}{}, ErrScannerTargetNotAuthorized
+		return struct{}{}, control.ErrScannerTargetNotAuthorized
 	}
 	rows, err := tx.QueryContext(ctx, scannerCanonicalSourceProofQuery,
 		source.SourceObservationID, item.CollectorInstanceID,
@@ -73,7 +73,7 @@ func proveScannerSource(
 		if err := rows.Err(); err != nil {
 			return struct{}{}, err
 		}
-		return struct{}{}, ErrScannerTargetNotAuthorized
+		return struct{}{}, control.ErrScannerTargetNotAuthorized
 	}
 	return struct{}{}, nil
 }

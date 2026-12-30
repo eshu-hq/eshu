@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -72,7 +73,7 @@ func TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres(t *testing.T
 
 	// Use the real production DDL, not a hand-copied subset, so the proof
 	// exercises the actual claim SQL text.
-	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := database.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof tables: %v", err)
 	}
 
@@ -97,7 +98,7 @@ func TestClaimPartitionLeaseBlockedClaimKeepsFullTTLAgainstPostgres(t *testing.T
 		t.Fatalf("acquire holder advisory lock: %v", err)
 	}
 
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	claimErr := make(chan error, 1)
 	claimDone := make(chan bool, 1)
 	go func() {
@@ -195,7 +196,7 @@ func TestClaimPartitionLeaseBlockedClaimTakesExpiredRivalAgainstPostgres(t *test
 	database.SetMaxOpenConns(6)
 
 	// Use the real production DDL, not a hand-copied subset.
-	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := database.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof tables: %v", err)
 	}
 
@@ -227,7 +228,7 @@ func TestClaimPartitionLeaseBlockedClaimTakesExpiredRivalAgainstPostgres(t *test
 		t.Fatalf("acquire holder advisory lock: %v", err)
 	}
 
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	claimErr := make(chan error, 1)
 	claimDone := make(chan bool, 1)
 	go func() {

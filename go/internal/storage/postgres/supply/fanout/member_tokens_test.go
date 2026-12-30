@@ -11,6 +11,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // memberTokenBuckets is the bucket count the SQL token function can emit:
@@ -30,7 +31,7 @@ func TestHolderMemberTokensPartitionTheBuckets(t *testing.T) {
 	for _, statements := range []int{len(supplychaincore.HolderKeyRanges()), 1, 3, 17, 40} {
 		seen := map[string]int{}
 		for i := 0; i < statements; i++ {
-			for _, token := range postgres.HolderMemberTokens(ids, i, statements) {
+			for _, token := range supplyfanout.HolderMemberTokens(ids, i, statements) {
 				seen[token]++
 			}
 		}
@@ -49,18 +50,18 @@ func TestHolderMemberTokensPartitionTheBuckets(t *testing.T) {
 	}
 
 	ranges := len(supplychaincore.HolderKeyRanges())
-	first := postgres.HolderMemberTokens([]string{"X"}, 0, ranges)
+	first := supplyfanout.HolderMemberTokens([]string{"X"}, 0, ranges)
 	slices.Sort(first)
 	if want := []string{"0:X", "1:X"}; !slices.Equal(first, want) {
 		t.Fatalf("statement 1 tokens = %v, want %v (bucket 0 rides in statement 1)", first, want)
 	}
 	for i := 1; i < ranges; i++ {
-		got := postgres.HolderMemberTokens([]string{"X"}, i, ranges)
+		got := supplyfanout.HolderMemberTokens([]string{"X"}, i, ranges)
 		if want := []string{strconv.Itoa(i+1) + ":X"}; !slices.Equal(got, want) {
 			t.Fatalf("statement %d tokens = %v, want %v", i+1, got, want)
 		}
 	}
-	if got := postgres.HolderMemberTokens(nil, 0, ranges); len(got) != 0 {
+	if got := supplyfanout.HolderMemberTokens(nil, 0, ranges); len(got) != 0 {
 		t.Fatalf("no lookup ids gave tokens %v, want none", got)
 	}
 }
@@ -81,7 +82,7 @@ func keyRangeTokenArm(param string) string {
 func TestHolderKeyRangeStatementsCarryTheTokenArm(t *testing.T) {
 	t.Parallel()
 
-	bounded := postgres.FindSupplyChainImpactHolderKeyRangeQuery
+	bounded := supplyfanout.FindSupplyChainImpactHolderKeyRangeQuery
 	if !strings.Contains(bounded, keyRangeTokenArm("$1")) {
 		t.Fatalf("bounded statement lacks %q:\n%s", keyRangeTokenArm("$1"), bounded)
 	}
@@ -91,7 +92,7 @@ func TestHolderKeyRangeStatementsCarryTheTokenArm(t *testing.T) {
 		}
 	}
 
-	open := postgres.FindSupplyChainImpactHolderOpenKeyRangeQuery
+	open := supplyfanout.FindSupplyChainImpactHolderOpenKeyRangeQuery
 	for _, want := range []string{
 		"WITH RECURSIVE",
 		"cve_pairs(cve_id, scope_id, generation_id)",
@@ -117,7 +118,7 @@ func TestHolderKeyRangeStatementsCarryTheTokenArm(t *testing.T) {
 func TestHolderLookupExceedsTokenBytesCountsBytes(t *testing.T) {
 	t.Parallel()
 
-	ascii := strings.Repeat("a", postgres.HolderMemberTokenMaxBytes)
+	ascii := strings.Repeat("a", supplyfanout.HolderMemberTokenMaxBytes)
 	for _, tc := range []struct {
 		name string
 		ids  []string
@@ -133,7 +134,7 @@ func TestHolderLookupExceedsTokenBytesCountsBytes(t *testing.T) {
 		{"1,024 two-byte characters (2,048 bytes)", []string{strings.Repeat("é", 1024)}, true},
 		{"mixed: one long id among short ones", []string{"CVE-2026-1", ascii + "a", "GHSA-x"}, true},
 	} {
-		if got := postgres.HolderLookupExceedsTokenBytes(tc.ids); got != tc.want {
+		if got := supplyfanout.HolderLookupExceedsTokenBytes(tc.ids); got != tc.want {
 			t.Fatalf("%s: HolderLookupExceedsTokenBytes = %t, want %t", tc.name, got, tc.want)
 		}
 	}

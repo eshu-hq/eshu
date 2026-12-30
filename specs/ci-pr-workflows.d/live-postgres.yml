@@ -137,6 +137,8 @@ workflows:
   - go/internal/storage/postgres/facts/active/*.go
   - go/internal/storage/postgres/facts/active/security_alert_reconciliation.go
   - go/internal/storage/postgres/facts/carry/*.go
+  - go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go
+  - go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go
   - go/internal/storage/postgres/facts/overlay/*.go
   - go/internal/storage/postgres/facts/ssmhost/*.go
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
@@ -180,8 +182,6 @@ workflows:
   - go/internal/storage/postgres/generation_pair_wiring_live_test.go
   - go/internal/storage/postgres/generation_projected_commit_live_test.go
   - go/internal/storage/postgres/generation_retention*.go
-  - go/internal/storage/postgres/generation_retention_lease_live_test.go
-  - go/internal/storage/postgres/generation_retention_pending_replay_live_test.go
   - go/internal/storage/postgres/generation_transitions_live_test.go
   - go/internal/storage/postgres/generation_warning_readback_live_test.go
   - go/internal/storage/postgres/identity/*.go
@@ -219,7 +219,9 @@ workflows:
   - go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go
   - go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go
   - go/internal/storage/postgres/instrumented_locked_write_batch.go
+  - go/internal/storage/postgres/intents/absent_acceptance_drain_live_test.go
   - go/internal/storage/postgres/intents/lease.go
+  - go/internal/storage/postgres/intents/refresh_fence_live_test.go
   - go/internal/storage/postgres/internal/pgshared/*.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_helpers_test.go
   - go/internal/storage/postgres/inventory_tfstate_origins_live_test.go
@@ -240,35 +242,35 @@ workflows:
   - go/internal/storage/postgres/pagerdutyentities/*.go
   - go/internal/storage/postgres/pagerdutyentities/store_live_test.go
   - go/internal/storage/postgres/pagerdutyentities/store_zero_refresh_live_test.go
-  - go/internal/storage/postgres/projector_queue*.go
-  - go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go
-  - go/internal/storage/postgres/projector_queue_ack_journal_fence_live_test.go
-  - go/internal/storage/postgres/projector_queue_ack_journal_sweeper_retention_live_test.go
-  - go/internal/storage/postgres/projector_queue_claim_fence_lifecycle_live_test.go
-  - go/internal/storage/postgres/projector_queue_claim_scope_fence_live_test.go
-  - go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
-  - go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
   - go/internal/storage/postgres/projector_queue_reopen_attempt_floor_live_test.go
   - go/internal/storage/postgres/projector_queue_reopen_claim_race_live_test.go
   - go/internal/storage/postgres/projector_queue_stale_holder_fence_live_test.go
   - go/internal/storage/postgres/provenance_edge_identity_upgrade_postgres_live_test.go
   - go/internal/storage/postgres/python_reachability_fold.go
   - go/internal/storage/postgres/queue/projector/*.go
+  - go/internal/storage/postgres/queue/projector/ack_journal_contention_live_test.go
   - go/internal/storage/postgres/queue/projector/ack_journal_cost_live_test.go
   - go/internal/storage/postgres/queue/projector/ack_journal_equivalence_live_test.go
+  - go/internal/storage/postgres/queue/projector/ack_journal_fence_live_test.go
   - go/internal/storage/postgres/queue/projector/ack_journal_inversion_live_test.go
   - go/internal/storage/postgres/queue/projector/ack_journal_live_test.go
+  - go/internal/storage/postgres/queue/projector/ack_journal_sweeper_retention_live_test.go
   - go/internal/storage/postgres/queue/projector/ack_superseded_live_test.go
   - go/internal/storage/postgres/queue/projector/admission_budget_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_deadlock_live_test.go
+  - go/internal/storage/postgres/queue/projector/claim_fence_lifecycle_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_generation_chain_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_lock_skip_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_maintenance_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_scope_chain_live_test.go
+  - go/internal/storage/postgres/queue/projector/claim_scope_fence_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_sorted_lock_live_test.go
+  - go/internal/storage/postgres/queue/projector/claim_source_filter_concurrency_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_source_filter_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_supersedable_sweep_live_test.go
   - go/internal/storage/postgres/queue/projector/claim_superseded_generation_live_test.go
+  - go/internal/storage/postgres/queue/projector/dead_letter_live_test.go
+  - go/internal/storage/postgres/queue/projector/delta_baseline_concurrency_live_test.go
   - go/internal/storage/postgres/queue/projector/delta_baseline_edge_live_test.go
   - go/internal/storage/postgres/queue/projector/delta_baseline_live_test.go
   - go/internal/storage/postgres/queue/projector/delta_baseline_race_live_test.go
@@ -278,26 +280,27 @@ workflows:
   - go/internal/storage/postgres/queue/reducer/ack_eligible_epq_postgres_live_test.go
   - go/internal/storage/postgres/queue/reducer/ack_fk_compatibility_postgres_live_test.go
   - go/internal/storage/postgres/queue/reducer/ack_lock_order_postgres_live_test.go
+  - go/internal/storage/postgres/queue/reducer/aws_cloud_image_readiness_live_test.go
   - go/internal/storage/postgres/queue/reducer/batch_claim_deadlock_12143_live_test.go
   - go/internal/storage/postgres/queue/reducer/batch_defer_stale_payload_live_test.go
+  - go/internal/storage/postgres/queue/reducer/claim_bench_live_test.go
   - go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_diff_live_test.go
   - go/internal/storage/postgres/queue/reducer/claim_stale_gate_11234_plan_live_test.go
+  - go/internal/storage/postgres/queue/reducer/cross_scope_readiness_gate_coverage_test.go
   - go/internal/storage/postgres/queue/reducer/cross_scope_readiness_live_test.go
   - go/internal/storage/postgres/queue/reducer/domain_fairness_live_test.go
+  - go/internal/storage/postgres/queue/reducer/failure_evidence_live_test.go
   - go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go
+  - go/internal/storage/postgres/queue/reducer/pre_activation_exits_live_test.go
+  - go/internal/storage/postgres/queue/reducer/pre_activation_live_test.go
+  - go/internal/storage/postgres/queue/reducer/reenqueue_live_test.go
   - go/internal/storage/postgres/queue/reducer/shared_edge_target_readiness_live_test.go
+  - go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go
   - go/internal/storage/postgres/queue/reducer/value_flow_refresh_ack_live_test.go
+  - go/internal/storage/postgres/queue/reducer/zero_refresh_live_test.go
   - go/internal/storage/postgres/queue_observer_test.go
   - go/internal/storage/postgres/reachability_materializer_live_test.go
   - go/internal/storage/postgres/recovery_replay_superseded_live_test.go
-  - go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go
-  - go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go
-  - go/internal/storage/postgres/reducer_queue_cross_scope_readiness_gate_coverage_test.go
-  - go/internal/storage/postgres/reducer_queue_failure_evidence_live_test.go
-  - go/internal/storage/postgres/reducer_queue_pre_activation_exits_live_test.go
-  - go/internal/storage/postgres/reducer_queue_pre_activation_live_test.go
-  - go/internal/storage/postgres/reducer_queue_supersede_readiness_live_test.go
-  - go/internal/storage/postgres/reducer_queue_zero_refresh_live_test.go
   - go/internal/storage/postgres/relationship_backstop_lease_spy_test.go
   - go/internal/storage/postgres/relationship_backstop_live_test.go
   - go/internal/storage/postgres/relationship_backstop_store.go
@@ -318,6 +321,8 @@ workflows:
   - go/internal/storage/postgres/retention/containerimage/publish_race_live_test.go
   - go/internal/storage/postgres/retention/containerimage/sweep_live_test.go
   - go/internal/storage/postgres/retention/generation/*.go
+  - go/internal/storage/postgres/retention/generation/lease_live_test.go
+  - go/internal/storage/postgres/retention/generation/pending_replay_live_test.go
   - go/internal/storage/postgres/retention/statements/*.go
   - go/internal/storage/postgres/retirement/*.go
   - go/internal/storage/postgres/retirement/barrier_live_test.go
@@ -362,8 +367,8 @@ workflows:
   - go/internal/storage/postgres/ssm_host_fact_envelopes_live_test.go
   - go/internal/storage/postgres/state_warning_index_live_test.go
   - go/internal/storage/postgres/status/store/*.go
-  - go/internal/storage/postgres/status_active_work_plan_states_test.go
-  - go/internal/storage/postgres/status_active_work_plan_test.go
+  - go/internal/storage/postgres/status/store/status_active_work_plan_states_test.go
+  - go/internal/storage/postgres/status/store/status_active_work_plan_test.go
   - go/internal/storage/postgres/supersede_prior_failure_fidelity_live_test.go
   - go/internal/storage/postgres/supersede_prior_failure_live_test.go
   - go/internal/storage/postgres/supply/chain/index/*.go
@@ -382,8 +387,7 @@ workflows:
   - go/internal/storage/postgres/supply/readmodel/coverage_sweep_live_test.go
   - go/internal/storage/postgres/supply/readmodel/store_live_test.go
   - go/internal/storage/postgres/supply/winners/*.go
-  - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
-  - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
+  - go/internal/storage/postgres/supply/winners/supply_chain_impact_fanout_holder_watermark_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
   - go/internal/storage/postgres/terraform/catalog/*.go
   - go/internal/storage/postgres/terraform/catalog/store_live_test.go

@@ -16,6 +16,7 @@ import (
 
 	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 // foldBenchPayload renders one parser-shaped JS/TS file payload: the
@@ -164,7 +165,7 @@ func BenchmarkSupplyChainImpactFileEvidenceClone(b *testing.B) {
 							loaded = append(loaded, digest)
 						}
 					}
-					cloned := cloneAuthorizedImpactEnvelopes(loaded)
+					cloned := supplyevidence.CloneAuthorizedImpactEnvelopes(loaded)
 					runtime.GC()
 					runtime.GC()
 					var after runtime.MemStats

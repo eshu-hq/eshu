@@ -4,7 +4,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_scope_fence_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_scope_fence_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
@@ -24,10 +24,11 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_delta_baseline_concurrency_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/delta_baseline_concurrency_live_test.go
     tag: ~
-    class: scheduled
+    class: verified_scheduled
     reason: "#7319 delta-baseline fence proof, untagged and gated by the ESHU_PROJECTOR_SUPERSESSION_PROOF_DSN env Skip; unmeasured in CI — promote to blocking with timing evidence"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/queue/projector/delta_baseline_edge_live_test.go
     tag: ~
     class: verified_scheduled
@@ -117,12 +118,12 @@ tests:
     class: verified_scheduled
     reason: "#10671 and #11185 PostgreSQL proof that an admission-timeout failure retries against the dedicated admission budget with attempt_count kept as a monotonic fence, increments the admission counter exactly once per admission Fail under a concurrent double-Fail race, dead-letters on budget exhaustion, and that a refinalize cycle keeps the attempt count; isolated schema per test; verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_dead_letter_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/dead_letter_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7978 and #11185 PostgreSQL proof of the projector dead-letter guard (rulings a9-130, a9-130.1): only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer, a stamp-free, acknowledged, never-activated, or refinalize dead letter fails the generation, and each sibling holder's Fail ends only its own row (cells g1 and g2); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_contention_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7127 PR-3b contention: 16 Ack workers x 24 scopes x 10 rounds (480 Acks), uniform and mixed flag, with the journal loop, four link writers and retention running; 0 deadlocks, 0 commit-order violations from a deferred audit trigger, 0 duplicates, 0 orphans, link state on the active generation; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 30 s locally on a loaded host; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
@@ -137,7 +138,7 @@ tests:
     class: verified_scheduled
     reason: "#7127 PR-3b equivalence: the G1 fixture's history activated by three flag-on Acks links to byte-equal deltas, links, bucket counts and key state as the same history journaled as backfill rows, and matches the classification oracle; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 2 s locally; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_fence_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_fence_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#7127 PR-3b pg_locks fences: a flag-on Ack paused after its insert holds only the shared (7127, 0) key besides its row locks, and the link writer, a journal pass and retention return without waiting; link-writer locks held do not stop the Ack; with retention holding the scope row the Ack waits on the same transactionid lock with the journal on and off; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 2 s locally; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
@@ -152,7 +153,7 @@ tests:
     class: verified_scheduled
     reason: "#7127 PR-3b Ack journal atomicity (success, planted abort after the insert, deferred commit failure, superseded target, re-ack), prior (superseded, first activation NULL, ambiguous NULL) and the flag-off Ack writing no ledger SQL, and (#11185) a row made by the real Enqueue and taken by the real Claim whose identity matches the harness fixture and whose Ack journals; one disposable database per test created from the ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN admin DSN (env Skip); Postgres only; about 3 s locally on PostgreSQL 18.6; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_ack_journal_sweeper_retention_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/ack_journal_sweeper_retention_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#8932 seeded RED/GREEN of the sweeper-versus-retention orphan: a journal pass paused after its sweeper insert, an Ack that supersedes the swept generation and commits, then a retention prune at a clock that makes it eligible; the pass must hold the generation until it commits, so retention skips it and no activation row is orphaned; disposable database from ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN (env Skip); about 3 s locally on PostgreSQL 18.6; verified daily and PR-triggered claim proof in the postgres-scheduled runner; wall time is logged, not gated"

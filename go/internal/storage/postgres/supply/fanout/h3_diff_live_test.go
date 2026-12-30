@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -333,7 +333,7 @@ func TestHolderH3DiffSetsLive(t *testing.T) {
 		{"combined", h3diffCombinedIDs(), holders},
 		{"unknown", h3diffUnknownIDs(), nil},
 	}
-	h3 := postgres.FindSupplyChainImpactHoldersQuery
+	h3 := supplyfanout.FindSupplyChainImpactHoldersQuery
 	h0MinusH3 := `SELECT count(*) FROM ((` + holderH0BaselineQuery + `) EXCEPT (` + h3 + `)) d`
 	h3MinusH0 := `SELECT count(*) FROM ((` + h3 + `) EXCEPT (` + holderH0BaselineQuery + `)) d`
 	conn, err := db.Conn(ctx)
@@ -483,7 +483,7 @@ func TestHolderH3StatementP95Live(t *testing.T) {
 				t.Fatalf("discard plans: %v", err)
 			}
 		}
-		d3, n3 := timeRun(postgres.FindSupplyChainImpactHoldersQuery)
+		d3, n3 := timeRun(supplyfanout.FindSupplyChainImpactHoldersQuery)
 		d0, n0 := timeRun(holderH0BaselineQuery)
 		if i == 0 && (n3 != 2 || n0 != 2) {
 			t.Fatalf("first round scopes H3=%d H0=%d, want 2/2: the fixture is not exercising the read", n3, n0)

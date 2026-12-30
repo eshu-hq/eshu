@@ -1,0 +1,18 @@
+{
+  "go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go": {
+    "group": "readiness_b_facts_impact",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact",
+    "tests": [
+      "TestFileRepoIDLiveDifferentialAgainstLegacy",
+      "TestFileRepoIDLivePlanGuard"
+    ]
+  },
+  "go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go": {
+    "group": "readiness_b_facts_impact",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact",
+    "tests": [
+      "TestRepositoryScopeProbeLiveDifferentialAgainstNoIndexBaseline",
+      "TestRepositoryScopeProbeLivePlanGuard"
+    ]
+  }
+}

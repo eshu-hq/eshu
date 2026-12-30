@@ -16,12 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
+	"github.com/jackc/pgx/v5"
 )
 
 type reindexLexicalCandidate struct {

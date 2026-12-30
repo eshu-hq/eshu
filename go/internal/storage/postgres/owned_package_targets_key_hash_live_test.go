@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -105,7 +106,7 @@ func TestListOwnedPackageDependencyTargetsDeltaOverlayLive(t *testing.T) {
 	// deleted manifest C, explicit tombstone) + retention-pruned delta repo.
 	seedOwnedDeltaOverlayDeltaFixture(t, ctx, db)
 	store := NewFactStore(SQLDB{DB: db})
-	control := NewWorkflowControlStore(SQLDB{DB: db})
+	control := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 
 	t.Run("registry shape (VersionSpecific false, clock-slot) overlays unchanged base manifests", func(t *testing.T) {
 		const targetLimit = 4 // T=7 -> P=4

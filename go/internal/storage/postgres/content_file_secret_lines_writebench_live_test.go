@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -82,7 +83,7 @@ func secretLinesBenchWrite(
 	ctx context.Context, t *testing.T, db *sql.DB, corpus map[string][]content.Record, suffix string,
 ) time.Duration {
 	t.Helper()
-	writer := NewContentWriter(SQLDB{DB: db})
+	writer := contentstore.NewContentWriter(SQLDB{DB: db})
 	repos := make([]string, 0, len(corpus))
 	for repo := range corpus {
 		repos = append(repos, repo)

@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestCrossplaneRedriveDeadLetteredTargetIsNotPermanentlySuppressedLive is the
@@ -53,7 +54,7 @@ func TestCrossplaneRedriveDeadLetteredTargetIsNotPermanentlySuppressedLive(t *te
 
 	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: reducerQueue,
 		Owner:    "projector",
@@ -172,7 +173,7 @@ func TestCrossplaneRedriveSuccessfulMaterializationWritesLedgerThenSkipsLive(t *
 	// already-satisfied target.
 	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: reducerQueue,
 		Owner:    "projector",
@@ -255,7 +256,7 @@ func TestCrossplaneRedriveUnconfirmedEdgeNotLedgeredAndReenqueuedLive(t *testing
 	// target, not skip it as already-satisfied.
 	reducerQueue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "test-owner", time.Minute)
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: reducerQueue,
 		Owner:    "projector",

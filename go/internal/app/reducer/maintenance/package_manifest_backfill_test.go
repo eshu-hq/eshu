@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 func TestPackageManifestBackfillWaitsForCancellationAndDrain(t *testing.T) {
@@ -450,8 +450,8 @@ func TestMaintenanceGatePausePollAndAcquireBehavior(t *testing.T) {
 
 	pausedGate := gate.New(gate.Config{
 		MaxConcurrent: 1,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{IndexBuilding: true}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{IndexBuilding: true}, nil
 		},
 	})
 	rel, paused, err := acquireMaintenanceGate(context.Background(), pausedGate, "test_loop", time.Millisecond, 5*time.Millisecond)
@@ -461,8 +461,8 @@ func TestMaintenanceGatePausePollAndAcquireBehavior(t *testing.T) {
 
 	healthyGate := gate.New(gate.Config{
 		MaxConcurrent: 1,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		},
 	})
 	rel, paused, err = acquireMaintenanceGate(context.Background(), healthyGate, "test_loop", time.Millisecond, 5*time.Millisecond)

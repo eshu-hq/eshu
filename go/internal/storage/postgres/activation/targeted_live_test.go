@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -165,7 +166,7 @@ func runRealCatalogChurnOption2A(t *testing.T, stableRepo, runInitialPrepass boo
 		}
 		backstopRunner := &backstop.Runner{
 			Store:      postgres.NewRelationshipBackstopStore(postgres.SQLDB{DB: database}, nil, nil),
-			LeaseStore: postgres.NewSharedIntentStore(postgres.SQLDB{DB: database}),
+			LeaseStore: intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: database}),
 			Config:     backstop.Config{Owner: "7584-real-catalog-backstop", ShardCount: 4, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
 		}
 		if err := backstopRunner.RunOnce(ctx); err != nil {

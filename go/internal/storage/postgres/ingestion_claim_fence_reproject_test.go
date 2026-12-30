@@ -142,6 +142,37 @@ func TestInTreeClaimedCommitWritesNoFenceRow(t *testing.T) {
 	}
 }
 
+func TestInTreeReprojectHeartbeatsClaimOrFailsClosed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.November, 2, 12, 0, 0, 0, time.UTC)
+	scopeValue := claimFenceTestScope("scope-in-tree")
+	generation := claimFenceTestGeneration("scope-in-tree", "gen-in-tree", now)
+	candidate := backfill.UnchangedGenerationCandidate{GenerationID: "gen-in-tree"}
+	mutation := claimFenceTestMutation("scope-in-tree", "gen-in-tree", "claim-in-tree", 2)
+
+	heartbeatErr := errors.New("heartbeat boom")
+	errDB := &fakeTransactionalDB{tx: &fakeTx{execErrors: map[int]error{0: heartbeatErr}}}
+	errStore := NewIngestionStore(errDB)
+	errStore.Now = func() time.Time { return now }
+	if _, err := errStore.reprojectActiveGeneration(context.Background(), mutation, true, scopeValue, generation, candidate); !errors.Is(err, heartbeatErr) {
+		t.Fatalf("heartbeat failure error = %v, want wrapped %v", err, heartbeatErr)
+	}
+	if errDB.tx.committed || !errDB.tx.rolledBack {
+		t.Fatalf("heartbeat failure committed=%v rolledBack=%v, want rollback", errDB.tx.committed, errDB.tx.rolledBack)
+	}
+
+	okDB := &fakeTransactionalDB{tx: reprojectMatchedTx()}
+	okStore := NewIngestionStore(okDB)
+	okStore.Now = func() time.Time { return now }
+	reason, err := okStore.reprojectActiveGeneration(context.Background(), mutation, true, scopeValue, generation, candidate)
+	if err != nil || reason == "" {
+		t.Fatalf("reproject = (%q, %v), want committed re-projection", reason, err)
+	}
+	if !okDB.tx.committed {
+		t.Fatal("in-tree re-projection did not commit")
+	}
+}
+
 // ctxAwareBeginDB hands out transactions whose first query runs onQuery with
 // the statement's context, so a test can act mid-transaction the way a real
 // driver observes cancellation.

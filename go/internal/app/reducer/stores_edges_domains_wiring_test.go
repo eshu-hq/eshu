@@ -41,6 +41,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgsearch "github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -49,7 +50,7 @@ func TestBuildReducerServiceWiresCodeownersOwnershipEdgeWriter(t *testing.T) {
 	t.Parallel()
 
 	db := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(db), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(db), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
@@ -391,7 +392,7 @@ func TestBuildReducerServiceWiresDelegatedAdminAccounts(t *testing.T) {
 		database := &fakeReducerTransactionalDB{}
 		_, err := buildReducerService(
 			context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-			postgres.NewSharedIntentStore(database), stubCypherReader{}, &recordingEdgeGraphReader{},
+			intentsstore.NewSharedIntentStore(database), stubCypherReader{}, &recordingEdgeGraphReader{},
 			obligationConsumerDisabledGetenv(func(key string) string {
 				if key == delegatedAdminAccountsEnv {
 					return adminAcct + ",bad"
@@ -415,7 +416,7 @@ func TestBuildReducerServiceWiresDelegatedAdminAccounts(t *testing.T) {
 		graphExec := &recordingDelegatedGraphExecutor{}
 		service, err := buildReducerService(
 			context.Background(), database, graphExec, stubCypherExecutor{},
-			postgres.NewSharedIntentStore(database), stubCypherReader{}, &recordingEdgeGraphReader{},
+			intentsstore.NewSharedIntentStore(database), stubCypherReader{}, &recordingEdgeGraphReader{},
 			obligationConsumerDisabledGetenv(func(key string) string {
 				if key == delegatedAdminAccountsEnv {
 					return envVal
@@ -488,7 +489,7 @@ func TestBuildReducerServiceWiresCodeownersAndSubmodulePinEdgeWriters(t *testing
 	t.Parallel()
 
 	db := &fakeReducerTransactionalDB{}
-	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(db), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
+	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{}, intentsstore.NewSharedIntentStore(db), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
 	}
@@ -649,7 +650,7 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 		database,
 		recorder,
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database),
+		intentsstore.NewSharedIntentStore(database),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }),
@@ -707,7 +708,7 @@ func TestBuildReducerServiceWiresRepositoryEdgeReader(t *testing.T) {
 	graph := &recordingEdgeGraphReader{}
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, graph,
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, graph,
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
 	)
 	if err != nil {
@@ -835,7 +836,7 @@ func TestBuildReducerServiceKeepsScopeWorkloadsForForeignKeyedIntent(t *testing.
 	executor := &scopeKeepRecordingExecutor{}
 	service, err := buildReducerService(
 		context.Background(), &scopeKeepWiringDB{}, stubGraphExecutor{}, executor,
-		postgres.NewSharedIntentStore(&scopeKeepWiringDB{}), stubCypherReader{}, graph,
+		intentsstore.NewSharedIntentStore(&scopeKeepWiringDB{}), stubCypherReader{}, graph,
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
 	)
 	if err != nil {
@@ -1050,7 +1051,7 @@ func TestBuildReducerServiceWiresSearchVectorBuildRunnerWhenLocalHashConfigured(
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string {
@@ -1092,7 +1093,7 @@ func TestBuildReducerServiceWiresSearchVectorBuildRunnerWhenProviderProfileConfi
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string {

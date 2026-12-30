@@ -17,6 +17,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // pairWiringCountingDB records every query the handler's loaders issue
@@ -139,11 +140,11 @@ func TestScannerAnalysisPairBatchDisengagedWiringLive(t *testing.T) {
 
 	counter := &pairWiringCountingDB{SQLDB: SQLDB{DB: database}}
 	capture := &pairWiringCapturingWriter{inner: supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  SupplyChainImpactBeginner{Beginner: SQLDB{DB: database}},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: SQLDB{DB: database}},
 		Now: func() time.Time { return pairLiveNow },
 	}}
 	handler := supplychaincore.SupplyChainImpactHandler{
-		FencingTokenIssuer:              PostgresSupplyChainImpactFencingTokenIssuer{DB: SQLDB{DB: database}},
+		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: SQLDB{DB: database}},
 		FactLoader:                      NewFactStore(counter),
 		AuthorizedEvidenceLoader:        NewAuthorizedSupplyChainImpactEvidenceLoader(counter),
 		RequireAuthorizedEvidenceLoader: true,

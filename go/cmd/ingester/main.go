@@ -27,6 +27,7 @@ import (
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 )
@@ -291,8 +292,8 @@ func openIngesterPostgres(parent context.Context, logger *slog.Logger) (*sql.DB,
 	}
 	// The fence in migration 109 marks content writes from connections
 	// without the derive-aware writer setting; say loudly if ours lack it.
-	inventory.VerifyWriterSession(parent, postgres.SQLQueryer{DB: db}, logger)
-	if _, err := graphschemacompat.RequireCompatibleForRuntime(parent, postgres.SQLQueryer{DB: db}, os.Getenv); err != nil {
+	inventory.VerifyWriterSession(parent, statusstore.SQLQueryer{DB: db}, logger)
+	if _, err := graphschemacompat.RequireCompatibleForRuntime(parent, statusstore.SQLQueryer{DB: db}, os.Getenv); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -307,7 +308,7 @@ func buildIngesterHostedService(db *sql.DB, runner compositeRunner, tel *ingeste
 		return app.Application{}, err
 	}
 	statusReader := statuspkg.WithRetryPolicies(
-		postgres.NewInstrumentedStatusStore(postgres.SQLQueryer{DB: db}, tel.instruments),
+		statusstore.NewInstrumentedStatusStore(statusstore.SQLQueryer{DB: db}, tel.instruments),
 		statuspkg.MergeRetryPolicies(
 			statuspkg.DefaultRetryPolicies(),
 			statuspkg.RetryPolicySummary{

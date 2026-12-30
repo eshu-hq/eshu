@@ -16,6 +16,7 @@ import (
 	"time"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // #11430 holder-read-phase theory shim.
@@ -84,16 +85,17 @@ func TestHolderPhaseShimShapePinsProductionContract(t *testing.T) {
 			t.Fatalf("range %d Lower %q != range %d Upper %q: ranges do not partition the key space", i, ranges[i].Lower, i-1, ranges[i-1].Upper)
 		}
 	}
-	if !strings.Contains(FindSupplyChainImpactHolderKeyRangeQuery, "eshu_sci_foreign_member_tokens_v4") {
+	if !strings.Contains(supplyfanout.FindSupplyChainImpactHolderKeyRangeQuery, "eshu_sci_foreign_member_tokens_v4") {
 		t.Fatal("key-range query lacks the foreign-member token arm")
 	}
 	for _, arm := range []string{"cve_pairs", "advisory_pairs", "eshu_sci_foreign_member_tokens_v4"} {
-		if !strings.Contains(FindSupplyChainImpactHolderOpenKeyRangeQuery, arm) {
+		if !strings.Contains(supplyfanout.FindSupplyChainImpactHolderOpenKeyRangeQuery, arm) {
 			t.Fatalf("open key-range query lacks %q arm", arm)
 		}
 	}
+	holdersQuery := supplyfanout.FindSupplyChainImpactHoldersQuery
 	for _, arm := range []string{"cve_pairs", "advisory_pairs", "advisory_group_members"} {
-		if !strings.Contains(FindSupplyChainImpactHoldersQuery, arm) {
+		if !strings.Contains(holdersQuery, arm) {
 			t.Fatalf("shipped holder query lacks %q arm", arm)
 		}
 	}
@@ -101,7 +103,7 @@ func TestHolderPhaseShimShapePinsProductionContract(t *testing.T) {
 	// statements, so the union of token arms is exact.
 	seen := map[string]int{}
 	for s := range ranges {
-		for _, tok := range HolderMemberTokens([]string{"CVE-2024-0001", "GHSA-aaaa-bbbb"}, s, len(ranges)) {
+		for _, tok := range supplyfanout.HolderMemberTokens([]string{"CVE-2024-0001", "GHSA-aaaa-bbbb"}, s, len(ranges)) {
 			seen[tok]++
 		}
 	}
@@ -202,12 +204,12 @@ func TestSupplyChainImpactHolderReadPhaseShimLive(t *testing.T) {
 		}
 		seen := map[string]struct{}{}
 		for i, r := range ranges {
-			tokens := HolderMemberTokens(lookup, i, len(ranges))
+			tokens := supplyfanout.HolderMemberTokens(lookup, i, len(ranges))
 			var rows *sql.Rows
 			if r.Upper == "" {
-				rows, err = tx.QueryContext(ctx, FindSupplyChainImpactHolderOpenKeyRangeQuery, lookup, ownScope, tokens)
+				rows, err = tx.QueryContext(ctx, supplyfanout.FindSupplyChainImpactHolderOpenKeyRangeQuery, lookup, ownScope, tokens)
 			} else {
-				rows, err = tx.QueryContext(ctx, FindSupplyChainImpactHolderKeyRangeQuery, tokens, ownScope)
+				rows, err = tx.QueryContext(ctx, supplyfanout.FindSupplyChainImpactHolderKeyRangeQuery, tokens, ownScope)
 			}
 			if err != nil {
 				return nil, 0, fmt.Errorf("range %d: %w", i+1, err)
@@ -229,7 +231,7 @@ func TestSupplyChainImpactHolderReadPhaseShimLive(t *testing.T) {
 	}
 	runSingle := func() ([]string, time.Duration, error) {
 		start := time.Now()
-		rows, err := db.QueryContext(ctx, FindSupplyChainImpactHoldersQuery, lookup, ownScope)
+		rows, err := db.QueryContext(ctx, supplyfanout.FindSupplyChainImpactHoldersQuery, lookup, ownScope)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -283,9 +285,9 @@ func TestSupplyChainImpactHolderReadPhaseShimLive(t *testing.T) {
 	}
 
 	// Operator attribution: one EXPLAIN (ANALYZE, BUFFERS) per shape.
-	midTokens := HolderMemberTokens(lookup, 7, len(ranges))
-	logExplainTop(t, ctx, db, "ranged-mid", FindSupplyChainImpactHolderKeyRangeQuery, midTokens, ownScope)
-	logExplainTop(t, ctx, db, "single", FindSupplyChainImpactHoldersQuery, lookup, ownScope)
+	midTokens := supplyfanout.HolderMemberTokens(lookup, 7, len(ranges))
+	logExplainTop(t, ctx, db, "ranged-mid", supplyfanout.FindSupplyChainImpactHolderKeyRangeQuery, midTokens, ownScope)
+	logExplainTop(t, ctx, db, "single", supplyfanout.FindSupplyChainImpactHoldersQuery, lookup, ownScope)
 
 	sort.Slice(rangedTimes, func(i, j int) bool { return rangedTimes[i] < rangedTimes[j] })
 	sort.Slice(singleTimes, func(i, j int) bool { return singleTimes[i] < singleTimes[j] })

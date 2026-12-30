@@ -7,7 +7,7 @@ from postgres_scheduled_contract import (
     EXPECTED_POSTGRES_SERVICE,
     GROUP_PREAMBLES,
     QUEUE_ACK_STEPS,
-    QUEUE_READINESS_STEPS,
+    QUEUE_READINESS_STEPS, GENERATION_READINESS_STEPS,
     QUEUE_STORAGE_STEPS,
     READ_MODEL_PROOF_STEPS,
 )
@@ -117,13 +117,14 @@ JOB_STEPS = {
         "Create fresh fanout database", "Run fanout proofs",
         "Create fresh search database", "Run search proofs",
         "Run disposable storage proofs", *QUEUE_STORAGE_STEPS,
+        "Create fresh claim intents database", "Run claim intents proofs",
         "Upload storage proof streams",
     ),
     "scheduled-readiness": (
         *_JOB_PREAMBLE,
         "Create fresh readiness A database", "Run readiness A proofs",
         "Create fresh readiness B database", "Run readiness B proofs",
-        "Create fresh readiness C database", "Run readiness C proofs", *QUEUE_READINESS_STEPS,
+        "Create fresh readiness C database", "Run readiness C proofs", *QUEUE_READINESS_STEPS, *GENERATION_READINESS_STEPS,
         "Upload readiness proof streams",
     ),
     "scheduled-aggregate": (

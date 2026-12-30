@@ -17,8 +17,8 @@ import (
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 )
@@ -122,11 +122,11 @@ func terraformSnapshotPair(ctx context.Context, t *testing.T, database *sql.DB) 
 	defer func() { _ = tx.Rollback() }()
 	queryer := txQueryer{tx}
 	selection := statuspkg.SnapshotSelection{}
-	on := postgres.NewStatusStore(queryer).WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: time.Hour}))
+	on := statusstore.NewStatusStore(queryer).WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: time.Hour}))
 	if model, err = on.ReadStatusSnapshotFiltered(ctx, time.Now(), selection); err != nil {
 		t.Fatalf("read through the stored summary: %v", err)
 	}
-	off := postgres.NewStatusStore(queryer).WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{}))
+	off := statusstore.NewStatusStore(queryer).WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{}))
 	if live, err = off.ReadStatusSnapshotFiltered(ctx, time.Now(), selection); err != nil {
 		t.Fatalf("read live: %v", err)
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // The real-Postgres half of the #5861 Lambda-completeness proof.
@@ -123,7 +124,7 @@ func awsDriftRunLambdaCompletenessPass(
 		candidates[i].State = "admitted"
 	}
 	writer := awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: db}},
+		DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: db}},
 	}
 	result, err := writer.WriteAWSCloudRuntimeDriftFindings(ctx, awscloud.AWSCloudRuntimeDriftWrite{
 		IntentID:      "intent-" + generationID,

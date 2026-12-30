@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 const (
@@ -65,7 +66,7 @@ func newPolicyUpgradeProof(t *testing.T) *policyUpgradeProof {
 		},
 		runtime: runtime.Runtime{
 			CanonicalWriter: &recordingCanonicalWriter{},
-			ContentWriter:   NewContentWriter(SQLDB{DB: db}),
+			ContentWriter:   contentstore.NewContentWriter(SQLDB{DB: db}),
 			IntentWriter:    policyUpgradeIntents{},
 		},
 		observed: time.Now().UTC().Add(-time.Hour).Truncate(time.Second),

@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -202,7 +203,7 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 		t.Fatalf("cassette rows = %d, live = %d: the proof needs live and tombstoned findings", len(rows), live)
 	}
 
-	admitted, err := admitCassetteFindings(ctx, postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: database}}, o)
+	admitted, err := admitCassetteFindings(ctx, supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: database}}, o)
 	if err != nil {
 		t.Fatalf("admitCassetteFindings() error = %v, want nil", err)
 	}
@@ -220,7 +221,7 @@ func TestAdvisoryGroupCellAdmitsFindingsWithSupportsLive(t *testing.T) {
 	advisoryCellSupportsEqualLiveRows(t, ctx, database, rows)
 	// A replay rewrites no support row version.
 	before := advisoryCellCount(t, ctx, database, `SELECT COALESCE(sum(xmin::text::bigint), 0)::int FROM supply_chain_impact_finding_supports WHERE scope_id = $1`, advisoryCellScope)
-	if _, err := admitCassetteFindings(ctx, postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: database}}, o); err != nil {
+	if _, err := admitCassetteFindings(ctx, supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: database}}, o); err != nil {
 		t.Fatalf("replay error = %v, want nil", err)
 	}
 	if after := advisoryCellCount(t, ctx, database, `SELECT COALESCE(sum(xmin::text::bigint), 0)::int FROM supply_chain_impact_finding_supports WHERE scope_id = $1`, advisoryCellScope); after != before {

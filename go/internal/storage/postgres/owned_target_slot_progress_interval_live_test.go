@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -46,7 +47,7 @@ func progIntervalStep(
 	ctx context.Context,
 	t *testing.T,
 	facts *FactStore,
-	control *WorkflowControlStore,
+	control *workflowcontrol.WorkflowControlStore,
 	w progIntervalWindow,
 ) (workflow.OwnedPackageDependencyTargetPage, workflow.SlotAdvanceResult) {
 	t.Helper()
@@ -75,7 +76,7 @@ func TestOwnedTargetSlotProgressSurvivesScanIntervalChangeLive(t *testing.T) {
 		t.Fatalf("seed owned-package slot fixture: %v", err)
 	}
 	facts := NewFactStore(SQLDB{DB: db})
-	control := NewWorkflowControlStore(SQLDB{DB: db})
+	control := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 	total := slotLiveMajorityTargets + slotLiveMinorityTargets
 	groups := int(workflow.OwnedPackageTargetSlotCount(int64(total), slotLiveTargetLimit))
 	origin := time.Date(2026, time.November, 2, 0, 0, 0, 0, time.UTC)

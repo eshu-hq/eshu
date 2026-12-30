@@ -25,7 +25,7 @@ type WinnersDirtyIdentifier = contractsupply.WinnersDirtyIdentifier
 
 // SupplyChainImpactWinnersCapturer is the optional surface a write transaction
 // offers for appending dirty-log identifiers in the transaction that writes the
-// findings. postgres.SupplyChainImpactBeginner's transaction implements it. A
+// findings. supplywinners.SupplyChainImpactBeginner's transaction implements it. A
 // transaction without it captures nothing, which is only valid in a test: the
 // audit repairs a missed capture in production.
 type SupplyChainImpactWinnersCapturer = contractsupply.SupplyChainImpactWinnersCapturer
@@ -41,7 +41,7 @@ type SupplyChainImpactWinnersKeyedRebuilder = contractsupply.SupplyChainImpactWi
 // SupplyChainImpactWinnersShardedKeyedRebuilder reconciles one hash-partitioned
 // shard (shardID in 0..shardCount-1) of the dirty log and canonical winners
 // under its own per-shard advisory lock (#11940). Implemented by
-// postgres.SupplyChainImpactWinnersStore.
+// supplywinners.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersShardedKeyedRebuilder = contractsupply.SupplyChainImpactWinnersShardedKeyedRebuilder
 
 // SupplyChainImpactWinnersDirtyStats is the dirty log's depth and the age of
@@ -67,7 +67,7 @@ type SupplyChainImpactWinnersContract = contractsupply.SupplyChainImpactWinnersC
 
 // SupplyChainImpactWinnersContractStore reads the persisted winners contract
 // and runs the full resweep only while that contract is behind this binary's.
-// Implemented by postgres.SupplyChainImpactWinnersStore.
+// Implemented by supplywinners.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersContractStore = contractsupply.SupplyChainImpactWinnersContractStore
 
 // DigestExcludedPayloadKeys lists the payload keys the finding content digest

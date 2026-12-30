@@ -19,6 +19,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // derivedLiveCommit builds the commit a claimed go-reachability scan makes: the
@@ -79,9 +81,9 @@ func TestRetirementRefusesLateDerivedCommitLive(t *testing.T) {
 		return scopes
 	}
 
-	if _, err := NewRetirementStore(handle).InsertPending(ctx, RetirementRequest{
+	if _, err := retirementstore.NewRetirementStore(handle).InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_derived_gate", RepoID: repo, ScopeID: gitScope,
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "key-rr_derived_gate",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
@@ -91,11 +93,11 @@ func TestRetirementRefusesLateDerivedCommitLive(t *testing.T) {
 		t.Fatalf("derived scope rows after a commit under an open tombstone = %d, want 0", got)
 	}
 
-	if _, err := NewRetirementFencer(handle, handle).FenceRepository(ctx,
+	if _, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx,
 		derivedLiveFenceRequest(repo, gitScope, "rr_derived_gate")); err != nil {
 		t.Fatalf("FenceRepository: %v", err)
 	}
-	purged, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+	purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 	if err != nil || len(purged.Completed) != 1 {
 		t.Fatalf("PurgeRetired = %+v, %v, want one completion", purged, err)
 	}
@@ -160,9 +162,9 @@ func TestRetirementWaitsForInFlightFirstDerivedCommitLive(t *testing.T) {
 	// received fact means the commit is past the gate with its transaction open.
 	stream <- derivedLiveFact(repo, "race-first-scan")
 
-	if _, err := NewRetirementStore(handle).InsertPending(ctx, RetirementRequest{
+	if _, err := retirementstore.NewRetirementStore(handle).InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_derived_race", RepoID: repo, ScopeID: gitScope,
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "key-rr_derived_race",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
@@ -170,7 +172,7 @@ func TestRetirementWaitsForInFlightFirstDerivedCommitLive(t *testing.T) {
 
 	fenceDone := make(chan error, 1)
 	go func() {
-		_, err := NewRetirementFencer(handle, handle).FenceRepository(ctx,
+		_, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx,
 			derivedLiveFenceRequest(repo, gitScope, "rr_derived_race"))
 		fenceDone <- err
 	}()
@@ -196,7 +198,7 @@ func TestRetirementWaitsForInFlightFirstDerivedCommitLive(t *testing.T) {
 		if fenceErr != nil {
 			t.Fatalf("FenceRepository: %v", fenceErr)
 		}
-		if _, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}}); err != nil {
+		if _, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}}); err != nil {
 			t.Fatalf("PurgeRetired: %v", err)
 		}
 	}
@@ -208,7 +210,7 @@ func TestRetirementWaitsForInFlightFirstDerivedCommitLive(t *testing.T) {
 		if err := <-fenceDone; err != nil {
 			t.Fatalf("FenceRepository: %v", err)
 		}
-		purged, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+		purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 		if err != nil || len(purged.Completed) != 1 {
 			t.Fatalf("PurgeRetired = %+v, %v, want one completion", purged, err)
 		}
@@ -237,7 +239,7 @@ func TestRetirementPurgeBusyWhileAckHoldsDerivedScopeLive(t *testing.T) {
 	const repo = "repository:r_00000020"
 	gitScope := seedDerivedLiveRepository(t, ctx, database, repo, true)
 	handle := SQLDB{DB: database}
-	if _, err := NewRetirementFencer(handle, handle).FenceRepository(ctx,
+	if _, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx,
 		derivedLiveFenceRequest(repo, gitScope, "rr_derived_busy")); err != nil {
 		t.Fatalf("FenceRepository: %v", err)
 	}
@@ -252,12 +254,12 @@ func TestRetirementPurgeBusyWhileAckHoldsDerivedScopeLive(t *testing.T) {
 		t.Fatalf("hold derived scope: %v", err)
 	}
 
-	purger := NewRetirementPurger(handle, handle)
-	busy, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+	purger := retirementstore.NewRetirementPurger(handle, handle)
+	busy, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 	if err != nil {
 		t.Fatalf("PurgeRetired under the holder: %v", err)
 	}
-	if len(busy.Blocked) != 1 || busy.Blocked[0].Reason != PurgeReasonScopeLockBusy {
+	if len(busy.Blocked) != 1 || busy.Blocked[0].Reason != retirementstore.PurgeReasonScopeLockBusy {
 		t.Fatalf("purge under the holder = %+v, want one scope_lock_busy", busy)
 	}
 	if scopes, _, factRows := derivedLiveScopeResidue(t, ctx, database, derivedLiveScopeID(repo)); scopes != 1 || factRows != 1 {
@@ -267,7 +269,7 @@ func TestRetirementPurgeBusyWhileAckHoldsDerivedScopeLive(t *testing.T) {
 		t.Fatalf("release holder: %v", err)
 	}
 
-	done, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+	done, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 	if err != nil || len(done.Completed) != 1 {
 		t.Fatalf("retry = %+v, %v, want one completion", done, err)
 	}
@@ -290,7 +292,7 @@ func TestRetirementFenceWaitsForLiveDerivedProjectorLeaseLive(t *testing.T) {
 	if err := commitDerivedLive(ctx, store, repo, "lease-gen"); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	queue := NewProjectorQueue(handle, "derived-lease-owner", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(handle, "derived-lease-owner", time.Minute)
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok || work.Scope.ScopeID != derivedLiveScopeID(repo) {
 		t.Fatalf("Claim = %+v, %v, %v, want the derived work", work.Scope, ok, err)
@@ -298,7 +300,7 @@ func TestRetirementFenceWaitsForLiveDerivedProjectorLeaseLive(t *testing.T) {
 
 	fenceDone := make(chan error, 1)
 	go func() {
-		_, err := NewRetirementFencer(handle, handle).FenceRepository(ctx,
+		_, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx,
 			derivedLiveFenceRequest(repo, gitScope, "rr_derived_lease"))
 		fenceDone <- err
 	}()
@@ -317,7 +319,7 @@ func TestRetirementFenceWaitsForLiveDerivedProjectorLeaseLive(t *testing.T) {
 		WHERE scope_id = $1 AND status <> 'superseded'`, derivedLiveScopeID(repo)); got != 0 {
 		t.Fatalf("live derived generations after the fence = %d, want 0", got)
 	}
-	purged, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+	purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 	if err != nil || len(purged.Completed) != 1 {
 		t.Fatalf("PurgeRetired = %+v, %v, want one completion", purged, err)
 	}
@@ -338,7 +340,7 @@ func TestRetirementRefusesStaleDerivedAckAfterFenceLive(t *testing.T) {
 	if err := commitDerivedLive(ctx, NewIngestionStore(handle), repo, "stale-gen"); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	queue := NewProjectorQueue(handle, "derived-stale-owner", time.Minute)
+	queue := projectorqueue.NewProjectorQueue(handle, "derived-stale-owner", time.Minute)
 	work, ok, err := queue.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatalf("Claim = %v, %v", ok, err)
@@ -347,7 +349,7 @@ func TestRetirementRefusesStaleDerivedAckAfterFenceLive(t *testing.T) {
 		WHERE scope_id = $1 AND generation_id = 'stale-gen'`, derivedLiveScopeID(repo)); err != nil {
 		t.Fatalf("expire lease: %v", err)
 	}
-	if _, err := NewRetirementFencer(handle, handle).FenceRepository(ctx,
+	if _, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx,
 		derivedLiveFenceRequest(repo, gitScope, "rr_derived_stale")); err != nil {
 		t.Fatalf("FenceRepository: %v", err)
 	}
@@ -358,7 +360,7 @@ func TestRetirementRefusesStaleDerivedAckAfterFenceLive(t *testing.T) {
 		WHERE scope_id = $1 AND active_generation_id IS NOT NULL`, derivedLiveScopeID(repo)); got != 0 {
 		t.Fatalf("active derived pointers after the stale Ack = %d, want 0", got)
 	}
-	purged, err := NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+	purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 	if err != nil || len(purged.Completed) != 1 {
 		t.Fatalf("PurgeRetired = %+v, %v, want one completion", purged, err)
 	}
@@ -373,7 +375,7 @@ func TestRetirementDerivedScopeFenceAndPurgeAreIdempotentLive(t *testing.T) {
 	const repo = "repository:r_00000023"
 	gitScope := seedDerivedLiveRepository(t, ctx, database, repo, true)
 	handle := SQLDB{DB: database}
-	fencer := NewRetirementFencer(handle, handle)
+	fencer := retirementstore.NewRetirementFencer(handle, handle)
 	request := derivedLiveFenceRequest(repo, gitScope, "rr_derived_idem")
 	if _, err := fencer.FenceRepository(ctx, request); err != nil {
 		t.Fatalf("first fence: %v", err)
@@ -387,13 +389,13 @@ func TestRetirementDerivedScopeFenceAndPurgeAreIdempotentLive(t *testing.T) {
 	}
 
 	var wg sync.WaitGroup
-	results := make([]PurgeResult, 2)
+	results := make([]retirementstore.PurgeResult, 2)
 	errs := make([]error, 2)
 	for i := range results {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = NewRetirementPurger(handle, handle).PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{repo}})
+			results[i], errs[i] = retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repo}})
 		}(i)
 	}
 	wg.Wait()

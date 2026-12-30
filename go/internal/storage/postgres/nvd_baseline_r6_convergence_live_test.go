@@ -20,6 +20,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -233,9 +234,9 @@ func TestNVDBaselineTwoPassesConvergeToOneRowSetLive(t *testing.T) {
 	store := postgres.NewFactStore(postgres.SQLDB{DB: db})
 	handler := supplychaincore.SupplyChainImpactHandler{
 		FactLoader:         store,
-		FencingTokenIssuer: postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
+		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer: supplychaincore.PostgresSupplyChainImpactWriter{
-			DB:  postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+			DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 			Now: func() time.Time { return r6BaselineNow },
 		},
 		FanOut: fanOutLiveStore(db),
@@ -344,7 +345,7 @@ WHERE scope_id=$1 AND domain='supply_chain_impact' AND status='succeeded'`, r6Ba
 
 	// The keyed tick closes the full path: one canonical key per record, the
 	// dirty log drained, and a second tick that admits nothing.
-	winners := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
+	winners := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
 	winners.MaxKeyFraction = 1000
 	tick1, err := winners.ResweepWinnersKeyed(ctx)
 	if err != nil {

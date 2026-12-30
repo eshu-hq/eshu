@@ -49,15 +49,6 @@ TABLE = {
         "go/internal/storage/postgres/reopen_stamp_writers_live_test.go": (
             "TestTerminalReopenWritersStampReopenedAtLive",
         ),
-        "go/internal/storage/postgres/repository_catalog_projection_live_test.go": (
-            "TestLoadRepositoryCatalogProjectionMatchesWholePayloadDecode",
-            "TestLoadRepositoryCatalogExcludesNonGitRepositoryFacts",
-        ),
-        "go/internal/storage/postgres/repository_retirements_census_live_test.go": (
-            "TestRetirementPurgeCensus2eTablesLive",
-            "TestRetirementCensusCascadeChildrenAreForeignKeyed",
-            "TestRetirementConfigArtifactVersionRowIsRecreatedAtCommitLive",
-        ),
         "go/internal/storage/postgres/repository_retirements_census_lock_live_test.go": (
             "TestRetirementPurgeRelationshipGenerationsLockOrderLive",
             "TestRetirementPurgeInfraAdvisoryLockOrderLive",
@@ -102,10 +93,6 @@ TABLE = {
         "go/internal/storage/postgres/retirement_table_census_live_test.go": (
             "TestRetirementTableCensusClassifiesEveryScopeKeyedTable",
             "TestRetirementTableCensusSeededViolationProvesSensitivity",
-        ),
-        "go/internal/storage/postgres/run_watermark_guard_live_test.go": (
-            "TestCICDRunWatermarkGuardAcrossGenerationsLive",
-            "TestCICDRunWatermarkConcurrentGenerationsKeepTheNewestRunLive",
         ),
         "go/internal/storage/postgres/satisfied_by_read_delta_live_test.go": (
             "TestListActiveCrossplaneXRDFactsDeltaActiveScopeLive",
@@ -153,79 +140,6 @@ TABLE = {
         "go/internal/storage/postgres/successor_guard_recheck_plan_live_test.go": (
             "TestGuardRecheckReadPlansLive",
         ),
-        "go/internal/storage/postgres/supply_chain_impact_advisory_group_winners_live_test.go": (
-            "TestAdvisoryGroupWinnersQualifyingLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go": (
-            "TestSupplyChainImpactCVEChunksMatchTheWholeStatementLive",
-            "TestSupplyChainImpactCVEChunkPlansStayOnAnchorLive",
-            "TestSupplyChainImpactCVEChunksShareOneCachedStatementLive",
-            "TestSupplyChainImpactCVEChunkCostLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_cve_chunks_walk_live_test.go": (
-            "TestSupplyChainImpactCVEBoundStaysBelowTheWalkLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_cve_stats_live_test.go": (
-            "TestSupplyChainImpactCVEStatsHoldProbePastTheWalkLive",
-            "TestSupplyChainImpactSecurityAlertCVEProbeBeforeAfterStatsLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_disengaged_build_live_test.go": (
-            "TestAuthorizedImpactLoaderDisengagedBuildsAdvisoryFindingLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_evidence_live_test.go": (
-            "TestSupplyChainImpactActiveEvidenceMatchesRetiredStatementLive",
-            "TestSupplyChainImpactActiveEvidenceBufferBudgetLive",
-            "TestSupplyChainImpactPackageBoundRebindsLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_evidence_plan_live_test.go": (
-            "TestSupplyChainImpactBranchPlansStayOnAnchorsLive",
-            "TestSupplyChainImpactNewIndexInsertCostLive",
-            "TestSupplyChainImpactUpstreamPlanHoldsAtEveryChunkSizeLive",
-            "TestSupplyChainImpactUpstreamListReadsOnlySignalsLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_live_test.go": (
-            "TestGoEvidenceFenceBetweenLoadAndWriteAbortsThePassLive",
-            "TestGoEvidenceFenceWaitsForAPassHoldingTheSharedLockLive",
-            "TestGoEvidencePassSpendingThreeSecondsInItsWritesLosesToAFenceLive",
-            "TestGoEvidenceSecondPassQueuesBehindAWaitingFenceLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_marker_live_test.go": (
-            "TestFootprintViolationNamesTheSeededFootprints",
-            "TestGoEvidenceRealHandlerPassFootprintLive",
-            "TestGoEvidenceFenceQueuesBehindPassPausedBeforeItsMarkerLive",
-            "TestGoEvidenceMarkerWaitsBehindAFenceStyleReopenLive",
-            "TestGoEvidenceMarkerWaitsBehindATableLockWithoutDeadlockLive",
-            "TestGoEvidenceMarkerRowHeldThreeSecondsFenceTimesOutLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_protected_live_test.go": (
-            "TestGoEvidenceProtectedPassAndFenceNeverDeadlockLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_race_live_test.go": (
-            "TestGoEvidenceFenceReopensAnInFlightPassWithoutDeadlockLive",
-            "TestGoEvidenceAckCommitsWhilePassHoldsTheSharedLockLive",
-            "TestGoEvidenceMultiRepositoryPassWithParallelFencesLive",
-            "TestGoEvidenceRecheckCoversExactlyTheLoadedPairsLive",
-            "TestGoEvidenceFreeInterleavingLeavesNoStaleVerdictLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_suppression_live_test.go": (
-            "TestGoEvidenceSuppressionPassAndFenceNeverDeadlockLive",
-            "TestGoEvidenceSuppressionCandidateReadIgnoresATableLockLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_holder_10643_live_test.go": (
-            "TestSupplyChainImpactSupportsHolderMassShortCircuitLive",
-            "TestSupplyChainImpactSupportsHolderLooseIndexScanLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_protected_static_publish_live_test.go": (
-            "TestSupplyChainImpactProtectedStaticPublishLive",
-            "TestSupplyChainImpactProtectedPublishCapturesWinnersDirtyKeysLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_sbom_product_convergence_live_test.go": (
-            "TestNVDToSBOMReverseArrivalEndToEndLive",
-            "TestNVDToSBOMConcurrentContentionAndContinuationLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_sbom_product_holders_live_test.go": (
-            "TestFindSBOMProductHolderCandidatesAndReopenLive",
-        ),
         "go/internal/storage/postgres/supply_chain_impact_supports_many_repositories_live_test.go": (
             "TestSupplyChainAdvisoriesForReposManySmallRepositoriesLive",
         ),
@@ -237,48 +151,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/supply_chain_impact_supports_repository_arm_live_test.go": (
             "TestRepositoryArmBoundsLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_upstream_nvd_widen_live_test.go": (
-            "TestSupplyChainImpactUpstreamWidenedProbeHoldsNVDScaleLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_enrichment_carry_11466_live_test.go": (
-            "TestSupplyChainImpactWinnersEnrichmentCarry11466Live",
-            "TestSupplyChainImpactWinnersEnrichmentCarryConcurrent11466Live",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_hotkey_staging_shim_live_test.go": (
-            "TestSupplyChainImpactWinnersHotkeyStagingShimLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_keyed_settle_skip_live_test.go": (
-            "TestSupplyChainImpactWinnersKeyedSettleSkipSplitLive",
-            "TestSupplyChainImpactWinnersSettleSkipCountsAreReadOnlyLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_landing_distinct_total_cost_live_test.go": (
-            "TestSupplyChainImpactWinnersLandingDistinctTotalCostLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_landing_multibatch_interleave_live_test.go": (
-            "TestSupplyChainImpactWinnersLandingMultibatchInterleaveLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_staging_collapse_live_test.go": (
-            "TestSupplyChainImpactWinnersStagingCollapseConservationLive",
-            "TestSupplyChainImpactWinnersStagingCollapseDeletesExactlyOneRowLive",
-            "TestSupplyChainImpactWinnersStagingReMarkSurvivesInflightSettleLive",
-            "TestSupplyChainImpactWinnersStagingCollapseSplitKeepsStagingUnionHorizonLive",
-            "TestSupplyChainImpactWinnersStagingInterleaveDeadlockFreeLive",
-            "TestSupplyChainImpactWinnersStagingCollapseWorstPartitionCostLive",
-            "TestSupplyChainImpactWinnersStagingCollapseExplainPinsKeyOrderLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_staging_late_seq_live_test.go": (
-            "TestSupplyChainImpactWinnersStagingLateSeqSurvivesRangedCollapseLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_staging_plan_live_test.go": (
-            "TestSupplyChainImpactWinnersStagingStatementsAvoidSeqScanLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_staging_work_mem_live_test.go": (
-            "TestSupplyChainImpactWinnersStagingCollapseWorkMemScopedLive",
-        ),
-        "go/internal/storage/postgres/supply_chain_impact_winners_writer_txn_replay_live_test.go": (
-            "TestSupplyChainImpactWinnersResweepClaimIsCrossBackendLive",
-            "TestSupplyChainImpactWinnersWriterTxnReplayLive",
         ),
         "go/internal/storage/postgres/terms_foreign_key_migration_budget_live_test.go": (
             "TestTermsForeignKeyDropFailsCleanlyWhenItsLockStaysBusyLive",

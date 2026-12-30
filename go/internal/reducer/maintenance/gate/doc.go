@@ -11,7 +11,7 @@
 //     (default [DefaultMaxConcurrent] = 2) ensures multiple backfill loops cannot
 //     stampede the primary concurrently. Contending loops receive
 //     [PauseReasonConcurrencyLimit] immediately without blocking on a neighbor.
-//   - Health probe: reuses [postgres.StableKeyFillProbe] to query
+//   - Health probe: reuses `supplyevidence.StableKeyFillProbe` to query
 //     pg_stat_replication max replay_lag and pg_stat_progress_create_index.
 //     Active index builds return [PauseReasonIndexBuild], replay lag above
 //     [Config.MaxReplayLag] (default [DefaultMaxReplayLag] = 60s) returns

@@ -13,6 +13,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
@@ -62,11 +63,11 @@ UPDATE scope_generations SET status = 'superseded', superseded_at = $1
 WHERE scope_id = $2 AND generation_id = $3`, now, supersedeProofScope, supersedeProofGenG); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, activateProjectorGenerationQuery,
+	if _, err := tx.ExecContext(ctx, projectorqueue.ActivateProjectorGenerationQuery,
 		now, supersedeProofScope, supersedeProofGenH); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, updateProjectorScopeGenerationQuery,
+	if _, err := tx.ExecContext(ctx, projectorqueue.UpdateProjectorScopeGenerationQuery,
 		now, supersedeProofScope, supersedeProofGenH); err != nil {
 		return err
 	}

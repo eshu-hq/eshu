@@ -233,6 +233,39 @@ func loadRecordedContentPolicyBody(t *testing.T, relativePath, rawSource string)
 	return entry.ContentBody
 }
 
+const policyFindingsYarnrc = `nodeLinker: node-modules
+npmAuthToken: YarnTokSeed0123456789
+npmScopes:
+  acme:
+    npmAuthToken: AKIAABCDEFGHIJKLMNOP
+    npmRegistryServer: "https://ci:YarnPassSeed99@npm.example.com/"
+# old token xoxb-0123456789abYarnSlackSeed
+npmAuthIdent: "YarnIdentSeed0123456789"
+unsafeHttpWhitelist:
+  - "*.example.com"
+npmPublishRegistry: "${NPM_PUBLISH}"
+shortToken:
+  npmAuthToken: abcde
+`
+
+const policyFindingsTfvars = `db_password = "TfPwSeed0123456789"
+app_secrets = {
+  stripe = "TfStripeSeed0123456789"
+  token  = "TfTokSeed0123456789"
+}
+user_data = <<EOT
+export PASSWORD=TfHeredocSeed0123
+EOT
+# legacy api_key = TfCommentSeed0123
+endpoint = "https://svc:TfUrlSeed0123@db.example.com/x"
+instance_count = 3
+`
+
+var policyFindingsSeeds = []string{
+	"YarnTokSeed", "AKIAABCDEFGHIJKLMNOP", "YarnPassSeed", "YarnSlackSeed", "YarnIdentSeed",
+	"TfPwSeed", "TfStripeSeed", "TfTokSeed", "TfHeredocSeed", "TfCommentSeed", "TfUrlSeed",
+}
+
 // TestRecordedSatelliteFixturesMatchSourceDigests hermetically verifies every
 // satellite-recorded fixture used by live Postgres tests in this package so
 // source-digest drift or JSON decoding regressions fail even without a live DB.

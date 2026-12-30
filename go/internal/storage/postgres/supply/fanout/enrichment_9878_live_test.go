@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 const enrichment9878KEVScope = "scope:9878:kev"
@@ -77,7 +78,7 @@ type enrichmentWinnerRow struct {
 // row for the convergence CVE directly from supply_chain_impact_canonical_winners.
 func (c *convergence) enrichmentWinner() enrichmentWinnerRow {
 	c.t.Helper()
-	if err := (postgres.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
+	if err := (supplywinners.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
 		c.t.Fatalf("rebuild winners: %v", err)
 	}
 	rows, err := c.db.QueryContext(c.ctx, `

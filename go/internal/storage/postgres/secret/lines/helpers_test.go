@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/jackc/pgx/v5"
 )
 
 // openDatabase returns a disposable database with the full bootstrap schema
@@ -76,7 +77,7 @@ func openDedicatedPool(t *testing.T, config *pgx.ConnConfig) *sql.DB {
 // writeRecords writes one repository's records through the real ContentWriter.
 func writeRecords(ctx context.Context, t *testing.T, pool *sql.DB, repoID string, records []content.Record) {
 	t.Helper()
-	writer := postgres.NewContentWriter(postgres.SQLDB{DB: pool})
+	writer := contentstore.NewContentWriter(postgres.SQLDB{DB: pool})
 	if _, err := writer.Write(ctx, content.Materialization{
 		RepoID: repoID, ScopeID: "scope-" + repoID, GenerationID: "gen-1", SourceSystem: "git", Records: records,
 	}); err != nil {

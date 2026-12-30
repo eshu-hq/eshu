@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -99,7 +100,7 @@ func txIssuedUpsert(tx *fakeTx) bool {
 func TestDerivedCommitRefusedWhileParentRetiresOrRetired(t *testing.T) {
 	t.Parallel()
 
-	for _, state := range []string{RetirementStatePending, RetirementStateBlocked, RetirementStateComplete} {
+	for _, state := range []string{retirementstore.RetirementStatePending, retirementstore.RetirementStateBlocked, retirementstore.RetirementStateComplete} {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 
@@ -293,8 +294,8 @@ func TestDerivedCommitRefusalCountsAndNamesTheParent(t *testing.T) {
 	t.Parallel()
 
 	for state, wantOutcome := range map[string]string{
-		RetirementStatePending:  derivedCommitOutcomeRetiring,
-		RetirementStateComplete: derivedCommitOutcomeRetired,
+		retirementstore.RetirementStatePending:  derivedCommitOutcomeRetiring,
+		retirementstore.RetirementStateComplete: derivedCommitOutcomeRetired,
 	} {
 		instruments, reader := derivedTestInstruments(t)
 		var logged bytes.Buffer

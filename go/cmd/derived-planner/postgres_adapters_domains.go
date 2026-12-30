@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/workflow/planner/packageregistry"
@@ -45,7 +46,7 @@ func buildTerraformStateAdapters(
 		return
 	}
 	planner.GitReadiness = pgtfstate.TerraformStateGitReadinessChecker{
-		DB: postgres.SQLQueryer{DB: sqlDB},
+		DB: statusstore.SQLQueryer{DB: sqlDB},
 	}
 	planner.BackendFacts = postgres.TerraformDriftOverlay{
 		Store:  postgres.NewFactStore(postgres.SQLDB{DB: sqlDB}).WithInstruments(instruments).WithLogger(logger),

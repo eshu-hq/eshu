@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // crossplaneRedriveFailingReplayer wraps a real CrossplaneRedriveIntentReplayer
@@ -75,7 +76,7 @@ func TestCrossplaneRedriveSweepMidFanOutFailureRecoveredByCatchUpLive(t *testing
 
 	shortLease := 300 * time.Millisecond
 	failingSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      failingReplayer,
 		Owner:         "projector",
@@ -109,7 +110,7 @@ func TestCrossplaneRedriveSweepMidFanOutFailureRecoveredByCatchUpLive(t *testing
 	time.Sleep(shortLease + 200*time.Millisecond)
 
 	catchUpSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      realReducerQueue,
 		Owner:         "projector",
@@ -195,7 +196,7 @@ func TestCrossplaneRedriveSweepXRDLookupFailureRecoveredByCatchUpLive(t *testing
 	// loadActiveXRDJoinKeys. EnsureQueued/ClaimExact run against s.State's
 	// own db handle (a separate ExecQueryer object below), so they are
 	// unaffected by this wrapper.
-	failingQueryer := &crossplaneRedriveFailingQueryer{real: postgres.SQLQueryer{DB: database}, failAfter: 1}
+	failingQueryer := &crossplaneRedriveFailingQueryer{real: statusstore.SQLQueryer{DB: database}, failAfter: 1}
 	failingSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
 		DB:            failingQueryer,
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
@@ -224,7 +225,7 @@ func TestCrossplaneRedriveSweepXRDLookupFailureRecoveredByCatchUpLive(t *testing
 	time.Sleep(shortLease + 200*time.Millisecond)
 
 	catchUpSweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:            postgres.SQLQueryer{DB: database},
+		DB:            statusstore.SQLQueryer{DB: database},
 		State:         crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:      realReducerQueue,
 		Owner:         "projector",

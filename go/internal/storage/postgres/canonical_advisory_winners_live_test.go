@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 const (
@@ -31,9 +32,9 @@ func newCanonicalAdvisoryConvergence(t *testing.T, evidenceBudget int) *converge
 	c.fanOut = fanOutLiveStore(db)
 	c.handler = supplychaincore.SupplyChainImpactHandler{
 		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
-		FencingTokenIssuer: postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
+		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer: supplychaincore.PostgresSupplyChainImpactWriter{
-			DB:  postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+			DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 			Now: func() time.Time { return now },
 		},
 		FanOut:         c.fanOut,
@@ -186,7 +187,7 @@ func TestSupplyChainImpactWinnersResweepCanonicalAdvisoryNamingLive(t *testing.T
 		for _, order := range [][2]string{{"nvd", "ghsa"}, {"ghsa", "nvd"}} {
 			t.Run(fmt.Sprintf("%s/%s_then_%s", mode.name, order[0], order[1]), func(t *testing.T) {
 				c := newCanonicalAdvisoryConvergence(t, mode.budget)
-				winners := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: c.db})
+				winners := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: c.db})
 				if _, err := winners.ResweepWinners(c.ctx); err != nil {
 					t.Fatalf("startup winners resweep: %v", err)
 				}

@@ -1,9 +1,8 @@
 # storage/postgres/content
 
 Package `content` persists repository content materializations into the
-Postgres content tables. The parent `postgres` package keeps
-compatibility aliases for existing callers; content search index
-lifecycle stays in the parent package with the schema lane.
+Postgres content tables. Callers import this package directly; content
+search index lifecycle stays in the parent package with the schema lane.
 
 ## Ownership boundary
 

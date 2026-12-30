@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestChangedSinceRefusesDeltaGenerationWindowLive drives the production
@@ -49,7 +50,7 @@ func TestChangedSinceRefusesDeltaGenerationWindowLive(t *testing.T) {
 		t.Fatalf("ApplyBootstrap: %v", err)
 	}
 	seedChangedSinceDeltaWindow(ctx, t, db)
-	store := NewStatusStore(SQLDB{DB: db})
+	store := statusstore.NewStatusStore(SQLDB{DB: db})
 
 	compute := func(t *testing.T, scopeID, since string) changedsince.Summary {
 		t.Helper()

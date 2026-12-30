@@ -14,8 +14,8 @@ import (
 	"time"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -194,12 +194,12 @@ func goodEntries() []summary.Entry {
 	}
 }
 
-func readerStore(q db.Queryer, enabled bool) pgstatus.StatusStore {
-	return pgstatus.NewStatusStore(q).WithSummaryReader(
-		pgstatus.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: enabled, StaleAfter: 33 * time.Second}))
+func readerStore(q db.Queryer, enabled bool) statusstore.StatusStore {
+	return statusstore.NewStatusStore(q).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: enabled, StaleAfter: 33 * time.Second}))
 }
 
-func readSnapshot(t *testing.T, store pgstatus.StatusStore) statuspkg.RawSnapshot {
+func readSnapshot(t *testing.T, store statusstore.StatusStore) statuspkg.RawSnapshot {
 	t.Helper()
 	snapshot, err := store.ReadStatusSnapshotFiltered(context.Background(), sourceTestNow, statuspkg.FullSnapshotSelection())
 	if err != nil {
@@ -211,7 +211,7 @@ func readSnapshot(t *testing.T, store pgstatus.StatusStore) statuspkg.RawSnapsho
 func TestReaderOffRunsOnlyTheLiveStatement(t *testing.T) {
 	t.Parallel()
 
-	q := &sourceQueryer{installed: true, row: storedRow(sourceTestAsOf, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	q := &sourceQueryer{installed: true, row: storedRow(sourceTestAsOf, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
 	snapshot := readSnapshot(t, readerStore(q, false))
 
 	if q.clockReads.Load() != 0 || q.modelReads.Load() != 0 {
@@ -233,7 +233,7 @@ func TestReaderOnServesAFreshRowWithoutTheLiveStatement(t *testing.T) {
 	t.Parallel()
 
 	storedAt := sourceTestNow.Add(-10 * time.Second)
-	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
 	snapshot := readSnapshot(t, readerStore(q, true))
 
 	if q.liveRuns.Load() != 0 {
@@ -265,7 +265,7 @@ func TestReaderOnServesAFreshRowWithoutTheLiveStatement(t *testing.T) {
 func TestReaderOnFallsBackToTheLiveStatementWithATypedReason(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	good := encodedEntries(t, goodEntries()...)
 	badSection := encodedEntries(t, summary.Entry{Section: "mystery", Ordinal: 1, JSON: `{}`})
 	for _, tc := range []struct {
@@ -325,7 +325,7 @@ func TestInstrumentedStatusStoreReportsAnInvalidReaderConfigAtStartup(t *testing
 	t.Setenv(summary.ReadEnabledEnv, "true")
 	t.Setenv(summary.StaleAfterEnv, "soon")
 	q := &sourceQueryer{installed: true}
-	store := pgstatus.NewInstrumentedStatusStore(q, nil)
+	store := statusstore.NewInstrumentedStatusStore(q, nil)
 	if err := store.StartupError(); err == nil || !strings.Contains(err.Error(), summary.StaleAfterEnv) {
 		t.Fatalf("StartupError() = %v, want an error naming %s so the runtime fails at startup", err, summary.StaleAfterEnv)
 	}
@@ -342,8 +342,8 @@ func TestInstrumentedStatusStoreReadsTheEnvironmentOnce(t *testing.T) {
 	t.Setenv(summary.ReadEnabledEnv, "true")
 	t.Setenv(summary.StaleAfterEnv, "45s")
 	storedAt := sourceTestNow.Add(-40 * time.Second)
-	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
-	store := pgstatus.NewInstrumentedStatusStore(q, nil)
+	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	store := statusstore.NewInstrumentedStatusStore(q, nil)
 	// A later environment change does not change a running process.
 	t.Setenv(summary.ReadEnabledEnv, "false")
 	snapshot := readSnapshot(t, store)
@@ -355,7 +355,7 @@ func TestInstrumentedStatusStoreReadsTheEnvironmentOnce(t *testing.T) {
 func TestNewStatusStoreReadsNoEnvironment(t *testing.T) {
 	t.Setenv(summary.ReadEnabledEnv, "true")
 	q := &sourceQueryer{installed: true}
-	snapshot := readSnapshot(t, pgstatus.NewStatusStore(q))
+	snapshot := readSnapshot(t, statusstore.NewStatusStore(q))
 	if got := snapshot.ActiveWorkSource; got.Source != statuspkg.ActiveWorkSourceLive || got.Reason != statuspkg.ActiveWorkReasonFlagOff {
 		t.Fatalf("source = %+v: NewStatusStore is pure and the reader is off until one is attached", got)
 	}

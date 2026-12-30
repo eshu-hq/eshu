@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestCheckEncodingReadsTheDatabaseEncodingLive runs the start-up check on the

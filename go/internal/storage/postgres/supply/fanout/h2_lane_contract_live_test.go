@@ -12,6 +12,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // H2 lane-split contract, live store boundary (#11520): what the hot/cold
@@ -107,7 +108,7 @@ func TestH2LaneContractGuardOnEveryStatementLive(t *testing.T) {
 	ctx, db := fanOutLiveDB(t)
 	holderFamilySeed(t, ctx, db)
 	settleSupplyChainImpactSupports(t, ctx, db)
-	guarded := postgres.SupplyChainImpactFanOutStore{
+	guarded := supplyfanout.SupplyChainImpactFanOutStore{
 		Beginner: postgres.SQLDB{DB: db}, DB: postgres.SQLDB{DB: db},
 		LeaseOwner: fanOutLiveOwner, ReadTimeout: 2 * time.Second,
 	}

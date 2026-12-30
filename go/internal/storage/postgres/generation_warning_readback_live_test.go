@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/cloud"
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -350,7 +351,7 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		t.Fatalf("inspector2 scan status with a posture cut unexpected: %+v", got)
 	}
 
-	page, err := NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
+	page, err := statusstore.NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
 		ScopeID: targetScope,
 		Limit:   50,
 	})
@@ -365,7 +366,7 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		t.Fatalf("lifecycle warning rollup unexpected: %+v", rec)
 	}
 
-	unfilteredPage, err := NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
+	unfilteredPage, err := statusstore.NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
 		Limit: 20,
 	})
 	if err != nil {
@@ -448,7 +449,7 @@ func TestAWSCloudStatusAndLifecycleWarningReadbackExplainLive(t *testing.T) {
 		FROM generate_series(1, 300) AS w
 	`, heavyScope, heavyGen))
 
-	heavyPage, err := NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
+	heavyPage, err := statusstore.NewStatusStore(SQLDB{DB: database}).ListGenerationLifecycle(ctx, generation.LifecycleFilter{
 		ScopeID: heavyScope,
 		Limit:   10,
 	})

@@ -15,6 +15,7 @@ import (
 	runner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // liveRunner builds the S2 runner over the fixture the way cmd/reducer
@@ -22,14 +23,14 @@ import (
 // and a one-hour stage backoff so parked rows stay parked until made due.
 func (f *liveStoreFixture) liveRunner() *runner.Runner {
 	sqlDB := postgres.SQLDB{DB: f.db}
-	barrierStore := postgres.NewRetirementBarrierStore(sqlDB)
+	barrierStore := retirementstore.NewRetirementBarrierStore(sqlDB)
 	return &runner.Runner{
 		Store: f.store,
 		Stages: []runner.Stage{
 			&runner.QuiesceStage{
 				Store: f.store,
 				Reassert: func(ctx context.Context, scopeIDs []string) (runner.QuiesceCounts, error) {
-					counts, err := postgres.ReassertScopesQuiesced(ctx, sqlDB, scopeIDs)
+					counts, err := retirementstore.ReassertScopesQuiesced(ctx, sqlDB, scopeIDs)
 					if err != nil {
 						return runner.QuiesceCounts{}, err
 					}

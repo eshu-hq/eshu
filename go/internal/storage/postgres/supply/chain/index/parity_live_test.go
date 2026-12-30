@@ -21,6 +21,8 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -455,7 +457,7 @@ func TestStage2B1ExceptAllParityLive(t *testing.T) {
 		t.Fatalf("clear dirty triggers: %v", err)
 	}
 	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "vuln-intel://alpine/secdb", "gen-vi-alpine-2", nil)
-	triggers, err := postgres.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
+	triggers, err := supplyfanout.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
 	if err != nil {
 		t.Fatalf("ListAssetDirtyTriggers: %v", err)
 	}
@@ -498,7 +500,7 @@ func TestStage2B1ExceptAllParityLive(t *testing.T) {
 		t.Fatalf("clear dirty triggers before epss/kev retraction: %v", err)
 	}
 	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "vuln-intel://first/epss", "gen-vi-epss-2", nil)
-	epssTriggers, err := postgres.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
+	epssTriggers, err := supplyfanout.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
 	if err != nil {
 		t.Fatalf("ListAssetDirtyTriggers(epss): %v", err)
 	}
@@ -509,7 +511,7 @@ func TestStage2B1ExceptAllParityLive(t *testing.T) {
 		t.Fatalf("clear dirty triggers before kev retraction: %v", err)
 	}
 	runImpactIntent(t, ctx, stage2bDB, stage2bHandler, "vuln-intel://cisa/kev", "gen-vi-kev-2", nil)
-	kevTriggers, err := postgres.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
+	kevTriggers, err := supplyfanout.ListAssetDirtyTriggers(ctx, postgres.SQLDB{DB: stage2bDB}, 100)
 	if err != nil {
 		t.Fatalf("ListAssetDirtyTriggers(kev): %v", err)
 	}
@@ -655,9 +657,9 @@ VALUES
 ON CONFLICT (fact_id) DO NOTHING`); err != nil {
 		t.Fatalf("seed pre-existing supports rows: %v", err)
 	}
-	fillV2 := postgres.SupplyChainImpactOwnerScopeFill{
+	fillV2 := supplyevidence.SupplyChainImpactOwnerScopeFill{
 		DB:         postgres.SQLDB{DB: database},
-		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
+		MarkerName: supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker,
 	}
 	for i := 0; i < 20; i++ {
 		rep, err := fillV2.RunStep(ctx)
@@ -678,7 +680,7 @@ ON CONFLICT (fact_id) DO NOTHING`); err != nil {
 	if imgOwner != "image:alpine:3.19" || derOwner != "" {
 		t.Fatalf("owner_scope_fill_v2 owners = (img=%q, derived=%q), want (image:alpine:3.19, '')", imgOwner, derOwner)
 	}
-	v2Ready, err := postgres.SupplyChainImpactOwnerScopeV2Ready(ctx, postgres.SQLDB{DB: database})
+	v2Ready, err := supplyevidence.SupplyChainImpactOwnerScopeV2Ready(ctx, postgres.SQLDB{DB: database})
 	if err != nil || !v2Ready {
 		t.Fatalf("SupplyChainImpactOwnerScopeV2Ready = (%v, %v), want (true, nil)", v2Ready, err)
 	}
@@ -688,8 +690,8 @@ ON CONFLICT (fact_id) DO NOTHING`); err != nil {
 SELECT NOT EXISTS (
     SELECT 1 FROM supply_chain_impact_finding_supports_backfill
     WHERE contract_version > $1
-)`, postgres.SupplyChainImpactSupportsContractVersion).Scan(&supportsReady); err != nil || !supportsReady {
-		t.Fatalf("supports contract_version > %d found after owner_scope_fill_v2 (would 503!): err=%v", postgres.SupplyChainImpactSupportsContractVersion, err)
+)`, supplyfanout.SupplyChainImpactSupportsContractVersion).Scan(&supportsReady); err != nil || !supportsReady {
+		t.Fatalf("supports contract_version > %d found after owner_scope_fill_v2 (would 503!): err=%v", supplyfanout.SupplyChainImpactSupportsContractVersion, err)
 	}
 
 	// 6. scanner_worker.warning never triggers a retracting supply_chain_impact intent.
@@ -722,7 +724,7 @@ SELECT NOT EXISTS (
 INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
 VALUES ($1, 1, NOW(), NOW())
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = 1, completed_at = NOW()`,
-		postgres.SupplyChainImpactOwnerScopeFillV2Marker); err != nil {
+		supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker); err != nil {
 		t.Fatalf("seed owner_scope_fill_v2 complete: %v", err)
 	}
 	if _, err := negDB.ExecContext(ctxNeg, `

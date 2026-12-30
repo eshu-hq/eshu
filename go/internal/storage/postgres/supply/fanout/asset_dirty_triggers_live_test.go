@@ -21,6 +21,8 @@ import (
 	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -118,7 +120,7 @@ func TestSupplyChainImpactAssetDirtyTriggersConcurrencyAndCASLive(t *testing.T) 
 	if err != nil {
 		t.Fatalf("NewInstruments: %v", err)
 	}
-	store := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(postgres.SQLDB{DB: db}).WithInstruments(inst)
+	store := supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(postgres.SQLDB{DB: db}).WithInstruments(inst)
 
 	const (
 		goroutines, burstsPerWorker, assetCount = 16, 10, 8
@@ -291,7 +293,7 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 	}
 
 	// Write rows through the production UpsertImpactSupportRows path.
-	beginner := postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
+	beginner := supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}
 	tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 	if err != nil {
 		t.Fatalf("BeginSupplyChainImpactTx: %v", err)
@@ -351,12 +353,12 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 	}
 
 	// Mark supports backfill complete so winners resweep and supports reads run.
-	if _, err := db.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supports_v1', $1, NOW()) ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`, postgres.SupplyChainImpactSupportsContractVersion); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supports_v1', $1, NOW()) ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_version, completed_at = NOW()`, supplyfanout.SupplyChainImpactSupportsContractVersion); err != nil {
 		t.Fatalf("seed supports backfill marker: %v", err)
 	}
 
 	// Run full winners resweep and verify owner_scope_id propagation into canonical winners.
-	winnersStore := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
+	winnersStore := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
 	res, err := winnersStore.ResweepWinners(ctx)
 	if err != nil {
 		t.Fatalf("ResweepWinners: %v", err)

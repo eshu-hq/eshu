@@ -32,6 +32,8 @@ import (
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -44,8 +46,8 @@ func TestBuildReducerServiceThreadsMaintGateIntoSideRunners(t *testing.T) {
 
 	database := &fakeReducerTransactionalDB{}
 	gate := maintgate.New(maintgate.Config{
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		},
 	})
 	env := map[string]string{
@@ -54,7 +56,7 @@ func TestBuildReducerServiceThreadsMaintGateIntoSideRunners(t *testing.T) {
 	}
 	service, err := buildReducerServiceWithLSNReader(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string { return env[key] }),
 		nil, nil, nil, nil, nil, gate,
 	)
@@ -97,7 +99,7 @@ func TestBuildReducerServiceNilGateLeavesSideRunnersUngated(t *testing.T) {
 	}
 	service, err := buildReducerServiceWithLSNReader(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string { return env[key] }),
 		nil, nil, nil, nil, nil, nil,
 	)
@@ -152,8 +154,8 @@ func TestSharedMaintGate15LoopContentionZeroDeadlockOrStarvation(t *testing.T) {
 	}
 	gate := maintgate.New(maintgate.Config{
 		MaxConcurrent: 2,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		},
 	})
 
@@ -661,7 +663,7 @@ func TestBuildReducerServiceWiresTheQueueRetryBudget(t *testing.T) {
 	} {
 		db := txFakeReducerDB{fakeReducerDB: &fakeReducerDB{}}
 		service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{},
-			postgres.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{},
+			intentsstore.NewSharedIntentStore(db.fakeReducerDB), stubCypherReader{}, stubCypherReader{},
 			func(key string) string { return tc.env[key] }, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: buildReducerService() error = %v", name, err)
@@ -701,7 +703,7 @@ func TestBuildReducerServiceWorkWakeLeavesUntypedNilWhenDisabledOrEmptyDSN(t *te
 				database,
 				stubGraphExecutor{},
 				stubCypherExecutor{},
-				postgres.NewSharedIntentStore(database),
+				intentsstore.NewSharedIntentStore(database),
 				stubCypherReader{},
 				stubCypherReader{},
 				obligationConsumerDisabledGetenv(func(key string) string { return tc.env[key] }),
@@ -736,7 +738,7 @@ func TestBuildReducerServiceWorkWakeWiredWhenEnabledWithDSN(t *testing.T) {
 		database,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database),
+		intentsstore.NewSharedIntentStore(database),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string { return env[key] }),

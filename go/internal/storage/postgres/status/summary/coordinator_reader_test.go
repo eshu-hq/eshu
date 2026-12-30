@@ -13,8 +13,8 @@ import (
 	"time"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/snapshot"
 )
@@ -116,7 +116,7 @@ func liveCoordinator(t *testing.T) *statuspkg.CoordinatorSnapshot {
 
 func TestCoordinatorReaderOffRunsOnlyTheLiveStatements(t *testing.T) {
 	t.Parallel()
-	q := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestAsOf.Add(-5*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), liveCoordinator(t))}
+	q := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestAsOf.Add(-5*time.Second), statusstore.CoordinatorSummarySourceSHA256(), liveCoordinator(t))}
 	got := readSnapshot(t, readerStore(q, false))
 	if q.modelRead.Load() != 0 || q.clockRead.Load() != 0 {
 		t.Fatalf("flag off read the stored row %d times, clock %d times; want none", q.modelRead.Load(), q.clockRead.Load())
@@ -135,7 +135,7 @@ func TestCoordinatorReaderServesAFreshRowWithNoLiveStatementAndAgedDurations(t *
 	stored := liveCoordinator(t)
 	stored.OldestPendingAge = 40 * time.Second
 	storedAt := sourceTestNow.Add(-12 * time.Second)
-	q := &coordQueryer{installed: true, row: coordStoredRow(t, storedAt, pgstatus.CoordinatorSummarySourceSHA256(), stored)}
+	q := &coordQueryer{installed: true, row: coordStoredRow(t, storedAt, statusstore.CoordinatorSummarySourceSHA256(), stored)}
 	got := readSnapshot(t, readerStore(q, true))
 
 	if n := q.liveRuns.Load(); n != 0 {
@@ -163,13 +163,13 @@ func TestCoordinatorReaderFallsBackWholeWithATypedReason(t *testing.T) {
 		{"missing", func() *coordQueryer { return &coordQueryer{installed: true} }, statuspkg.ActiveWorkReasonMissing},
 		{"not installed", func() *coordQueryer { return &coordQueryer{installed: false} }, statuspkg.ActiveWorkReasonNotInstalled},
 		{"stale", func() *coordQueryer {
-			return &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-34*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), good)}
+			return &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-34*time.Second), statusstore.CoordinatorSummarySourceSHA256(), good)}
 		}, statuspkg.ActiveWorkReasonStale},
 		{"version", func() *coordQueryer {
 			return &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-5*time.Second), "other-statement-digest", good)}
 		}, statuspkg.ActiveWorkReasonVersion},
 		{"decode", func() *coordQueryer {
-			row := coordStoredRow(t, sourceTestNow.Add(-5*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), good)
+			row := coordStoredRow(t, sourceTestNow.Add(-5*time.Second), statusstore.CoordinatorSummarySourceSHA256(), good)
 			row[7] = []byte(`[["mystery",1,"{}"]]`)
 			row[6] = int64(1)
 			return &coordQueryer{installed: true, row: row}
@@ -215,7 +215,7 @@ func TestCoordinatorScrapeNeverRunsALiveStatement(t *testing.T) {
 		return snap
 	}
 
-	fresh := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-4*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), good)}
+	fresh := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-4*time.Second), statusstore.CoordinatorSummarySourceSHA256(), good)}
 	snap := read(fresh)
 	if src := snap.CoordinatorSource; src.Source != statuspkg.ActiveWorkSourceModel || src.Stale || src.Age != 4*time.Second {
 		t.Fatalf("fresh scrape source = %+v", src)
@@ -224,7 +224,7 @@ func TestCoordinatorScrapeNeverRunsALiveStatement(t *testing.T) {
 		t.Fatalf("fresh scrape ran %d live statements, coordinator %#v", fresh.liveRuns.Load(), snap.Coordinator)
 	}
 
-	staleRow := coordStoredRow(t, sourceTestNow.Add(-300*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), good)
+	staleRow := coordStoredRow(t, sourceTestNow.Add(-300*time.Second), statusstore.CoordinatorSummarySourceSHA256(), good)
 	stale := &coordQueryer{installed: true, row: staleRow}
 	snap = read(stale)
 	if src := snap.CoordinatorSource; src.Source != statuspkg.ActiveWorkSourceLastRow || !src.Stale || src.Age != 300*time.Second {
@@ -267,7 +267,7 @@ func TestCoordinatorScrapeWithTheReaderOffServesTheStoredRow(t *testing.T) {
 
 	stored := liveCoordinator(t)
 	stored.OldestPendingAge = 40 * time.Second
-	fresh := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-12*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), stored)}
+	fresh := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-12*time.Second), statusstore.CoordinatorSummarySourceSHA256(), stored)}
 	snap := read(fresh)
 	if src := snap.CoordinatorSource; src.Source != statuspkg.ActiveWorkSourceModel || src.Reason != statuspkg.ActiveWorkReasonFresh || src.Stale || src.Age != 12*time.Second {
 		t.Fatalf("flag-off fresh coordinator source = %+v, want model/fresh at age 12s", src)
@@ -281,7 +281,7 @@ func TestCoordinatorScrapeWithTheReaderOffServesTheStoredRow(t *testing.T) {
 		t.Fatalf("flag-off fresh coordinator\n got: %#v\nwant: %#v", snap.Coordinator, want)
 	}
 
-	stale := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-300*time.Second), pgstatus.CoordinatorSummarySourceSHA256(), good)}
+	stale := &coordQueryer{installed: true, row: coordStoredRow(t, sourceTestNow.Add(-300*time.Second), statusstore.CoordinatorSummarySourceSHA256(), good)}
 	snap = read(stale)
 	if src := snap.CoordinatorSource; src.Source != statuspkg.ActiveWorkSourceLastRow || !src.Stale || src.Age != 300*time.Second {
 		t.Fatalf("flag-off stale coordinator source = %+v, want last_row, stale, age 300s", src)

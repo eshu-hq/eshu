@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // The root concrete adapters implement the hoisted contracts structurally.
@@ -21,7 +22,7 @@ var (
 	_ db.ReadOnlyRepeatableReadBeginner = postgres.SQLDB{}
 	_ db.ExecQueryer                    = postgres.SQLTx{}
 	_ db.Transaction                    = postgres.SQLTx{}
-	_ db.Queryer                        = postgres.SQLQueryer{}
+	_ db.Queryer                        = statusstore.SQLQueryer{}
 )
 
 // TestRootAdaptersSatisfyContracts keeps the compile-time assertions above

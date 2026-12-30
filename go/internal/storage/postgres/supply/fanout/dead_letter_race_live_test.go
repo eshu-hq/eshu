@@ -13,6 +13,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // deadLetterHoldRow locks one work item row in an open transaction, so the
@@ -110,7 +111,7 @@ func TestReopenHolderDeadLetterInsideTheCallersTransactionLive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := postgres.ReopenSupplyChainImpactHolderInTransaction(ctx, postgres.SQLTx{Tx: tx}, scope, "scope:retracted", "g-retracted", deadLetterNow); err != nil {
+		if err := supplyfanout.ReopenSupplyChainImpactHolderInTransaction(ctx, postgres.SQLTx{Tx: tx}, scope, "scope:retracted", "g-retracted", deadLetterNow); err != nil {
 			_ = tx.Rollback()
 			t.Fatalf("in-transaction reopen: %v", err)
 		}

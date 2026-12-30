@@ -24,6 +24,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -178,7 +180,7 @@ func TestAuthorizedLoaderEngagedFoldPublishesFoldedEvidenceLive(t *testing.T) {
 	}
 	worker.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = worker.Close() })
-	writer := supplychaincore.PostgresSupplyChainImpactWriter{DB: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: worker}}}
+	writer := supplychaincore.PostgresSupplyChainImpactWriter{DB: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: worker}}}
 	mk := func(token int64, ids []string, evidence ...string) supplychaincore.SupplyChainImpactWrite {
 		return supplychaincore.SupplyChainImpactWrite{
 			FencingToken: token, IntentID: "fold-engaged-intent", ScopeID: scopeID, GenerationID: generationID,
@@ -424,7 +426,7 @@ func TestAuthorizedHandleEngagedLoadsAGoReachabilityWarningThroughTheGoStageLive
 
 	writer := &captureOnlyImpactWriter{}
 	handler := supplychaincore.SupplyChainImpactHandler{
-		FencingTokenIssuer:              postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: admin}},
+		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: admin}},
 		FactLoader:                      postgres.NewFactStore(postgres.SQLDB{DB: admin}),
 		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(postgres.SQLDB{DB: admin}),
 		RequireAuthorizedEvidenceLoader: true,
@@ -464,7 +466,7 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 
 	// Mark Stage 2B-1 index convergence markers ready so AssetOwnedEvaluationEnabled runs.
 	sqldb := postgres.SQLDB{DB: admin}
-	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "engaged-stage2b1-proof"}
+	fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "engaged-stage2b1-proof"}
 	idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
 	for _, marker := range []string{
 		supplychainindex.MarkerVulnCatalogIndexV1,
@@ -723,7 +725,7 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 
 	writer := &captureOnlyImpactWriter{}
 	handler := supplychaincore.SupplyChainImpactHandler{
-		FencingTokenIssuer:              postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},
+		FencingTokenIssuer:              supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: sqldb},
 		FactLoader:                      postgres.NewFactStore(sqldb),
 		AuthorizedEvidenceLoader:        postgres.NewAuthorizedSupplyChainImpactEvidenceLoader(sqldb),
 		RequireAuthorizedEvidenceLoader: true,
@@ -800,8 +802,8 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 	// 4. BackfillRunner under engaged protection preserves authority boundaries and never wipes imgScope keys.
 	mustExecProofRow(t, ctx, admin, `DELETE FROM supply_chain_impact_catalog_asset_index_state`)
 	ownerV2 := evidence.SupplyChainImpactOwnerScopeFill{DB: sqldb, MarkerName: evidence.SupplyChainImpactOwnerScopeFillV2Marker}
-	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	triggerStore := supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:                       triggerStore,
 		Reopener:                    fanOut,
 		BatchSize:                   50,
@@ -851,7 +853,7 @@ func TestAuthorizedLoaderEngagedStage2B1AssetOwnedScopesLive(t *testing.T) {
 // under -race that an unsafe dead_letter row under Stage2B1Backfill=true
 // returns FanOutDeadLetterSkipped, leaves status='dead_letter' and payload
 // completely unmutated (no stage2b1_backfill key), and increments
-// DeadLetterSkipped == 1 in postgres.SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch.
+// DeadLetterSkipped == 1 in supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch.
 func TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive(t *testing.T) {
 	ctx, admin, _ := openEngagedProofClone(t)
 	sqldb := postgres.SQLDB{DB: admin}
@@ -877,7 +879,7 @@ func TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive(t *testing.T) {
 		t.Fatalf("read initial payload: %v", err)
 	}
 
-	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "unsafe-dl-reopen"}
+	fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "unsafe-dl-reopen"}
 	res, err := fanOut.ReopenHolderDetailed(ctx, scopeID, supplychaincore.FanOutOrigin{
 		SourceScopeID:    "backfill://stage2b1",
 		Stage2B1Backfill: true,
@@ -898,14 +900,14 @@ func TestReopenHolderStage2B1BackfillSkipsUnsafeDeadLetterLive(t *testing.T) {
 		t.Fatalf("unsafe dead_letter mutated by ReopenHolderDetailed: status=%q hasBackfillKey=%v before=%s after=%s", status, hasBackfillKey, beforePayload, afterPayload)
 	}
 
-	// Drive the same row through postgres.SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch with a stage2b1_backfill trigger.
-	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	// Drive the same row through supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer.ProcessBatch with a stage2b1_backfill trigger.
+	triggerStore := supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
 	if _, _, err := triggerStore.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
 		{AssetScopeID: scopeID, TriggerReason: supplychaincore.TriggerReasonStage2B1Backfill, SourceScopeID: "backfill://stage2b1"},
 	}); err != nil {
 		t.Fatalf("EnqueueAssetDirtyTriggers: %v", err)
 	}
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:                       triggerStore,
 		Reopener:                    fanOut,
 		BatchSize:                   10,

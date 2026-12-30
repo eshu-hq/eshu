@@ -38,6 +38,9 @@ TABLE = {
         "go/internal/storage/postgres/content/metadata_only_redarm_live_test.go": (
             "TestContentWriterMetadataOnlyIndexedAtMoveIsNotHOTLive",
         ),
+        "go/internal/storage/postgres/content/policy_findings_live_test.go": (
+            "TestContentPolicyKeepsEveryRawFindingLive",
+        ),
         "go/internal/storage/postgres/content/policy_raw_rows_live_test.go": (
             "TestContentPolicyRawRowsHealsAfterTheNextGeneration",
             "TestContentPolicyRawRowsIsZeroWithoutAPolicy",

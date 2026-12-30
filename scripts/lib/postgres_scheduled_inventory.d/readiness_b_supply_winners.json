@@ -1,0 +1,13 @@
+{
+  "go/internal/storage/postgres/supply/winners/supply_chain_impact_fanout_holder_watermark_live_test.go": {
+    "group": "readiness_b_supply_winners",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners",
+    "tests": [
+      "TestPendingSentinelStaysStickyLive",
+      "TestReopenShadowCountsWouldSkipButStillReopensLive",
+      "TestReopenShadowFailClosedMatrixLive",
+      "TestReopenUnionsStampOnSucceededHolderLive",
+      "TestScopePassStateWatermarkIsGenerationBoundLive"
+    ]
+  }
+}

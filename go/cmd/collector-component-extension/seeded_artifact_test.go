@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"gopkg.in/yaml.v3"
 )
 
 // driftedSeedImage returns a well-formed seed image for one scanner

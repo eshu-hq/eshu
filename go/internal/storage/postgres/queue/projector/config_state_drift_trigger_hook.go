@@ -42,7 +42,7 @@ type ConfigStateDriftRepositoryTrigger interface {
 const configStateDriftTriggerScopePrefix = "state_snapshot:"
 
 // BootstrapIndexProjectorLeaseOwner is the LeaseOwner
-// cmd/bootstrap-index/wiring.go MUST pass to postgres.NewProjectorQueue.
+// cmd/bootstrap-index/wiring.go MUST pass to projectorqueue.NewProjectorQueue.
 // RunConfigStateDriftTriggerHook uses it as a runtime guard (issue #5593):
 // "MUST NOT be wired on bootstrap-index's ProjectorQueue" was previously
 // enforced only by this file's doc comment and doc.go -- wire it

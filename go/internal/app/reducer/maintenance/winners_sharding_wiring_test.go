@@ -6,7 +6,7 @@ package maintenance
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 func TestLoadSupplyChainImpactWinnersShards(t *testing.T) {
@@ -19,7 +19,7 @@ func TestLoadSupplyChainImpactWinnersShards(t *testing.T) {
 	}{
 		{"", 1, false},
 		{"1", 1, false},
-		{" 16 ", postgres.SupplyChainImpactWinnersShardCount, false},
+		{" 16 ", supplywinners.SupplyChainImpactWinnersShardCount, false},
 		{"0", 0, true},
 		{"2", 0, true},
 		{"8", 0, true},

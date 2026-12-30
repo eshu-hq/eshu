@@ -3,7 +3,9 @@
 
 package postgres
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
+)
 
 const targetedGCPScope = testfixtures.TargetedGCPScope
 

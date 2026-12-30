@@ -3,7 +3,9 @@
 
 package postgres
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // Shared marker statements for the online supports fills that keep a
 // resumable cursor row in

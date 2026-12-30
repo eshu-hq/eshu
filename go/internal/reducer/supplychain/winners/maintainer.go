@@ -33,7 +33,7 @@ const maxSupplyChainImpactWinnersBackoff = 5 * time.Minute
 
 // SupplyChainImpactWinnersRebuilder reconciles the winners table to the current
 // active impact-fact set and reports what the resweep wrote. Implemented by
-// postgres.SupplyChainImpactWinnersStore.ResweepWinners.
+// supplywinners.SupplyChainImpactWinnersStore.ResweepWinners.
 type SupplyChainImpactWinnersRebuilder = contractsupply.SupplyChainImpactWinnersRebuilder
 
 // SupplyChainImpactWinnersWatermarkReader reads the committed read watermark. ok

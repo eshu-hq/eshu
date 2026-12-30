@@ -18,6 +18,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 const (
@@ -60,9 +61,9 @@ func newConvergenceOn(t *testing.T, ctx context.Context, db *sql.DB, withOperato
 	c.fanOut = fanOutLiveStore(db)
 	c.handler = supplychaincore.SupplyChainImpactHandler{
 		FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
-		FencingTokenIssuer: postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
+		FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
 		Writer: supplychaincore.PostgresSupplyChainImpactWriter{
-			DB:  postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+			DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 			Now: func() time.Time { return now },
 		},
 		FanOut: c.fanOut,
@@ -256,7 +257,7 @@ WHERE s.cve_id = $1`, convergenceCVE)
 // the CVE's finding.
 func (c *convergence) winnerState() string {
 	c.t.Helper()
-	if err := (postgres.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
+	if err := (supplywinners.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
 		c.t.Fatalf("rebuild winners: %v", err)
 	}
 	rows, err := c.db.QueryContext(c.ctx, `SELECT suppression_state FROM supply_chain_impact_canonical_winners WHERE cve_id = $1`, convergenceCVE)

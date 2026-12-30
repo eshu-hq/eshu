@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS scanner_image_result_fact_classifications (finding_fa
 }
 
 type liveHookReopener struct {
-	inner    postgres.AssetDirtyTriggerReopener
+	inner    fanout.AssetDirtyTriggerReopener
 	onReopen func() error
 }
 
@@ -110,8 +110,8 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 		t.Fatalf("NewInstruments: %v", err)
 	}
 	sqldb := postgres.SQLDB{DB: db}
-	queue := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(inst)
-	reopener := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Instruments: inst}
+	queue := fanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(inst)
+	reopener := fanout.SupplyChainImpactFanOutStore{DB: sqldb, Instruments: inst}
 
 	// 1. Seed active asset scopes with succeeded, running, missing-item, marker-only,
 	// unsafe dead-letter, and retired (no active generation) states.
@@ -258,15 +258,15 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 		t.Fatalf("enqueue telemetry separation scope: %v", err)
 	}
 	t.Run("TelemetryRequeuedVsLeaseLost", func(t *testing.T) {
-		runCase := func(owner string, onReopen func(postgres.SupplyChainImpactAssetDirtyTriggerStore) error, wantRequeued, wantLeaseLost int64) {
+		runCase := func(owner string, onReopen func(fanout.SupplyChainImpactAssetDirtyTriggerStore) error, wantRequeued, wantLeaseLost int64) {
 			t.Helper()
 			r := sdkmetric.NewManualReader()
 			ci, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(r)).Meter("sep-" + owner))
 			if err != nil {
 				t.Fatalf("NewInstruments: %v", err)
 			}
-			cq := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(ci)
-			c := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+			cq := fanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(ci)
+			c := fanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 				Queue: cq, Instruments: ci, BatchSize: 4,
 				Reopener: &liveHookReopener{inner: reopener, onReopen: func() error { return onReopen(cq) }},
 			}
@@ -297,13 +297,13 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 				t.Fatalf("%s outcomes = %v, want requeued=%d lease_lost=%d", owner, got, wantRequeued, wantLeaseLost)
 			}
 		}
-		runCase("worker-requeue", func(cq postgres.SupplyChainImpactAssetDirtyTriggerStore) error {
+		runCase("worker-requeue", func(cq fanout.SupplyChainImpactAssetDirtyTriggerStore) error {
 			_, _, err := cq.EnqueueAssetDirtyTriggers(ctx, []supplychaincore.AssetDirtyTrigger{
 				{AssetScopeID: takeoverScope, TriggerReason: "kev", SourceScopeID: "vuln-intel://cisa/kev"},
 			})
 			return err
 		}, 1, 0)
-		runCase("worker-stolen", func(postgres.SupplyChainImpactAssetDirtyTriggerStore) error {
+		runCase("worker-stolen", func(fanout.SupplyChainImpactAssetDirtyTriggerStore) error {
 			_, err := db.ExecContext(ctx, `UPDATE supply_chain_impact_asset_dirty_triggers SET claim_owner = 'worker-thief', claim_until = NOW() + interval '5 minutes' WHERE asset_scope_id = $1`, takeoverScope)
 			return err
 		}, 0, 1)
@@ -315,7 +315,7 @@ func TestSupplyChainImpactAssetDirtyTriggerConsumerConcurrencyAndGuardsLive(t *t
 	// 3. Multi-worker consumer + concurrent producer bursts under -race.
 	allTriggerScopes := append(append([]string(nil), normalScopes...), markerScope, deadScope, retiredScope)
 	runCtx, cancelRun := context.WithCancel(ctx)
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	consumer := fanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:            queue,
 		Reopener:         reopener,
 		Instruments:      inst,

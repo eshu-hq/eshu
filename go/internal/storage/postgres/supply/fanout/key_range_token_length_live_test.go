@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -108,7 +109,7 @@ func TestHolderKeyRangeTokenLengthBoundaryLive(t *testing.T) {
 	ctx, sqldb := fanOutLiveDB(t)
 	fanOutSeedScope(t, ctx, sqldb, "len:boundary", "g1")
 	kind := facts.ReducerSupplyChainImpactFindingFactKind
-	ascii := incompressibleID("boundary", postgres.HolderMemberTokenMaxBytes)
+	ascii := incompressibleID("boundary", supplyfanout.HolderMemberTokenMaxBytes)
 	n := 0
 	for _, tc := range []struct {
 		name, member string

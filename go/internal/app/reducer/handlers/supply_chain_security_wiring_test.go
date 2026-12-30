@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 // wiringTestDB opens read-only repeatable-read snapshots like the reducer's
@@ -43,9 +44,9 @@ func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 	t.Parallel()
 
 	built := BuildSupplyChainSecurityHandlers(wiringTestDB{}, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
-	loader, ok := built.SupplyChainImpactAuthorizedEvidenceLoader.(*postgres.AuthorizedSupplyChainImpactEvidenceLoader)
+	loader, ok := built.SupplyChainImpactAuthorizedEvidenceLoader.(*supplyevidence.AuthorizedSupplyChainImpactEvidenceLoader)
 	if !ok || loader == nil {
-		t.Fatalf("loader = %T, want *postgres.AuthorizedSupplyChainImpactEvidenceLoader", built.SupplyChainImpactAuthorizedEvidenceLoader)
+		t.Fatalf("loader = %T, want *supplyevidence.AuthorizedSupplyChainImpactEvidenceLoader", built.SupplyChainImpactAuthorizedEvidenceLoader)
 	}
 	if !built.RequireSupplyChainImpactAuthorizedEvidenceLoader {
 		t.Fatal("RequireSupplyChainImpactAuthorizedEvidenceLoader = false, want the loader registered")

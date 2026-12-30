@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -126,11 +127,11 @@ var collectorInstanceProjectionGolden = []collectorInstanceProjectionGoldenRow{
 
 const workflowControlIntegrationDSNEnv = "ESHU_POSTGRES_DSN"
 
-func openWorkflowControlIntegrationStore(t *testing.T) (*sql.DB, *WorkflowControlStore) {
+func openWorkflowControlIntegrationStore(t *testing.T) (*sql.DB, *workflowcontrol.WorkflowControlStore) {
 	t.Helper()
 	db, ctx := openIsolatedLiveDB(t, "workflow_control",
 		workflowControlIntegrationDSNEnv+" is not set; skipping Postgres integration test")
-	store := NewWorkflowControlStore(SQLDB{DB: db})
+	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 	if err := store.EnsureSchema(ctx); err != nil {
 		t.Fatalf("EnsureSchema() error = %v, want nil", err)
 	}
@@ -375,7 +376,7 @@ func newPublicAdvisoryProjection(configuration canonicalCollectorConfiguration) 
 
 // Integration seeding helpers for the root live proofs that stayed in
 // this package (the workflow/control proofs carry their own copy).
-func mustCreateRun(t *testing.T, store *WorkflowControlStore, ctx context.Context, run workflow.Run) {
+func mustCreateRun(t *testing.T, store *workflowcontrol.WorkflowControlStore, ctx context.Context, run workflow.Run) {
 	t.Helper()
 	if err := store.CreateRun(ctx, run); err != nil {
 		t.Fatalf("CreateRun() error = %v, want nil", err)

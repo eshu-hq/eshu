@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -137,7 +138,7 @@ func (s IngestionStore) reprojectActiveGeneration(
 		switch {
 		case s.ClaimPlane == nil:
 			mutation.ObservedAt = s.now()
-			if err := NewWorkflowControlStore(tx).HeartbeatClaim(ctx, mutation); err != nil {
+			if err := workflowcontrol.NewWorkflowControlStore(tx).HeartbeatClaim(ctx, mutation); err != nil {
 				return "", fmt.Errorf("verify active workflow claim before re-projection: %w", err)
 			}
 		case claimFence == nil:

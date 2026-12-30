@@ -19,9 +19,10 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgadvisoryrollup "github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -295,7 +296,7 @@ func loadAdvisoryCatalogRollupMaintainerEnabled(getenv func(string) string) bool
 // impact winners maintainer when enabled, or returns nil when disabled.
 func SupplyChainImpactWinnersMaintainerFor(
 	database db.ExecQueryer,
-	leaseManager *postgres.SharedIntentStore,
+	leaseManager *intentsstore.SharedIntentStore,
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
@@ -313,7 +314,7 @@ func SupplyChainImpactWinnersMaintainerFor(
 	if err != nil {
 		return nil, err
 	}
-	store := postgres.NewSupplyChainImpactWinnersStore(database).WithShardCount(shards)
+	store := supplywinners.NewSupplyChainImpactWinnersStore(database).WithShardCount(shards)
 	return &supplychaincore.SupplyChainImpactWinnersMaintainer{
 		Rebuilder:       store,
 		WatermarkReader: store,
@@ -334,7 +335,7 @@ func SupplyChainImpactWinnersMaintainerFor(
 // maintainer when enabled, or returns nil when disabled.
 func AdvisoryCatalogRollupMaintainerFor(
 	database db.ExecQueryer,
-	leaseManager *postgres.SharedIntentStore,
+	leaseManager *intentsstore.SharedIntentStore,
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,

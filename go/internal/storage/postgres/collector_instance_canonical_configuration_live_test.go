@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component/activation"
 )
@@ -100,7 +102,7 @@ SET collector_kind = EXCLUDED.collector_kind,
 func writeCanonicalConfigurationInstances(
 	t *testing.T,
 	f *terminalFailureLiveFixture,
-	store *WorkflowControlStore,
+	store *workflowcontrol.WorkflowControlStore,
 	instances []workflow.DesiredCollectorInstance,
 ) {
 	t.Helper()
@@ -145,7 +147,7 @@ func writeCanonicalConfigurationInstances(
 
 func TestCanonicalConfigurationMatchesPostgresJSONBLive(t *testing.T) {
 	f := newTerminalFailureLiveFixture(t, "canonical_configuration")
-	store := NewWorkflowControlStore(SQLDB{DB: f.database})
+	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: f.database})
 	var serverVersion string
 	if err := f.database.QueryRowContext(f.ctx, "SHOW server_version").Scan(&serverVersion); err != nil {
 		t.Fatalf("read server_version: %v", err)
@@ -194,7 +196,7 @@ func TestCanonicalConfigurationMatchesPostgresJSONBLive(t *testing.T) {
 			}
 		}
 
-		summaries, err := listCoordinatorCollectorInstances(f.ctx, SQLDB{DB: f.database})
+		summaries, err := statusstore.ListCoordinatorCollectorInstances(f.ctx, SQLDB{DB: f.database})
 		if err != nil {
 			t.Fatalf("%s: listCoordinatorCollectorInstances() error = %v", row.Name, err)
 		}

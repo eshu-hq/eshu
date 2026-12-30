@@ -36,6 +36,9 @@ import (
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -188,7 +191,7 @@ func buildIngesterCollectorService(
 	// selection stretches its per-repo minimum resync interval. A
 	// stretch without verdict thresholds fails startup in the wire
 	// call; unset leaves every-cycle selection untouched.
-	selectionStore := postgres.NewWorkflowControlStore(database)
+	selectionStore := workflowcontrol.NewWorkflowControlStore(database)
 	selectionStore.Instruments = instruments
 	if err := nativeSelector.WireSelectionBackpressure(selectionStore, getenv); err != nil {
 		return collector.Service{}, err
@@ -426,11 +429,11 @@ func buildIngesterProjectorRuntime(
 	// Bounded startup context so the encoding/fence checks fail fast on a wedged database.
 	checkCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	configArtifactDeriver, err := postgres.NewConfigArtifactWriteDeriver(checkCtx, database, getenv, logger)
+	configArtifactDeriver, err := contentstore.NewConfigArtifactWriteDeriver(checkCtx, database, getenv, logger)
 	if err != nil {
 		return runtime.Runtime{}, err
 	}
-	contentWriter := postgres.NewContentWriter(database).
+	contentWriter := contentstore.NewContentWriter(database).
 		WithLogger(logger).
 		WithInstruments(instruments).
 		WithEntityBatchSize(contentConfig.EntityBatchSize).
@@ -454,7 +457,7 @@ func buildIngesterProjectorRuntime(
 
 func newIngesterGoEvidenceFencer(database db.ExecQueryer, instruments *telemetry.Instruments) gomodules.Store {
 	return gomodules.NewStore(database).
-		WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction).
+		WithHolderReopener(supplyfanout.ReopenSupplyChainImpactHolderInTransaction).
 		WithGoEvidenceLockObserver(func(ctx context.Context, wait time.Duration, timedOut bool) {
 			instruments.RecordGoFenceAdvisoryLockWait(ctx, wait, timedOut)
 		})

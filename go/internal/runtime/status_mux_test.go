@@ -68,7 +68,7 @@ func TestNewStatusAdminMuxMountsApplicationHandler(t *testing.T) {
 }
 
 // startupFailingStatusReader reports an invalid configuration at startup, as a
-// postgres.StatusStore does for an invalid ESHU_STATUS_SUMMARY_STALE_AFTER.
+// statusstore.StatusStore does for an invalid ESHU_STATUS_SUMMARY_STALE_AFTER.
 type startupFailingStatusReader struct {
 	fakeStatusReader
 	err error

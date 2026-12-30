@@ -7,6 +7,11 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres/retirement/store": {
+        "go/internal/storage/postgres/retirement/store/census_live_test.go": (
+            "TestRetirementPurgeCensus2eTablesLive",
+            "TestRetirementCensusCascadeChildrenAreForeignKeyed",
+            "TestRetirementConfigArtifactVersionRowIsRecreatedAtCommitLive",
+        ),
         "go/internal/storage/postgres/retirement/store/purge_lockbusy_live_test.go": (
             "TestRetirementPurgeDeriveLockBusyLive",
             "TestPurgeDeriveLockBudgetRestoresLockTimeoutLive",

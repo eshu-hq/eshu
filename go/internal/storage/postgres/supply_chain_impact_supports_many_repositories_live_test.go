@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // countingExecQueryer counts the statements a call sends, so a live proof can
@@ -58,7 +59,7 @@ FROM generate_series(1, $3::int) AS r, generate_series(1, $4::int) AS i`,
 	// the readiness marker the production backfill would set is written directly.
 	if _, err := db.ExecContext(ctx, `
 INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at)
-VALUES ($1, $2, now())`, SupplyChainImpactSupportsBackfillMarker, SupplyChainImpactSupportsContractVersion); err != nil {
+VALUES ($1, $2, now())`, SupplyChainImpactSupportsBackfillMarker, supplyfanout.SupplyChainImpactSupportsContractVersion); err != nil {
 		t.Fatalf("write readiness marker: %v", err)
 	}
 	ids := make([]string, 0, repositories)

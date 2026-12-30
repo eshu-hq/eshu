@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 )
 
@@ -34,7 +35,7 @@ func OpenReducerQueueObserver(
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	queueObserver := postgres.NewQueueObserverStore(postgres.SQLQueryer{DB: gaugeDB})
+	queueObserver := postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: gaugeDB})
 	queueObserver.Now = clock.System().Now // explicit seam (#4121); == time.Now()
 	return queueObserver, gaugeDB, closeFn, nil
 }

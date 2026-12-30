@@ -27,7 +27,7 @@
 // database must replay the migration history once before that benefit applies.
 // Right after the Postgres schema applies, run also backfills the
 // collector_instances projection as the owner role
-// (postgres.BackfillCollectorInstanceProjections): the migration 254
+// (workflowcontrol.BackfillCollectorInstanceProjections): the migration 254
 // fence admits this role, so it projects the legacy public-advisory-owned rows
 // no contracted coordinator can, and it fails closed with a non-zero exit when a
 // row is still suppressed because the role is not the owner.

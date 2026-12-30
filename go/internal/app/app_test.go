@@ -172,7 +172,7 @@ func TestNewHostedWithStatusServerRejectsNilReader(t *testing.T) {
 }
 
 // startupFailingReader is a status reader that reports an invalid
-// configuration at startup, as postgres.StatusStore does for an invalid
+// configuration at startup, as statusstore.StatusStore does for an invalid
 // ESHU_STATUS_SUMMARY_STALE_AFTER.
 type startupFailingReader struct {
 	fakeStatusReader

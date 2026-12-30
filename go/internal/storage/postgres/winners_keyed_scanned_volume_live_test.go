@@ -13,6 +13,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -120,8 +121,8 @@ func TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive(t *testing.T) {
 	seedScannedBudgetBacklog(h, 2)
 	fullSweepOpenGate(t, h, time.Now().Add(-time.Hour))
 
-	hotShard := int(postgres.SupplyChainImpactWinnersShardID("pkg:npm/budget-000", "repo-9805", "", "CVE-2026-BUDGET-000", ""))
-	store := h.store.WithShardCount(postgres.SupplyChainImpactWinnersShardCount)
+	hotShard := int(supplywinners.SupplyChainImpactWinnersShardID("pkg:npm/budget-000", "repo-9805", "", "CVE-2026-BUDGET-000", ""))
+	store := h.store.WithShardCount(supplywinners.SupplyChainImpactWinnersShardCount)
 	store.ChunkMaxScannedCopies = 100
 	store.FullSweepCopies = 50
 
@@ -131,7 +132,7 @@ func TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive(t *testing.T) {
 	var err error
 	for range 20 {
 		var res supplychaincore.SupplyChainImpactWinnersResweep
-		res, err = store.ResweepWinnersKeyedShard(h.ctx, hotShard, postgres.SupplyChainImpactWinnersShardCount)
+		res, err = store.ResweepWinnersKeyedShard(h.ctx, hotShard, supplywinners.SupplyChainImpactWinnersShardCount)
 		if errors.Is(err, errStopSweepBatch) || (err == nil && !res.Skipped) {
 			break
 		}
@@ -154,7 +155,7 @@ func TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive(t *testing.T) {
 		t.Fatalf("sweep row running %v reason %q, want a running scanned_volume sweep", running, reason)
 	}
 
-	got, err := store.ResweepWinnersKeyedShard(h.ctx, 0, postgres.SupplyChainImpactWinnersShardCount)
+	got, err := store.ResweepWinnersKeyedShard(h.ctx, 0, supplywinners.SupplyChainImpactWinnersShardCount)
 	if err != nil || got.Skipped || got.Path != telemetry.SupplyChainImpactWinnersPathFull {
 		t.Fatalf("shard-0 continuation = %+v, %v; want the finished full", got, err)
 	}

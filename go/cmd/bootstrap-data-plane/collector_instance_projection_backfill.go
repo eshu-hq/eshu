@@ -7,7 +7,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -67,9 +67,9 @@ func applyPostgresAndProjectionBackfill(
 // that is not current, over the bootstrap connection. PostgresWorkloadBootstrap
 // is the schema owner, so the migration 254 public-advisory fence admits its
 // writes; a non-owner role leaves suppressed rows and the backfill returns
-// *postgres.CollectorInstanceProjectionBackfillSuppressedError, so the run
+// *workflowcontrol.CollectorInstanceProjectionBackfillSuppressedError, so the run
 // exits non-zero. A rerun over current rows is a one-read no-op.
 func backfillCollectorInstanceProjections(ctx context.Context, database bootstrapExecutor, logger *slog.Logger) error {
-	_, err := postgres.BackfillCollectorInstanceProjections(ctx, database, logger)
+	_, err := workflowcontrol.BackfillCollectorInstanceProjections(ctx, database, logger)
 	return err
 }

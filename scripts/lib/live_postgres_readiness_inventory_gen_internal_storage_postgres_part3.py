@@ -42,9 +42,6 @@ TABLE = {
         "go/internal/storage/postgres/osv_delta_replan_live_test.go": (
             "TestOSVDeltaReplanFoldingDifferentialLive",
         ),
-        "go/internal/storage/postgres/osv_slot_supersession_live_test.go": (
-            "TestProjectorAckSupersedesSlotScopePredecessor",
-        ),
         "go/internal/storage/postgres/owned_package_resolver_live_test.go": (
             "TestResolveOwnedPackageNamesDifferentialLive",
             "TestResolveOwnedPackageNamesMatchesTheFeedLive",
@@ -109,16 +106,6 @@ TABLE = {
         "go/internal/storage/postgres/projector_marked_write_age_live_test.go": (
             "TestQueueObserverStoreProjectorMarkedWriteOldestAgeLive",
             "TestQueueObserverStoreProjectorMarkedWriteOldestAgeEmptyLive",
-        ),
-        "go/internal/storage/postgres/projector_queue_claim_full_guard_epq_live_test.go": (
-            "TestProjectorClaimDropsFullHolderClaimedAfterSnapshot",
-            "TestProjectorClaimFullGuardAgreesWithFenceAcrossClocks",
-        ),
-        "go/internal/storage/postgres/projector_queue_claim_marked_guard_epq_live_test.go": (
-            "TestProjectorClaimSweepSkipsGenerationLockedByMarkerTxn",
-            "TestProjectorClaimDropsHolderClaimedAfterSnapshot",
-            "TestProjectorClaimGuardAgreesWithFenceAcrossClocks",
-            "TestProjectorClaimMarkerSweepRace",
         ),
         "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go": (
             "TestRetentionCascadeHeldRowRaceLive",

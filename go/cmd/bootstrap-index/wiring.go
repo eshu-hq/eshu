@@ -30,6 +30,7 @@ import (
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
 	cyphercypherreconcile "github.com/eshu-hq/eshu/go/internal/storage/cypher/reconciliation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -160,13 +161,13 @@ func buildBootstrapProjector(
 	// Bounded startup context so the encoding/fence checks fail fast on a wedged database.
 	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	configArtifactDeriver, err := postgres.NewConfigArtifactWriteDeriver(checkCtx, instrumentedDB, getenv, logger)
+	configArtifactDeriver, err := contentstore.NewConfigArtifactWriteDeriver(checkCtx, instrumentedDB, getenv, logger)
 	if err != nil {
 		return projectorDeps{}, err
 	}
 	runtime := runtime.Runtime{
 		CanonicalWriter: canonicalWriter,
-		ContentWriter: postgres.NewContentWriter(instrumentedDB).
+		ContentWriter: contentstore.NewContentWriter(instrumentedDB).
 			WithLogger(logger).
 			WithInstruments(instruments).
 			WithEntityBatchSize(contentConfig.EntityBatchSize).

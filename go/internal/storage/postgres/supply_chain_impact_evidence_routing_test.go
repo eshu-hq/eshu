@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -225,15 +224,6 @@ func supplyChainImpactSupportID(n int) string {
 	return fmt.Sprintf("%s%x:%x:%064x", containerImageIdentitySupportFactIDPrefix, "scope-a", fmt.Sprintf("%06d", n), n)
 }
 
-// labels returns the routed call labels in order.
-func (r *supplyChainImpactRoutingDB) labels() []string {
-	out := make([]string, 0, len(r.calls))
-	for _, call := range r.calls {
-		out = append(out, call.Label)
-	}
-	return out
-}
-
 // callsFor returns the calls with one label.
 func (r *supplyChainImpactRoutingDB) callsFor(label string) []supplyChainImpactRoutedCall {
 	var out []supplyChainImpactRoutedCall
@@ -243,23 +233,4 @@ func (r *supplyChainImpactRoutingDB) callsFor(label string) []supplyChainImpactR
 		}
 	}
 	return out
-}
-
-// boundList returns the list a routed branch call bound for one Param.
-func boundList(t *testing.T, call supplyChainImpactRoutedCall, param factimpact.Param) []string {
-	t.Helper()
-	for _, branch := range factimpact.Branches() {
-		if branch.Name != call.Label {
-			continue
-		}
-		for i, bound := range branch.Params {
-			if bound == param {
-				list, _ := call.Args[i].([]string)
-				return list
-			}
-		}
-		t.Fatalf("branch %s binds no param %d", branch.Name, param)
-	}
-	t.Fatalf("no catalog branch named %s", call.Label)
-	return nil
 }

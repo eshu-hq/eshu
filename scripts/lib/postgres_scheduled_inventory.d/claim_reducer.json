@@ -12,5 +12,31 @@
     "tests": [
       "TestStaleGate11234NoPerScopeLoopLive"
     ]
+  },
+  "go/internal/storage/postgres/queue/reducer/claim_bench_live_test.go": {
+    "group": "claim_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerClaimBenchmarkDepthsDefaultToIssue2253Targets",
+      "TestReducerClaimBenchmarkDepthsParseOverrides",
+      "TestReducerClaimBenchmarkSeedUsesProductionConflictColumns",
+      "TestReducerClaimBenchmarkWorkShapeMatchesReducerConflictDerivation"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/reenqueue_live_test.go": {
+    "group": "claim_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerQueueReprojectionReEnqueueAdmitsNothingLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/supersede_readiness_live_test.go": {
+    "group": "claim_reducer",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerSweepDoesNotSupersedeReadinessGatedPendingWorkBehindNewerGeneration",
+      "TestReducerSweepSupersedesNonReadinessGatedWorkBehindNewerGeneration",
+      "TestReducerSweepSupersedesReadinessGatedWorkOnceReadinessIsSatisfied"
+    ]
   }
 }

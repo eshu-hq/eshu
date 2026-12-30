@@ -19,8 +19,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	snapshots "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	statestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -65,7 +65,7 @@ func TestStatusSummaryWriterBuiltWhenEnabled(t *testing.T) {
 	if runner.Statement.ModelKey != snapshots.ModelActiveWorkSummary {
 		t.Fatalf("model key = %q, want %q", runner.Statement.ModelKey, snapshots.ModelActiveWorkSummary)
 	}
-	if runner.Statement.SourceSHA256 != postgres.ActiveWorkSummarySourceSHA256() {
+	if runner.Statement.SourceSHA256 != statusstore.ActiveWorkSummarySourceSHA256() {
 		t.Fatalf("source digest = %q, want the storage statement's digest", runner.Statement.SourceSHA256)
 	}
 	if len(runner.Companions) != 2 {
@@ -75,7 +75,7 @@ func TestStatusSummaryWriterBuiltWhenEnabled(t *testing.T) {
 	if coordinator.ModelKey != snapshots.ModelCoordinatorSnapshot || coordinator.Compute == nil {
 		t.Fatalf("second companion = %+v, want a wired coordinator_snapshot statement", coordinator)
 	}
-	if coordinator.SourceSHA256 != postgres.CoordinatorSummarySourceSHA256() {
+	if coordinator.SourceSHA256 != statusstore.CoordinatorSummarySourceSHA256() {
 		t.Fatalf("coordinator digest = %q, want the storage statements' digest", coordinator.SourceSHA256)
 	}
 	if coordinator.SourceSHA256 == runner.Companions[0].SourceSHA256 || coordinator.SourceSHA256 == runner.Statement.SourceSHA256 {

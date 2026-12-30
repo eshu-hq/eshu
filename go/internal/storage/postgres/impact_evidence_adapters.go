@@ -73,7 +73,7 @@ func (s *QueueObserverStore) SupplyChainImpactActiveDeadLetters(ctx context.Cont
 
 // wireAuthorizedLoaderSeams sets the root fact-store seams the evidence
 // loader runs its expansions through.
-func wireAuthorizedLoaderSeams(loader *AuthorizedSupplyChainImpactEvidenceLoader) *AuthorizedSupplyChainImpactEvidenceLoader {
+func wireAuthorizedLoaderSeams(loader *evidence.AuthorizedSupplyChainImpactEvidenceLoader) *evidence.AuthorizedSupplyChainImpactEvidenceLoader {
 	if loader == nil {
 		return nil
 	}
@@ -101,7 +101,7 @@ func wireAuthorizedLoaderSeams(loader *AuthorizedSupplyChainImpactEvidenceLoader
 // impact loader through the evidence leaf, wired to this package's fact
 // store. A database without a repeatable-read snapshot capability cannot
 // produce a complete result and is rejected at wiring time.
-func NewAuthorizedSupplyChainImpactEvidenceLoader(database db.ExecQueryer) *AuthorizedSupplyChainImpactEvidenceLoader {
+func NewAuthorizedSupplyChainImpactEvidenceLoader(database db.ExecQueryer) *evidence.AuthorizedSupplyChainImpactEvidenceLoader {
 	return wireAuthorizedLoaderSeams(evidence.NewAuthorizedSupplyChainImpactEvidenceLoader(database))
 }
 
@@ -112,6 +112,6 @@ func NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) *AuthorizedSupplyChainImpactEvidenceLoader {
+) *evidence.AuthorizedSupplyChainImpactEvidenceLoader {
 	return wireAuthorizedLoaderSeams(evidence.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, logger))
 }

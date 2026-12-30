@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	pgshared "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 )
 
 // Cost proof for #7388: the projector claim statement's two reclaim UPDATEs now
@@ -26,7 +29,7 @@ import (
 // reclaimFoldPattern matches the reclaim writers' failure_details assignment as
 // shipped: a CASE that keeps an already reclaimed row's details and otherwise
 // folds the prior failure into the reclaim's own keys.
-var reclaimFoldPattern = regexp.MustCompile(`failure_details = CASE\s+WHEN stale\.failure_class = 'projector_stale_scope_reclaim' THEN stale\.failure_details\s+ELSE \((jsonb_build_object\([^)]*\)) \|\| ` + regexp.QuoteMeta(priorFailureStaleSQL) + `\)::text\s+END`)
+var reclaimFoldPattern = regexp.MustCompile(`failure_details = CASE\s+WHEN stale\.failure_class = 'projector_stale_scope_reclaim' THEN stale\.failure_details\s+ELSE \((jsonb_build_object\([^)]*\)) \|\| ` + regexp.QuoteMeta(pgshared.PriorFailureStaleSQL) + `\)::text\s+END`)
 
 // reclaimBeforeText returns the claim statement as it was before #7388 and how
 // many reclaim assignments it rewrote.
@@ -60,11 +63,11 @@ SELECT 'projector_scope-'||i||'_g2','scope-'||i,'scope-'||i||'-g2','projector','
 // database: it must find both reclaim assignments and leave the supersede folds
 // alone.
 func TestReclaimBeforeTextReversesTheChange(t *testing.T) {
-	before, n := reclaimBeforeText(claimProjectorWorkQuery)
+	before, n := reclaimBeforeText(projectorqueue.ClaimProjectorWorkQuery)
 	if n != 2 {
 		t.Fatalf("reclaim assignments rewritten = %d, want the two reclaim UPDATEs", n)
 	}
-	if got, want := strings.Count(before, priorFailureStaleSQL), strings.Count(claimProjectorWorkQuery, priorFailureStaleSQL)-2; got != want {
+	if got, want := strings.Count(before, pgshared.PriorFailureStaleSQL), strings.Count(projectorqueue.ClaimProjectorWorkQuery, pgshared.PriorFailureStaleSQL)-2; got != want {
 		t.Fatalf("folds left in the before text = %d, want %d (the supersede folds stay)", got, want)
 	}
 	if strings.Contains(before, "projector_stale_scope_reclaim' THEN stale.failure_details") {
@@ -81,7 +84,7 @@ func TestReclaimPriorFailureWriteCost(t *testing.T) {
 	dsn := claimMaintenanceProofDSN(t)
 	database := openClaimDeadlockProofDB(t, dsn, 2)
 	ctx := context.Background()
-	after := claimProjectorWorkQuery
+	after := projectorqueue.ClaimProjectorWorkQuery
 	before, rewritten := reclaimBeforeText(after)
 	if rewritten != 2 {
 		t.Fatalf("derived the before text from %d reclaim assignments, want 2", rewritten)

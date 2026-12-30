@@ -16,6 +16,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // The #10972 stamp-widening concurrency proofs. A row-set differential alone
@@ -152,7 +153,7 @@ func TestReopenWidensAgainstARealClaimInBothOrdersLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		inTx := postgres.SupplyChainImpactFanOutStore{DB: postgres.SQLTx{Tx: tx}, LeaseOwner: fanOutLiveOwner}
+		inTx := supplyfanout.SupplyChainImpactFanOutStore{DB: postgres.SQLTx{Tx: tx}, LeaseOwner: fanOutLiveOwner}
 		if reopen, err := inTx.ReopenHolderDetailed(ctx, "h-widen-epq-reopen", widenOriginB); err != nil || reopen.Outcome != supplychaincore.FanOutStampWidened {
 			t.Fatalf("reopen in tx = %+v err=%v, want stamp_widened", reopen, err)
 		}

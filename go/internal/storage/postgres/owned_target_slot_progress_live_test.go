@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -67,7 +68,7 @@ func progLiveAdvanceFor(slots []int, bucket int64) workflow.OwnedTargetSlotAdvan
 	}
 }
 
-func progLiveAdvance(ctx context.Context, t *testing.T, store *WorkflowControlStore, slots []int, bucket int64) workflow.SlotAdvanceResult {
+func progLiveAdvance(ctx context.Context, t *testing.T, store *workflowcontrol.WorkflowControlStore, slots []int, bucket int64) workflow.SlotAdvanceResult {
 	t.Helper()
 	result, err := store.AdvanceOwnedTargetSlotProgress(ctx, progLiveAdvanceFor(slots, bucket))
 	if err != nil {
@@ -163,7 +164,7 @@ func TestOwnedTargetSlotProgressLive(t *testing.T) {
 		t.Fatalf("seed owned-package slot fixture: %v", err)
 	}
 	facts := NewFactStore(SQLDB{DB: db})
-	control := NewWorkflowControlStore(SQLDB{DB: db})
+	control := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 	total := slotLiveMajorityTargets + slotLiveMinorityTargets
 	windows := int(workflow.OwnedPackageTargetSlotCount(int64(total), slotLiveTargetLimit))
 	perWindow := workflow.OwnedPackageVirtualSlotCount / windows
@@ -426,7 +427,7 @@ func TestOwnedTargetSlotProgressSurvivesPFlipLive(t *testing.T) {
 		t.Fatalf("seed owned-package slot fixture: %v", err)
 	}
 	facts := NewFactStore(SQLDB{DB: db})
-	control := NewWorkflowControlStore(SQLDB{DB: db})
+	control := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 
 	planned := map[int]bool{}
 	for w := 0; w < 5; w++ {

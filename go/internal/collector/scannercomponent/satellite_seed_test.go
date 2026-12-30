@@ -9,9 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
 	eshucomponent "github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"gopkg.in/yaml.v3"
 )
 
 // satelliteIDs lists every satellite component identity the host-side seed

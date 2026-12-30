@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -323,7 +324,7 @@ INSERT INTO scope_generations (
 	}
 	runnerA := &backstop.Runner{
 		Store:      NewRelationshipBackstopStore(SQLDB{DB: armA}, nil, nil),
-		LeaseStore: NewSharedIntentStore(SQLDB{DB: armA}),
+		LeaseStore: intentsstore.NewSharedIntentStore(SQLDB{DB: armA}),
 		Config:     backstop.Config{Owner: "live-converge-a", ShardCount: 16, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
 	}
 	if err := runnerA.RunOnce(ctx); err != nil {
@@ -437,7 +438,7 @@ INSERT INTO fact_records (
 	const shardCount = 16
 	runner := &backstop.Runner{
 		Store:       NewRelationshipBackstopStore(spy, nil, inst),
-		LeaseStore:  NewSharedIntentStore(leaseSpy),
+		LeaseStore:  intentsstore.NewSharedIntentStore(leaseSpy),
 		Config:      backstop.Config{Owner: "steady-owner", ShardCount: shardCount, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
 		Instruments: inst,
 	}
@@ -597,12 +598,12 @@ func TestOption2ABackstopMultiReplicaConcurrentContentionLive(t *testing.T) {
 
 	r1 := &backstop.Runner{
 		Store:      NewRelationshipBackstopStore(SQLDB{DB: db1}, nil, nil),
-		LeaseStore: NewSharedIntentStore(SQLDB{DB: db1}),
+		LeaseStore: intentsstore.NewSharedIntentStore(SQLDB{DB: db1}),
 		Config:     backstop.Config{Owner: "replica-1", ShardCount: 16, WindowLimit: 64, Workers: 2, LeaseTTL: 2 * time.Minute},
 	}
 	r2 := &backstop.Runner{
 		Store:      NewRelationshipBackstopStore(SQLDB{DB: db2}, nil, nil),
-		LeaseStore: NewSharedIntentStore(SQLDB{DB: db2}),
+		LeaseStore: intentsstore.NewSharedIntentStore(SQLDB{DB: db2}),
 		Config:     backstop.Config{Owner: "replica-2", ShardCount: 16, WindowLimit: 64, Workers: 2, LeaseTTL: 2 * time.Minute},
 	}
 
@@ -764,7 +765,7 @@ FROM nums`, repoCount, at); err != nil {
 	inst, reader := newBackstopLiveInstruments(t)
 	runner := &backstop.Runner{
 		Store:       NewRelationshipBackstopStore(SQLDB{DB: database}, nil, inst),
-		LeaseStore:  NewSharedIntentStore(SQLDB{DB: database}),
+		LeaseStore:  intentsstore.NewSharedIntentStore(SQLDB{DB: database}),
 		Config:      backstop.Config{Owner: "bench-owner", ShardCount: 16, WindowLimit: 128, Workers: 2, LeaseTTL: 2 * time.Minute},
 		Instruments: inst,
 	}
@@ -1000,7 +1001,7 @@ ORDER BY scope_id`)
 	inst, reader := newBackstopLiveInstruments(t)
 	runner := &backstop.Runner{
 		Store:       NewRelationshipBackstopStore(SQLDB{DB: database}, nil, inst),
-		LeaseStore:  NewSharedIntentStore(SQLDB{DB: database}),
+		LeaseStore:  intentsstore.NewSharedIntentStore(SQLDB{DB: database}),
 		Config:      backstop.Config{Owner: "collision-test", ShardCount: 16, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
 		Instruments: inst,
 	}

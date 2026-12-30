@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
@@ -120,7 +121,7 @@ func buildClaimedService(
 	// targets, and Go reachability installation selection) route over
 	// workflow.v1 so core Postgres workflow_runs is never consulted on the
 	// extracted path.
-	controlStore := postgres.NewWorkflowControlStore(database)
+	controlStore := workflowcontrol.NewWorkflowControlStore(database)
 	// Instruments lets the claim-grant leg's latch transitions reach the
 	// eshu_dp_workflow_claim_pacing_* series; a nil value silences them (#10882).
 	controlStore.Instruments = instruments
