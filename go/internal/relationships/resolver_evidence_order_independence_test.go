@@ -176,6 +176,156 @@ func TestAggregateCandidateNaNConfidenceOrderIndependent(t *testing.T) {
 	}
 }
 
+// TestAggregateCandidateUsesModulePreviewCoversDistinctSourceRefs is the
+// Wave 1A (#13585) `//vpc` regression: a USES_MODULE candidate with >=6
+// distinct `//subdir` source_refs to the same module repository must carry
+// every distinct source_ref in evidence_preview (bounded at 64), sorted by
+// source_ref, regardless of fact arrival order — the old five-row cap dropped
+// the 6th+ subdir (`//vpc`, `//guardduty`, ...) so downstream
+// resolved_repo_id enrichment never saw it. Other relationship types keep the
+// five-row cap.
+func TestAggregateCandidateUsesModulePreviewCoversDistinctSourceRefs(t *testing.T) {
+	t.Parallel()
+
+	subdirs := []string{"account_config", "backup", "cloudtrail", "config", "detective_standalone", "guardduty", "kms", "vpc"}
+	key := entityTriple{
+		SourceEntityID:   "repo:consumer",
+		TargetEntityID:   "repo:net-modules",
+		RelationshipType: RelUsesModule,
+	}
+	facts := make([]EvidenceFact, 0, len(subdirs)+1)
+	for i, sub := range subdirs {
+		facts = append(facts, EvidenceFact{
+			EvidenceKind:     EvidenceKindTerraformModuleSource,
+			RelationshipType: RelUsesModule,
+			SourceRepoID:     "repo:consumer",
+			TargetRepoID:     "repo:net-modules",
+			SourceEntityID:   "repo:consumer",
+			TargetEntityID:   "repo:net-modules",
+			// Distinct descending confidences so the old cap kept an
+			// order-dependent subset that excluded the last subdirs.
+			Confidence: 0.98 - float64(i)*0.01,
+			Rationale:  "module source",
+			Details: map[string]any{
+				"path":          "main.tf",
+				"matched_value": "git@github.com:acme/net-modules.git//" + sub,
+				"source_ref":    "git@github.com:acme/net-modules.git//" + sub + "?ref=v1.0.0",
+			},
+		})
+	}
+	// A duplicate source_ref must not displace a distinct one.
+	facts = append(facts, EvidenceFact{
+		EvidenceKind:     EvidenceKindTerraformModuleSource,
+		RelationshipType: RelUsesModule,
+		SourceRepoID:     "repo:consumer",
+		TargetRepoID:     "repo:net-modules",
+		SourceEntityID:   "repo:consumer",
+		TargetEntityID:   "repo:net-modules",
+		Confidence:       0.99,
+		Rationale:        "module source duplicate",
+		Details: map[string]any{
+			"path":          "other.tf",
+			"matched_value": "git@github.com:acme/net-modules.git//account_config",
+			"source_ref":    "git@github.com:acme/net-modules.git//account_config?ref=v1.0.0",
+		},
+	})
+
+	reversed := make([]EvidenceFact, len(facts))
+	for i, f := range facts {
+		reversed[len(facts)-1-i] = f
+	}
+
+	previewRefs := func(c Candidate) []string {
+		preview, ok := c.Details["evidence_preview"].([]map[string]any)
+		if !ok {
+			t.Fatalf("evidence_preview type = %T, want []map[string]any", c.Details["evidence_preview"])
+		}
+		refs := make([]string, 0, len(preview))
+		for _, entry := range preview {
+			details, _ := entry["details"].(map[string]any)
+			ref, _ := details["source_ref"].(string)
+			refs = append(refs, ref)
+		}
+		return refs
+	}
+
+	forward := aggregateCandidate(key, facts)
+	backward := aggregateCandidate(key, reversed)
+	gotForward, gotBackward := previewRefs(forward), previewRefs(backward)
+	if !reflect.DeepEqual(gotForward, gotBackward) {
+		t.Fatalf("USES_MODULE preview depends on input order:\nforward:  %v\nreversed: %v", gotForward, gotBackward)
+	}
+	if len(gotForward) != len(subdirs) {
+		t.Fatalf("preview source_refs = %v, want %d distinct refs", gotForward, len(subdirs))
+	}
+	for i, sub := range subdirs {
+		want := "git@github.com:acme/net-modules.git//" + sub + "?ref=v1.0.0"
+		if gotForward[i] != want {
+			t.Fatalf("preview[%d] = %q, want %q (sorted distinct source_refs, //vpc must be present)", i, gotForward[i], want)
+		}
+	}
+
+	// Non-USES_MODULE candidates keep the historical five-row cap.
+	otherKey := entityTriple{
+		SourceEntityID:   "repo:consumer",
+		TargetEntityID:   "repo:net-modules",
+		RelationshipType: RelDependsOn,
+	}
+	otherFacts := make([]EvidenceFact, len(facts))
+	copy(otherFacts, facts)
+	for i := range otherFacts {
+		otherFacts[i].RelationshipType = RelDependsOn
+	}
+	other := aggregateCandidate(otherKey, otherFacts)
+	if got := previewRefs(other); len(got) != 5 {
+		t.Fatalf("non-USES_MODULE preview len = %d, want 5-row cap preserved", len(got))
+	}
+}
+
+// TestAggregateCandidateUsesModulePreviewBoundedAt64DistinctSourceRefs pins
+// the Wave 1A bound: more than 64 distinct source_refs keep the first 64 in
+// source_ref order, deterministically.
+func TestAggregateCandidateUsesModulePreviewBoundedAt64DistinctSourceRefs(t *testing.T) {
+	t.Parallel()
+
+	key := entityTriple{
+		SourceEntityID:   "repo:consumer",
+		TargetEntityID:   "repo:net-modules",
+		RelationshipType: RelUsesModule,
+	}
+	facts := make([]EvidenceFact, 0, 70)
+	for i := 0; i < 70; i++ {
+		ref := fmt.Sprintf("git@github.com:acme/net-modules.git//mod%02d?ref=v1.0.0", i)
+		facts = append(facts, EvidenceFact{
+			EvidenceKind:     EvidenceKindTerraformModuleSource,
+			RelationshipType: RelUsesModule,
+			SourceRepoID:     "repo:consumer",
+			TargetRepoID:     "repo:net-modules",
+			SourceEntityID:   "repo:consumer",
+			TargetEntityID:   "repo:net-modules",
+			Confidence:       0.98,
+			Rationale:        "module source",
+			Details: map[string]any{
+				"path":          "main.tf",
+				"matched_value": ref,
+				"source_ref":    ref,
+			},
+		})
+	}
+	candidate := aggregateCandidate(key, facts)
+	preview, ok := candidate.Details["evidence_preview"].([]map[string]any)
+	if !ok {
+		t.Fatalf("evidence_preview type = %T", candidate.Details["evidence_preview"])
+	}
+	if len(preview) != 64 {
+		t.Fatalf("preview len = %d, want bounded 64", len(preview))
+	}
+	lastDetails, _ := preview[63]["details"].(map[string]any)
+	if got, want := lastDetails["source_ref"], "git@github.com:acme/net-modules.git//mod63?ref=v1.0.0"; got != want {
+		t.Fatalf("preview[63].source_ref = %v, want %q (first 64 in source_ref order)", got, want)
+	}
+}
+
 // newOrderProbeFact builds one evidence fact for the order-independence probe.
 func newOrderProbeFact(kind, path, matched string, confidence float64) EvidenceFact {
 	return EvidenceFact{

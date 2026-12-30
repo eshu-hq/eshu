@@ -6,7 +6,6 @@ package tfstate
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -63,10 +62,35 @@ func appendUnredactedKeyFallbackRequests(
 	}
 }
 
+// scopeHasUsableConfigAnchor reports whether scopeID already resolves to a
+// config repo commit HCL enrichment can load from.
+func scopeHasUsableConfigAnchor(
+	scopeKeys map[string]tfstatebackend.BackendLocatorKey,
+	resolutions map[tfstatebackend.BackendLocatorKey]tfstatebackend.BackendCommitResolution,
+	scopeID string,
+) bool {
+	bKey, ok := scopeKeys[scopeID]
+	if !ok {
+		return false
+	}
+	res, ok := resolutions[bKey]
+	if !ok || res.Err != nil {
+		return false
+	}
+	return strings.TrimSpace(res.Anchor.ScopeID) != "" && strings.TrimSpace(res.Anchor.CommitID) != ""
+}
+
 // recoverUnresolvedReaderScopesViaStateKeys resolves the owning config repo
 // commit for redacted (or unresolved unredacted) remote-state readers whose
-// own backend bucket used an interpolated expression resolved via *.tfvars or
-// Terragrunt inputs.
+// state scope has no usable config-commit anchor: the scope id carried no
+// parseable locator, the exact locator found no owner (the reader's own
+// backend bucket used an interpolated expression resolved via *.tfvars or
+// Terragrunt inputs), or the resolution is otherwise missing or ambiguous
+// (#13585 Wave 1A). Recovery runs the state-key owner rule over the reader
+// scope's own live (bucket, key) from ingestion_scopes, so HCL enrichment is
+// decoupled from the exact-locator anchor. A scope recovered this way gets a
+// synthesized locator key from its live bucket+key so the caller's
+// pending-by-commit grouping sees it.
 func (s CrossStackStore) recoverUnresolvedReaderScopesViaStateKeys(
 	ctx context.Context,
 	scopeKeys map[string]tfstatebackend.BackendLocatorKey,
@@ -87,12 +111,7 @@ func (s CrossStackStore) recoverUnresolvedReaderScopesViaStateKeys(
 		if !isRedacted && !isUnresolvedUnredacted {
 			continue
 		}
-		bKey, ok := scopeKeys[rr.StateScopeID]
-		if !ok {
-			continue
-		}
-		res, ok := resolutions[bKey]
-		if !ok || !errors.Is(res.Err, tfstatebackend.ErrNoConfigRepoOwnsBackend) {
+		if strings.TrimSpace(rr.StateScopeID) == "" || scopeHasUsableConfigAnchor(scopeKeys, resolutions, rr.StateScopeID) {
 			continue
 		}
 		if _, seen := unresolvedScopeSet[rr.StateScopeID]; !seen {
@@ -139,9 +158,22 @@ func (s CrossStackStore) recoverUnresolvedReaderScopesViaStateKeys(
 		if res.Err != nil {
 			continue
 		}
-		if bKey, ok := scopeKeys[sc]; ok {
-			resolutions[bKey] = tfstatebackend.BackendCommitResolution{Anchor: res.Anchor}
+		bKey, ok := scopeKeys[sc]
+		if !ok {
+			if scopeKeys == nil || resolutions == nil {
+				continue
+			}
+			hash := remoteStateLocatorHash(
+				string(coretfstate.BackendS3),
+				map[string]any{"bucket": req.Bucket, "key": req.Key.StateKey},
+			)
+			if hash == "" {
+				continue
+			}
+			bKey = tfstatebackend.BackendLocatorKey{BackendKind: string(coretfstate.BackendS3), LocatorHash: hash}
+			scopeKeys[sc] = bKey
 		}
+		resolutions[bKey] = tfstatebackend.BackendCommitResolution{Anchor: res.Anchor}
 	}
 	return nil
 }
@@ -342,6 +374,18 @@ func remoteStateTFELocator(cfg map[string]any) string {
 		return ""
 	}
 	return "tfe://" + hostname + "/" + organization + "/" + workspace
+}
+
+// remoteStateBucketLocator reads the S3 bucket, and whether it is a literal,
+// from a terraform_data_sources row's remote_state_locator map, independent
+// of the key's literalness. The for_each key-template path needs the bucket
+// even though its key only becomes literal per instance.
+func remoteStateBucketLocator(entry map[string]any) (bucket string, bucketExact bool) {
+	locator, _ := entry["remote_state_locator"].(map[string]any)
+	if literal, _ := locator["bucket_is_literal"].(bool); literal {
+		bucket = strings.TrimSpace(CoerceJSONString(locator["bucket"]))
+	}
+	return bucket, bucket != ""
 }
 
 // remoteStateKeyLocator reads the S3 state key, and the bucket when literal,

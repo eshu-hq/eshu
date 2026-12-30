@@ -122,10 +122,11 @@ func buildCandidates(facts []EvidenceFact) []Candidate {
 //
 // facts arrive in Postgres row order (observed_at, evidence_id), which is wall
 // clock, not content: two indexing runs of the same facts hand them over in a
-// different order. Every accumulation below is order-sensitive (the five-item
-// preview cap, first-seen rationale dedup, first-non-empty repo, first-wins
-// field ties), so the facts are sorted by a content key first. The order is a
-// pure function of the fact set, which makes the candidate — and therefore the
+// different order. Every accumulation below is order-sensitive (the bounded
+// preview selection, first-seen rationale dedup, first-non-empty repo,
+// first-wins field ties), so the facts are sorted by a content key first. The
+// order is a pure function of the fact set, which makes the candidate — and
+// therefore the
 // projected graph — identical across runs. (#6184)
 func aggregateCandidate(key entityTriple, facts []EvidenceFact) Candidate {
 	facts = sortEvidenceFactsForAggregation(facts)
@@ -136,8 +137,6 @@ func aggregateCandidate(key entityTriple, facts []EvidenceFact) Candidate {
 	seenRationale := make(map[string]struct{})
 	var srcRepoID, tgtRepoID string
 	var sourceRevision, firstPartyRefVersion evidenceFieldWinner
-
-	preview := make([]map[string]any, 0, min(len(facts), 5))
 
 	for i := range facts {
 		confidence := clampConfidence(facts[i].Confidence)
@@ -171,15 +170,9 @@ func aggregateCandidate(key entityTriple, facts []EvidenceFact) Candidate {
 		if !firstPartyRefVersion.settled() {
 			firstPartyRefVersion.consider(evidenceFactFirstPartyRefVersion(facts[i]), confidence)
 		}
-		if len(preview) < 5 {
-			preview = append(preview, map[string]any{
-				"kind":       string(facts[i].EvidenceKind),
-				"confidence": facts[i].Confidence,
-				"details":    facts[i].Details,
-			})
-		}
 	}
 
+	preview := buildEvidencePreview(key.RelationshipType, facts)
 	sortedKinds := slices.Sorted(maps.Keys(evidenceKinds))
 	confidence := aggregateEvidenceConfidence(maxConf, len(facts), confidenceMissProbability)
 
@@ -199,6 +192,81 @@ func aggregateCandidate(key entityTriple, facts []EvidenceFact) Candidate {
 		SourceRevision:       sourceRevision.value,
 		FirstPartyRefVersion: firstPartyRefVersion.value,
 	}
+}
+
+// maxUsesModulePreviewSourceRefs bounds how many distinct source_refs a
+// USES_MODULE candidate's evidence_preview carries (#13585 Wave 1A).
+const maxUsesModulePreviewSourceRefs = 64
+
+// buildEvidencePreview builds the candidate evidence_preview from facts that
+// sortEvidenceFactsForAggregation already ordered by content, so the result
+// is a pure function of the fact set. Most relationship types keep the
+// historical first-five cap. USES_MODULE instead keeps one representative per
+// distinct source_ref (falling back to matched_value, then to the fact
+// itself), sorted by source_ref and bounded at 64: downstream
+// resolved_repo_id enrichment reads source_refs out of the preview, and the
+// five-row cap silently dropped the 6th+ `//subdir` module source
+// (`//vpc`, `//guardduty`, ...) of a multi-subdir module repository.
+func buildEvidencePreview(relType RelationshipType, facts []EvidenceFact) []map[string]any {
+	entry := func(f EvidenceFact) map[string]any {
+		return map[string]any{
+			"kind":       string(f.EvidenceKind),
+			"confidence": f.Confidence,
+			"details":    f.Details,
+		}
+	}
+	if relType != RelUsesModule {
+		preview := make([]map[string]any, 0, min(len(facts), 5))
+		for i := range facts {
+			if len(preview) >= 5 {
+				break
+			}
+			preview = append(preview, entry(facts[i]))
+		}
+		return preview
+	}
+
+	type representative struct {
+		ref   string
+		index int
+		fact  EvidenceFact
+	}
+	seen := make(map[string]struct{}, len(facts))
+	reps := make([]representative, 0, len(facts))
+	for i := range facts {
+		ref := toDetailsString(facts[i].Details["source_ref"])
+		key := ref
+		if key == "" {
+			key = toDetailsString(facts[i].Details["matched_value"])
+		}
+		if key == "" {
+			// No stable ref: keep the fact as its own representative so the
+			// preview never drops unref'd evidence on a shared empty key.
+			key = fmt.Sprintf("\x00fact\x00%d", i)
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		reps = append(reps, representative{ref: ref, index: i, fact: facts[i]})
+	}
+	sort.SliceStable(reps, func(a, b int) bool {
+		if (reps[a].ref == "") != (reps[b].ref == "") {
+			return reps[a].ref != ""
+		}
+		if reps[a].ref != reps[b].ref {
+			return reps[a].ref < reps[b].ref
+		}
+		return reps[a].index < reps[b].index
+	})
+	if len(reps) > maxUsesModulePreviewSourceRefs {
+		reps = reps[:maxUsesModulePreviewSourceRefs]
+	}
+	preview := make([]map[string]any, 0, len(reps))
+	for _, rep := range reps {
+		preview = append(preview, entry(rep.fact))
+	}
+	return preview
 }
 
 func aggregateEvidenceConfidence(maxConfidence float64, evidenceCount int, missProbability float64) float64 {
