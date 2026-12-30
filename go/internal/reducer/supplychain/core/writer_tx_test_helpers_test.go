@@ -9,11 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // fakeImpactBeginner adapts a testutil.FakeExecer into the writer's
@@ -320,4 +325,132 @@ func affectedProductDiffFakeRows(rows [][2]string) [][]any {
 		out = append(out, []any{pair[0], pair[1]})
 	}
 	return out
+}
+
+type failureClassifier interface {
+	FailureClass() string
+	Retryable() bool
+}
+
+func retractTestWrite() SupplyChainImpactWrite {
+	return SupplyChainImpactWrite{
+		FencingToken: 1,
+		IntentID:     "intent-retract",
+		ScopeID:      "vuln-intel://osv/npm/example",
+		GenerationID: "generation-retract",
+		SourceSystem: "vulnerability_intelligence",
+		Cause:        "vulnerability evidence observed",
+		Findings: []SupplyChainImpactFinding{{
+			CVEID:           "CVE-2026-0001",
+			PackageID:       sctestutil.PackageID,
+			PURL:            sctestutil.ImpactPURL,
+			ObservedVersion: "1.2.3",
+			RequestedRange:  "^1.2.0",
+			MatchReason:     "npm_semver_affected_range",
+			Status:          SupplyChainImpactAffectedExact,
+			Confidence:      "exact",
+			RepositoryID:    sctestutil.RepositoryID,
+			CanonicalWrites: 1,
+			EvidenceFactIDs: []string{"cve-1", "affected-1"},
+		}},
+	}
+}
+
+func changedTestFinding(cveID string) SupplyChainImpactFinding {
+	return SupplyChainImpactFinding{
+		CVEID:           cveID,
+		PackageID:       sctestutil.PackageID,
+		PURL:            sctestutil.ImpactPURL,
+		ObservedVersion: "1.2.3",
+		RequestedRange:  "^1.2.0",
+		MatchReason:     "npm_semver_affected_range",
+		Status:          SupplyChainImpactAffectedExact,
+		Confidence:      "exact",
+		CVSSScore:       7.5,
+		RepositoryID:    sctestutil.RepositoryID,
+		CanonicalWrites: 1,
+		EvidenceFactIDs: []string{"cve-1", "affected-1"},
+	}
+}
+
+func changedTestWrite(findings ...SupplyChainImpactFinding) SupplyChainImpactWrite {
+	return SupplyChainImpactWrite{
+		FencingToken: 10,
+		IntentID:     "intent-changed",
+		ScopeID:      "vuln-intel://osv/npm/example",
+		GenerationID: "generation-changed",
+		SourceSystem: "vulnerability_intelligence",
+		Cause:        "vulnerability evidence observed",
+		Findings:     findings,
+	}
+}
+
+func changedTestWriter() (PostgresSupplyChainImpactWriter, fakeImpactBeginner) {
+	beginner := newFakeImpactBeginner(&testutil.FakeExecer{})
+	return PostgresSupplyChainImpactWriter{DB: beginner, Now: func() time.Time { return time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC) }}, beginner
+}
+
+func storedLike(write SupplyChainImpactWrite, finding SupplyChainImpactFinding) fakeStoredFinding {
+	return fakeStoredFinding{
+		factID:          writer.SupplyChainImpactFactID(write, finding),
+		generationID:    write.GenerationID,
+		stableKey:       writer.SupplyChainImpactStableFactKey(write, finding),
+		digest:          writer.SupplyChainImpactContentDigest(write, finding),
+		cveID:           finding.CVEID,
+		fencingToken:    5,
+		evidenceFactIDs: finding.EvidenceFactIDs,
+		packageID:       finding.PackageID,
+		repositoryID:    finding.RepositoryID,
+		subjectDigest:   finding.SubjectDigest,
+	}
+}
+
+func priorLike(write SupplyChainImpactWrite, finding SupplyChainImpactFinding) fakeStoredFinding {
+	prior := write
+	prior.GenerationID = "generation-prior"
+	return storedLike(prior, finding)
+}
+
+func statementPoints(t *testing.T, reader *sdkmetric.ManualReader) map[string]map[string]uint64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	got := map[string]map[string]uint64{}
+	for _, scope := range rm.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != "eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds" {
+				continue
+			}
+			for _, point := range m.Data.(metricdata.Histogram[float64]).DataPoints {
+				if point.Attributes.Len() != 2 {
+					t.Fatalf("statement point has %d attributes, want exactly statement and outcome", point.Attributes.Len())
+				}
+				statement, ok := point.Attributes.Value("statement")
+				if !ok {
+					t.Fatal("statement point has no statement label")
+				}
+				outcome, ok := point.Attributes.Value("outcome")
+				if !ok {
+					t.Fatal("statement point has no outcome label")
+				}
+				if got[statement.AsString()] == nil {
+					got[statement.AsString()] = map[string]uint64{}
+				}
+				got[statement.AsString()][outcome.AsString()] += point.Count
+			}
+		}
+	}
+	return got
+}
+
+func statementTestInstruments(t *testing.T, reader *sdkmetric.ManualReader) *telemetry.Instruments {
+	t.Helper()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	hist, err := meter.Float64Histogram("eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds")
+	if err != nil {
+		t.Fatalf("histogram: %v", err)
+	}
+	return &telemetry.Instruments{SupplyChainImpactWriteTxStatementDuration: hist}
 }

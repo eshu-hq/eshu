@@ -405,3 +405,44 @@ func stubStampSeen(stored any, seen map[string]any, ignoreToken bool) bool {
 	}
 	return reflect.DeepEqual(strip(stamp), strip(seen))
 }
+
+var stubInFlightClaimTime = time.Date(2026, 11, 24, 1, 0, 0, 0, time.UTC)
+
+func (s *stubFanOut) inFlightClaimsLocked() []InFlightClaim {
+	var out []InFlightClaim
+	for _, scope := range s.inFlight {
+		if slices.Contains(s.inFlightMarkers, scope) {
+			continue
+		}
+		at, ok := s.claimedAt[scope]
+		if !ok {
+			at = stubInFlightClaimTime
+		}
+		out = append(out, InFlightClaim{ScopeID: scope, ClaimedAt: at})
+	}
+	return out
+}
+
+func (s *stubFanOut) FindInFlightNonMarkerClaims(_ context.Context, _ string) ([]InFlightClaim, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inFlightCalls++
+	s.reads = append(s.reads, "in-flight")
+	if s.inFlightErr != nil {
+		return nil, s.inFlightErr
+	}
+	return s.inFlightClaimsLocked(), nil
+}
+
+func (s *stubFanOut) SnapshotInFlightNonMarkerClaims(_ context.Context, _ string) ([]InFlightClaim, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.earlyCalls++
+	if s.earlyErr != nil {
+		return nil, s.earlyErr
+	}
+	if s.earlySet {
+		return append([]InFlightClaim(nil), s.early...), nil
+	}
+	return s.inFlightClaimsLocked(), nil
+}

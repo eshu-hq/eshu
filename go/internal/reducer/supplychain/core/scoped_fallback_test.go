@@ -211,3 +211,36 @@ func TestScopedFallbackKeepsLegacyBehaviorWithoutSeam(t *testing.T) {
 		t.Fatalf("legacy scoped findings differ from the full pass: %+v", got)
 	}
 }
+
+// TestNarrowedStampScopedAccuracyDifferential runs the holder's next pass
+// over the two-CVE fixture with a chunk-shaped stamp (the held CVE plus
+// unrelated chunk mates): scoped findings for the held CVE match the full
+// pass exactly, and with out-of-stamp rows present the #10415 fallback
+// still runs the pass full with full-pass findings.
+func TestNarrowedStampScopedAccuracyDifferential(t *testing.T) {
+	t.Parallel()
+
+	scopeFacts, active := differentialFixture()
+	full, _ := runDifferentialPass(t, scopeFacts, active, fallbackFixtureSeeds(), map[string]any{})
+	if len(findingsForCVE(full, "CVE-2026-9001")) == 0 {
+		t.Fatal("full pass derived no findings for CVE-2026-9001: the fixture proves nothing")
+	}
+	narrowed := scopedStampPayload("CVE-2026-9001", "CVE-2026-9101", "CVE-2026-9102", "CVE-2026-9103", "CVE-2026-9104")
+
+	scopedWriter, _ := runFallbackPass(t, scopeFacts, active, fallbackFixtureSeeds(), false, nil, narrowed)
+	wantScope := []string{"CVE-2026-9001", "CVE-2026-9101", "CVE-2026-9102", "CVE-2026-9103", "CVE-2026-9104"}
+	if !reflect.DeepEqual(scopedWriter.write.ScopedCVEIDs, wantScope) {
+		t.Fatalf("scoped write scope = %v, want the narrowed stamp %v", scopedWriter.write.ScopedCVEIDs, wantScope)
+	}
+	if got := findingsForCVE(scopedWriter.write.Findings, "CVE-2026-9001"); !reflect.DeepEqual(got, findingsForCVE(full, "CVE-2026-9001")) {
+		t.Fatalf("narrowed scoped findings for the held CVE differ from the full pass:\nscoped=%+v\nfull=%+v", got, findingsForCVE(full, "CVE-2026-9001"))
+	}
+
+	fallbackWriter, _ := runFallbackPass(t, scopeFacts, active, fallbackFixtureSeeds(), true, nil, narrowed)
+	if len(fallbackWriter.write.ScopedCVEIDs) != 0 {
+		t.Fatalf("fallback write scope = %v, want full (empty) under the #10415 fallback", fallbackWriter.write.ScopedCVEIDs)
+	}
+	if !reflect.DeepEqual(fallbackWriter.write.Findings, full) {
+		t.Fatalf("fallback findings differ from the full pass:\nfallback=%+v\nfull=%+v", fallbackWriter.write.Findings, full)
+	}
+}
