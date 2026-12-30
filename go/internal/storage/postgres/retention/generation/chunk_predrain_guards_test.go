@@ -431,4 +431,63 @@ func TestChunkPredrainFailedLockQueryStrengthAndDispatch(t *testing.T) {
 			t.Fatal("upgrade lock query for SQL-resolved failed class was not ChunkPredrainFailedLockQuery")
 		}
 	})
+
+	failedRow := [][]any{{"scope-a", "gen-1", "repository", now.Add(-12 * 24 * time.Hour), now.Add(-13 * 24 * time.Hour), false, "", false, "", false, GenerationRetentionClassFailed}}
+	omittedTarget := Candidate{ScopeID: "scope-a", GenerationID: "gen-1", ScopeKind: "repository", SupersededAt: now.Add(-12 * 24 * time.Hour), ObservedAt: now.Add(-13 * 24 * time.Hour)}
+	t.Run("omitted_class_upgrade_fences_and_errors_wrap", func(t *testing.T) {
+		t.Parallel()
+		fenced := false
+		tx := &predrainBatchErrorTx{
+			execHook: func(q string) (sql.Result, error) {
+				if strings.Contains(q, "retention_predrain_fenced") {
+					fenced = true
+				}
+				return fakeRowsAffected{n: 1}, nil
+			},
+			queryHook: func(q string) (db.Rows, error) {
+				switch {
+				case strings.Contains(q, "pg_try_advisory_xact_lock"):
+					return &fake.Rows{Data: [][]any{{"gen-1"}}}, nil
+				case strings.Contains(q, generationRetentionChunkPredrainLockMarker):
+					return &fake.Rows{Data: failedRow}, nil
+				case q == ChunkPageQuery:
+					return &fake.Rows{Data: [][]any{{"f1", "fact", false, "", "", ""}}}, nil
+				default:
+					return &fake.Rows{}, nil
+				}
+			},
+		}
+		if _, err := store.PredrainChunkBatch(context.Background(), predrainBatchErrorBeginner{tx: tx}, now, policy, omittedTarget, 10); err != nil {
+			t.Fatalf("PredrainChunkBatch() error = %v", err)
+		}
+		if !fenced {
+			t.Fatal("expected resolved failed class to fence generation")
+		}
+		boom := errors.New("lock boom")
+		for _, mode := range []string{"upgrade_query", "lock_scan", "recheck_work"} {
+			calls := 0
+			errTx := &predrainBatchErrorTx{queryHook: func(q string) (db.Rows, error) {
+				switch {
+				case strings.Contains(q, "pg_try_advisory_xact_lock"):
+					return &fake.Rows{Data: [][]any{{"gen-1"}}}, nil
+				case strings.Contains(q, generationRetentionChunkPredrainLockMarker):
+					calls++
+					if mode == "lock_scan" {
+						return &fake.Rows{IterErr: boom}, nil
+					}
+					if mode == "upgrade_query" && calls == 2 {
+						return nil, boom
+					}
+					return &fake.Rows{Data: failedRow}, nil
+				case strings.Contains(q, "FOR NO KEY UPDATE NOWAIT") && mode == "recheck_work":
+					return nil, boom
+				default:
+					return &fake.Rows{}, nil
+				}
+			}}
+			if _, err := store.PredrainChunkBatch(context.Background(), predrainBatchErrorBeginner{tx: errTx}, now, policy, omittedTarget, 10); !errors.Is(err, boom) {
+				t.Fatalf("mode %s: error = %v, want %v", mode, err, boom)
+			}
+		}
+	})
 }
