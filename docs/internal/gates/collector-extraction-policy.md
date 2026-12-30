@@ -162,11 +162,13 @@ Rollback reverses the authority transition, restores the last supported
 producer, replays from the last committed generation, and verifies exact fact,
 projection, graph, and read truth.
 
-The [collector cutover rollback runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/collector-cutover-rollback.md)
-records the producer-authority sequence and the read-truth queries to compare
-per fact family (the in-tree rollback helper script was retired in `#13372`
-once in-tree cloud collectors were removed; see also the
-[direct producer notes](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/collector-cutover-rollback-direct.md)).
+The [collector cutover truth checks](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/collector-cutover-truth-checks.md)
+record how to prove that only one producer holds authority for a source
+scope and the read-truth queries to compare per fact family. The
+[satellite collector cutover runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/satellite-cutover-runbook.md)
+covers the producer-authority sequence for a satellite cutover (the in-tree
+rollback helper script was retired in `#13372` once in-tree cloud collectors
+were removed).
 
 ## Extraction Readiness Diagnostics
 

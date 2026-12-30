@@ -41,7 +41,6 @@ Every file in `docs/internal/design/` must belong to one of three categories:
 
 | File | Why it stays |
 | --- | --- |
-| [430-nornicdb-graph-search-split.md](design/430-nornicdb-graph-search-split.md) | Curated search-document split contract (asserted by lockstep tests). |
 | [5351-ifa-materialized-edge-known-gaps.md](design/5351-ifa-materialized-edge-known-gaps.md) | Known gaps register for IFA materialized-edge coverage (asserted by lockstep tests). |
 
 ### Living Cross-Cutting ADRs & Contracts
@@ -88,14 +87,12 @@ matrices live here rather than on the public docs site:
   - [CI Gates Reference](gates/registry.md) (generated from `specs/ci-gates.v1.yaml`)
   - [Cypher performance](gates/cypher-performance.md) and sibling `cypher-*.md` write/read contracts
   - [golangci-lint configuration](gates/golangci-lint-config.md), [docs-catalog](gates/docs-catalog.md), [docs-contradiction](gates/docs-contradiction.md)
-  - `gates/searchbench-evidence/` and `gates/proofofvalue-evidence/` JSON fixtures
+  - `gates/proofofvalue-evidence/` JSON fixtures
 - **QA drills and migration runbooks (`docs/internal/runbooks/`)**
   - [QA drill window](runbooks/qa-drill-window.md)
   - [Timed graph rebuild on QA](runbooks/graph-rebuild-qa-timed.md)
   - [Workload identity cutover](runbooks/workload-identity-cutover-runbook.md)
   - [Legacy workload retirement](runbooks/legacy-workload-retirement-runbook.md)
-  - [Collector cutover rollback](runbooks/collector-cutover-rollback.md) (retired after in-tree collector removal)
-  - [Collector cutover rollback, direct producer](runbooks/collector-cutover-rollback-direct.md) (retired after in-tree collector removal)
   - [Collector cutover truth checks](runbooks/collector-cutover-truth-checks.md)
   - [Webhook satellite roll forward](runbooks/webhook-satellite-roll-forward.md)
   - [Delta-base union](runbooks/graph-delta-union.md)

@@ -103,6 +103,5 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 
 ## Related Docs
 
-- [Search Benchmark Evidence](search-benchmark-evidence.md)
 - [Search Document Projection](search-document-projection.md)
 - [Truth Label Protocol](../../public/reference/truth-label-protocol.md)

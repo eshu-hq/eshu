@@ -1,7 +1,0 @@
-# Wave 1A-L6 postgres retirement/store + content split (#13538):
-# Frozen verbatim quotes from the historical agents-invariant audit
-# snapshot (row c58d882f8b, go/internal/content/AGENTS.md:104). Repointing
-# the quoted path would falsify the verbatim quote checked by
-# scripts/audit-agents-invariants.py --check.
-specs/agents-invariant-audit/imports-1.tsv:go/internal/storage/postgres/content_writer_reap.go
-specs/agents-invariant-audit/ledger.tsv:go/internal/storage/postgres/content_writer_reap.go

@@ -198,31 +198,35 @@ check "allowlist does not leak to another referencing file" 1 "$rc"
 check_output "still reports the unallowlisted file" "docs/other.md" "$out"
 rm -rf "$repo"
 
-# 7b. A fragment in allowlist.d/ exempts a historical reference, and the
-#     exemption is load-bearing: the same tree without the fragment fails.
+# 7b. RETIRED FRAGMENTS (#13612): an entry under allowlist.d/ no longer
+#     exempts. The directory was deleted and the gate reads only the single
+#     allowlist file, so the fragment that used to pass now fails. The
+#     control below (the same entry in the main file passes) proves the
+#     failure is the retired fragment path, not an invisible fixture.
 repo="$(new_repo)"
 root="$(git -C "$repo" rev-parse HEAD)"
 mkdir -p "$repo/go/internal/reducer/widgetfam" "$repo/scripts/moved-file-refs-allowlist.d"
 git -C "$repo" mv go/internal/reducer/widget.go go/internal/reducer/widgetfam/widget.go
-printf '# frozen main file: new entries live in fragments\n' \
-  >"$repo/scripts/moved-file-refs-allowlist.d/go-internal-reducer.txt"
 printf 'docs/design.md:go/internal/reducer/widget.go\n' \
-  >>"$repo/scripts/moved-file-refs-allowlist.d/go-internal-reducer.txt"
+  >"$repo/scripts/moved-file-refs-allowlist.d/go-internal-reducer.txt"
 git -C "$repo" add -A
-git -C "$repo" commit -qm "move widget family with fragment exemption"
+git -C "$repo" commit -qm "move widget family with fragment entry"
 set +e
 out="$(run_gate "$repo")"
 rc=$?
 set -e
-check "allowlist.d fragment exempts a historical reference" 0 "$rc"
+check "allowlist.d fragment no longer exempts a historical reference" 1 "$rc"
+check_output "names the vacated path despite the fragment" "go/internal/reducer/widget.go" "$out"
+printf 'docs/design.md:go/internal/reducer/widget.go\n' \
+  >"$repo/scripts/moved-file-refs-allowlist.txt"
 git -C "$repo" rm -q scripts/moved-file-refs-allowlist.d/go-internal-reducer.txt
-git -C "$repo" commit -qm "drop the fragment"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "move the entry into the main allowlist"
 set +e
 out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
 rc=$?
 set -e
-check "the same tree without the fragment fails" 1 "$rc"
-check_output "names the vacated path once the fragment is gone" "go/internal/reducer/widget.go" "$out"
+check "the same entry in the main allowlist file still exempts" 0 "$rc"
 rm -rf "$repo"
 
 # 8. Usage contract.
@@ -433,6 +437,25 @@ rc=$?
 set -e
 check "upward move: repointed go/cmd path passes" 0 "$rc"
 rm -rf "$repo"
+
+# 15. DEFAULT REFERRER EXCLUSIONS (#13612), Go vacated path. Each approved
+#     historical location passes with no allowlist entry; each location the
+#     ruling keeps in scope still fails. case_go_referrer (harness) leaves
+#     exactly one live referrer per case and asserts the scan ran, so a
+#     pass cannot be vacuous. Case 1 above is the active-docs control.
+case_go_referrer 0 "CHANGELOG.md" "excluded: root CHANGELOG.md referrer passes"
+case_go_referrer 0 "sub/CHANGELOG.md" "excluded: nested CHANGELOG.md referrer passes"
+case_go_referrer 0 "testdata/golden.json" "excluded: top-level testdata referrer passes"
+case_go_referrer 0 "tests/fixtures/sample.txt" "excluded: tests/fixtures referrer passes"
+case_go_referrer 0 "pkg/fixtures/sample.txt" "excluded: fixtures component referrer passes"
+case_go_referrer 0 "specs/agents-invariant-audit/ledger.tsv" "excluded: agents invariant audit referrer passes"
+case_go_referrer 0 "go/internal/storage/postgres/migrations/001_widget.sql" "excluded: applied migration referrer passes"
+case_go_referrer 0 "docs/internal/gates/proofofvalue-evidence/issue-1.json" "excluded: proof-of-value evidence referrer passes"
+case_go_referrer 1 "docs/guide.md" "in scope: active docs referrer still fails"
+case_go_referrer 1 "specs/go-deadcode-baseline.v1.txt" "in scope: deadcode baseline referrer still fails"
+case_go_referrer 1 "go/pkg/testdata/sample.txt" "in scope: nested go testdata referrer still fails"
+case_go_referrer 1 "docs/internal/design/note.md" "in scope: internal design referrer still fails"
+case_go_referrer 1 "specs/live-tests.d/case.txt" "in scope: live-tests.d referrer still fails"
 
 # Markdown-path cases (11-11d) live in test-verify-moved-file-refs-md.sh.
 

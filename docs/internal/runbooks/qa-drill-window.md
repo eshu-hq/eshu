@@ -93,16 +93,15 @@ All must hold, else NO-GO:
    MCP readback queries.
 6. **Forward-only rollback drill (no live pin-back).** Do not sync the old
    pin. Tabletop the forward-fix path: what ships forward for a writer
-   crash-loop, and review the retired six-step producer-authority model in the
-   [collector cutover rollback runbook](collector-cutover-rollback.md) (the
-   legacy rollback script was removed in `#13372` after in-tree cloud
-   collectors were deleted).
+   crash-loop, and review the single-producer authority checks on the
+   [truth checks page](collector-cutover-truth-checks.md) (the legacy
+   rollback script was removed in `#13372` after in-tree cloud collectors
+   were deleted).
 7. **Post the rehearsal note.** Within 24 hours, post sync and bootstrap
    receipts with SHAs and timestamps, the health census, the rollback-drill
    outcome, and the open threads filed and linked.
 
 ## Related
 
-- [Collector cutover rollback](collector-cutover-rollback.md)
 - [Collector cutover truth checks](collector-cutover-truth-checks.md)
 - [Upgrade and rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md)

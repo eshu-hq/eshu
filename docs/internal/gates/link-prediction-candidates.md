@@ -119,4 +119,3 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 
 - [Relationship Mapping](../../public/reference/relationship-mapping.md)
 - [Relationship Evidence And Resolution](../../public/reference/relationship-mapping-evidence.md)
-- [Search Benchmark Evidence](search-benchmark-evidence.md)

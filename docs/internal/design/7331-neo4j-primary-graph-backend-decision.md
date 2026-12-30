@@ -135,8 +135,10 @@ remains the right entry test for NornicDB re-qualification (section 7).
      `docs/public/roadmap.md`, plus the skill-fragments/capability-profiles.md
      fragment and its generated `expected/` outputs (later retired in #13347), and the agent-facing
      `go/internal/storage/cypher/README.md` (its NornicDB wording).
-     Dated design and evidence docs that describe NornicDB as the default,
-     such as designs #430, #431 and #1314, stay unchanged as history.
+     Design #430 was retired in #13612; this decision and
+     `docs/internal/gates/search-document-projection.md` supersede it. Other
+     dated design and evidence docs that describe NornicDB as the default,
+     such as designs #431 and #1314, stay unchanged as history.
    - Switch the CI jobs that run on NornicDB only to Neo4j. Today they are the
      Ifá determinism, dead-letter and fault-injection matrices
      (`scripts/verify-ifa-*.sh`), the replay tier
