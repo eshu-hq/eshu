@@ -55,7 +55,7 @@ type oracleEvent struct {
 // oracleRange is one generated range. kind is the OSV range type. gitHashes
 // marks a GIT range whose events are commit hashes, which no version compare
 // can evaluate. listed is the order the matcher receives; the OSV algorithm
-// evaluates the events sorted by
+// evaluates the events sorted by version.
 type oracleRange struct {
 	kind      string
 	gitHashes bool

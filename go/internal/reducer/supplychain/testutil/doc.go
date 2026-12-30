@@ -2,10 +2,11 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package testutil shares the supply-chain test fixture builders that more
-// than one supplychain sibling test package needs: vulnerability-suppression
-// fact envelopes ([VulnerabilitySuppressionFactEnvelope]) and affected-range
-// shapes ([SemverLine], [AffectedPackageWithRanges], [TaggedRange],
-// [OSVDebianCurlFact], [VerifiedForOSHost]).
+// than one supplychain sibling test package needs: canonical test identities
+// ([PackageID], [RepositoryID]), vulnerability-suppression fact envelopes
+// ([VulnerabilitySuppressionFactEnvelope]), and affected-range shapes
+// ([SemverLine], [SemverLastAffectedLine], [AffectedPackageWithRanges],
+// [TaggedRange], [OSVDebianCurlFact], [VerifiedForOSHost]).
 //
 // It is a regular (non-_test.go) package because Go forbids importing another
 // package's _test.go files. It must never import supplychain/core: the

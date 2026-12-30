@@ -6,8 +6,7 @@ Shares the supply-chain test fixture builders that more than one
 supplychain sibling test package needs in common. Created when the
 sibling-scoped suites moved out of `supplychain/core`: Go test files
 cannot share unexported symbols across a package boundary, so one
-exported leaf replaces per-package copies (#13628, follow-up to
-#13610).
+exported leaf replaces per-package copies.
 
 ## Ownership boundary
 

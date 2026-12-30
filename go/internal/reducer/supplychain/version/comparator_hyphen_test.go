@@ -86,7 +86,7 @@ func TestComparatorBranchValidatesEveryField(t *testing.T) {
 
 // TestNPMHyphenRawRangeReachesTheVerdict pins the end-to-end effect: an npm
 // advisory whose only range is a raw hyphen range must be affected inside it,
-// and must not read known-fixed from a scalar fix below the observed
+// and must not read known-fixed from a scalar fix below the observed version.
 func TestNPMHyphenRawRangeReachesTheVerdict(t *testing.T) {
 	t.Parallel()
 	pkgs := testutil.AffectedPackageWithRanges()

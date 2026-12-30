@@ -14,7 +14,7 @@ import (
 
 // BenchmarkNPMKnownFixedPerLine measures the npm matcher for the #9854 shape:
 // a blank scalar fix and an observed version above every release line, the
-// worst case because every line is read and none contains the  The
+// worst case because every line is read and none contains the version. The
 // 1x corpus is 4 lines per advisory (the js-yaml-like multi-line shape); 5x
 // and 10x scale the ranges per advisory. "scalar" is the prior path (and the
 // path the other ecosystems keep); "per_line" adds the per-line branch.

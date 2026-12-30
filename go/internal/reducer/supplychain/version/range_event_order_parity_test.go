@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
-// orderEvent is one generated range event on an integer  kind is 'i'
+// orderEvent is one generated range event on an integer version. kind is 'i'
 // (introduced), 'f' (fixed), or 'l' (last_affected). Version n renders as
 // "n/10.n%10.0", and introduced 0 renders as the OSV floor "0".
 type orderEvent struct {
@@ -23,7 +23,7 @@ type orderEvent struct {
 }
 
 // rangeContainsObserved reports whether the decision says some advisory range
-// contains the observed  An npm-style family answers with
+// contains the observed version. An npm-style family answers with
 // affected_exact. An OS family (debian, alpine) treats a fact's ranges as
 // per-release (#9848, ruling D): one range containing the version while
 // another range's fix is at or below it is os_release_ambiguous, and a fact

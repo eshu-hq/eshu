@@ -36,7 +36,7 @@ func SemverLastAffectedLine(introduced, lastAffected string) supplychainmodel.Af
 // ranges.
 func AffectedPackageWithRanges(ranges ...supplychainmodel.AffectedRange) []supplychainmodel.AffectedPackage {
 	return []supplychainmodel.AffectedPackage{{
-		PackageID:      "pkg:npm/example",
+		PackageID:      PackageID,
 		Ecosystem:      "npm",
 		Name:           "example",
 		AffectedRanges: ranges,
