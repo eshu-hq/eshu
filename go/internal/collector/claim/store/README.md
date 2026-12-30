@@ -11,14 +11,14 @@ flowchart LR
   env["ESHU_WORKFLOW_CLAIM_PLANE_URL"] --> new{"store.New"}
   pg["postgres.NewWorkflowControlStore"] --> new
   new -- "unset or blank" --> pgout["core Postgres store, unchanged"]
-  new -- "valid http/https base URL" --> cp["workflow.ClaimPlaneClient, 10 s timeout"]
+  new -- "valid http/https base URL" --> cp["claimplane.ClaimPlaneClient, 10 s timeout"]
   new -- "invalid URL or core-only collector" --> err["startup error naming the variable"]
 ```
 
 ## Ownership boundary
 
 The package owns selection, URL validation, and the startup telemetry. It does
-not own the claim protocol (`go/internal/workflow`), the Postgres store or the
+not own the claim protocol (`go/internal/workflow/claimplane`), the Postgres store or the
 ingestion commit fence (`go/internal/storage/postgres`), or the runner
 (`go/internal/collector`). The caller injects the Postgres store, so this
 package does not import `storage/postgres`.
@@ -35,7 +35,7 @@ See `doc.go`. The surface is `New`, `Options`, `Selection` (with `Pinner`), `Bac
   path is unchanged (pointer identity asserted). It adds one startup log and
   one counter tick.
 - Valid URL: `http` or `https`, a host, and an empty or `/` path. `New` returns
-  a `workflow.ClaimPlaneClient` with a `RequestTimeout` (10 s) HTTP client.
+  a `claimplane.ClaimPlaneClient` with a `RequestTimeout` (10 s) HTTP client.
   There is no client retry and no fallback to Postgres. `Selection.Pinner`
   is the same client (nil for Postgres): the caller sets it as the Pinner of
   the committer's `postgres.ClaimPlaneFence`, because a claim the plane holds

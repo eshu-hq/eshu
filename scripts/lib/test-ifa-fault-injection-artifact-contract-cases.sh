@@ -121,10 +121,17 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "workflow does not fail closed when diagnostic collection is incomplete"
 	rg --fixed-strings --quiet -- 'run: bash scripts/ci/verify-ifa-fault-diagnostics-complete.sh' "${workflow}" \
 		|| fail "workflow does not call the diagnostic completeness helper"
-	local verify_line upload_line teardown_line
-	verify_line="$(rg -n --fixed-strings -- 'name: Verify fault-injection diagnostic completeness' "${workflow}" | cut -d: -f1)"
-	upload_line="$(rg -n --fixed-strings -- 'name: Upload fault-injection diagnostics' "${workflow}" | cut -d: -f1)"
-	teardown_line="$(rg -n --fixed-strings -- 'name: Tear down Docker services' "${workflow}" | tail -1 | cut -d: -f1)"
+	local fault_job verify_line upload_line teardown_line
+	fault_job="$(awk '
+		/^  fault-injection:$/ { in_job = 1 }
+		in_job && /^  [a-z0-9_-]+:$/ && !/^  fault-injection:$/ { exit }
+		in_job { print }
+	' "${workflow}")"
+	verify_line="$(printf '%s\n' "${fault_job}" | rg -n --fixed-strings -- 'name: Verify fault-injection diagnostic completeness' | head -1 | cut -d: -f1)"
+	upload_line="$(printf '%s\n' "${fault_job}" | rg -n --fixed-strings -- 'name: Upload fault-injection diagnostics' | head -1 | cut -d: -f1)"
+	teardown_line="$(printf '%s\n' "${fault_job}" | rg -n --fixed-strings -- 'name: Tear down Docker services' | head -1 | cut -d: -f1)"
+	[[ -n "${verify_line}" && -n "${upload_line}" && -n "${teardown_line}" ]] \
+		|| fail "fault-injection job is missing diagnostic verify/upload/teardown steps"
 	[[ "${verify_line}" -lt "${upload_line}" && "${upload_line}" -lt "${teardown_line}" ]] \
 		|| fail "diagnostic verify/upload/teardown ordering is unsafe"
 

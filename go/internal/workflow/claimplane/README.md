@@ -28,7 +28,10 @@ fencing, and durable mutation stay in the control plane and storage.
 - Owners: workflow control-plane reviewers.
 - Callers pass explicit base URLs and `http.Client` values; there is no
   global or default client.
-- Callers inspect `ClaimPlaneErrorCode` / `ClaimPlaneOutcome` to retry on
-  retryable failures and fail closed on the rest.
+- Callers inspect `ClaimPlaneErrorCode` (and `errors.Is` on
+  `workflow.ErrClaimRejected` / `workflow.ErrRunNotFound`) to classify retries
+  and fail closed on the rest; `ClaimPlaneOutcome` is delivered solely to the
+  optional `Observe` telemetry callback for metrics and is not returned to
+  callers.
 - Telemetry: observe reporting carries per-outcome counts; keep new RPCs
   behind the same report path.

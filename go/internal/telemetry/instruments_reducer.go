@@ -24,7 +24,7 @@ var claimPlaneRequestBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.
 
 // registerClaimPlaneInstruments registers the #8875 collector claim-store
 // instruments on inst. Request metrics carry only the closed protocol
-// operation set and the closed workflow.ClaimPlaneOutcome set; the selection
+// operation set and the closed claimplane.ClaimPlaneOutcome set; the selection
 // counter carries only backend_kind (postgres, claim_plane). No item, claim,
 // scope, or instance id is a label.
 func registerClaimPlaneInstruments(meter metric.Meter, inst *Instruments) error {

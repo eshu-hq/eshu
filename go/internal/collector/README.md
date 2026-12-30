@@ -346,7 +346,7 @@ of process, so the plane `Complete` ack cannot carry them.
 `CommitClaimFacts` is the internal-only commit half of commit-then-complete:
 strict decode, framing and identity checks, one committer write with the
 fence probe immediately before it; then `CompleteClaim` closes the epoch
-unchanged. The wire mirror is `workflow.ClaimPlaneClient.CommitClaimFacts` (`POST /workflow.v1/CommitClaimFacts`); the server half is `extensionhost.CommitHandler`, which runs the full admission stack first.
+unchanged. The wire mirror is `claimplane.ClaimPlaneClient.CommitClaimFacts` (`POST /workflow.v1/CommitClaimFacts`); the server half is `commitfacts.CommitHandler`, which runs the full admission stack first.
 
 ## Dependencies
 

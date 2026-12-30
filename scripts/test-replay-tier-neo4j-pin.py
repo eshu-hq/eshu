@@ -113,7 +113,7 @@ def live_compose_ref() -> str | None:
     checkout = os.environ.get("ESHU_DEPLOY_CHECKOUT", "")
     if not checkout:
         print("SKIP compose side: ESHU_DEPLOY_CHECKOUT is unset, so the "
-              "compose digest is proven by go/internal/runtime under "
+              "compose digest is proven by go/internal/invariants/deploycontract under "
               "test.yml, not by this replay-tier mirror.")
         return None
     content = (Path(checkout) / COMPOSE_REL).read_text()

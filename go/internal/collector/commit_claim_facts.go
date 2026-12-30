@@ -163,7 +163,7 @@ func CommitClaimFacts(
 // CheckCommitClaimCarrier runs the lane's pure-bytes carrier check without
 // committing: strict-decode the result, then prove it belongs to the fenced
 // epoch and fits the single-call framing. The core commit handler
-// (extensionhost.CommitHandler) runs this before its own admission stack,
+// (commitfacts.CommitHandler) runs this before its own admission stack,
 // so the two paths share one decode-and-identity implementation instead of
 // a copy that can drift. A carrier failure here is terminal-invalid: retry
 // cannot change what the result belongs to.

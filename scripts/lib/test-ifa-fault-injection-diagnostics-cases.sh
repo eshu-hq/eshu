@@ -408,20 +408,23 @@ test_ifa_fault_prewarm_step_mutation() {
 
 test_ifa_fault_injection_go_mod_prewarm() {
 	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
-	local setup_line prewarm_line unit_test_line shard_line
-	# fault-injection is the LAST Go-building job, so "Set up Go" / "Pre-warm Go
-	# modules" last-match here (same idiom as "Tear down Docker services"
-	# below); `|| true` stops pipefail turning a no-match rg into a set -e
-	# abort before the fail() checks below can report it.
-	setup_line="$(rg -n --fixed-strings -- 'name: Set up Go' "${workflow}" | tail -1 | cut -d: -f1)" || true
-	prewarm_line="$(rg -n --fixed-strings -- 'name: Pre-warm Go modules' "${workflow}" | tail -1 | cut -d: -f1)" || true
-	unit_test_line="$(rg -n --fixed-strings -- 'name: Run tagged fault-classification unit tests' "${workflow}" | cut -d: -f1)" || true
-	shard_line="$(rg -n --fixed-strings -- 'name: Run Ifa fault-injection matrix shard' "${workflow}" | cut -d: -f1)" || true
+	local job_block setup_line prewarm_line unit_test_line shard_line
+	# Slice the fault-injection job block so later jobs in ifa-proofs.yml
+	# (ifa-scheduled, two-stacks-ab-trial) cannot shadow its steps.
+	job_block="$(awk '
+		/^  fault-injection:$/ { in_job = 1 }
+		in_job && /^  [a-z0-9_-]+:$/ && !/^  fault-injection:$/ { exit }
+		in_job { print }
+	' "${workflow}")"
+	setup_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Set up Go' | head -1 | cut -d: -f1)" || true
+	prewarm_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Pre-warm Go modules' | head -1 | cut -d: -f1)" || true
+	unit_test_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Run tagged fault-classification unit tests' | head -1 | cut -d: -f1)" || true
+	shard_line="$(printf '%s\n' "${job_block}" | rg -n --fixed-strings -- 'name: Run Ifa fault-injection matrix shard' | head -1 | cut -d: -f1)" || true
 	[[ -n "${setup_line}" && -n "${prewarm_line}" && -n "${unit_test_line}" && -n "${shard_line}" ]] \
 		|| fail "fault-injection job is missing one of: Set up Go / Pre-warm Go modules / tagged unit tests / matrix shard steps"
 	[[ "${setup_line}" -lt "${prewarm_line}" && "${prewarm_line}" -lt "${unit_test_line}" && "${unit_test_line}" -lt "${shard_line}" ]] \
 		|| fail "fault-injection job does not pre-warm Go modules between setup-go and its first go build/test step"
-	ifa_fault_prewarm_step_has_retry "$(cat "${workflow}")" \
+	ifa_fault_prewarm_step_has_retry "${job_block}" \
 		|| fail "Pre-warm Go modules step does not run the shared retry helper"
 }
 
