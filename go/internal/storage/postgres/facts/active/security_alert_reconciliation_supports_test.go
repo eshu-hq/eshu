@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // reconciliationFactRow is one fact_records row as the reconciliation loader
@@ -45,20 +46,18 @@ func TestListActiveSecurityAlertReconciliationFactsReadsImpactFromSupports(t *te
 	t.Parallel()
 
 	impactPayload := `{"repository_id":"acme/app","package_id":"pkg:npm/x","cve_id":"CVE-1","impact_status":"affected_exact"}`
-	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: [][]any{
+	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+		{Data: [][]any{
 			reconciliationFactRow("fact-a", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 			reconciliationFactRow("fact-m", "reducer_package_consumption_correlation", `{"repository_id":"acme/app","package_id":"pkg:npm/x"}`),
 		}},
-		{rows: [][]any{
+		{Data: [][]any{
 			supportsPageRowForTest("fact-b", false, ""),
 			supportsPageRowForTest("fact-c", true, impactPayload),
 		}},
 	}}
-	store := NewFactStore(database)
-
-	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
+	got, err := ListActiveSecurityAlertReconciliationFacts(context.Background(), Env{DB: database},
+		alertmatch.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
 	if err != nil {
 		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil", err)
 	}
@@ -75,13 +74,13 @@ func TestListActiveSecurityAlertReconciliationFactsReadsImpactFromSupports(t *te
 	// Two data statements, one per stream: the keyed fact statement and the
 	// first-page supports statement.
 	var data []string
-	for _, q := range database.queries {
-		if strings.Contains(q.query, "fact_records") || strings.Contains(q.query, "supply_chain_impact_finding_supports AS s") {
-			data = append(data, q.query)
+	for _, q := range database.Queries {
+		if strings.Contains(q.Query, "fact_records") || strings.Contains(q.Query, "supply_chain_impact_finding_supports AS s") {
+			data = append(data, q.Query)
 		}
 	}
-	supportsFirst := supplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 0)
-	if len(data) != 2 || data[0] != listActiveSecurityAlertReconciliationFactsKeyedQuery || data[1] != supportsFirst {
+	supportsFirst := fanout.SupplyChainImpactSupportsPageQuery(SecurityAlertReconciliationSupportsArms, 0)
+	if len(data) != 2 || data[0] != ListActiveSecurityAlertReconciliationFactsKeyedQuery || data[1] != supportsFirst {
 		t.Fatalf("data statements = %d, want the keyed fact statement then the first supports page", len(data))
 	}
 }
@@ -96,34 +95,32 @@ func TestSecurityAlertReconciliationSupportsDrainsOnTheRawCursor(t *testing.T) {
 	t.Parallel()
 
 	var inactive [][]any
-	for i := 0; i < listFactsByKindPageSize; i++ {
+	for i := 0; i < pgshared.ListFactsByKindPageSize; i++ {
 		inactive = append(inactive, supportsPageRowForTest(fmt.Sprintf("fact-%04d", i), false, ""))
 	}
-	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: nil}, // the fact stream: empty
-		{rows: inactive},
-		{rows: [][]any{supportsPageRowForTest("fact-9999", true, `{"repository_id":"acme/app"}`)}},
+	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+		{}, // the fact stream: empty
+		{Data: inactive},
+		{Data: [][]any{supportsPageRowForTest("fact-9999", true, `{"repository_id":"acme/app"}`)}},
 	}}
-	store := NewFactStore(database)
-
-	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
+	got, err := ListActiveSecurityAlertReconciliationFacts(context.Background(), Env{DB: database},
+		alertmatch.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
 	if err != nil {
 		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want nil", err)
 	}
 	if len(got) != 1 || got[0].FactID != "fact-9999" {
 		t.Fatalf("loaded = %+v, want the one active row of the second page", got)
 	}
-	var pages []fakeQueryCall
-	for _, q := range database.queries {
-		if strings.Contains(q.query, "supply_chain_impact_finding_supports AS s") {
+	var pages []fake.QueryCall
+	for _, q := range database.Queries {
+		if strings.Contains(q.Query, "supply_chain_impact_finding_supports AS s") {
 			pages = append(pages, q)
 		}
 	}
 	if len(pages) != 2 {
 		t.Fatalf("supports pages = %d, want 2: a full raw page of inactive rows must continue the drain", len(pages))
 	}
-	if last := pages[1].args[len(pages[1].args)-1]; last != fmt.Sprintf("fact-%04d", listFactsByKindPageSize-1) {
+	if last := pages[1].Args[len(pages[1].Args)-1]; last != fmt.Sprintf("fact-%04d", pgshared.ListFactsByKindPageSize-1) {
 		t.Fatalf("second page cursor = %v, want the last RAW fact id of page 1", last)
 	}
 }
@@ -154,25 +151,25 @@ func fixedFactObservedAtForTest() time.Time {
 func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t *testing.T) {
 	t.Parallel()
 
-	reposOnly := securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
-	if got, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", reposOnly); match != nil {
+	reposOnly := alertmatch.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}}
+	if got, match := SecurityAlertReconciliationSupportsDrainForFilter(nil, "test", reposOnly); match != nil {
 		t.Fatalf("repos-only read is scoped: scoping an empty key set must be a no-op")
-	} else if !reflect.DeepEqual(got.Arms, securityAlertReconciliationSupportsArms) {
+	} else if !reflect.DeepEqual(got.Arms, SecurityAlertReconciliationSupportsArms) {
 		t.Fatalf("repos-only arms differ from the static arms: scoping an empty key set must be a no-op")
 	}
-	packageOnly := securityalert.SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}}
-	if got, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", packageOnly); match != nil {
+	packageOnly := alertmatch.SecurityAlertReconciliationFactFilter{PackageIDs: []string{"pkg:npm/hot"}}
+	if got, match := SecurityAlertReconciliationSupportsDrainForFilter(nil, "test", packageOnly); match != nil {
 		t.Fatalf("package-only read is scoped: with no repository set there is nothing to intersect")
-	} else if !reflect.DeepEqual(got.Arms, securityAlertReconciliationSupportsArms) {
+	} else if !reflect.DeepEqual(got.Arms, SecurityAlertReconciliationSupportsArms) {
 		t.Fatalf("package-only arms differ from the static arms: with no repository set there is nothing to intersect")
 	}
-	hot := securityalert.SecurityAlertReconciliationFactFilter{
+	hot := alertmatch.SecurityAlertReconciliationFactFilter{
 		RepositoryIDs: []string{"acme/app"},
 		PackageIDs:    []string{"pkg:npm/hot"},
 		CVEIDs:        []string{"CVE-1"},
 		GHSAIDs:       []string{"GHSA-1"},
 	}
-	drain, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", hot)
+	drain, match := SecurityAlertReconciliationSupportsDrainForFilter(nil, "test", hot)
 	if match == nil {
 		t.Fatal("hot read is unscoped: the hot shared key would drain every repository")
 	}
@@ -189,9 +186,9 @@ func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t 
 	// The scoped statement is byte-identical to the service-catalog one-arm
 	// page: the repository-arm plan guard and buffer bounds cover this exact
 	// text, so the scoped read inherits them without a second hot corpus.
-	if statement != supplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0) {
+	if statement != fanout.SupplyChainImpactSupportsPageQuery([]fanout.SupplyChainImpactSupportsArm{{Column: "repository_id", Guard: fanout.SupplyChainImpactSupportsRepositoryIndexPredicate, Param: 1}}, 0) {
 		t.Fatalf("scoped statement differs from the guarded service-catalog one-arm page:\nscoped:\n%s\nservice catalog:\n%s",
-			statement, supplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0))
+			statement, fanout.SupplyChainImpactSupportsPageQuery([]fanout.SupplyChainImpactSupportsArm{{Column: "repository_id", Guard: fanout.SupplyChainImpactSupportsRepositoryIndexPredicate, Param: 1}}, 0))
 	}
 	if want := "WHERE s.repository_id = k.v AND s.repository_id <> ''"; !strings.Contains(statement, want) {
 		t.Fatalf("scoped statement missing the repository fence %q:\n%s", want, statement)
@@ -224,9 +221,9 @@ func TestSecurityAlertReconciliationSupportsDrainScopesSharedKeysToAlertRepos(t 
 func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRepos(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: nil}, // the fact stream: empty
-		{rows: [][]any{
+	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+		{}, // the fact stream: empty
+		{Data: [][]any{
 			// One page of the alert repository as the repository arm reads
 			// it: the arm already excluded every other repository's rows
 			// (pinned by the statement and args assertions below), so the
@@ -237,10 +234,8 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 			supportsPageRowForTest("fact-nokey", true, `{"repository_id":"acme/app","package_id":"pkg:npm/cold","cve_id":"CVE-9","impact_status":"affected_exact"}`),
 		}}, // supports first page, short: the drain ends
 	}}
-	store := NewFactStore(database)
-
-	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{
+	got, err := ListActiveSecurityAlertReconciliationFacts(context.Background(), Env{DB: database},
+		alertmatch.SecurityAlertReconciliationFactFilter{
 			RepositoryIDs: []string{"acme/app"},
 			PackageIDs:    []string{"pkg:npm/hot"},
 			CVEIDs:        []string{"CVE-1"},
@@ -251,20 +246,20 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 	if len(got) != 1 || got[0].FactID != "fact-hot" {
 		t.Fatalf("loaded = %+v, want the alert repository's key-matching row only", got)
 	}
-	var supports []fakeQueryCall
-	for _, q := range database.queries {
-		if strings.Contains(q.query, "supply_chain_impact_finding_supports AS s") {
+	var supports []fake.QueryCall
+	for _, q := range database.Queries {
+		if strings.Contains(q.Query, "supply_chain_impact_finding_supports AS s") {
 			supports = append(supports, q)
 		}
 	}
 	if len(supports) != 1 {
 		t.Fatalf("supports pages = %d, want 1", len(supports))
 	}
-	if strings.Contains(supports[0].query, "ANY($") {
-		t.Fatalf("supports page filters inside the lateral fence:\n%s", supports[0].query)
+	if strings.Contains(supports[0].Query, "ANY($") {
+		t.Fatalf("supports page filters inside the lateral fence:\n%s", supports[0].Query)
 	}
-	if len(supports[0].args) != 1 || !reflect.DeepEqual(supports[0].args[0], []string{"acme/app"}) {
-		t.Fatalf("supports page args = %+v, want the alert repositories alone", supports[0].args)
+	if len(supports[0].Args) != 1 || !reflect.DeepEqual(supports[0].Args[0], []string{"acme/app"}) {
+		t.Fatalf("supports page args = %+v, want the alert repositories alone", supports[0].Args)
 	}
 }
 
@@ -277,16 +272,14 @@ func TestListActiveSecurityAlertReconciliationFactsScopesSupportsDrainToAlertRep
 func TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-		{rows: nil}, // the fact stream: empty
-		{rows: [][]any{
+	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+		{}, // the fact stream: empty
+		{Data: [][]any{
 			supportsPageRowForTest("fact-fold", true, `{"repository_id":"acme/app","package_id":"pkg:npm/hot","cve_id":"cve-2026-0001","impact_status":"affected_exact"}`),
 		}}, // supports first page, short: the drain ends
 	}}
-	store := NewFactStore(database)
-
-	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
-		securityalert.SecurityAlertReconciliationFactFilter{
+	got, err := ListActiveSecurityAlertReconciliationFacts(context.Background(), Env{DB: database},
+		alertmatch.SecurityAlertReconciliationFactFilter{
 			RepositoryIDs: []string{"acme/app"},
 			PackageIDs:    []string{"pkg:npm/hot"},
 			CVEIDs:        []string{"CVE-2026-0001"},
@@ -311,12 +304,12 @@ func TestListActiveSecurityAlertReconciliationFactsServesCaseFoldedIDs(t *testin
 func TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID(t *testing.T) {
 	t.Parallel()
 
-	filter := securityalert.SecurityAlertReconciliationFactFilter{
+	filter := alertmatch.SecurityAlertReconciliationFactFilter{
 		RepositoryIDs: []string{"acme/app"},
 		PackageIDs:    []string{"pkg:npm/hot"},
 		CVEIDs:        []string{"CVE-1"},
 	}
-	drain, match := securityAlertReconciliationSupportsDrainForFilter(nil, "test", filter)
+	drain, match := SecurityAlertReconciliationSupportsDrainForFilter(nil, "test", filter)
 	if match == nil {
 		t.Fatal("read is unscoped, want the scoped drain for the both-ids filter")
 	}
@@ -340,37 +333,6 @@ func TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID(t *testing.
 			t.Errorf("match(%s) = false, want true: the arm scopes the repository, the predicate must not recheck it", tc.name)
 		}
 	}
-}
-
-// scopedReconciliationWant narrows the frozen unscoped oracle to the scoped
-// contract (#12346, #12981): when repositories are named alongside package,
-// CVE, or advisory keys, both the fact stream and the supports drain bind only
-// RepositoryIDs; fact-stream rows pass for the filter's repositories, and
-// impact rows additionally pass the Go key predicate.
-func scopedReconciliationWant(
-	t *testing.T,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
-	want []b2cRow,
-) []b2cRow {
-	t.Helper()
-	if !securityAlertReconciliationSupportsScoped(filter) {
-		return want
-	}
-	var out []b2cRow
-	for _, row := range want {
-		var payload map[string]any
-		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
-			t.Fatalf("decode oracle payload: %v", err)
-		}
-		if !slices.Contains(filter.RepositoryIDs, payloadString(payload, "repository_id")) {
-			continue
-		}
-		if row.Kind != facts.ReducerSupplyChainImpactFindingFactKind ||
-			securityalert.SecurityAlertSupportsKeyMatches(filter, payload) {
-			out = append(out, row)
-		}
-	}
-	return out
 }
 
 // TestSupplyChainImpactFindingPayloadCarriesNoIDArrays pins why the supports
@@ -405,16 +367,16 @@ func TestSupplyChainImpactFindingPayloadCarriesNoIDArrays(t *testing.T) {
 func TestSupplyChainImpactSupportsPackageIndexMatchesTheArm(t *testing.T) {
 	t.Parallel()
 
-	want := "WHERE s.package_id = k.v AND s." + supplyChainImpactSupportsPackageIndexPredicate
+	want := "WHERE s.package_id = k.v AND s." + fanout.SupplyChainImpactSupportsPackageIndexPredicate
 	for name, statement := range map[string]string{
-		"first page": supplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 0),
-		"next page":  supplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 5),
+		"first page": fanout.SupplyChainImpactSupportsPageQuery(SecurityAlertReconciliationSupportsArms, 0),
+		"next page":  fanout.SupplyChainImpactSupportsPageQuery(SecurityAlertReconciliationSupportsArms, 5),
 	} {
 		if !strings.Contains(statement, want) {
 			t.Errorf("%s statement missing the guarded package arm %q", name, want)
 		}
 	}
-	if supplyChainImpactSupportsPackageIndexPredicate != "package_id <> ''" {
-		t.Errorf("package index predicate = %q, want %q", supplyChainImpactSupportsPackageIndexPredicate, "package_id <> ''")
+	if fanout.SupplyChainImpactSupportsPackageIndexPredicate != "package_id <> ''" {
+		t.Errorf("package index predicate = %q, want %q", fanout.SupplyChainImpactSupportsPackageIndexPredicate, "package_id <> ''")
 	}
 }

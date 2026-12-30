@@ -10,8 +10,6 @@ const (
 	listCurrentContainerImageIdentitySupportFactsQuery = activefacts.ListCurrentContainerImageIdentitySupportFactsQuery
 )
 
-type containerImageIdentitySupportCursor = activefacts.ContainerImageIdentitySupportCursor
-
 var (
 	parseContainerImageIdentitySupportCursor    = activefacts.ParseContainerImageIdentitySupportCursor
 	compareContainerImageIdentitySupportCursors = activefacts.CompareContainerImageIdentitySupportCursors

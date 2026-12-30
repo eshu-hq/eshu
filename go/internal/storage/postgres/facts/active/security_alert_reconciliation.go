@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// listActiveSecurityAlertReconciliationFactsQuery is the legacy fact statement: the
+// ListActiveSecurityAlertReconciliationFactsQuery is the legacy fact statement: the
 // alert and consumption facts of the filter, ordered and paged by fact id. The
 // supply-chain impact findings are read separately from the supports table
 // (#11198); this statement no longer selects the impact kind (#11200).
-const listActiveSecurityAlertReconciliationFactsQuery = `
+const ListActiveSecurityAlertReconciliationFactsQuery = `
 SELECT
     fact.fact_id,
     fact.scope_id,
@@ -85,17 +85,18 @@ LIMIT $6
 // budget (supplyChainImpactSupportsCallBudget): past it the call fails with
 // the drain truncation error and the resume cursor instead of serving a prefix
 // as complete.
-func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
+func ListActiveSecurityAlertReconciliationFacts(
 	ctx context.Context,
+	env Env,
 	filter alertmatch.SecurityAlertReconciliationFactFilter,
 ) ([]facts.Envelope, error) {
-	if s.database == nil {
+	if env.DB == nil {
 		return nil, fmt.Errorf("fact store database is required")
 	}
-	filter.RepositoryIDs = cleanStringFilterValues(filter.RepositoryIDs)
-	filter.PackageIDs = cleanStringFilterValues(filter.PackageIDs)
-	filter.CVEIDs = cleanStringFilterValues(filter.CVEIDs)
-	filter.GHSAIDs = cleanStringFilterValues(filter.GHSAIDs)
+	filter.RepositoryIDs = pgshared.CleanStringFilterValues(filter.RepositoryIDs)
+	filter.PackageIDs = pgshared.CleanStringFilterValues(filter.PackageIDs)
+	filter.CVEIDs = pgshared.CleanStringFilterValues(filter.CVEIDs)
+	filter.GHSAIDs = pgshared.CleanStringFilterValues(filter.GHSAIDs)
 	if len(filter.RepositoryIDs) == 0 && len(filter.PackageIDs) == 0 &&
 		len(filter.CVEIDs) == 0 && len(filter.GHSAIDs) == 0 {
 		return nil, nil
@@ -105,10 +106,10 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 	// spends it first and the supports drain stops on the remainder, so a hot
 	// filter fails fast instead of accumulating every envelope of both kinds.
 	started := time.Now()
-	tracker := newSupplyChainImpactSupportsCallTracker()
-	loaded, factStats, err := s.drainActiveSecurityAlertReconciliationFacts(ctx, filter, tracker, reader)
+	tracker := fanout.NewSupplyChainImpactSupportsCallTracker()
+	loaded, factStats, err := drainActiveSecurityAlertReconciliationFacts(ctx, env, filter, tracker, reader)
 	if err != nil {
-		var truncated *SupplyChainImpactSupportsDrainTruncatedError
+		var truncated *fanout.SupplyChainImpactSupportsDrainTruncatedError
 		if errors.As(err, &truncated) {
 			// A call-budget truncation stops the whole call: record the
 			// fact-stream drain sample as failed+truncated and count the
@@ -116,15 +117,15 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 			// the hot filter leaves its rows in the signals.
 			factStats.Failed, factStats.Truncated = true, true
 			factStats.Elapsed = time.Since(started)
-			recordSupplyChainImpactSupportsDrain(ctx, s.instruments, reader, supplyChainImpactSupportsSampleDrain, factStats)
-			s.instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
+			fanout.RecordSupplyChainImpactSupportsDrain(ctx, env.Instruments, reader, fanout.SupplyChainImpactSupportsSampleDrain, factStats)
+			env.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
 		}
 		return nil, err
 	}
 	impactsBase := tracker.Delivered
 	var impacts []facts.Envelope
-	drain, match := securityAlertReconciliationSupportsDrainForFilter(s.instruments, reader, filter)
-	impactStats, err := drain.DrainPages(ctx, s.database,
+	drain, match := SecurityAlertReconciliationSupportsDrainForFilter(env.Instruments, reader, filter)
+	impactStats, err := drain.DrainPages(ctx, env.DB,
 		func(page []facts.Envelope) error {
 			if match != nil {
 				kept := page[:0:0]
@@ -138,67 +139,67 @@ func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
 			serve := tracker.Head(page)
 			impacts = append(impacts, serve...)
 			if len(serve) < len(page) {
-				return errSupplyChainImpactSupportsCallBudgetTruncated
+				return fanout.ErrSupplyChainImpactSupportsCallBudgetTruncated
 			}
 			return nil
 		})
 	// The tracker's head is what the call delivered: on a call-budget cut the
 	// drain's own counter misses the folded head of the final page.
 	impactStats.ActiveRows = tracker.Delivered - impactsBase
-	if errors.Is(err, errSupplyChainImpactSupportsCallBudgetTruncated) {
+	if errors.Is(err, fanout.ErrSupplyChainImpactSupportsCallBudgetTruncated) {
 		impactStats.Truncated = true
-		recordSupplyChainImpactSupportsDrain(ctx, s.instruments, reader, supplyChainImpactSupportsSampleDrain, impactStats)
-		s.instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
+		fanout.RecordSupplyChainImpactSupportsDrain(ctx, env.Instruments, reader, fanout.SupplyChainImpactSupportsSampleDrain, impactStats)
+		env.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
 		combined := factStats
 		combined.Add(impactStats)
 		combined.Elapsed = time.Since(started)
 		combined.Failed, combined.Truncated = true, true
-		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", &SupplyChainImpactSupportsDrainTruncatedError{
+		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", &fanout.SupplyChainImpactSupportsDrainTruncatedError{
 			Reader:             reader,
 			ResumeCursorFactID: tracker.LastDelivered,
 			Stats:              combined,
 		})
 	}
-	recordSupplyChainImpactSupportsDrain(ctx, s.instruments, reader, supplyChainImpactSupportsSampleDrain, impactStats)
+	fanout.RecordSupplyChainImpactSupportsDrain(ctx, env.Instruments, reader, fanout.SupplyChainImpactSupportsSampleDrain, impactStats)
 	if err != nil {
-		s.instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
+		env.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadFailed)
 		return nil, fmt.Errorf("list active security alert reconciliation facts: %w", err)
 	}
-	s.instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
+	env.Instruments.RecordSupplyChainImpactSupportsRead(ctx, reader, telemetry.SupplyChainImpactSupportsReadServed)
 	return append(loaded, impacts...), nil
 }
 
-// securityAlertReconciliationSupportsArms are the four filter arms of the
+// SecurityAlertReconciliationSupportsArms are the four filter arms of the
 // reconciliation read of the supports table, one per key array of the filter in
 // the order the statement binds them: repository, package, CVE, advisory. A
 // support row holds the fact payload verbatim, so each arm is the fact arm over
 // the same value: the repository, package, cve and advisory columns hold
 // payload->>'repository_id', 'package_id', 'cve_id' and 'advisory_id'. The
 // package, cve and advisory arms carry the literal <> ” guard of their partial
-// btrees (the package one from supplyChainImpactSupportsPackageIndexPredicate);
+// btrees (the package one from fanout.SupplyChainImpactSupportsPackageIndexPredicate);
 // the repository arm carries the guard of migration 346's (repository_id, fact_id) btree. The legacy
 // payload array arms (payload->'cve_ids' and 'ghsa_ids') are not reproduced: the
 // typed finding payload has no such field, so they never matched a finding fact
 // (TestSupplyChainImpactFindingPayloadCarriesNoIDArrays pins it). The
 // reconciliation handler reads only the fact id and the payload of an impact
 // envelope (extractSecurityAlertImpacts).
-var securityAlertReconciliationSupportsArms = []supplyChainImpactSupportsArm{
-	{Column: "repository_id", Guard: supplyChainImpactSupportsRepositoryIndexPredicate, Param: 1},
-	{Column: "package_id", Guard: supplyChainImpactSupportsPackageIndexPredicate, Param: 2},
+var SecurityAlertReconciliationSupportsArms = []fanout.SupplyChainImpactSupportsArm{
+	{Column: "repository_id", Guard: fanout.SupplyChainImpactSupportsRepositoryIndexPredicate, Param: 1},
+	{Column: "package_id", Guard: fanout.SupplyChainImpactSupportsPackageIndexPredicate, Param: 2},
 	{Column: "cve_id", Guard: "cve_id <> ''", Param: 3},
 	{Column: "advisory_id", Guard: "advisory_id <> ''", Param: 4},
 }
 
-// securityAlertReconciliationSupportsScoped reports whether the reconciliation
+// SecurityAlertReconciliationSupportsScoped reports whether the reconciliation
 // read drains scoped: the filter names repositories alongside at least one
 // package, CVE or advisory key. With no repositories, or with repositories
 // but no other keys, scoping is a no-op and the read keeps the static arms.
-func securityAlertReconciliationSupportsScoped(filter alertmatch.SecurityAlertReconciliationFactFilter) bool {
+func SecurityAlertReconciliationSupportsScoped(filter alertmatch.SecurityAlertReconciliationFactFilter) bool {
 	return len(filter.RepositoryIDs) > 0 &&
 		(len(filter.PackageIDs) > 0 || len(filter.CVEIDs) > 0 || len(filter.GHSAIDs) > 0)
 }
 
-// securityAlertReconciliationSupportsDrainForFilter returns the supports drain
+// SecurityAlertReconciliationSupportsDrainForFilter returns the supports drain
 // for one reconciliation read, and the key predicate each page's active
 // envelopes must satisfy before they count toward the delivered budget (nil
 // when the read is unscoped).
@@ -227,18 +228,18 @@ func securityAlertReconciliationSupportsScoped(filter alertmatch.SecurityAlertRe
 // remains outside the scoped drain's reach and never produces a fabricated
 // matched verdict (missing impact stays unmatched; missing consumption falls
 // through to provider_only unless manifest dependency evidence matches).
-func securityAlertReconciliationSupportsDrainForFilter(
+func SecurityAlertReconciliationSupportsDrainForFilter(
 	instruments *telemetry.Instruments,
 	reader string,
 	filter alertmatch.SecurityAlertReconciliationFactFilter,
-) (supplyChainImpactSupportsDrain, func(map[string]any) bool) {
-	if !securityAlertReconciliationSupportsScoped(filter) {
-		return newSupplyChainImpactSupportsDrain(instruments, reader, securityAlertReconciliationSupportsArms,
+) (fanout.SupplyChainImpactSupportsDrain, func(map[string]any) bool) {
+	if !SecurityAlertReconciliationSupportsScoped(filter) {
+		return fanout.NewSupplyChainImpactSupportsDrain(instruments, reader, SecurityAlertReconciliationSupportsArms,
 			filter.RepositoryIDs, filter.PackageIDs, filter.CVEIDs, filter.GHSAIDs), nil
 	}
-	drain := newSupplyChainImpactSupportsDrain(instruments, reader,
-		[]supplyChainImpactSupportsArm{
-			{Column: "repository_id", Guard: supplyChainImpactSupportsRepositoryIndexPredicate, Param: 1},
+	drain := fanout.NewSupplyChainImpactSupportsDrain(instruments, reader,
+		[]fanout.SupplyChainImpactSupportsArm{
+			{Column: "repository_id", Guard: fanout.SupplyChainImpactSupportsRepositoryIndexPredicate, Param: 1},
 		}, filter.RepositoryIDs)
 	// The key rule lives with the admission logic it mirrors
 	// (alertmatch.SupportsKeyMatches): the loader only binds
@@ -252,26 +253,27 @@ func securityAlertReconciliationSupportsDrainForFilter(
 // fact statement on its own fact-id cursor until a short page, folding at most
 // the tracker's remaining call budget: past it the drain stops with the
 // resume cursor (the last delivered fact id) on a
-// *SupplyChainImpactSupportsDrainTruncatedError and serves nothing, the same
+// *fanout.SupplyChainImpactSupportsDrainTruncatedError and serves nothing, the same
 // fail-fast contract as the supports drain's active-row cap. On an error it
 // returns the stats of what it read so far, marked failed.
-func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
+func drainActiveSecurityAlertReconciliationFacts(
 	ctx context.Context,
+	env Env,
 	filter alertmatch.SecurityAlertReconciliationFactFilter,
-	tracker *supplyChainImpactSupportsCallTracker,
+	tracker *fanout.SupplyChainImpactSupportsCallTracker,
 	reader string,
-) ([]facts.Envelope, supplyChainImpactSupportsDrainStats, error) {
+) ([]facts.Envelope, fanout.SupplyChainImpactSupportsDrainStats, error) {
 	// Mirror the supports drain (#12346, #12981): when repositories are named
 	// alongside package/CVE/advisory keys, bind only RepositoryIDs.
-	if securityAlertReconciliationSupportsScoped(filter) {
+	if SecurityAlertReconciliationSupportsScoped(filter) {
 		filter = alertmatch.SecurityAlertReconciliationFactFilter{
 			RepositoryIDs: filter.RepositoryIDs, PackageIDs: []string{}, CVEIDs: []string{}, GHSAIDs: []string{},
 		}
 	}
 	started := time.Now()
 	pages, rawRows := 0, 0
-	stats := func(failed, truncated bool) supplyChainImpactSupportsDrainStats {
-		return supplyChainImpactSupportsDrainStats{
+	stats := func(failed, truncated bool) fanout.SupplyChainImpactSupportsDrainStats {
+		return fanout.SupplyChainImpactSupportsDrainStats{
 			Pages: pages, RawRows: rawRows, ActiveRows: tracker.Delivered,
 			Keys:    len(filter.RepositoryIDs) + len(filter.PackageIDs) + len(filter.CVEIDs) + len(filter.GHSAIDs),
 			Elapsed: time.Since(started), Failed: failed, Truncated: truncated,
@@ -280,7 +282,7 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	// The keyed reader is single-pass (#13034, #12922): its page call caps
 	// the statement at the call budget's remaining rows + 1 (the +1 probes
 	// truncation), so candidate_keys runs once instead of per 500-row page.
-	page, err := s.listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, filter, "", securityAlertReconciliationKeyedLimit(tracker))
+	page, err := listActiveSecurityAlertReconciliationFactsPageKeyed(ctx, env, filter, "", securityAlertReconciliationKeyedLimit(tracker))
 	if err != nil {
 		return nil, stats(true, false), err
 	}
@@ -289,149 +291,11 @@ func (s FactStore) drainActiveSecurityAlertReconciliationFacts(
 	rawRows += len(page)
 	if len(serve) < len(page) {
 		truncated := stats(false, true)
-		return nil, truncated, &SupplyChainImpactSupportsDrainTruncatedError{
+		return nil, truncated, &fanout.SupplyChainImpactSupportsDrainTruncatedError{
 			Reader:             reader,
 			ResumeCursorFactID: tracker.LastDelivered,
 			Stats:              truncated,
 		}
 	}
 	return serve, stats(false, false), nil
-}
-
-// listSecurityAlertPartitionFactsQuery loads the security_alert.repository_alert
-// facts (live and tombstone) of one scope generation whose raw
-// payload->>'repository_id' is in the partition's repository set (#12962).
-//
-// A partitioned security_alert_reconciliation pass needs only the alerts of
-// its own repositories, yet the kind-filtered generation read returned every
-// alert of the generation and dropped all but one partition's share in Go —
-// O(partitions x generation) rows per generation. Each arm below is shaped
-// for an existing partial index, so the read needs no migration:
-//
-//   - The live arm matches fact_records_security_alert_repository_lookup_idx
-//     (kind + is_tombstone = FALSE predicate, payload->>'repository_id'
-//     leading key, generation_id in the key). It deliberately omits scope_id:
-//     with scope_id present the planner prefers
-//     fact_records_scope_generation_idx and walks the whole generation again.
-//
-//   - The tombstone arm repeats the NOT LIKE 'reducer\_%' literal of
-//     fact_records_changed_since_tombstone_keys_idx so a generic plan can
-//     prove that partial index applies; a generation without tombstones costs
-//     one empty index probe.
-//
-//   - The outer join fetches each matched fact_id by key and re-asserts
-//     scope_id and generation_id, so a generation_id shared with another
-//     scope can never leak that scope's alerts. It does not repeat the kind
-//     predicate, which keeps the planner driving from matched_ids.
-//
-//   - Every arm and the join carry the literal domain_family of
-//     security_alert.repository_alert ('supply_chain'), so plan-time
-//     partition pruning keeps all three on the one LIST leaf that holds the
-//     kind and its leaf-local indexes, and the join probes that leaf's
-//     (domain_family, fact_id) primary key. Without it each arm and every
-//     join loop appends all eight leaves, and on the populated leaves that
-//     lack the kind's partial indexes the planner must scan them.
-//
-// The ORDER BY matches ListFactsByKind, so the partition read returns
-// the same rows in the same order as the full read filtered in Go.
-const listSecurityAlertPartitionFactsQuery = `
-WITH matched_ids AS MATERIALIZED (
-    SELECT fact_id
-    FROM fact_records
-    WHERE domain_family = 'supply_chain'
-      AND fact_kind = 'security_alert.repository_alert'
-      AND is_tombstone = FALSE
-      AND (payload ->> 'repository_id') = ANY($3::text[])
-      AND generation_id = $2
-    UNION
-    SELECT fact_id
-    FROM fact_records
-    WHERE domain_family = 'supply_chain'
-      AND scope_id = $1
-      AND generation_id = $2
-      AND is_tombstone = TRUE
-      AND fact_kind NOT LIKE 'reducer\_%'
-      AND fact_kind = 'security_alert.repository_alert'
-      AND (payload ->> 'repository_id') = ANY($3::text[])
-)
-SELECT
-    f.fact_id,
-    f.scope_id,
-    f.generation_id,
-    f.fact_kind,
-    f.stable_fact_key,
-    f.schema_version,
-    f.collector_kind,
-    f.fencing_token,
-    f.source_confidence,
-    f.source_system,
-    f.source_fact_key,
-    COALESCE(f.source_uri, ''),
-    COALESCE(f.source_record_id, ''),
-    f.observed_at,
-    f.is_tombstone,
-    f.payload
-FROM matched_ids AS m
-JOIN fact_records AS f
-  ON f.domain_family = 'supply_chain'
- AND f.fact_id = m.fact_id
-WHERE f.scope_id = $1
-  AND f.generation_id = $2
-ORDER BY f.observed_at ASC, f.fact_id ASC
-`
-
-// protectedStaticSecurityAlertPartitionFactsQuery carries the same derived
-// image scope exclusion the protected kind-filtered read applies
-// (protectedStaticScopeFactPredicate), so a supply-chain impact snapshot
-// store never serves derived image scope rows through the partition read.
-var protectedStaticSecurityAlertPartitionFactsQuery = strings.Replace(
-	listSecurityAlertPartitionFactsQuery,
-	"WHERE f.scope_id = $1",
-	"WHERE f.scope_id NOT LIKE 'image://derived/%'\n  AND f.scope_id = $1",
-	1,
-)
-
-// ListSecurityAlertPartitionFacts loads the security_alert.repository_alert
-// facts of one scope generation whose payload repository_id is one of
-// repositoryIDs, live and tombstoned, in observed_at, fact_id order (#12962).
-// It is the indexed read behind a partitioned security_alert_reconciliation
-// pass that excludes unscoped alerts; its result equals the kind-filtered
-// generation read restricted to those repositories. Matching is exact on the
-// stored payload->>'repository_id' text the lookup index keys. repositoryIDs
-// are trimmed, deduplicated and sorted; an empty set returns no facts.
-func (s FactStore) ListSecurityAlertPartitionFacts(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-	repositoryIDs []string,
-) ([]facts.Envelope, error) {
-	if s.database == nil {
-		return nil, fmt.Errorf("fact store database is required")
-	}
-	repositoryIDs = cleanStringFilterValues(repositoryIDs)
-	if len(repositoryIDs) == 0 {
-		return nil, nil
-	}
-	query := listSecurityAlertPartitionFactsQuery
-	if s.impactStaticSnapshot {
-		query = protectedStaticSecurityAlertPartitionFactsQuery
-	}
-	rows, err := s.database.QueryContext(ctx, query, scopeID, generationID, repositoryIDs)
-	if err != nil {
-		return nil, fmt.Errorf("list security alert partition facts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var loaded []facts.Envelope
-	for rows.Next() {
-		envelope, scanErr := backfill.ScanFactEnvelope(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("list security alert partition facts: %w", scanErr)
-		}
-		loaded = append(loaded, envelope)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list security alert partition facts: %w", err)
-	}
-	return loaded, nil
 }

@@ -83,8 +83,6 @@ type supplyChainImpactSupportsDrain = fanout.SupplyChainImpactSupportsDrain
 
 type supplyChainImpactSupportsDrainStats = fanout.SupplyChainImpactSupportsDrainStats
 
-type supplyChainImpactSupportsCallTracker = fanout.SupplyChainImpactSupportsCallTracker
-
 var newSupplyChainImpactSupportsCallTracker = fanout.NewSupplyChainImpactSupportsCallTracker
 
 var newSupplyChainImpactSupportsDrain = fanout.NewSupplyChainImpactSupportsDrain
@@ -93,11 +91,7 @@ var recordSupplyChainImpactSupportsDrain = fanout.RecordSupplyChainImpactSupport
 
 var errSupplyChainImpactSupportsCallBudgetTruncated = fanout.ErrSupplyChainImpactSupportsCallBudgetTruncated
 
-const supplyChainImpactSupportsSampleDrain = fanout.SupplyChainImpactSupportsSampleDrain
-
 const supplyChainImpactSupportsSampleCall = fanout.SupplyChainImpactSupportsSampleCall
-
-const supplyChainImpactSupportsPackageIndexPredicate = fanout.SupplyChainImpactSupportsPackageIndexPredicate
 
 const supplyChainImpactSupportsRepositoryIndexPredicate = fanout.SupplyChainImpactSupportsRepositoryIndexPredicate
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 )
 
 type staticSupplyChainQueryer struct {
@@ -27,7 +28,7 @@ func TestSupplyChainImpactScannersPreserveExactInt64(t *testing.T) {
 	raw := []byte(`{"provider_alert_number":9007199254740993,"confidence":1.0,"score":0.85}`)
 	observed := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 
-	t.Run("scanSizedSupplyChainImpactFact", func(t *testing.T) {
+	t.Run("pgshared.ScanSizedSupplyChainImpactFact", func(t *testing.T) {
 		t.Parallel()
 		rows := &fake.Rows{
 			Data: [][]any{{
@@ -39,9 +40,9 @@ func TestSupplyChainImpactScannersPreserveExactInt64(t *testing.T) {
 		if !rows.Next() {
 			t.Fatal("rows.Next() = false")
 		}
-		env, _, err := scanSizedSupplyChainImpactFact(rows)
+		env, _, err := pgshared.ScanSizedSupplyChainImpactFact(rows)
 		if err != nil {
-			t.Fatalf("scanSizedSupplyChainImpactFact() error = %v", err)
+			t.Fatalf("pgshared.ScanSizedSupplyChainImpactFact() error = %v", err)
 		}
 		if got, ok := env.Payload["provider_alert_number"].(int64); !ok || got != wantNum {
 			t.Fatalf("payload[provider_alert_number] = %T(%v), want int64(%d)", env.Payload["provider_alert_number"], env.Payload["provider_alert_number"], wantNum)

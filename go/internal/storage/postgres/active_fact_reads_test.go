@@ -14,7 +14,6 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -42,14 +41,6 @@ func TestFactStoreEnvAndActiveReadForwarders(t *testing.T) {
 	env := store.env()
 	if env.DB != q || env.Instruments != inst || env.Logger != logger || env.LSN != lsn || !env.StaticSnapshot {
 		t.Fatalf("FactStore.env() = %+v, want all fields forwarded", env)
-	}
-
-	converted := toRootSupplyChainImpactResolvedIDs([]activefacts.SupplyChainImpactResolvedID{
-		{ID: "f-1", DomainFamily: "code"},
-		{ID: "f-2", DomainFamily: "supply_chain"},
-	})
-	if len(converted) != 2 || converted[0].id != "f-1" || converted[0].domainFamily != "code" || converted[1].id != "f-2" {
-		t.Fatalf("toRootSupplyChainImpactResolvedIDs() = %+v", converted)
 	}
 
 	// Nil-DB fail-closed checks on root forwarders.

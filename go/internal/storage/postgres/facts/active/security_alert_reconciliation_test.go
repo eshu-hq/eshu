@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package postgres
+package active
 
 import (
 	"context"
@@ -12,9 +12,10 @@ import (
 	"testing"
 	"time"
 
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
 
 // errReadinessQueryer fails every query: the readiness probe and the page
@@ -43,7 +44,7 @@ func securityAlertPartitionFactRow(factID string, tombstone bool, payload string
 func TestListSecurityAlertPartitionFactsRejectsMissingDatabase(t *testing.T) {
 	t.Parallel()
 
-	_, err := FactStore{}.ListSecurityAlertPartitionFacts(context.Background(), "scope-12962", "gen-12962", []string{"repo-a"})
+	_, err := ListSecurityAlertPartitionFacts(context.Background(), Env{}, "scope-12962", "gen-12962", []string{"repo-a"})
 	if err == nil || !strings.Contains(err.Error(), "fact store database is required") {
 		t.Fatalf("ListSecurityAlertPartitionFacts() error = %v, want database required", err)
 	}
@@ -54,13 +55,13 @@ func TestListSecurityAlertPartitionFactsRejectsMissingDatabase(t *testing.T) {
 func TestListSecurityAlertPartitionFactsEmptyRepositoriesSkipsQuery(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{}
-	loaded, err := NewFactStore(db).ListSecurityAlertPartitionFacts(context.Background(), "scope-12962", "gen-12962", []string{"", "  "})
+	db := &fake.ExecQueryer{}
+	loaded, err := ListSecurityAlertPartitionFacts(context.Background(), Env{DB: db}, "scope-12962", "gen-12962", []string{"", "  "})
 	if err != nil || loaded != nil {
 		t.Fatalf("ListSecurityAlertPartitionFacts() = %v, %v, want nil, nil", loaded, err)
 	}
-	if len(db.queries) != 0 {
-		t.Fatalf("query count = %d, want 0", len(db.queries))
+	if len(db.Queries) != 0 {
+		t.Fatalf("query count = %d, want 0", len(db.Queries))
 	}
 }
 
@@ -71,25 +72,25 @@ func TestListSecurityAlertPartitionFactsEmptyRepositoriesSkipsQuery(t *testing.T
 func TestListSecurityAlertPartitionFactsBindsCleanArgsAndScans(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{
+	db := &fake.ExecQueryer{QueryResponses: []fake.Rows{{Data: [][]any{
 		securityAlertPartitionFactRow("alert-1", false, `{"repository_id":"repo-a"}`),
 		securityAlertPartitionFactRow("alert-2", true, `{"repository_id":"repo-b"}`),
 	}}}}
-	loaded, err := NewFactStore(db).ListSecurityAlertPartitionFacts(
-		context.Background(), "scope-12962", "gen-12962", []string{"repo-b", " repo-a ", "repo-b", ""},
+	loaded, err := ListSecurityAlertPartitionFacts(
+		context.Background(), Env{DB: db}, "scope-12962", "gen-12962", []string{"repo-b", " repo-a ", "repo-b", ""},
 	)
 	if err != nil {
 		t.Fatalf("ListSecurityAlertPartitionFacts() error = %v", err)
 	}
-	if len(db.queries) != 1 {
-		t.Fatalf("query count = %d, want 1", len(db.queries))
+	if len(db.Queries) != 1 {
+		t.Fatalf("query count = %d, want 1", len(db.Queries))
 	}
-	call := db.queries[0]
-	if call.query != listSecurityAlertPartitionFactsQuery {
-		t.Fatalf("query = %q, want listSecurityAlertPartitionFactsQuery", call.query)
+	call := db.Queries[0]
+	if call.Query != ListSecurityAlertPartitionFactsQuery {
+		t.Fatalf("query = %q, want ListSecurityAlertPartitionFactsQuery", call.Query)
 	}
-	if want := []any{"scope-12962", "gen-12962", []string{"repo-a", "repo-b"}}; !reflect.DeepEqual(call.args, want) {
-		t.Fatalf("args = %#v, want %#v", call.args, want)
+	if want := []any{"scope-12962", "gen-12962", []string{"repo-a", "repo-b"}}; !reflect.DeepEqual(call.Args, want) {
+		t.Fatalf("args = %#v, want %#v", call.Args, want)
 	}
 	if len(loaded) != 2 || loaded[0].FactID != "alert-1" || loaded[1].FactID != "alert-2" {
 		t.Fatalf("loaded = %+v, want alert-1 then alert-2", loaded)
@@ -107,7 +108,7 @@ func TestListSecurityAlertPartitionFactsBindsCleanArgsAndScans(t *testing.T) {
 func TestListSecurityAlertPartitionFactsQueryShape(t *testing.T) {
 	t.Parallel()
 
-	query := listSecurityAlertPartitionFactsQuery
+	query := ListSecurityAlertPartitionFactsQuery
 	liveArm, tombstoneArm, ok := strings.Cut(query, "UNION")
 	if !ok {
 		t.Fatalf("query = %q, want a UNION of live and tombstone arms", query)
@@ -149,13 +150,12 @@ func TestListSecurityAlertPartitionFactsQueryShape(t *testing.T) {
 func TestListSecurityAlertPartitionFactsProtectedSnapshotExcludesDerivedScopes(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}}}
-	store := FactStore{database: db, impactStaticSnapshot: true}
-	if _, err := store.ListSecurityAlertPartitionFacts(context.Background(), "scope-12962", "gen-12962", []string{"repo-a"}); err != nil {
+	db := &fake.ExecQueryer{QueryResponses: []fake.Rows{{}}}
+	if _, err := ListSecurityAlertPartitionFacts(context.Background(), Env{DB: db, StaticSnapshot: true}, "scope-12962", "gen-12962", []string{"repo-a"}); err != nil {
 		t.Fatalf("ListSecurityAlertPartitionFacts() error = %v", err)
 	}
-	if len(db.queries) != 1 || !strings.Contains(db.queries[0].query, "WHERE f.scope_id NOT LIKE 'image://derived/%'\n  AND f.scope_id = $1") {
-		t.Fatalf("queries = %+v, want the derived image scope exclusion", db.queries)
+	if len(db.Queries) != 1 || !strings.Contains(db.Queries[0].Query, "WHERE f.scope_id NOT LIKE 'image://derived/%'\n  AND f.scope_id = $1") {
+		t.Fatalf("queries = %+v, want the derived image scope exclusion", db.Queries)
 	}
 }
 
@@ -168,8 +168,8 @@ func TestListSecurityAlertPartitionFactsWrapsQueryErrors(t *testing.T) {
 	t.Run("query_error", func(t *testing.T) {
 		t.Parallel()
 		cause := errors.New("connection reset")
-		_, err := NewFactStore(errReadinessQueryer{err: cause}).ListSecurityAlertPartitionFacts(
-			context.Background(), "scope-12962", "gen-12962", []string{"repo-a"},
+		_, err := ListSecurityAlertPartitionFacts(
+			context.Background(), Env{DB: errReadinessQueryer{err: cause}}, "scope-12962", "gen-12962", []string{"repo-a"},
 		)
 		if !errors.Is(err, cause) || !strings.HasPrefix(err.Error(), "list security alert partition facts: ") {
 			t.Fatalf("ListSecurityAlertPartitionFacts() error = %v, want wrapped cause", err)
@@ -180,8 +180,8 @@ func TestListSecurityAlertPartitionFactsWrapsQueryErrors(t *testing.T) {
 		t.Parallel()
 		scanCause := errors.New("corrupt payload column")
 		rows := &oneShotScanErrRows{scanErr: scanCause}
-		_, err := NewFactStore(oneShotRowsQueryer{rows: rows}).ListSecurityAlertPartitionFacts(
-			context.Background(), "scope-12962", "gen-12962", []string{"repo-a"},
+		_, err := ListSecurityAlertPartitionFacts(
+			context.Background(), Env{DB: oneShotRowsQueryer{rows: rows}}, "scope-12962", "gen-12962", []string{"repo-a"},
 		)
 		if !errors.Is(err, scanCause) || !strings.HasPrefix(err.Error(), "list security alert partition facts: ") {
 			t.Fatalf("ListSecurityAlertPartitionFacts() scan error = %v, want wrapped %v", err, scanCause)
@@ -191,9 +191,9 @@ func TestListSecurityAlertPartitionFactsWrapsQueryErrors(t *testing.T) {
 	t.Run("rows_err", func(t *testing.T) {
 		t.Parallel()
 		rowCause := errors.New("stream truncated")
-		db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rowErr: rowCause}}}
-		_, err := NewFactStore(db).ListSecurityAlertPartitionFacts(
-			context.Background(), "scope-12962", "gen-12962", []string{"repo-a"},
+		db := &fake.ExecQueryer{QueryResponses: []fake.Rows{{IterErr: rowCause}}}
+		_, err := ListSecurityAlertPartitionFacts(
+			context.Background(), Env{DB: db}, "scope-12962", "gen-12962", []string{"repo-a"},
 		)
 		if !errors.Is(err, rowCause) || !strings.HasPrefix(err.Error(), "list security alert partition facts: ") {
 			t.Fatalf("ListSecurityAlertPartitionFacts() rows error = %v, want wrapped %v", err, rowCause)
@@ -241,7 +241,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 
 	cases := []struct {
 		name      string
-		filter    securityalert.SecurityAlertReconciliationFactFilter
+		filter    alertmatch.SecurityAlertReconciliationFactFilter
 		wantRepos []string
 		wantPkgs  []string
 		wantCVEs  []string
@@ -249,7 +249,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 	}{
 		{
 			name: "keyed_scoped_binds_repositories_only",
-			filter: securityalert.SecurityAlertReconciliationFactFilter{
+			filter: alertmatch.SecurityAlertReconciliationFactFilter{
 				RepositoryIDs: []string{"acme/app", "repository:r_01"},
 				PackageIDs:    []string{"pkg:npm/shared"},
 				CVEIDs:        []string{"CVE-2026-0001"},
@@ -259,7 +259,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 		},
 		{
 			name: "unscoped_package_only_keeps_all_key_arms",
-			filter: securityalert.SecurityAlertReconciliationFactFilter{
+			filter: alertmatch.SecurityAlertReconciliationFactFilter{
 				PackageIDs: []string{"pkg:npm/shared"},
 				CVEIDs:     []string{"CVE-2026-0001"},
 				GHSAIDs:    []string{"GHSA-1111-2222-3333"},
@@ -270,7 +270,7 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 		},
 		{
 			name: "repository_only_binds_repositories",
-			filter: securityalert.SecurityAlertReconciliationFactFilter{
+			filter: alertmatch.SecurityAlertReconciliationFactFilter{
 				RepositoryIDs: []string{"acme/app"},
 			},
 			wantRepos: []string{"acme/app"},
@@ -280,37 +280,37 @@ func TestListActiveSecurityAlertReconciliationFactsScopesFactStreamToAlertRepos(
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			database := &fakeExecQueryer{queryResponses: []queueFakeRows{
-				{rows: [][]any{
+			database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
+				{Data: [][]any{
 					reconciliationFactRow("fact-alert", "security_alert.repository_alert", `{"repository_id":"acme/app"}`),
 					reconciliationFactRow("fact-cons", "reducer_package_consumption_correlation", `{"repository_id":"repository:r_01","package_id":"pkg:npm/shared"}`),
 				}},
-				{rows: nil}, // supports drain empty
+				{}, // supports drain empty
 			}}
-			got, err := NewFactStore(database).ListActiveSecurityAlertReconciliationFacts(context.Background(), tc.filter)
+			got, err := ListActiveSecurityAlertReconciliationFacts(context.Background(), Env{DB: database}, tc.filter)
 			if err != nil {
 				t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v", err)
 			}
 			if len(got) != 2 || got[0].FactID != "fact-alert" || got[1].FactID != "fact-cons" {
 				t.Fatalf("loaded = %+v, want [fact-alert fact-cons]", got)
 			}
-			var factCall *fakeQueryCall
-			for i := range database.queries {
-				if database.queries[i].query == listActiveSecurityAlertReconciliationFactsKeyedQuery {
-					factCall = &database.queries[i]
+			var factCall *fake.QueryCall
+			for i := range database.Queries {
+				if database.Queries[i].Query == ListActiveSecurityAlertReconciliationFactsKeyedQuery {
+					factCall = &database.Queries[i]
 					break
 				}
 			}
 			if factCall == nil {
-				t.Fatalf("expected keyed Stream A query not found in %d queries", len(database.queries))
+				t.Fatalf("expected keyed Stream A query not found in %d queries", len(database.Queries))
 			}
-			if len(factCall.args) != 6 {
-				t.Fatalf("Stream A args len = %d, want 6", len(factCall.args))
+			if len(factCall.Args) != 6 {
+				t.Fatalf("Stream A args len = %d, want 6", len(factCall.Args))
 			}
 			for idx, want := range [][]string{tc.wantRepos, tc.wantPkgs, tc.wantCVEs, tc.wantGHSAs} {
-				gotSlice, ok := factCall.args[idx].([]string)
+				gotSlice, ok := factCall.Args[idx].([]string)
 				if !ok || len(gotSlice) != len(want) || (len(want) > 0 && !reflect.DeepEqual(gotSlice, want)) {
-					t.Fatalf("Stream A $%d = %#v, want %#v", idx+1, factCall.args[idx], want)
+					t.Fatalf("Stream A $%d = %#v, want %#v", idx+1, factCall.Args[idx], want)
 				}
 			}
 		})

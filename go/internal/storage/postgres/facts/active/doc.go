@@ -21,9 +21,16 @@
 // non-advancing support cursors. Empty selector lists return nil without
 // issuing unbounded scans.
 //
+// Security-alert reconciliation reads (the keyed fact stream, the
+// repository-scoped supports drain over supply/fanout, and the indexed
+// partition read) and the supply-chain impact payload/identity paging
+// loaders live here too; root FactStore forwards to them through Env, whose
+// StaticSnapshot flag selects the protected partition statement and whose
+// LSN reader is suppressed while a static snapshot is pinned.
+//
 // The package is a storage leaf: it imports only Postgres leaf helpers
 // (db, array, backfill, code/producers, crossplane, facts/impact,
-// facts/overlay, filters, internal/pgshared), domain contracts, facts, and
-// telemetry, and never imports storage/postgres root or upward
-// reducer/projector/query packages.
+// facts/overlay, facts/payload, filters, internal/pgshared, supply/fanout),
+// domain contracts, facts, and telemetry, and never imports
+// storage/postgres root or upward reducer/projector/query packages.
 package active

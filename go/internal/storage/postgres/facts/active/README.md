@@ -19,8 +19,17 @@ This package owns:
 - Active package-ownership, in-tree manifest owner, and projected code-import
   file fact reads (`package_ownership.go`).
 - Supply-chain impact branch resolution and active-evidence orchestration
-  (`supply_chain_impact.go`), delegating root-owned payload/file/identity
-  paging hooks via `SupplyChainImpactHooks`.
+  (`supply_chain_impact.go`), with in-package payload paging and file
+  folding (`supply_chain_impact_payload_pages.go`), the canonical identity
+  stream (`supply_chain_impact_identity_stream.go`), typed file row
+  scanning (`supply_chain_impact_file_scan.go`), and per-branch load
+  telemetry (`supply_chain_impact_load_telemetry.go`).
+  `SupplyChainImpactHooks` now carries only the suppression-row bound.
+- Security-alert reconciliation reads: the keyed alert/consumption fact
+  stream plus the repository-scoped supports drain
+  (`security_alert_reconciliation.go`), the sidecar keyed reader and the
+  shared fact-kind surface (`security_alert_keyed.go`), and the indexed
+  per-partition alert read (`security_alert_partition.go`).
 - Cross-scope container-image CI, SLSA provenance, content-entity, identity
   stream, identity warnings, and OCI correlation reads
   (`container_image_ci.go`, `container_image_slsa.go`,
@@ -44,7 +53,7 @@ This package owns:
 
 It does not own `IdentityEpochCache`, `sharedFleetLoadGroup`, reopen-epoch
 writes on `IngestionStore`, shared delta-overlay primitives (`facts/overlay`),
-or supports-drain readers. Those remain in `storage/postgres` root or their
+or the Python reachability fold (`python_reachability_fold.go` at root, which still reads through the root payload-value queries). Those remain in `storage/postgres` root or their
 dedicated leaf packages.
 
 ## Dependencies
@@ -58,6 +67,8 @@ dedicated leaf packages.
 - `go/internal/storage/postgres/facts/impact` — supply-chain impact branch catalog and SQL constants
 - `go/internal/storage/postgres/facts/overlay` — repeatable-read delta-overlay snapshots, base derivation, legacy/incremental chain folding, refusal errors, and manifest read-plan telemetry
 - `go/internal/storage/postgres/filters` — fact-kind and symbol-key normalization
+- `go/internal/storage/postgres/facts/payload` — typed file-payload decoding for the file-fold scan
+- `go/internal/storage/postgres/supply/fanout` — supports drain, call-budget tracker, and drain telemetry for the reconciliation read
 - `go/internal/contract/...`, `go/internal/facts`, `go/internal/telemetry` — Layer 0/1 contracts, canonical fact envelopes, and metrics
 
 This package never imports `go/internal/storage/postgres` root or upward
@@ -71,7 +82,11 @@ packages (`reducer`, `projector`, `query`, `app`).
   `package_source_correlation`, `service_catalog_correlation`,
   `security_alert_reconciliation`, or `unknown`).
 - Supply-chain impact per-branch duration, row, payload-byte, and guard-row
-  signals flow through `SupplyChainImpactHooks.RecordLoad`.
+  signals are recorded in-package by `recordLoad`
+  (`supply_chain_impact_load_telemetry.go`).
+- Security-alert reconciliation supports-drain samples and read outcomes
+  record through `supply/fanout` under the
+  `security_alert_reconciliation` reader label.
 - Code-call symbol definition, Crossplane SATISFIED_BY, JVM reachability, and
   package manifest dependency delta-overlay outcomes record through
   `facts/overlay` counters, span events, and structured WARN logs; package

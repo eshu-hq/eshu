@@ -9,9 +9,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/contract/domain"
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
+	alertmatch "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity/alert"
 	pkgowner "github.com/eshu-hq/eshu/go/internal/contract/pkg/owner"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	activefacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/active"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
@@ -74,21 +74,6 @@ var (
 	listActiveStreamingFactRows          = activefacts.ListActiveStreamingFactRows
 )
 
-// supplyChainImpactResolvedID matches active.SupplyChainImpactResolvedID for
-// untouched root paging code in facts_active_supply_chain_impact_identity_paging.go.
-type supplyChainImpactResolvedID struct {
-	id           string
-	domainFamily string
-}
-
-func toRootSupplyChainImpactResolvedIDs(in []activefacts.SupplyChainImpactResolvedID) []supplyChainImpactResolvedID {
-	out := make([]supplyChainImpactResolvedID, len(in))
-	for i, item := range in {
-		out[i] = supplyChainImpactResolvedID{id: item.ID, domainFamily: item.DomainFamily}
-	}
-	return out
-}
-
 func (s FactStore) env() activefacts.Env {
 	return activefacts.Env{
 		DB:             s.database,
@@ -148,18 +133,6 @@ func (s FactStore) ListActiveSupplyChainImpactFactsWithStats(
 ) ([]facts.Envelope, contractsupply.SupplyChainImpactActiveEvidenceLoadStats, error) {
 	hooks := activefacts.SupplyChainImpactHooks{
 		MaxSuppressionRows: maxSupplyChainImpactActiveEvidenceRowsPerCall,
-		LoadPayloadPages: func(
-			attemptCtx context.Context,
-			queryer db.Queryer,
-			ids []activefacts.SupplyChainImpactResolvedID,
-			stats *contractsupply.SupplyChainImpactActiveEvidenceLoadStats,
-			retainedLimit int64,
-		) ([]facts.Envelope, error) {
-			return s.loadSupplyChainImpactPayloadPages(attemptCtx, queryer, toRootSupplyChainImpactResolvedIDs(ids), stats, retainedLimit)
-		},
-		FoldFilePages:      s.foldSupplyChainImpactFilePages,
-		LoadIdentityStream: s.loadSupplyChainImpactIdentityStream,
-		RecordLoad:         s.recordSupplyChainImpactLoad,
 	}
 	return activefacts.ListActiveSupplyChainImpactFactsWithStats(ctx, s.env(), filter, hooks)
 }
@@ -286,4 +259,25 @@ func (s *FactStore) ListActiveKubernetesCorrelationOCISourceFacts(
 	ctx context.Context,
 ) ([]facts.Envelope, reducercontract.KubernetesCorrelationReopenEpoch, error) {
 	return activefacts.ListActiveKubernetesCorrelationOCISourceFacts(ctx, s.env(), s.supportsIdentityReadSnapshot())
+}
+
+// ListActiveSecurityAlertReconciliationFacts loads active owned dependency and
+// reducer impact evidence used to compare provider-reported repository alerts.
+func (s FactStore) ListActiveSecurityAlertReconciliationFacts(
+	ctx context.Context,
+	filter alertmatch.SecurityAlertReconciliationFactFilter,
+) ([]facts.Envelope, error) {
+	return activefacts.ListActiveSecurityAlertReconciliationFacts(ctx, s.env(), filter)
+}
+
+// ListSecurityAlertPartitionFacts loads the security_alert.repository_alert
+// facts of one scope generation whose payload repository_id is one of
+// repositoryIDs, live and tombstoned, in observed_at, fact_id order (#12962).
+func (s FactStore) ListSecurityAlertPartitionFacts(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	repositoryIDs []string,
+) ([]facts.Envelope, error) {
+	return activefacts.ListSecurityAlertPartitionFacts(ctx, s.env(), scopeID, generationID, repositoryIDs)
 }
