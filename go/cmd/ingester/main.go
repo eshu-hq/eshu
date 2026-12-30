@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -242,6 +243,7 @@ func newIngesterTelemetry(parent context.Context) (*ingesterTelemetry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("telemetry bootstrap: %w", err)
 	}
+	logger := newCanonicalLogger(bootstrap, nil)
 	providers, err := telemetry.NewProviders(parent, bootstrap)
 	if err != nil {
 		return nil, fmt.Errorf("telemetry providers: %w", err)
@@ -256,7 +258,7 @@ func newIngesterTelemetry(parent context.Context) (*ingesterTelemetry, error) {
 	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	return &ingesterTelemetry{
 		providers:   providers,
-		logger:      telemetry.NewLogger(bootstrap, "collector", "ingester"),
+		logger:      logger,
 		tracer:      providers.TracerProvider.Tracer(telemetry.DefaultSignalName),
 		meter:       meter,
 		instruments: instruments,
@@ -374,4 +376,15 @@ func startIngesterBackgroundLoops(
 		)
 	}
 	return loops
+}
+
+// newCanonicalLogger builds the canonical JSON logger and binds it as
+// slog.Default, so package-level slog calls and helpers that fall back
+// to slog.Default emit canonical records instead of Go's plain-text
+// handler output (#13579). A nil writer uses the canonical destination;
+// tests pass a capture buffer.
+func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
+	logger := telemetry.NewLoggerWithWriter(bootstrap, "collector", "ingester", writer)
+	slog.SetDefault(logger)
+	return logger
 }

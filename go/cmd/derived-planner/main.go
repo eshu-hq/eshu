@@ -100,13 +100,14 @@ func parsePlannerFlags(args []string) (plannerFlags, error) {
 }
 
 func run(parent context.Context, args []string) error {
-	flags, err := parsePlannerFlags(args)
-	if err != nil {
-		return err
-	}
 	bootstrap, err := telemetry.NewBootstrap("derived-planner")
 	if err != nil {
 		return fmt.Errorf("telemetry bootstrap: %w", err)
+	}
+	logger := newCanonicalLogger(bootstrap, nil)
+	flags, err := parsePlannerFlags(args)
+	if err != nil {
+		return err
 	}
 	providers, err := telemetry.NewProviders(parent, bootstrap)
 	if err != nil {
@@ -116,7 +117,6 @@ func run(parent context.Context, args []string) error {
 		_ = providers.Shutdown(context.Background())
 	}()
 
-	logger := telemetry.NewLogger(bootstrap, "derived-planner", "derived-planner")
 	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
@@ -262,4 +262,15 @@ func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.Clai
 		instruments.WorkflowClaimPlaneRequests.Add(ctx, 1, attrs)
 		instruments.WorkflowClaimPlaneRequestDuration.Record(ctx, elapsed.Seconds(), attrs)
 	}
+}
+
+// newCanonicalLogger builds the canonical JSON logger and binds it as
+// slog.Default, so package-level slog calls and helpers that fall back
+// to slog.Default emit canonical records instead of Go's plain-text
+// handler output (#13579). A nil writer uses the canonical destination;
+// tests pass a capture buffer.
+func newCanonicalLogger(bootstrap telemetry.Bootstrap, writer io.Writer) *slog.Logger {
+	logger := telemetry.NewLoggerWithWriter(bootstrap, "derived-planner", "derived-planner", writer)
+	slog.SetDefault(logger)
+	return logger
 }

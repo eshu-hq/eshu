@@ -50,6 +50,7 @@ func Run(parent context.Context) error {
 	if err != nil {
 		return fmt.Errorf("telemetry bootstrap: %w", err)
 	}
+	logger := newCanonicalLogger(bootstrap, nil)
 	providers, err := telemetry.NewProviders(parent, bootstrap)
 	if err != nil {
 		return fmt.Errorf("telemetry providers: %w", err)
@@ -58,7 +59,6 @@ func Run(parent context.Context) error {
 		_ = providers.Shutdown(context.Background())
 	}()
 
-	logger := telemetry.NewLogger(bootstrap, "reducer", "reducer")
 	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
