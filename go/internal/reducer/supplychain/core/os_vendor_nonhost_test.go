@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // nonHostFact is an OS affected_package fact whose source is not the installed
@@ -16,7 +17,7 @@ import (
 // vendor fact (#9945). It carries fixes and optionally one ECOSYSTEM range.
 func nonHostFact(source string, fixes []string, ranges ...[2]string) facts.Envelope {
 	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "EXT-9945-1", "source": source,
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "EXT-9945-1", "source": source,
 		"package_id": "pkg:deb/debian/curl", "ecosystem": "deb", "package_name": "curl",
 	}
 	if len(fixes) > 0 {
@@ -56,8 +57,8 @@ func TestNonHostSourceFixIsNeverKnownFixedBesideAVerifiedFact(t *testing.T) {
 		} {
 			t.Run("source="+source+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
-				host := s.row(s.hostRelease).envelope()
+				cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
+				host := s.row(s.hostRelease).Envelope()
 				for _, order := range [][]facts.Envelope{{cve, own, other, host}, {host, other, own, cve}} {
 					findings := BuildSupplyChainImpactFindings(slices.Clone(order))
 					if len(findings) != 1 {

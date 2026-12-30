@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 // brace-expansion at version. Each row has its own fact id, as each
 // installed copy is its own content entity.
 func multiVersionLockfileRow(repositoryID, factID, version, scope string) facts.Envelope {
-	row := packageManifestDependencyFactWithMetadata(
+	row := testutil.PackageManifestDependencyFactWithMetadata(
 		repositoryID,
 		"api",
 		"package-lock.json",
@@ -47,8 +48,8 @@ func multiVersionLockfileRow(repositoryID, factID, version, scope string) facts.
 
 func multiVersionAdvisory() []facts.Envelope {
 	return []facts.Envelope{
-		vulnerabilityCVEFact("cve-11113", multiVersionCVEID, 7.5),
-		vulnerabilityAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-11113", multiVersionCVEID, 7.5),
+		testutil.VulnerabilityAffectedPackageRangeFact(
 			"affected-11113",
 			multiVersionCVEID,
 			multiVersionPackageID,
@@ -125,7 +126,7 @@ func TestManifestFindingsClassifyEachInstalledVersion11113(t *testing.T) {
 // multiVersionManifestRow builds one package.json row whose text is a range,
 // so it proves no installed version.
 func multiVersionManifestRow(factID, requested string) facts.Envelope {
-	row := packageManifestDependencyFactWithMetadata(
+	row := testutil.PackageManifestDependencyFactWithMetadata(
 		multiVersionRepoID,
 		"api",
 		"package.json",

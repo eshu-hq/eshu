@@ -11,14 +11,13 @@ import (
 	"testing"
 	"time"
 
-	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // This file pins the stale-copy repair signal (#10765). A finding's copy in
@@ -129,9 +128,9 @@ func TestHandlerCountsStaleCopyRepairsByTransition(t *testing.T) {
 	handler := SupplyChainImpactHandler{
 		FencingTokenIssuer: newTestImpactFencingTokenIssuer(),
 		FactLoader: &stubSupplyChainImpactFactLoader{scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-live", "CVE-2026-3003", 8.0),
-			vulnerabilityAffectedPackageFact("affected-live", "CVE-2026-3003", "pkg:npm/live", "npm", "live", "1.0.0", "1.0.1"),
-			packageConsumptionFactWithRange("consume-live", "pkg:npm/live", testImpactRepositoryID, "1.0.0"),
+			testutil.VulnerabilityCVEFact("cve-live", "CVE-2026-3003", 8.0),
+			testutil.VulnerabilityAffectedPackageFact("affected-live", "CVE-2026-3003", "pkg:npm/live", "npm", "live", "1.0.0", "1.0.1"),
+			testutil.PackageConsumptionFactWithRange("consume-live", "pkg:npm/live", testutil.RepositoryID, "1.0.0"),
 		}},
 		Writer:      writer,
 		Instruments: inst,

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // kevAliasGroupEnvelopes seeds one alias-grouped pair: a GHSA record and a
@@ -17,10 +18,10 @@ import (
 // direct-CVE equality.
 func kevAliasGroupEnvelopes(ghsa, cve string) []facts.Envelope {
 	return []facts.Envelope{
-		aliasCVEFact("ghsa-cve", ghsa, "osv", ghsa, ghsa),
-		aliasAffectedPackageFact("ghsa-pkg", ghsa, "osv", ghsa),
-		aliasCVEFact("nvd-cve", cve, "nvd", cve, cve, ghsa),
-		aliasAffectedPackageFact("nvd-pkg", cve, "nvd", cve),
+		testutil.AliasCVEFact("ghsa-cve", ghsa, "osv", ghsa, ghsa),
+		testutil.AliasAffectedPackageFact("ghsa-pkg", ghsa, "osv", ghsa),
+		testutil.AliasCVEFact("nvd-cve", cve, "nvd", cve, cve, ghsa),
+		testutil.AliasAffectedPackageFact("nvd-pkg", cve, "nvd", cve),
 		aliasGroupConsumption("cons-kev-alias"),
 	}
 }
@@ -34,7 +35,7 @@ func TestAliasGroupingPropagatesKEVFromAliasMember(t *testing.T) {
 	t.Parallel()
 
 	envelopes := append(kevAliasGroupEnvelopes("GHSA-2026-0001", "CVE-2026-0001"),
-		vulnerabilityKEVFact("kev-1", "GHSA-2026-0001"))
+		testutil.VulnerabilityKEVFact("kev-1", "GHSA-2026-0001"))
 
 	byCVE := aliasGroupFindingsByCVE(t, envelopes)
 	if len(byCVE) != 1 {

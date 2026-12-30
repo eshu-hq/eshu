@@ -8,24 +8,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
-
-// mavenConsumptionFact builds a reducer_package_consumption_correlation
-// fixture for one Maven coordinate observed by a repository manifest.
-func mavenConsumptionFact(factID, packageID, repositoryID, observedVersion string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: correlation.PackageConsumptionFactKind,
-		Payload: map[string]any{
-			"package_id":       packageID,
-			"repository_id":    repositoryID,
-			"observed_version": observedVersion,
-		},
-	}
-}
 
 // ssmHostApplicationFact builds an aws_ssm_host_application fixture for one
 // allowlisted AWS:Application inventory row.
@@ -52,14 +38,14 @@ func TestCPEMatchesMavenConsumptionExact(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-tomcat", "CVE-2026-9001", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-tomcat", "CVE-2026-9001", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-tomcat", "CVE-2026-9001",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-tomcat-1", true,
 			"9.0.0", "", "9.0.80", "",
 		),
-		mavenConsumptionFact("consume-tomcat", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
+		testutil.MavenConsumptionFact("consume-tomcat", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
 	})
 
 	if got, want := len(findings), 1; got != want {
@@ -103,14 +89,14 @@ func TestCPEMatchesMavenConsumptionMapped(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-seam", "CVE-2026-9002", 9.1),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-seam", "CVE-2026-9002", 9.1),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-seam", "CVE-2026-9002",
 			"cpe:2.3:a:jboss:seam:*:*:*:*:*:*:*:*",
 			"match-seam-1", true,
 			"2.0.0", "", "2.3.1", "",
 		),
-		mavenConsumptionFact("consume-seam", "pkg:maven/org.jboss.seam/jboss-seam@2.3.1", "repo-seam", "2.3.1"),
+		testutil.MavenConsumptionFact("consume-seam", "pkg:maven/org.jboss.seam/jboss-seam@2.3.1", "repo-seam", "2.3.1"),
 	})
 
 	if got, want := len(findings), 1; got != want {
@@ -129,15 +115,15 @@ func TestCPEDoesNotMatchUnrelatedVendorCollision(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-collide", "CVE-2026-9003", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-collide", "CVE-2026-9003", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-collide", "CVE-2026-9003",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-collide-1", true,
 			"9.0.0", "", "9.0.80", "",
 		),
 		// Same artifact name, unrelated vendor: must not match.
-		mavenConsumptionFact("consume-collide", "pkg:maven/org.example/tomcat@9.0.80", "repo-other", "9.0.80"),
+		testutil.MavenConsumptionFact("consume-collide", "pkg:maven/org.example/tomcat@9.0.80", "repo-other", "9.0.80"),
 	})
 
 	if got := len(findings); got != 0 {
@@ -149,15 +135,15 @@ func TestCPEDoesNotMatchUnrelatedProductCollision(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-collide2", "CVE-2026-9004", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-collide2", "CVE-2026-9004", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-collide2", "CVE-2026-9004",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-collide2-1", true,
 			"9.0.0", "", "9.0.80", "",
 		),
 		// Same vendor group, unrelated artifact: must not match.
-		mavenConsumptionFact("consume-collide2", "pkg:maven/org.apache.tomcat/tomcat-native@9.0.80", "repo-other", "9.0.80"),
+		testutil.MavenConsumptionFact("consume-collide2", "pkg:maven/org.apache.tomcat/tomcat-native@9.0.80", "repo-other", "9.0.80"),
 	})
 
 	if got := len(findings); got != 0 {
@@ -169,14 +155,14 @@ func TestCPEDoesNotMatchConsumptionOutsideVersionBounds(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-bounds", "CVE-2026-9005", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-bounds", "CVE-2026-9005", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-bounds", "CVE-2026-9005",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-bounds-1", true,
 			"9.0.0", "", "9.0.80", "",
 		),
-		mavenConsumptionFact("consume-bounds", "pkg:maven/org.apache.tomcat/tomcat@9.0.81", "repo-legacy", "9.0.81"),
+		testutil.MavenConsumptionFact("consume-bounds", "pkg:maven/org.apache.tomcat/tomcat@9.0.81", "repo-legacy", "9.0.81"),
 	})
 
 	if got := len(findings); got != 0 {
@@ -188,14 +174,14 @@ func TestCPEWildcardWithoutBoundsDoesNotMatchConsumption(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-amb", "CVE-2026-9006", 8.6),
+		testutil.VulnerabilityCVEFact("cve-amb", "CVE-2026-9006", 8.6),
 		// Unbounded wildcard: fail closed, even with an identity match.
-		vulnerabilityAffectedProductFact(
+		testutil.VulnerabilityAffectedProductFact(
 			"prod-amb", "CVE-2026-9006",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-amb-1", true,
 		),
-		mavenConsumptionFact("consume-amb", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
+		testutil.MavenConsumptionFact("consume-amb", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
 	})
 
 	if got := len(findings); got != 0 {
@@ -207,8 +193,8 @@ func TestCPEMatchesSSMHostApplication(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-ssm", "CVE-2026-9007", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-ssm", "CVE-2026-9007", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-ssm", "CVE-2026-9007",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-ssm-1", true,
@@ -279,14 +265,14 @@ func TestCPEMavenDependencyWithoutGHSAProducesRankedFinding(t *testing.T) {
 	// producing the finding (tomcat 8.5 EOL status is pinned separately in
 	// the eol package's TestResolveFrameworkTomcatEOL).
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-legacy", "CVE-2026-9010", 9.8),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-legacy", "CVE-2026-9010", 9.8),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-legacy", "CVE-2026-9010",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-legacy-1", true,
 			"8.5.0", "", "8.5.100", "",
 		),
-		mavenConsumptionFact("consume-legacy", "pkg:maven/org.apache.tomcat/tomcat@8.5.99", "repo-legacy", "8.5.99"),
+		testutil.MavenConsumptionFact("consume-legacy", "pkg:maven/org.apache.tomcat/tomcat@8.5.99", "repo-legacy", "8.5.99"),
 	})
 
 	if got, want := len(findings), 1; got != want {
@@ -305,14 +291,14 @@ func TestSupplyChainImpactHandlerReportsCPEConsumptionMatches(t *testing.T) {
 	t.Parallel()
 
 	scopeFacts := []facts.Envelope{
-		vulnerabilityCVEFact("cve-1", "CVE-2026-0951", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0951", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-1", "CVE-2026-0951",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-1", true,
 			"9.0.0", "", "9.0.80", "",
 		),
-		mavenConsumptionFact("consume-1", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
+		testutil.MavenConsumptionFact("consume-1", "pkg:maven/org.apache.tomcat/tomcat@9.0.80", "repo-legacy", "9.0.80"),
 	}
 
 	result := handleSupplyChainImpactForSignal(t, scopeFacts)
@@ -331,8 +317,8 @@ func TestCPEDoesNotMatchSSMHostApplicationOutsideBounds(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-ssm2", "CVE-2026-9008", 8.6),
-		vulnerabilityAffectedProductWithRangeFact(
+		testutil.VulnerabilityCVEFact("cve-ssm2", "CVE-2026-9008", 8.6),
+		testutil.VulnerabilityAffectedProductWithRangeFact(
 			"prod-ssm2", "CVE-2026-9008",
 			"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
 			"match-ssm2-1", true,

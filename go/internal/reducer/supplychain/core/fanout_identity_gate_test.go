@@ -10,13 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // runIdentityGatePass runs one genuine pass of the advisory-only fan-out
@@ -158,7 +157,7 @@ func mutatedPayload(t *testing.T, base reducerderivedv1.SupplyChainImpactFinding
 func TestIdentityDigestClassifiesEveryPayloadField(t *testing.T) {
 	t.Parallel()
 
-	base := filledImpactPayload(t)
+	base := testutil.FilledImpactPayload(t)
 	baseFull, baseIdentity := writer.ContentDigestOf(base), writer.IdentityDigestOf(base)
 	enrichment := map[string]bool{}
 	for _, key := range writer.EnrichmentPayloadKeys {
@@ -208,7 +207,7 @@ func TestIdentityDigestClassifiesEveryPayloadField(t *testing.T) {
 func TestIdentityDigestClassifiesProvenanceEntries(t *testing.T) {
 	t.Parallel()
 
-	base := filledImpactPayload(t)
+	base := testutil.FilledImpactPayload(t)
 	baseFull, baseIdentity := writer.ContentDigestOf(base), writer.IdentityDigestOf(base)
 	with := func(key string) reducerderivedv1.SupplyChainImpactFinding {
 		out := base
@@ -253,8 +252,8 @@ func TestContentDigestValueIsPinnedForAFixedFinding(t *testing.T) {
 		GenerationID: "generation-impact-batch", SourceSystem: "vulnerability_intelligence", Cause: "vulnerability evidence observed",
 	}
 	finding := SupplyChainImpactFinding{
-		CVEID: "CVE-2026-1001", PackageID: testImpactPackageID, PURL: testImpactPURL, ObservedVersion: "1.2.3",
-		Status: SupplyChainImpactAffectedExact, RepositoryID: testImpactRepositoryID, CanonicalWrites: 1,
+		CVEID: "CVE-2026-1001", PackageID: testutil.PackageID, PURL: testutil.ImpactPURL, ObservedVersion: "1.2.3",
+		Status: SupplyChainImpactAffectedExact, RepositoryID: testutil.RepositoryID, CanonicalWrites: 1,
 	}
 	const preD7 = "a80d29db2de24987749c5171ea49f5292b9dc4de7d831bbc4344e481baf96575"
 	if got := writer.SupplyChainImpactContentDigest(write, finding); got != preD7 {

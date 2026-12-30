@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -47,14 +48,14 @@ const rescore9878CVE = "CVE-2026-9001"
 // 3.0 stays below it so EPSS movement is visible in the score).
 func rescore9878BaseEnvelopes(cvss float64, epssProb, epssPct, scoreDate string, withKEV bool) []facts.Envelope {
 	envelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-9878", rescore9878CVE, cvss),
-		vulnerabilityAffectedPackageFact("affected-9878", rescore9878CVE, testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-		packageConsumptionFactWithRange("consume-9878", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
-		vulnerabilityEPSSFact("epss-9878", rescore9878CVE, epssProb, epssPct),
+		testutil.VulnerabilityCVEFact("cve-9878", rescore9878CVE, cvss),
+		testutil.VulnerabilityAffectedPackageFact("affected-9878", rescore9878CVE, testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+		testutil.PackageConsumptionFactWithRange("consume-9878", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
+		testutil.VulnerabilityEPSSFact("epss-9878", rescore9878CVE, epssProb, epssPct),
 	}
 	envelopes[3].Payload["score_date"] = scoreDate
 	if withKEV {
-		envelopes = append(envelopes, vulnerabilityKEVFact("kev-9878", rescore9878CVE))
+		envelopes = append(envelopes, testutil.VulnerabilityKEVFact("kev-9878", rescore9878CVE))
 	}
 	return envelopes
 }
@@ -203,7 +204,7 @@ func TestKEVEPSSRescoreWinnersRow9878(t *testing.T) {
 	// score_date than the selected 2026-05-16 observation. Hypothesis (b):
 	// the older higher copy masks it and the finding keeps 0.71.
 	stale := rescore9878BaseEnvelopes(7.5, "0.71", "0.98", "2026-05-16", true)
-	lowered := vulnerabilityEPSSFact("epss-9878-lowered", rescore9878CVE, "0.05", "0.10")
+	lowered := testutil.VulnerabilityEPSSFact("epss-9878-lowered", rescore9878CVE, "0.05", "0.10")
 	lowered.Payload["score_date"] = "2026-05-15"
 	stale = append(stale, lowered)
 	phaseStale := mustRescore9878Finding(t, stale)
@@ -315,11 +316,11 @@ func BenchmarkKEVEPSSRescoreBuild9878(b *testing.B) {
 					cve := fmt.Sprintf("CVE-2026-91%02d", n)
 					pkg := fmt.Sprintf("pkg:npm/mod-%d", n)
 					envelopes = append(envelopes,
-						vulnerabilityCVEFact(fmt.Sprintf("cve-%d", n), cve, 7.5),
-						vulnerabilityAffectedPackageFact(fmt.Sprintf("affected-%d", n), cve, pkg, "npm", fmt.Sprintf("mod-%d", n), "1.2.3", "1.3.0"),
-						packageConsumptionFactWithRange(fmt.Sprintf("consume-%d", n), pkg, testImpactRepositoryID, "1.2.3"),
-						vulnerabilityEPSSFact(fmt.Sprintf("epss-%d", n), cve, "0.71", "0.98"),
-						vulnerabilityKEVFact(fmt.Sprintf("kev-%d", n), cve),
+						testutil.VulnerabilityCVEFact(fmt.Sprintf("cve-%d", n), cve, 7.5),
+						testutil.VulnerabilityAffectedPackageFact(fmt.Sprintf("affected-%d", n), cve, pkg, "npm", fmt.Sprintf("mod-%d", n), "1.2.3", "1.3.0"),
+						testutil.PackageConsumptionFactWithRange(fmt.Sprintf("consume-%d", n), pkg, testutil.RepositoryID, "1.2.3"),
+						testutil.VulnerabilityEPSSFact(fmt.Sprintf("epss-%d", n), cve, "0.71", "0.98"),
+						testutil.VulnerabilityKEVFact(fmt.Sprintf("kev-%d", n), cve),
 					)
 				}
 				if findings := BuildSupplyChainImpactFindings(envelopes); len(findings) != scale.count {

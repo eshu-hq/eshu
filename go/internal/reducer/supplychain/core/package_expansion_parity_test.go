@@ -12,10 +12,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // TestPackageExpansionBoundEnrichmentOnlyScopeRefreshesWinnersRow is #11097
@@ -38,16 +38,16 @@ func TestPackageExpansionBoundEnrichmentOnlyScopeRefreshesWinnersRow(t *testing.
 		cveUnrelated   = "CVE-2026-5002"
 	)
 
-	cveRec := withScopeID(vulnerabilityCVEFact("cve-5001", cveTarget, 7.5), advisoryScope)
-	affTarget := withScopeID(vulnerabilityAffectedPackageFact("aff-5001", cveTarget, pkgID, "npm", "express", "4.17.0", "4.19.2"), advisoryScope)
-	cveOther := withScopeID(vulnerabilityCVEFact("cve-5002", cveUnrelated, 6.5), unrelatedScope)
-	affOther := withScopeID(vulnerabilityAffectedPackageFact("aff-5002", cveUnrelated, pkgID, "npm", "express", "4.17.0", "4.19.2"), unrelatedScope)
-	cons := withScopeID(packageConsumptionFactWithRange("cons-express", pkgID, repoID, "4.17.0"), repoScope)
-	kev := withScopeID(vulnerabilityKEVFact("kev-5001", cveTarget), epssScope)
+	cveRec := withScopeID(testutil.VulnerabilityCVEFact("cve-5001", cveTarget, 7.5), advisoryScope)
+	affTarget := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-5001", cveTarget, pkgID, "npm", "express", "4.17.0", "4.19.2"), advisoryScope)
+	cveOther := withScopeID(testutil.VulnerabilityCVEFact("cve-5002", cveUnrelated, 6.5), unrelatedScope)
+	affOther := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-5002", cveUnrelated, pkgID, "npm", "express", "4.17.0", "4.19.2"), unrelatedScope)
+	cons := withScopeID(testutil.PackageConsumptionFactWithRange("cons-express", pkgID, repoID, "4.17.0"), repoScope)
+	kev := withScopeID(testutil.VulnerabilityKEVFact("kev-5001", cveTarget), epssScope)
 
 	runEPSSPass := func(score string) []SupplyChainImpactFinding {
 		t.Helper()
-		epss := withScopeID(vulnerabilityEPSSFact("epss-5001-"+score, cveTarget, score, "0.9500"), epssScope)
+		epss := withScopeID(testutil.VulnerabilityEPSSFact("epss-5001-"+score, cveTarget, score, "0.9500"), epssScope)
 		universe := []facts.Envelope{cveRec, affTarget, cveOther, affOther, cons, epss, kev}
 		initial := []facts.Envelope{epss, kev}
 		stub := &stubSupplyChainImpactFactLoader{activeForFilter: packageBoundLoader(universe)}
@@ -273,7 +273,7 @@ func TestPackageExpansionBoundOSSiblingAcrossTwoBatchScopesParity(t *testing.T) 
 		},
 	}, scopeOtherOS)
 
-	installedOpenSSL := osPackageFact("os-pkg-openssl", scanScope, map[string]any{
+	installedOpenSSL := testutil.OSPackageFact("os-pkg-openssl", scanScope, map[string]any{
 		"distro":                 "debian",
 		"distro_version":         "12",
 		"package_manager":        "dpkg",
@@ -357,13 +357,13 @@ func TestPackageExpansionBoundFleetStoredRowReduction(t *testing.T) {
 	)
 
 	cves := []string{"CVE-2026-7001", "CVE-2026-7002", "CVE-2026-7003", "CVE-2026-7004"}
-	cons := withScopeID(packageConsumptionFactWithRange("cons-minimist", sharedPkg, repoID, "1.2.5"), repoScope)
+	cons := withScopeID(testutil.PackageConsumptionFactWithRange("cons-minimist", sharedPkg, repoID, "1.2.5"), repoScope)
 	universe := []facts.Envelope{cons}
 	scopeInitials := map[string][]facts.Envelope{}
 	for _, cve := range cves {
 		scopeID := "vuln-intel://osv/npm/" + cve
-		rec := withScopeID(vulnerabilityCVEFact("cve-"+cve, cve, 8.0), scopeID)
-		aff := withScopeID(vulnerabilityAffectedPackageFact("aff-"+cve, cve, sharedPkg, "npm", "minimist", "1.2.5", "1.2.6"), scopeID)
+		rec := withScopeID(testutil.VulnerabilityCVEFact("cve-"+cve, cve, 8.0), scopeID)
+		aff := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-"+cve, cve, sharedPkg, "npm", "minimist", "1.2.5", "1.2.6"), scopeID)
 		universe = append(universe, rec, aff)
 		scopeInitials[scopeID] = []facts.Envelope{rec, aff}
 	}
@@ -432,11 +432,11 @@ func TestPackageExpansionBoundSubSignalsAndSeamOff(t *testing.T) {
 		t.Helper()
 		loader := &stubSupplyChainImpactFactLoader{
 			scopeFacts: []facts.Envelope{
-				withScopeID(vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8), "vuln-intel://osv/npm/example"),
-				withScopeID(vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"), "vuln-intel://osv/npm/example"),
+				withScopeID(testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8), "vuln-intel://osv/npm/example"),
+				withScopeID(testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"), "vuln-intel://osv/npm/example"),
 			},
 			active: []facts.Envelope{
-				withScopeID(packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"), "git-repository-scope:"+testImpactRepositoryID),
+				withScopeID(testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"), "git-repository-scope:"+testutil.RepositoryID),
 			},
 		}
 		handler := SupplyChainImpactHandler{
@@ -479,8 +479,8 @@ func TestPackageExpansionBoundSubSignalsAndSeamOff(t *testing.T) {
 	}
 
 	envelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-s", "CVE-2026-0001", 9.0),
-		vulnerabilityAffectedPackageFact("aff-s", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.0.0", "1.1.0"),
+		testutil.VulnerabilityCVEFact("cve-s", "CVE-2026-0001", 9.0),
+		testutil.VulnerabilityAffectedPackageFact("aff-s", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.0.0", "1.1.0"),
 	}
 	filter := evidence.SupplyChainImpactFilter(envelopes)
 	var nilBound *evidence.PackageExpansionBoundState

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func handleSupplyChainImpactForSignal(t *testing.T, scopeFacts []facts.Envelope) reducercontract.Result {
@@ -40,24 +40,24 @@ func handleSupplyChainImpactForSignal(t *testing.T, scopeFacts []facts.Envelope)
 func TestSupplyChainImpactHandlerReportsNegatedProductsExcluded(t *testing.T) {
 	t.Parallel()
 
-	negated := nvdLogicalContext{configurationOperator: "OR", configurationNegate: true, nodeOperator: "OR"}
-	plain := nvdLogicalContext{configurationOperator: "OR", nodeOperator: "OR"}
+	negated := testutil.NVDLogicalContext{ConfigurationOperator: "OR", ConfigurationNegate: true, NodeOperator: "OR"}
+	plain := testutil.NVDLogicalContext{ConfigurationOperator: "OR", NodeOperator: "OR"}
 
 	for _, tc := range []struct {
 		name  string
-		logic []nvdLogicalContext
+		logic []testutil.NVDLogicalContext
 		want  float64
 	}{
-		{name: "two negated matches", logic: []nvdLogicalContext{negated, negated}, want: 2},
-		{name: "one negated among plain", logic: []nvdLogicalContext{plain, negated, plain}, want: 1},
-		{name: "no negated match reports zero", logic: []nvdLogicalContext{plain, plain}, want: 0},
+		{name: "two negated matches", logic: []testutil.NVDLogicalContext{negated, negated}, want: 2},
+		{name: "one negated among plain", logic: []testutil.NVDLogicalContext{plain, negated, plain}, want: 1},
+		{name: "no negated match reports zero", logic: []testutil.NVDLogicalContext{plain, plain}, want: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			scopeFacts := []facts.Envelope{vulnerabilityCVEFact("cve-1", "CVE-2026-0950", 8.6)}
+			scopeFacts := []facts.Envelope{testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0950", 8.6)}
 			for i, logic := range tc.logic {
-				scopeFacts = append(scopeFacts, nvdAffectedProductFactWithLogic(
+				scopeFacts = append(scopeFacts, testutil.NVDAffectedProductFactWithLogic(
 					"product-"+string(rune('a'+i)), "CVE-2026-0950",
 					"cpe:2.3:a:example:server"+string(rune('a'+i))+":1.0:*:*:*:*:*:*:*",
 					"match-"+string(rune('a'+i)), logic))
@@ -83,10 +83,10 @@ func TestSupplyChainImpactHandlerReportsNegatedProductsExcluded(t *testing.T) {
 func TestBuildAuthorizedImpactFindingsKeepsNegatedExclusionCount(t *testing.T) {
 	t.Parallel()
 
-	negated := nvdLogicalContext{configurationOperator: "OR", configurationNegate: true, nodeOperator: "OR"}
+	negated := testutil.NVDLogicalContext{ConfigurationOperator: "OR", ConfigurationNegate: true, NodeOperator: "OR"}
 	envelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-1", "CVE-2026-0951", 8.6),
-		nvdAffectedProductFactWithLogic("product-a", "CVE-2026-0951", testImpactProductCriteria, testImpactMatchCriteriaID, negated),
+		testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0951", 8.6),
+		testutil.NVDAffectedProductFactWithLogic("product-a", "CVE-2026-0951", testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, negated),
 	}
 
 	for _, tc := range []struct {

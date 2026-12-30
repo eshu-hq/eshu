@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestSBOMProductFanOutContinuationPreservesSentinelStamp pins #11743 P1-1:
@@ -33,9 +33,9 @@ func TestSBOMProductFanOutContinuationPreservesSentinelStamp(t *testing.T) {
 		totalSBOMs      = 270
 	)
 
-	cveEnv := vulnerabilityCVEFact("cve-9750", cveID, 8.2)
+	cveEnv := testutil.VulnerabilityCVEFact("cve-9750", cveID, 8.2)
 	cveEnv.ScopeID = nvdScope
-	prodEnv := vulnerabilityAffectedProductWithRangeFact(
+	prodEnv := testutil.VulnerabilityAffectedProductWithRangeFact(
 		"prod-9750", cveID, opensslWildcard, "mc-9750", true,
 		"3.0.0", "", "", "3.0.12",
 	)
@@ -141,9 +141,9 @@ func TestSBOMProductFanOutContinuationMixedFindingAndSBOMHolders(t *testing.T) {
 		opensslWildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
 		opensslInRange  = "cpe:2.3:a:openssl:openssl:3.0.11:*:*:*:*:*:*:*"
 	)
-	cveEnv := vulnerabilityCVEFact("cve-9754", cveID, 8.2)
+	cveEnv := testutil.VulnerabilityCVEFact("cve-9754", cveID, 8.2)
 	cveEnv.ScopeID = nvdScope
-	prodEnv := vulnerabilityAffectedProductWithRangeFact("prod-9754", cveID, opensslWildcard, "mc-9754", true, "3.0.0", "", "", "3.0.12")
+	prodEnv := testutil.VulnerabilityAffectedProductWithRangeFact("prod-9754", cveID, opensslWildcard, "mc-9754", true, "3.0.0", "", "", "3.0.12")
 	prodEnv.ScopeID = nvdScope
 
 	// 255 finding-only holders ("a-finding-...") + 5 SBOM holders ("z-sbom-...") +

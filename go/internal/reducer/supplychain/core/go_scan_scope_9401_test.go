@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 const (
@@ -142,7 +142,7 @@ func runLive9401Pass(t *testing.T, ownScope, goScan []facts.Envelope) (map[strin
 	t.Helper()
 
 	for _, module := range []string{"github.com/acme/legacy-lib", "github.com/acme/lib-common"} {
-		ownScope = append(ownScope, packageConsumptionFactWithRange(
+		ownScope = append(ownScope, testutil.PackageConsumptionFactWithRange(
 			"live-9401-consume-"+module, "gomod://proxy.golang.org/"+module, "repository:r_ea78e8bb", "v0.1.0"))
 	}
 	loader := &goStageImpactLoader{
@@ -205,7 +205,7 @@ func TestGoScanFactsFromTheGoReachabilityScopeJoinThroughTheGoStage(t *testing.T
 	if legacy.RuntimeReachability != string(GoVulnReachabilityAnalysisFailed) {
 		t.Fatalf("CVE-2026-9401 RuntimeReachability = %q, want analysis_failed", legacy.RuntimeReachability)
 	}
-	if !containsString(legacy.MissingEvidence, liveOrdersWarningMsg) {
+	if !testutil.ContainsString(legacy.MissingEvidence, liveOrdersWarningMsg) {
 		t.Fatalf("CVE-2026-9401 MissingEvidence = %#v, want %q", legacy.MissingEvidence, liveOrdersWarningMsg)
 	}
 	if got := findings["CVE-2026-9229"].RuntimeReachability; got != string(GoVulnReachabilitySymbolReachable) {

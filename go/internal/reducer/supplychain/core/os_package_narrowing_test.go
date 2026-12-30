@@ -13,11 +13,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func osPackageIntent() reducercontract.Intent {
@@ -54,16 +54,16 @@ func installedOSPackage(scopeID, generationID, name, purl string) facts.Envelope
 func TestSupplyChainImpactOSPackageAdvisoryTargetsDeriveLookupKeys(t *testing.T) {
 	t.Parallel()
 
-	musl := vulnerabilityAffectedPackageFactWithSource("a2", "CVE-2", "alpine", "ALPINE-1", "pkg:apk/alpine/musl", "apk", "Musl", "1", "2")
+	musl := sctestutil.VulnerabilityAffectedPackageFactWithSource("a2", "CVE-2", "alpine", "ALPINE-1", "pkg:apk/alpine/musl", "apk", "Musl", "1", "2")
 	musl.Payload["purl"] = "pkg:apk/alpine/musl@1.2.4"
 	envelopes := []facts.Envelope{
 		// package_id and purl forms both contribute their id; the vendor's
 		// os:// identity is derived from purl vendor and name.
-		vulnerabilityAffectedPackageFactWithSource("a1", "CVE-1", "debian", "DSA-1", "pkg:deb/debian/openssl", "deb", "OpenSSL", "1", "2"),
+		sctestutil.VulnerabilityAffectedPackageFactWithSource("a1", "CVE-1", "debian", "DSA-1", "pkg:deb/debian/openssl", "deb", "OpenSSL", "1", "2"),
 		// A different vendor source adds its own ecosystem and key.
 		musl,
 		// Not an affected_package fact: ignored.
-		vulnerabilityCVEFact("c1", "CVE-3", 5),
+		sctestutil.VulnerabilityCVEFact("c1", "CVE-3", 5),
 	}
 	ecosystems, packageIDs := evaluate.SupplyChainImpactOSPackageAdvisoryTargets(envelopes)
 	if want := []string{"alpine", "debian"}; !slices.Equal(ecosystems, want) {
@@ -94,10 +94,10 @@ func TestSupplyChainImpactOSPackageStageSkipsTheReadWithoutLookupKeys(t *testing
 
 	base := &scanScopedSupplyChainImpactFactLoader{factsByScope: map[string][]facts.Envelope{
 		scanScopedFactLoaderKey(osPackageIntent().ScopeID, osPackageIntent().GenerationID): {
-			vulnerabilityCVEFact("cve", "CVE-2026-1", 7.5),
+			sctestutil.VulnerabilityCVEFact("cve", "CVE-2026-1", 7.5),
 			// An OS affected package with no id, purl or name has no lookup key:
 			// nothing can be matched, so nothing is read.
-			vulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-1", "debian", "DSA-1", "", "deb", "", "1.0", "1.1"),
+			sctestutil.VulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-1", "debian", "DSA-1", "", "deb", "", "1.0", "1.1"),
 		},
 	}}
 	loader := &limitHonoringOSPackageLoader{scanScopedSupplyChainImpactFactLoader: base, available: osPackageEnvelopes(50, "s", "g")}
@@ -124,9 +124,9 @@ func osPackageUniverse(unrelated int) (all []facts.Envelope, byScope map[string]
 	add := func(scope, gen, name, purl, digest string) {
 		all = append(all, installedOSPackage(scope, gen, name, purl))
 		ref := "registry.example/" + name + "@" + digest
-		byScope[scanScopedFactLoaderKey(scope, gen)] = []facts.Envelope{scannerWorkerAnalysisFact(scope, gen, digest, ref)}
+		byScope[scanScopedFactLoaderKey(scope, gen)] = []facts.Envelope{sctestutil.ScannerWorkerAnalysisFact(scope, gen, digest, ref)}
 	}
-	add("scan-openssl-a", "gen-a", "openssl", "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12", testScannerAnalysisImageDigest)
+	add("scan-openssl-a", "gen-a", "openssl", "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12", sctestutil.ScannerAnalysisImageDigest)
 	for i := range unrelated {
 		add(fmt.Sprintf("scan-other-%03d", i), fmt.Sprintf("gen-%03d", i), fmt.Sprintf("other-%03d", i),
 			fmt.Sprintf("pkg:deb/debian/other-%03d@1.0?arch=amd64", i), fmt.Sprintf("sha256:%064d", i+1))
@@ -174,9 +174,9 @@ func TestSupplyChainImpactNarrowedOSPackageReadDerivesTheSameFindingsAsAFullDrai
 	intent := osPackageIntent()
 	universe, byScope := osPackageUniverse(40)
 	intelFacts := []facts.Envelope{
-		vulnerabilityCVEFactWithProvenance("cve", "CVE-2026-7154", "debian", "DSA-2026-7154", 7.5,
+		sctestutil.VulnerabilityCVEFactWithProvenance("cve", "CVE-2026-7154", "debian", "DSA-2026-7154", 7.5,
 			"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "HIGH", "2026-06-05T12:00:00Z"),
-		vulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-7154", "debian", "DSA-2026-7154",
+		sctestutil.VulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-7154", "debian", "DSA-2026-7154",
 			"pkg:deb/debian/openssl", "deb", "openssl", "3.0.11-1~deb12u2", "3.0.11-1~deb12u3"),
 	}
 	newBase := func() *scanScopedSupplyChainImpactFactLoader {
@@ -241,8 +241,8 @@ func TestSupplyChainImpactOSPackageBudgetSpentMakesThePassPartial(t *testing.T) 
 	universe, byScope := osPackageUniverse(20)
 	factsByScope := map[string][]facts.Envelope{
 		scanScopedFactLoaderKey(intent.ScopeID, intent.GenerationID): {
-			vulnerabilityCVEFact("cve", "CVE-2026-7154", 7.5),
-			vulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-7154", "debian", "DSA-1",
+			sctestutil.VulnerabilityCVEFact("cve", "CVE-2026-7154", 7.5),
+			sctestutil.VulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-7154", "debian", "DSA-1",
 				"pkg:deb/debian/openssl", "deb", "openssl", "3.0.11-1~deb12u2", "3.0.11-1~deb12u3"),
 		},
 	}
@@ -347,7 +347,7 @@ func TestSupplyChainImpactChunkedStagesStopWhenTheBudgetIsSpent(t *testing.T) {
 		envelopes := make([]facts.Envelope, 0, 10)
 		for i := range 10 {
 			scope, gen := fmt.Sprintf("scan-%d", i), fmt.Sprintf("gen-%d", i)
-			factsByScope[scanScopedFactLoaderKey(scope, gen)] = []facts.Envelope{scannerWorkerAnalysisFact(scope, gen, fmt.Sprintf("sha256:%064d", i), "ref")}
+			factsByScope[scanScopedFactLoaderKey(scope, gen)] = []facts.Envelope{sctestutil.ScannerWorkerAnalysisFact(scope, gen, fmt.Sprintf("sha256:%064d", i), "ref")}
 			envelopes = append(envelopes, facts.Envelope{FactID: "os-" + scope, FactKind: chain.VulnerabilityOSPackageFactKind, ScopeID: scope, GenerationID: gen})
 		}
 		loader := &scanScopedSupplyChainImpactFactLoader{factsByScope: factsByScope}

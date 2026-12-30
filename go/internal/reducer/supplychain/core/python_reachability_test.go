@@ -12,14 +12,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestBuildSupplyChainImpactFindingsMarksPyPIParserImportReachable(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-pypi-reachable", "CVE-2026-118601", 8.7),
-		vulnerabilityAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-pypi-reachable", "CVE-2026-118601", 8.7),
+		testutil.VulnerabilityAffectedPackageRangeFact(
 			"affected-pypi-reachable",
 			"CVE-2026-118601",
 			"pkg:pypi/requests",
@@ -27,10 +29,10 @@ func TestBuildSupplyChainImpactFindingsMarksPyPIParserImportReachable(t *testing
 			"requests",
 			"2.32.0",
 		),
-		packageConsumptionFactWithChain(
+		testutil.PackageConsumptionFactWithChain(
 			"consume-pypi-reachable",
 			"pkg:pypi/requests",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"2.31.0",
 			[]string{"requests"},
 			1,
@@ -38,7 +40,7 @@ func TestBuildSupplyChainImpactFindingsMarksPyPIParserImportReachable(t *testing
 		),
 		pythonReachabilityFileFact(
 			"file-pypi-reachable",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"app.py",
 			[]any{map[string]any{
 				"name":        "requests",
@@ -57,8 +59,8 @@ func TestBuildSupplyChainImpactFindingsMarksPyPIParserImportReachable(t *testing
 		),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118601"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118601"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.RuntimeReachability != "python_parser_call" {
 		t.Fatalf("RuntimeReachability = %q, want python_parser_call", got.RuntimeReachability)
 	}
@@ -77,8 +79,8 @@ func TestBuildSupplyChainImpactFindingsKeepsPyPIDynamicImportsAmbiguous(t *testi
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-pypi-dynamic", "CVE-2026-118602", 7.4),
-		vulnerabilityAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-pypi-dynamic", "CVE-2026-118602", 7.4),
+		testutil.VulnerabilityAffectedPackageRangeFact(
 			"affected-pypi-dynamic",
 			"CVE-2026-118602",
 			"pkg:pypi/friendly-bard-plugin",
@@ -86,10 +88,10 @@ func TestBuildSupplyChainImpactFindingsKeepsPyPIDynamicImportsAmbiguous(t *testi
 			"friendly-bard-plugin",
 			"1.2.0",
 		),
-		packageConsumptionFactWithChain(
+		testutil.PackageConsumptionFactWithChain(
 			"consume-pypi-dynamic",
 			"pkg:pypi/friendly-bard-plugin",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"1.1.0",
 			[]string{"friendly-bard-plugin"},
 			1,
@@ -97,7 +99,7 @@ func TestBuildSupplyChainImpactFindingsKeepsPyPIDynamicImportsAmbiguous(t *testi
 		),
 		pythonReachabilityFileFact(
 			"file-pypi-dynamic",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"plugins.py",
 			nil,
 			[]any{
@@ -119,8 +121,8 @@ func TestBuildSupplyChainImpactFindingsKeepsPyPIDynamicImportsAmbiguous(t *testi
 		),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118602"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118602"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.Reachability == nil || got.Reachability.State != SupplyChainReachabilityUnknown {
 		t.Fatalf("Reachability = %#v, want unknown for dynamic/plugin evidence", got.Reachability)
 	}
@@ -129,11 +131,11 @@ func TestBuildSupplyChainImpactFindingsKeepsPyPIDynamicImportsAmbiguous(t *testi
 		"python dynamic import evidence ambiguous",
 		"python plugin loading evidence ambiguous",
 	} {
-		if !stringSliceContains(got.Reachability.MissingEvidence, want) {
+		if !testutil.StringSliceContains(got.Reachability.MissingEvidence, want) {
 			t.Fatalf("Reachability.MissingEvidence = %#v, want %q", got.Reachability.MissingEvidence, want)
 		}
 	}
-	if stringSliceContains(got.PriorityReasonCodes, "reachability_not_called") {
+	if testutil.StringSliceContains(got.PriorityReasonCodes, "reachability_not_called") {
 		t.Fatalf("PriorityReasonCodes = %#v, must not infer not_called for Python parser gaps", got.PriorityReasonCodes)
 	}
 }
@@ -142,8 +144,8 @@ func TestBuildSupplyChainImpactFindingsMarksPyPISCIPCallReachable(t *testing.T) 
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-pypi-scip", "CVE-2026-118604", 8.2),
-		vulnerabilityAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-pypi-scip", "CVE-2026-118604", 8.2),
+		testutil.VulnerabilityAffectedPackageRangeFact(
 			"affected-pypi-scip",
 			"CVE-2026-118604",
 			"pkg:pypi/django",
@@ -151,10 +153,10 @@ func TestBuildSupplyChainImpactFindingsMarksPyPISCIPCallReachable(t *testing.T) 
 			"django",
 			"4.2.20",
 		),
-		packageConsumptionFactWithChain(
+		testutil.PackageConsumptionFactWithChain(
 			"consume-pypi-scip",
 			"pkg:pypi/django",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"4.2.19",
 			[]string{"django"},
 			1,
@@ -162,7 +164,7 @@ func TestBuildSupplyChainImpactFindingsMarksPyPISCIPCallReachable(t *testing.T) 
 		),
 		pythonReachabilityFileFact(
 			"file-pypi-scip",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"views.py",
 			nil,
 			nil,
@@ -173,8 +175,8 @@ func TestBuildSupplyChainImpactFindingsMarksPyPISCIPCallReachable(t *testing.T) 
 		),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118604"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118604"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.RuntimeReachability != "python_scip_call" {
 		t.Fatalf("RuntimeReachability = %q, want python_scip_call", got.RuntimeReachability)
 	}
@@ -187,8 +189,8 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 	t.Parallel()
 
 	observedAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	repository := packageSourceRepositoryFact(
-		testImpactRepositoryID,
+	repository := testutil.PackageSourceRepositoryFact(
+		testutil.RepositoryID,
 		"api",
 		"https://github.com/acme/api",
 		false,
@@ -198,8 +200,8 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 	repository.GenerationID = "git-generation-api-active"
 	loader := &pythonReachabilityImpactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-pypi-handler", "CVE-2026-118603", 8.7),
-			vulnerabilityAffectedPackageRangeFact(
+			testutil.VulnerabilityCVEFact("cve-pypi-handler", "CVE-2026-118603", 8.7),
+			testutil.VulnerabilityAffectedPackageRangeFact(
 				"affected-pypi-handler",
 				"CVE-2026-118603",
 				"pkg:pypi/requests",
@@ -207,10 +209,10 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 				"requests",
 				"2.32.0",
 			),
-			packageConsumptionFactWithChain(
+			testutil.PackageConsumptionFactWithChain(
 				"consume-pypi-handler",
 				"pkg:pypi/requests",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"2.31.0",
 				[]string{"requests"},
 				1,
@@ -221,7 +223,7 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 		payloadFacts: []facts.Envelope{
 			pythonReachabilityFileFact(
 				"file-pypi-handler-unrelated",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"other.py",
 				[]any{map[string]any{"name": "flask", "source": "flask", "lang": "python"}},
 				nil,
@@ -230,7 +232,7 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 			),
 			pythonReachabilityFileFact(
 				"file-pypi-handler",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"app.py",
 				[]any{map[string]any{"name": "requests", "source": "requests", "lang": "python"}},
 				[]any{map[string]any{"name": "get", "full_name": "requests.get", "line_number": 4, "lang": "python"}},
@@ -269,7 +271,7 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 			repository.GenerationID,
 		)
 	}
-	if got, want := strings.Join(call.payloadValues, ","), testImpactRepositoryID; got != want {
+	if got, want := strings.Join(call.payloadValues, ","), testutil.RepositoryID; got != want {
 		t.Fatalf("payload values = %q, want %q", got, want)
 	}
 	if len(writer.write.Findings) != 1 {
@@ -278,7 +280,7 @@ func TestSupplyChainImpactHandlerLoadsPyPIParserEvidenceByRepository(t *testing.
 	if got := writer.write.Findings[0].Reachability; got == nil || got.State != SupplyChainReachabilityReachable {
 		t.Fatalf("written Reachability = %#v, want reachable", got)
 	}
-	if stringSliceContains(writer.write.Findings[0].EvidenceFactIDs, "file-pypi-handler-unrelated") {
+	if testutil.StringSliceContains(writer.write.Findings[0].EvidenceFactIDs, "file-pypi-handler-unrelated") {
 		t.Fatalf("EvidenceFactIDs = %#v, must only cite matched Python file facts", writer.write.Findings[0].EvidenceFactIDs)
 	}
 }
@@ -288,8 +290,8 @@ func TestSupplyChainImpactHandlerKeepsPyPIReachabilityMissingWithoutRepositorySc
 
 	loader := &pythonReachabilityImpactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-pypi-missing-repo-scope", "CVE-2026-118605", 8.1),
-			vulnerabilityAffectedPackageRangeFact(
+			testutil.VulnerabilityCVEFact("cve-pypi-missing-repo-scope", "CVE-2026-118605", 8.1),
+			testutil.VulnerabilityAffectedPackageRangeFact(
 				"affected-pypi-missing-repo-scope",
 				"CVE-2026-118605",
 				"pkg:pypi/requests",
@@ -297,10 +299,10 @@ func TestSupplyChainImpactHandlerKeepsPyPIReachabilityMissingWithoutRepositorySc
 				"requests",
 				"2.32.0",
 			),
-			packageConsumptionFactWithChain(
+			testutil.PackageConsumptionFactWithChain(
 				"consume-pypi-missing-repo-scope",
 				"pkg:pypi/requests",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"2.31.0",
 				[]string{"requests"},
 				1,
@@ -310,7 +312,7 @@ func TestSupplyChainImpactHandlerKeepsPyPIReachabilityMissingWithoutRepositorySc
 		payloadFacts: []facts.Envelope{
 			pythonReachabilityFileFact(
 				"file-pypi-missing-repo-scope",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"app.py",
 				[]any{map[string]any{"name": "requests", "source": "requests", "lang": "python"}},
 				[]any{map[string]any{"name": "get", "full_name": "requests.get", "line_number": 4, "lang": "python"}},
@@ -340,14 +342,14 @@ func TestSupplyChainImpactHandlerKeepsPyPIReachabilityMissingWithoutRepositorySc
 		t.Fatalf("written findings = %d, want 1", len(writer.write.Findings))
 	}
 	finding := writer.write.Findings[0]
-	assertSupplyChainImpactStatus(t, finding, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, finding, SupplyChainImpactAffectedExact)
 	if got := finding.Reachability; got == nil || got.State != SupplyChainReachabilityMissingEvidence {
 		t.Fatalf("written Reachability = %#v, want missing evidence", got)
 	}
-	if !stringSliceContains(finding.Reachability.MissingEvidence, "python parser or SCIP reachability evidence missing") {
+	if !testutil.StringSliceContains(finding.Reachability.MissingEvidence, "python parser or SCIP reachability evidence missing") {
 		t.Fatalf("MissingEvidence = %#v, want parser evidence missing", finding.Reachability.MissingEvidence)
 	}
-	if stringSliceContains(finding.EvidenceFactIDs, "file-pypi-missing-repo-scope") {
+	if testutil.StringSliceContains(finding.EvidenceFactIDs, "file-pypi-missing-repo-scope") {
 		t.Fatalf("EvidenceFactIDs = %#v, must not cite unqueried repository file facts", finding.EvidenceFactIDs)
 	}
 }

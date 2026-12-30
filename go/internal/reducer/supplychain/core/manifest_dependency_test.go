@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -83,8 +84,8 @@ func TestSupplyChainImpactHandlerUsesManifestDependencyBeforeRegistryCorrelation
 	observedAt := time.Date(2026, 5, 26, 8, 0, 0, 0, time.UTC)
 	loader := &manifestBackedSupplyChainImpactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-undici", "CVE-2026-0001", 7.5),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityCVEFact("cve-undici", "CVE-2026-0001", 7.5),
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-undici",
 				"CVE-2026-0001",
 				"npm://registry.npmjs.org/undici",
@@ -95,8 +96,8 @@ func TestSupplyChainImpactHandlerUsesManifestDependencyBeforeRegistryCorrelation
 			),
 		},
 		manifestFacts: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
-				testImpactRepositoryID,
+			testutil.PackageManifestDependencyFactWithMetadata(
+				testutil.RepositoryID,
 				"api",
 				"package-lock.json",
 				"undici",
@@ -143,9 +144,9 @@ func TestSupplyChainImpactHandlerUsesManifestDependencyBeforeRegistryCorrelation
 		t.Fatalf("len(Findings) = %d, want %d", got, want)
 	}
 	finding := writer.write.Findings[0]
-	assertSupplyChainImpactStatus(t, finding, SupplyChainImpactAffectedExact)
-	if finding.RepositoryID != testImpactRepositoryID {
-		t.Fatalf("RepositoryID = %q, want %q", finding.RepositoryID, testImpactRepositoryID)
+	findingtest.AssertSupplyChainImpactStatus(t, finding, SupplyChainImpactAffectedExact)
+	if finding.RepositoryID != testutil.RepositoryID {
+		t.Fatalf("RepositoryID = %q, want %q", finding.RepositoryID, testutil.RepositoryID)
 	}
 	if finding.ObservedVersion != "6.23.0" {
 		t.Fatalf("ObservedVersion = %q, want lockfile version 6.23.0", finding.ObservedVersion)
@@ -164,7 +165,7 @@ func TestSupplyChainImpactHandlerUsesRepositoryScopedSecurityAlertLockfileEviden
 	packageID := "npm://registry.npmjs.org/fast-uri"
 	loader := &manifestBackedSupplyChainImpactLoader{
 		scopeFacts: []facts.Envelope{
-			securityAlertEnvelope("alert-provider-lockfile", providerRepoID, map[string]any{
+			testutil.SecurityAlertEnvelope("alert-provider-lockfile", providerRepoID, map[string]any{
 				"provider":              "github_dependabot",
 				"provider_alert_number": int64(172),
 				"provider_state":        "open",
@@ -183,8 +184,8 @@ func TestSupplyChainImpactHandlerUsesRepositoryScopedSecurityAlertLockfileEviden
 			}),
 		},
 		activeFacts: []facts.Envelope{
-			workloadIdentityImpactFact("workload-provider-lockfile", canonicalRepoID, "workload:api"),
-			serviceCatalogCorrelationImpactFact(
+			testutil.WorkloadIdentityImpactFact("workload-provider-lockfile", canonicalRepoID, "workload:api"),
+			testutil.ServiceCatalogCorrelationImpactFact(
 				"catalog-provider-lockfile",
 				canonicalRepoID,
 				"service:api",
@@ -195,7 +196,7 @@ func TestSupplyChainImpactHandlerUsesRepositoryScopedSecurityAlertLockfileEviden
 			),
 		},
 		repositoryFacts: []facts.Envelope{
-			packageSourceRepositoryFact(
+			testutil.PackageSourceRepositoryFact(
 				canonicalRepoID,
 				"api",
 				"https://github.com/acme/api",
@@ -204,7 +205,7 @@ func TestSupplyChainImpactHandlerUsesRepositoryScopedSecurityAlertLockfileEviden
 			),
 		},
 		manifestFacts: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
+			testutil.PackageManifestDependencyFactWithMetadata(
 				canonicalRepoID,
 				"",
 				"package-lock.json",
@@ -253,16 +254,16 @@ func TestSupplyChainImpactHandlerUsesRepositoryScopedSecurityAlertLockfileEviden
 	if finding.RepositoryID != canonicalRepoID {
 		t.Fatalf("RepositoryID = %q, want canonical repository id %q", finding.RepositoryID, canonicalRepoID)
 	}
-	assertSupplyChainImpactStatus(t, finding, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, finding, SupplyChainImpactAffectedExact)
 	if finding.ObservedVersion != "3.0.3" {
 		t.Fatalf("ObservedVersion = %q, want lockfile version 3.0.3", finding.ObservedVersion)
 	}
-	assertContainsString(t, finding.WorkloadIDs, "workload:api")
-	assertContainsString(t, finding.ServiceIDs, "service:api")
-	assertContainsString(t, finding.EvidenceFactIDs, "workload-provider-lockfile")
-	assertContainsString(t, finding.EvidenceFactIDs, "catalog-provider-lockfile")
-	assertNotContainsString(t, finding.MissingEvidence, "workload evidence missing")
-	assertNotContainsString(t, finding.MissingEvidence, "service evidence missing")
+	testutil.AssertContainsString(t, finding.WorkloadIDs, "workload:api")
+	testutil.AssertContainsString(t, finding.ServiceIDs, "service:api")
+	testutil.AssertContainsString(t, finding.EvidenceFactIDs, "workload-provider-lockfile")
+	testutil.AssertContainsString(t, finding.EvidenceFactIDs, "catalog-provider-lockfile")
+	testutil.AssertNotContainsString(t, finding.MissingEvidence, "workload evidence missing")
+	testutil.AssertNotContainsString(t, finding.MissingEvidence, "service evidence missing")
 	if !strings.Contains(strings.Join(finding.EvidencePath, " -> "), factload.FactKindContentEntity) {
 		t.Fatalf("EvidencePath = %#v, want manifest dependency evidence", finding.EvidencePath)
 	}
@@ -275,7 +276,7 @@ func TestBuildSupplyChainImpactFindingsUsesProviderAlertManifestDependencyEviden
 	providerRepoID := "security-alert:github:acme/api"
 	canonicalRepoID := "repository:r_api"
 	packageID := "npm://registry.npmjs.org/fast-uri"
-	alert := securityAlertEnvelope("alert-provider-manifest", providerRepoID, map[string]any{
+	alert := testutil.SecurityAlertEnvelope("alert-provider-manifest", providerRepoID, map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(173),
 		"provider_state":        "open",
@@ -288,14 +289,14 @@ func TestBuildSupplyChainImpactFindingsUsesProviderAlertManifestDependencyEviden
 		"vulnerable_range":      "< 3.1.0",
 		"patched_version":       "3.1.0",
 	})
-	repository := packageSourceRepositoryFact(
+	repository := testutil.PackageSourceRepositoryFact(
 		canonicalRepoID,
 		"api",
 		"https://github.com/acme/api",
 		false,
 		observedAt,
 	)
-	dependency := packageManifestDependencyFactWithMetadata(
+	dependency := testutil.PackageManifestDependencyFactWithMetadata(
 		canonicalRepoID,
 		"",
 		"package-lock.json",
@@ -318,7 +319,7 @@ func TestBuildSupplyChainImpactFindingsUsesProviderAlertManifestDependencyEviden
 	if findings[0].RepositoryID != canonicalRepoID {
 		t.Fatalf("RepositoryID = %q, want canonical repository id %q", findings[0].RepositoryID, canonicalRepoID)
 	}
-	assertSupplyChainImpactStatus(t, findings[0], SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, findings[0], SupplyChainImpactAffectedExact)
 }
 
 func BenchmarkAddManifestDependencySupplyChainConsumption(b *testing.B) {
@@ -335,8 +336,8 @@ func BenchmarkAddManifestDependencySupplyChainConsumption(b *testing.B) {
 			Ecosystem: "npm",
 			Name:      packageName,
 		})
-		envelopes = append(envelopes, packageManifestDependencyFactWithMetadata(
-			testImpactRepositoryID,
+		envelopes = append(envelopes, testutil.PackageManifestDependencyFactWithMetadata(
+			testutil.RepositoryID,
 			"api",
 			"package-lock.json",
 			packageName,

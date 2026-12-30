@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // derivedFactsAuthorizedLoader is a protection-engaged authorized loader. It
@@ -29,12 +30,12 @@ func (l derivedFactsAuthorizedLoader) ListAuthorizedSupplyChainImpactEvidence(
 		targetID   = "image://derived/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 		generation = "generation-a"
 	)
-	advisory := derivedPartitionAdvisory("public", "vuln-intel://nvd/cve", "3.0.11-1~deb12u3")
+	advisory := testutil.DerivedPartitionAdvisory("public", "vuln-intel://nvd/cve", "3.0.11-1~deb12u3")
 	static, err := staticExpansion(ctx, l.static, advisory)
 	if err != nil {
 		return AuthorizedSupplyChainImpactLoad{}, err
 	}
-	scan := derivedPartitionScan("first", targetID, generation, digest, "3.0.11-1~deb12u2")
+	scan := testutil.DerivedPartitionScan("first", targetID, generation, digest, "3.0.11-1~deb12u2")
 	authority := []AdvisoryAuthorityDependency{{
 		Kind: "public_registration", ID: "registration-1", RevisionID: "revision-1",
 		AdvisoryScopeID: advisory[0].ScopeID, AdvisoryGenerationID: advisory[0].GenerationID,

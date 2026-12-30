@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestLoadSupplyChainImpactEvidenceSSMHostTruncationMarksBudgetPartial proves
@@ -33,7 +34,7 @@ func TestLoadSupplyChainImpactEvidenceSSMHostTruncationMarksBudgetPartial(t *tes
 			},
 		},
 		ssmHostFactEnvelopes: []facts.Envelope{
-			ssmHostPlatformImpactFact("platform-crossscope-trunc", instanceID),
+			testutil.SSMHostPlatformImpactFact("platform-crossscope-trunc", instanceID),
 		},
 		ssmHostTruncated: true,
 	}

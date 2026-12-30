@@ -342,7 +342,7 @@ for the same reason.
   manifest range, which the existing comparator engine evaluates without
   any extra fact load, queue claim, lease, or canonical write. The reducer
   handler test suite (`go test ./internal/reducer -count=1`) is the
-  baseline; the new `remediation_test.go` cases each
+  baseline; the new `writer/remediation_test.go` cases each
   finish in microseconds on the developer fixture set.
   `BuildSupplyChainImpactRemediation` is the only
   per-finding addition to `appendSupplyChainImpactFinding`; no Postgres,

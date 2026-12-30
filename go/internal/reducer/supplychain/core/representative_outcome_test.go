@@ -10,15 +10,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"go.opentelemetry.io/otel/attribute"
-
-	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -28,9 +28,9 @@ import (
 func repJoinComponentEvidence() []facts.Envelope {
 	const digest = "sha256:" + "9990999099909990999099909990999099909990999099909990999099909990"
 	return []facts.Envelope{
-		sbomComponentImpactFactWithPackageIDVersion("component-9990", "doc-9990", repJoinPackageID+"@"+repJoinVersion, repJoinPackageID, repJoinVersion),
-		sbomAttachmentImpactFact("attachment-9990", "doc-9990", digest),
-		containerImageIdentityImpactFact("image-9990", digest, "repository:r_9990"),
+		testutil.SBOMComponentImpactFactWithPackageIDVersion("component-9990", "doc-9990", testutil.RepJoinPackageID+"@"+testutil.RepJoinVersion, testutil.RepJoinPackageID, testutil.RepJoinVersion),
+		testutil.SBOMAttachmentImpactFact("attachment-9990", "doc-9990", digest),
+		testutil.ContainerImageIdentityImpactFact("image-9990", digest, "repository:r_9990"),
 	}
 }
 
@@ -39,11 +39,11 @@ func repJoinComponentEvidence() []facts.Envelope {
 // group that yields no finding is counted, and a language group is not counted.
 func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 	t.Parallel()
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-	host := ubuntuCurl("22.04", repJoinVersion).envelope()
-	nvd := repJoinOtherFact("affected-nvd", "nvd", "deb")
-	debian := repJoinOtherFact("affected-debian", "debian", "deb")
-	consumption := packageConsumptionFactWithRange("consume-9990", repJoinPackageID, "repository:r_9990", repJoinVersion)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+	host := testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope()
+	nvd := testutil.RepJoinOtherFact("affected-nvd", "nvd", "deb")
+	debian := testutil.RepJoinOtherFact("affected-debian", "debian", "deb")
+	consumption := testutil.PackageConsumptionFactWithRange("consume-9990", testutil.RepJoinPackageID, "repository:r_9990", testutil.RepJoinVersion)
 	for _, tc := range []struct {
 		name      string
 		envelopes []facts.Envelope
@@ -52,19 +52,19 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 	}{
 		{
 			"source order joins",
-			[]facts.Envelope{cve, repJoinOwnFact("ubuntu"), repJoinOtherFact("affected-nvd", "nvd", "ubuntu"), host},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("ubuntu"), testutil.RepJoinOtherFact("affected-nvd", "nvd", "ubuntu"), host},
 			1,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1},
 		},
 		{
 			"a lone joining fact",
-			[]facts.Envelope{cve, repJoinOwnFact("deb"), host},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("deb"), host},
 			1,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeJoined}: 1},
 		},
 		{
 			"another fact joins",
-			[]facts.Envelope{cve, repJoinOwnFact("deb"), nvd, host},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("deb"), nvd, host},
 			1,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeReselected}: 1},
 		},
@@ -83,12 +83,12 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 		},
 		{
 			"a consumer anchors the group",
-			[]facts.Envelope{cve, repJoinOwnFact("deb"), debian, host, consumption},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("deb"), debian, host, consumption},
 			1,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "debian", Outcome: evaluate.OsRepresentativeOtherAnchor}: 1},
 		},
 		{
-			"an SBOM subject anchors the group", append([]facts.Envelope{cve, repJoinOwnFact("deb"), debian, host}, repJoinComponentEvidence()...), 1,
+			"an SBOM subject anchors the group", append([]facts.Envelope{cve, testutil.RepJoinOwnFact("deb"), debian, host}, repJoinComponentEvidence()...), 1,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "debian", Outcome: evaluate.OsRepresentativeOtherAnchor}: 1},
 		},
 		{
@@ -105,19 +105,19 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 		},
 		{
 			"a vendor fact whose ecosystem does not meet the row",
-			[]facts.Envelope{cve, repJoinOwnFact("rpm"), host},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("rpm"), host},
 			0,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeNoJoinable}: 1},
 		},
 		{
 			"no row under the group's keys",
-			[]facts.Envelope{cve, repJoinOwnFact("deb"), nvd, debianCurl("12", repJoinVersion).envelope()},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("deb"), nvd, testutil.DebianCurl("12", testutil.RepJoinVersion).Envelope()},
 			0,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "other", Outcome: evaluate.OsRepresentativeNoInstalledRow}: 1},
 		},
 		{
 			"nothing installed at all",
-			[]facts.Envelope{cve, repJoinOwnFact("deb"), nvd},
+			[]facts.Envelope{cve, testutil.RepJoinOwnFact("deb"), nvd},
 			0,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "other", Outcome: evaluate.OsRepresentativeNoInstalledRow}: 1},
 		},
@@ -126,19 +126,19 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 			// purl-keyed row even when the package is installed, so it counts
 			// its own outcome instead of no_installed_row.
 			"an identity that can meet no installed row",
-			[]facts.Envelope{cve, repJoinNoPURLFact("os://ubuntu/curl"), debianCurl("12", repJoinVersion).envelope()},
+			[]facts.Envelope{cve, testutil.RepJoinNoPURLFact("os://ubuntu/curl"), testutil.DebianCurl("12", testutil.RepJoinVersion).Envelope()},
 			0,
 			map[evaluate.OsRepresentativeOutcomeKey]int{{Vendor: "ubuntu", Outcome: evaluate.OsRepresentativeNoJoinableIdentity}: 1},
 		},
 		{"a language group", []facts.Envelope{
 			cve,
-			vulnerabilityAffectedPackageFactWithSource("affected-npm", vendorLineCVE, "ghsa", "GHSA-9990", "pkg:npm/example", "npm", "example", "1.2.3", "1.3.0"),
+			testutil.VulnerabilityAffectedPackageFactWithSource("affected-npm", testutil.VendorLineCVE, "ghsa", "GHSA-9990", "pkg:npm/example", "npm", "example", "1.2.3", "1.3.0"),
 			host,
 		}, 0, map[evaluate.OsRepresentativeOutcomeKey]int{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			for _, order := range repJoinPermutations(tc.envelopes[:min(len(tc.envelopes), 4)]) {
+			for _, order := range testutil.RepJoinPermutations(tc.envelopes[:min(len(tc.envelopes), 4)]) {
 				order = append(order, tc.envelopes[min(len(tc.envelopes), 4):]...)
 				findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(order)
 				if err != nil {
@@ -161,11 +161,11 @@ func TestOSRepresentativeOutcomeNamesWhatEachGroupJoined(t *testing.T) {
 // the finding's evidence, exactly as it is without the reselection.
 func TestRepresentativeWithAnAnchorIsNotMoved(t *testing.T) {
 	t.Parallel()
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-	host := ubuntuCurl("22.04", repJoinVersion).envelope()
-	own := repJoinOwnFact("deb")
-	nvd := repJoinOtherFact("affected-nvd", "nvd", "deb")
-	consumption := packageConsumptionFactWithRange("consume-9990", repJoinPackageID, "repository:r_9990", repJoinVersion)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+	host := testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope()
+	own := testutil.RepJoinOwnFact("deb")
+	nvd := testutil.RepJoinOtherFact("affected-nvd", "nvd", "deb")
+	consumption := testutil.PackageConsumptionFactWithRange("consume-9990", testutil.RepJoinPackageID, "repository:r_9990", testutil.RepJoinVersion)
 	for name, envelopes := range map[string][]facts.Envelope{
 		"consumer":     {cve, own, nvd, host, consumption},
 		"SBOM subject": append([]facts.Envelope{cve, own, nvd, host}, repJoinComponentEvidence()...),
@@ -191,16 +191,16 @@ func TestReselectedFactMeetsEveryImageSubject(t *testing.T) {
 		digestTwo = "sha256:" + "2222222222222222222222222222222222222222222222222222222222222222"
 	)
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
-		repJoinOwnFact("deb"),
-		repJoinOtherFact("affected-nvd", "nvd", "deb"),
-		ubuntuCurl("22.04", repJoinVersion).envelope(),
-		sbomComponentImpactFact("component-one", "doc-one", repJoinPURL),
-		sbomAttachmentImpactFact("attachment-one", "doc-one", digestOne),
-		containerImageIdentityImpactFact("image-one", digestOne, "repository:r_one"),
-		sbomComponentImpactFact("component-two", "doc-two", repJoinPURL),
-		sbomAttachmentImpactFact("attachment-two", "doc-two", digestTwo),
-		containerImageIdentityImpactFact("image-two", digestTwo, "repository:r_two"),
+		testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5),
+		testutil.RepJoinOwnFact("deb"),
+		testutil.RepJoinOtherFact("affected-nvd", "nvd", "deb"),
+		testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope(),
+		testutil.SBOMComponentImpactFact("component-one", "doc-one", testutil.RepJoinPURL),
+		testutil.SBOMAttachmentImpactFact("attachment-one", "doc-one", digestOne),
+		testutil.ContainerImageIdentityImpactFact("image-one", digestOne, "repository:r_one"),
+		testutil.SBOMComponentImpactFact("component-two", "doc-two", testutil.RepJoinPURL),
+		testutil.SBOMAttachmentImpactFact("attachment-two", "doc-two", digestTwo),
+		testutil.ContainerImageIdentityImpactFact("image-two", digestTwo, "repository:r_two"),
 	})
 	digests := map[string]bool{}
 	for _, finding := range findings {
@@ -235,16 +235,6 @@ func TestAffectedFactHasOSShapeReadsEveryOSSpelling(t *testing.T) {
 	}
 }
 
-// osPackageRowForTest is an index holding the fixture Ubuntu row.
-func osPackageRowForTest(t *testing.T) evaluate.SupplyChainImpactIndex {
-	t.Helper()
-	index, _, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{ubuntuCurl("22.04", repJoinVersion).envelope()})
-	if err != nil {
-		t.Fatalf("build index: %v", err)
-	}
-	return index
-}
-
 // TestReselectedRepresentativeKeepsRetractionRules pins that reselection reads no
 // retraction state of its own (#9990): a withdrawn record reads on the finding
 // exactly as on the shape whose own fact wins source order, the ubuntu ecosystem.
@@ -253,15 +243,15 @@ func TestReselectedRepresentativeKeepsRetractionRules(t *testing.T) {
 	const withdrawnAt = "2026-11-01T00:00:00Z"
 	ownCVE := func(withdrawn bool) facts.Envelope {
 		if withdrawn {
-			return vulnerabilityCVEFactWithdrawn("cve-own", vendorLineCVE, "ubuntu", "USN-9990-1", 7.5, "HIGH", "2026-10-01T00:00:00Z", withdrawnAt)
+			return testutil.VulnerabilityCVEFactWithdrawn("cve-own", testutil.VendorLineCVE, "ubuntu", "USN-9990-1", 7.5, "HIGH", "2026-10-01T00:00:00Z", withdrawnAt)
 		}
-		return vulnerabilityCVEFactWithProvenance("cve-own", vendorLineCVE, "ubuntu", "USN-9990-1", 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
+		return testutil.VulnerabilityCVEFactWithProvenance("cve-own", testutil.VendorLineCVE, "ubuntu", "USN-9990-1", 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
 	}
 	otherCVE := func(withdrawn bool) facts.Envelope {
 		if withdrawn {
-			return vulnerabilityCVEFactWithdrawn("cve-other", vendorLineCVE, "nvd", "EXT-affected-other", 7.5, "HIGH", "2026-10-01T00:00:00Z", withdrawnAt)
+			return testutil.VulnerabilityCVEFactWithdrawn("cve-other", testutil.VendorLineCVE, "nvd", "EXT-affected-other", 7.5, "HIGH", "2026-10-01T00:00:00Z", withdrawnAt)
 		}
-		return vulnerabilityCVEFactWithProvenance("cve-other", vendorLineCVE, "nvd", "EXT-affected-other", 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
+		return testutil.VulnerabilityCVEFactWithProvenance("cve-other", testutil.VendorLineCVE, "nvd", "EXT-affected-other", 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
 	}
 	for _, tc := range []struct {
 		name          string
@@ -279,11 +269,11 @@ func TestReselectedRepresentativeKeepsRetractionRules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			build := func(ecosystem string, withOther bool) SupplyChainImpactFinding {
-				envs := []facts.Envelope{ownCVE(tc.own), otherCVE(tc.other), repJoinOwnFact(ecosystem)}
+				envs := []facts.Envelope{ownCVE(tc.own), otherCVE(tc.other), testutil.RepJoinOwnFact(ecosystem)}
 				if withOther {
-					envs = append(envs, repJoinOtherFact("affected-other", "nvd", ecosystem))
+					envs = append(envs, testutil.RepJoinOtherFact("affected-other", "nvd", ecosystem))
 				}
-				envs = append(envs, ubuntuCurl("22.04", repJoinVersion).envelope())
+				envs = append(envs, testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope())
 				findings := BuildSupplyChainImpactFindings(envs)
 				if len(findings) != 1 {
 					t.Fatalf("ecosystem %s withOther %v: findings = %d, want 1", ecosystem, withOther, len(findings))
@@ -321,8 +311,8 @@ func TestReselectedRepresentativeKeepsRetractionRules(t *testing.T) {
 func TestRepresentativeReselectionIsIdempotent(t *testing.T) {
 	t.Parallel()
 	envelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5), repJoinOwnFact("deb"),
-		repJoinOtherFact("affected-other", "nvd", "deb"), ubuntuCurl("22.04", repJoinVersion).envelope(),
+		testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5), testutil.RepJoinOwnFact("deb"),
+		testutil.RepJoinOtherFact("affected-other", "nvd", "deb"), testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope(),
 	}
 	first := BuildSupplyChainImpactFindings(slices.Clone(envelopes))
 	second := BuildSupplyChainImpactFindings(slices.Clone(envelopes))
@@ -336,19 +326,19 @@ func TestRepresentativeReselectionIsIdempotent(t *testing.T) {
 // its own, and the pass total carries one point per group per index.
 func TestAuthorizedPassFoldsRepresentativeOutcomesPerTarget(t *testing.T) {
 	t.Parallel()
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 	cve.Payload["source"], cve.Payload["advisory_id"] = "ubuntu", "USN-9990-1"
 	advisories := []facts.Envelope{
 		repJoinAdvisory(cve, "ubuntu"),
-		repJoinAdvisory(repJoinOwnFact("deb"), "ubuntu"),
-		repJoinAdvisory(repJoinOtherFact("affected-nvd", "nvd", "deb"), "nvd"),
+		repJoinAdvisory(testutil.RepJoinOwnFact("deb"), "ubuntu"),
+		repJoinAdvisory(testutil.RepJoinOtherFact("affected-nvd", "nvd", "deb"), "nvd"),
 	}
 	authority := []AdvisoryAuthorityDependency{repJoinAuthority("ubuntu"), repJoinAuthority("nvd")}
 	loaded := evidence.SupplyChainImpactLoadedEvidence{
 		Envelopes: advisories,
 		AsAuthorized: &AuthorizedSupplyChainImpactLoad{Targets: []AuthorizedScanImpactEvidence{
-			authorizedOSVTarget(0, advisories, authority, ubuntuCurl("22.04", repJoinVersion)),
-			authorizedOSVTarget(1, advisories, authority, debianCurl("12", repJoinVersion)),
+			authorizedOSVTarget(0, advisories, authority, testutil.UbuntuCurl("22.04", testutil.RepJoinVersion)),
+			authorizedOSVTarget(1, advisories, authority, testutil.DebianCurl("12", testutil.RepJoinVersion)),
 		}},
 	}
 	findings, _, stats, err := buildAuthorizedSupplyChainImpactFindings(loaded)
@@ -436,7 +426,7 @@ func TestRecordBuildStatsWritesOSRepresentativeSignals(t *testing.T) {
 // the fact's own ecosystem or purl can give the group one.
 func plainIDFact(factID, purl string) facts.Envelope {
 	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "EXT-" + factID, "source": "nvd",
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "EXT-" + factID, "source": "nvd",
 		"package_id": "curl", "package_name": "curl", "fixed_versions": []any{"1.0-9"},
 	}
 	if purl != "" {
@@ -451,10 +441,10 @@ func plainIDFact(factID, purl string) facts.Envelope {
 func TestOutcomeReadsEveryFactOfTheGroup(t *testing.T) {
 	t.Parallel()
 	_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
-		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
+		testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5),
 		plainIDFact("a-named", ""),
-		plainIDFact("b-purl", repJoinPURL),
-		ubuntuCurl("22.04", repJoinVersion).envelope(),
+		plainIDFact("b-purl", testutil.RepJoinPURL),
+		testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope(),
 	})
 	if err != nil {
 		t.Fatalf("build findings: %v", err)
@@ -471,14 +461,14 @@ func TestOutcomeReadsEveryFactOfTheGroup(t *testing.T) {
 func TestLoneOSVFactLabelsThePURLVendor(t *testing.T) {
 	t.Parallel()
 	osv := facts.Envelope{FactID: "affected-osv", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "OSV-9990", "source": "osv", "ecosystem": "os",
-		"package_id": repJoinPackageID, "package_name": "curl", "purl": repJoinPURL,
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "OSV-9990", "source": "osv", "ecosystem": "os",
+		"package_id": testutil.RepJoinPackageID, "package_name": "curl", "purl": testutil.RepJoinPURL,
 		"fixed_versions": []any{"1.0-5"},
 	}}
 	findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions([]facts.Envelope{
-		vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5),
+		testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5),
 		osv,
-		ubuntuCurl("22.04", repJoinVersion).envelope(),
+		testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope(),
 	})
 	if err != nil {
 		t.Fatalf("build findings: %v", err)

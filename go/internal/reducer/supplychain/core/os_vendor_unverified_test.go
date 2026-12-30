@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
@@ -20,7 +21,7 @@ import (
 func TestReleaseEvidenceIsOnlyAVerifiedLine(t *testing.T) {
 	t.Parallel()
 	const purl = "pkg:deb/debian/curl?distro=debian-12"
-	verified := vendorLineFact("debian", purl, "1:1.0-3")
+	verified := testutil.VendorLineFact("debian", purl, "1:1.0-3")
 	verified.ReleaseLine = "debian:12"
 	for _, tc := range []struct {
 		name string
@@ -28,9 +29,9 @@ func TestReleaseEvidenceIsOnlyAVerifiedLine(t *testing.T) {
 		want bool
 	}{
 		{"vendor fact with a verified line", verified, true},
-		{"vendor fact that skipped selection", vendorLineFact("debian", purl, "1:1.0-3"), false},
-		{"blank-source fact", vendorLineFact("", purl, "1:1.0-3"), false},
-		{"nvd fact", vendorLineFact("nvd", purl, "1:1.0-3"), false},
+		{"vendor fact that skipped selection", testutil.VendorLineFact("debian", purl, "1:1.0-3"), false},
+		{"blank-source fact", testutil.VendorLineFact("", purl, "1:1.0-3"), false},
+		{"nvd fact", testutil.VendorLineFact("nvd", purl, "1:1.0-3"), false},
 		{"untagged osv fact", testutil.OSVDebianCurlFact(), false},
 	} {
 		if got := scversion.OsAffectedFactCarriesReleaseEvidence(tc.pkg); got != tc.want {
@@ -39,29 +40,22 @@ func TestReleaseEvidenceIsOnlyAVerifiedLine(t *testing.T) {
 	}
 }
 
-// withVendorLinePURL returns the affected_package envelope with its purl set,
-// the carrier a vendor fact needs for the join to verify its release line.
-func withVendorLinePURL(envelope facts.Envelope, purl string) facts.Envelope {
-	envelope.Payload["purl"] = purl
-	return envelope
-}
-
 // sbomOnlyVendorFinding builds the finding for a vendor fact that meets an SBOM
 // component and no installed OS row, so the join and its line check never run
 // on a host row.
 func sbomOnlyVendorFinding(t *testing.T, s vendorLineScenario, purl string, mutate func(map[string]any)) SupplyChainImpactFinding {
 	t.Helper()
 	const digest = "sha256:ab000000000000000000000000000000000000000000000000000000000000ab"
-	cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 	affected := s.affectedEnvelope(purl)
 	if mutate != nil {
 		mutate(affected.Payload)
 	}
-	component := sbomComponentImpactFactWithPackageIDVersion(
+	component := testutil.SBOMComponentImpactFactWithPackageIDVersion(
 		"comp", "doc-1", s.packageID+"@"+s.version+"?distro="+s.matchLine, s.packageID, s.version)
 	component.Payload["name"] = s.advisory
-	attachment := sbomAttachmentImpactFact("att", "doc-1", digest)
-	image := containerImageIdentityImpactFact("img", digest, "oci-registry://registry.example/app")
+	attachment := testutil.SBOMAttachmentImpactFact("att", "doc-1", digest)
+	image := testutil.ContainerImageIdentityImpactFact("img", digest, "oci-registry://registry.example/app")
 	var got []SupplyChainImpactFinding
 	for _, order := range [][]facts.Envelope{
 		{cve, affected, component, attachment, image},
@@ -98,7 +92,7 @@ func TestSBOMOnlyVendorFactIsNeverExact(t *testing.T) {
 			t.Run(s.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				got := sbomOnlyVendorFinding(t, s, purl, nil)
-				assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
+				findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
 			})
 		}
 	}
@@ -116,7 +110,7 @@ func TestSBOMOnlyVendorFixIsNeverPresentedAsTheHosts(t *testing.T) {
 	})
 	// A record that carries only a fix has nothing left once the fix is withheld,
 	// so the host reads possibly_affected with the no-match reason, not known fixed.
-	assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonNoAffectedMatch)
+	findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonNoAffectedMatch)
 	if got.FixedVersion != "" || got.Remediation.FirstPatchedVersion != "" {
 		t.Fatalf("fixed version %q, remediation %q, want both withheld", got.FixedVersion, got.Remediation.FirstPatchedVersion)
 	}
@@ -163,17 +157,17 @@ func TestUnknownLineVendorFixIsNeverTheHostsFix(t *testing.T) {
 			}
 			t.Run(s.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+				cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 				unknown := s.affectedEnvelope(s.purl("edge-x"))
 				unknownLineFixPayload(versionBelowHost(s), asRange)(unknown.Payload)
-				host := s.row(s.hostRelease).envelope()
+				host := s.row(s.hostRelease).Envelope()
 				var got []SupplyChainImpactFinding
 				for _, order := range [][]facts.Envelope{{cve, unknown, host}, {host, unknown, cve}} {
 					findings := BuildSupplyChainImpactFindings(slices.Clone(order))
 					if len(findings) != 1 {
 						t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 					}
-					assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, wantReason)
+					findingtest.AssertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, wantReason)
 					if findings[0].FixedVersion != "" || findings[0].Remediation.FirstPatchedVersion != "" {
 						t.Fatalf("fixed version %q, remediation %q, want both withheld", findings[0].FixedVersion, findings[0].Remediation.FirstPatchedVersion)
 					}
@@ -190,7 +184,7 @@ func TestUnknownLineVendorFixIsNeverTheHostsFix(t *testing.T) {
 				if len(findings) != 1 {
 					t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 				}
-				assertVendorLineVerdict(t, findings[0], SupplyChainImpactAffectedExact, s.exactReason)
+				findingtest.AssertVendorLineVerdict(t, findings[0], SupplyChainImpactAffectedExact, s.exactReason)
 			})
 		}
 	}
@@ -206,19 +200,19 @@ func TestUnknownLineVendorMalformedRangeStillFailsClosed(t *testing.T) {
 	for _, s := range []vendorLineScenario{vendorLineScenarios[0], vendorLineScenarios[2]} {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+			cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 			unknown := s.affectedEnvelope(s.purl("edge-x"))
 			delete(unknown.Payload, "affected_versions")
 			unknown.Payload["affected_ranges"] = []any{map[string]any{"type": "ECOSYSTEM", "events": []any{
 				map[string]any{"introduced": "not a version"}, map[string]any{"fixed": "also not a version"},
 			}}}
-			host := s.row(s.hostRelease).envelope()
+			host := s.row(s.hostRelease).Envelope()
 			for _, order := range [][]facts.Envelope{{cve, unknown, host}, {host, unknown, cve}} {
 				findings := BuildSupplyChainImpactFindings(slices.Clone(order))
 				if len(findings) != 1 {
 					t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 				}
-				assertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonMalformedRange)
+				findingtest.AssertVendorLineVerdict(t, findings[0], SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonMalformedRange)
 			}
 		})
 	}

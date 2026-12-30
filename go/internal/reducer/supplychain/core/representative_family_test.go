@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-
 	chain "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -64,20 +65,20 @@ func TestJoinedRowSuppliesTheVersionFamily(t *testing.T) {
 func familyForeignPURLScenario() repDirectScenario {
 	debPkg := "pkg:deb/debian/curl"
 	vendor := facts.Envelope{FactID: "affected-vendor", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "DSA-9990-1", "source": "debian",
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "DSA-9990-1", "source": "debian",
 		"package_id": debPkg, "package_name": "curl", "purl": "pkg:deb/debian/curl?arch=amd64&distro=debian-12",
-		"affected_versions": []any{repJoinVersion},
+		"affected_versions": []any{testutil.RepJoinVersion},
 	}}
 	foreign := facts.Envelope{FactID: "affected-foreign", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "DSA-9990-1", "source": "debian",
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "DSA-9990-1", "source": "debian",
 		"package_id": debPkg, "package_name": "curl", "purl": "pkg:apk/alpine/curl?arch=x86_64",
-		"affected_versions": []any{repJoinVersion},
+		"affected_versions": []any{testutil.RepJoinVersion},
 	}}
 	return repDirectScenario{
 		own:         vendor,
 		other:       foreign,
 		otherSource: "debian",
-		host:        debianCurl("12", repJoinVersion),
+		host:        testutil.DebianCurl("12", testutil.RepJoinVersion),
 	}
 }
 
@@ -88,9 +89,9 @@ func TestForeignPURLDoesNotDecideTheVersionFamily(t *testing.T) {
 	sc := familyForeignPURLScenario()
 	for _, withOther := range []bool{true, false} {
 		runs := sc.fleet(t, withOther)
-		want := repDirectSummary(runs[0].findings)
+		want := findingtest.RepDirectSummary(runs[0].findings)
 		for _, run := range runs[1:] {
-			if got := repDirectSummary(run.findings); got != want {
+			if got := findingtest.RepDirectSummary(run.findings); got != want {
 				t.Fatalf("withOther %v: order %s reads %s, order %s reads %s",
 					withOther, run.order, got, runs[0].order, want)
 			}
@@ -116,7 +117,7 @@ func TestDisagreeingPURLsWithoutARowStayUnsupported(t *testing.T) {
 	deb := supplychainmodel.AffectedPackage{PURL: "pkg:deb/debian/curl?arch=amd64&distro=debian-12"}
 	apk := supplychainmodel.AffectedPackage{PURL: "pkg:apk/alpine/curl?arch=x86_64"}
 	for _, order := range [][]supplychainmodel.AffectedPackage{{deb, apk}, {apk, deb}} {
-		decision := scversion.EvaluateSupplyChainVersionMatchForRow("", repJoinVersion, "", "", order, "")
+		decision := scversion.EvaluateSupplyChainVersionMatchForRow("", testutil.RepJoinVersion, "", "", order, "")
 		if decision.Reason != scversion.SupplyChainVersionReasonUnsupportedEcosystem {
 			t.Fatalf("order %v: reason = %q, want unsupported_ecosystem", order, decision.Reason)
 		}

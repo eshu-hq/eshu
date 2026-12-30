@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
 
@@ -202,8 +203,8 @@ func TestBuildSupplyChainImpactFindingsHostSBOMAffectedPackage(t *testing.T) {
 
 	obsAt := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-pkg", "CVE-2026-8888", 8.0),
-		vulnerabilityAffectedPackageFact("affected-pkg", "CVE-2026-8888", "maven://repo.maven.apache.org/org.apache.struts/struts2-core", "maven", "org.apache.struts:struts2-core", "2.3.30", "2.3.32"),
+		testutil.VulnerabilityCVEFact("cve-pkg", "CVE-2026-8888", 8.0),
+		testutil.VulnerabilityAffectedPackageFact("affected-pkg", "CVE-2026-8888", "maven://repo.maven.apache.org/org.apache.struts/struts2-core", "maven", "org.apache.struts:struts2-core", "2.3.30", "2.3.32"),
 		{
 			FactID:       "att-ami-pkg",
 			ScopeID:      "sbom://ami-0pkgonly",

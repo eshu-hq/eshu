@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestSupplyChainImpactHandlerReportsRetractedFindings proves the #6831
@@ -31,9 +31,9 @@ func TestSupplyChainImpactHandlerReportsRetractedFindings(t *testing.T) {
 	}
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0042", 8.4),
-			vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0042", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-			packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0042", 8.4),
+			testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0042", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+			testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{retracted: 3}

@@ -9,29 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
-
-// containerImageIdentityImpactFactWithBuildProvenance builds a
-// reducer_container_image_identity fact carrying BOTH source_repository_ids
-// (the #5464 os_package join's anchor field) and build_provenance_repository_ids
-// (the #5801 fix's stronger-evidence field). It models the exact scenario the
-// #5801 fix reconciles: an image whose OCI config source label names one
-// repository (build evidence, the sole entry in build_provenance_repository_ids)
-// while a DIFFERENT repository's Kubernetes/deploy manifest merely references
-// the same digest (a weaker scope anchor that also lands in
-// source_repository_ids, making that field carry two distinct repositories).
-func containerImageIdentityImpactFactWithBuildProvenance(
-	factID string,
-	digest string,
-	decoyRepositoryID string,
-	buildProvenanceRepositoryID string,
-	sourceRepositoryIDs ...string,
-) facts.Envelope {
-	envelope := containerImageIdentityImpactFact(factID, digest, decoyRepositoryID)
-	envelope.Payload["source_repository_ids"] = append([]string(nil), sourceRepositoryIDs...)
-	envelope.Payload["build_provenance_repository_ids"] = []string{buildProvenanceRepositoryID}
-	return envelope
-}
 
 // TestSupplyChainImpactHandlerPrefersLabelDerivedRepositoryOverConflictingScopeAnchor
 // is the #5801 reconciliation regression guard: deduping matchOCIConfigSourceRepository
@@ -60,20 +39,20 @@ func TestSupplyChainImpactHandlerPrefersLabelDerivedRepositoryOverConflictingSco
 		// the "workload:" entity-key prefix (workload_id is the only other
 		// accepted shape), so this must be prefixed to be indexed at all.
 		workloadID = "workload:label-derived"
-		imageRef   = "registry.example/repo-anchor-app-label@" + testScannerAnalysisImageDigest
+		imageRef   = "registry.example/repo-anchor-app-label@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-repo-anchor-label", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
-	identity := containerImageIdentityImpactFactWithBuildProvenance(
-		"identity-repo-anchor-label", testScannerAnalysisImageDigest, decoyRepositoryID,
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
+	identity := testutil.ContainerImageIdentityImpactFactWithBuildProvenance(
+		"identity-repo-anchor-label", testutil.ScannerAnalysisImageDigest, decoyRepositoryID,
 		labelRepositoryID, labelRepositoryID, scopeRepositoryID,
 	)
 
 	loader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-repo-anchor-label",
 					"CVE-2026-5801",
 					"debian",
@@ -83,7 +62,7 @@ func TestSupplyChainImpactHandlerPrefersLabelDerivedRepositoryOverConflictingSco
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-repo-anchor-label",
 					"CVE-2026-5801",
 					"debian",
@@ -97,7 +76,7 @@ func TestSupplyChainImpactHandlerPrefersLabelDerivedRepositoryOverConflictingSco
 				// Tied to the label-derived repository, proving RepositoryID
 				// resolved to the stronger build-evidence repository, not the
 				// scope-anchor repository (which has no matching workload here).
-				workloadIdentityImpactFact("workload-repo-anchor-label-1", labelRepositoryID, workloadID),
+				testutil.WorkloadIdentityImpactFact("workload-repo-anchor-label-1", labelRepositoryID, workloadID),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {scannerAnalysis},
 		},
@@ -109,7 +88,7 @@ func TestSupplyChainImpactHandlerPrefersLabelDerivedRepositoryOverConflictingSco
 			return []facts.Envelope{osPackage}
 		}
 		for _, digest := range filter.SubjectDigests {
-			if digest == testScannerAnalysisImageDigest {
+			if digest == testutil.ScannerAnalysisImageDigest {
 				return []facts.Envelope{identity}
 			}
 		}
@@ -142,7 +121,7 @@ func TestSupplyChainImpactHandlerPrefersLabelDerivedRepositoryOverConflictingSco
 			got.RepositoryID, labelRepositoryID, scopeRepositoryID,
 		)
 	}
-	assertContainsString(t, got.WorkloadIDs, workloadID)
+	testutil.AssertContainsString(t, got.WorkloadIDs, workloadID)
 }
 
 // TestSupplyChainImpactHandlerSourceConsensusBeatsSingleBuildProvenanceRow is
@@ -173,34 +152,34 @@ func TestSupplyChainImpactHandlerSourceConsensusBeatsSingleBuildProvenanceRow(t 
 		buildRepositoryID  = "repository:r_69256c06"
 		decoyRepositoryID  = "oci-registry://registry.example/repo-anchor-app-consensus"
 		workloadID         = "workload:consensus-deploy"
-		imageRef           = "registry.example/repo-anchor-app-consensus@" + testScannerAnalysisImageDigest
+		imageRef           = "registry.example/repo-anchor-app-consensus@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-repo-anchor-consensus", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
 
 	// Two rows genuinely agree on the deploying repository via
 	// source_repository_ids alone (mirroring the corpus's fifteen agreeing rows).
-	agreeingRowOne := containerImageIdentityImpactFactWithSourceRepositoryIDs(
-		"identity-5813-consensus-agree-1", testScannerAnalysisImageDigest, decoyRepositoryID, deployRepositoryID,
+	agreeingRowOne := testutil.ContainerImageIdentityImpactFactWithSourceRepositoryIDs(
+		"identity-5813-consensus-agree-1", testutil.ScannerAnalysisImageDigest, decoyRepositoryID, deployRepositoryID,
 	)
-	agreeingRowTwo := containerImageIdentityImpactFactWithSourceRepositoryIDs(
-		"identity-5813-consensus-agree-2", testScannerAnalysisImageDigest, decoyRepositoryID, deployRepositoryID,
+	agreeingRowTwo := testutil.ContainerImageIdentityImpactFactWithSourceRepositoryIDs(
+		"identity-5813-consensus-agree-2", testutil.ScannerAnalysisImageDigest, decoyRepositoryID, deployRepositoryID,
 	)
 	// The one row ambiguous by source_repository_ids (names BOTH repositories)
 	// but resolvable via build_provenance_repository_ids alone. Its factID is
 	// deliberately the lexicographically smallest of the three, so a passing
 	// test proves the tier rule -- not the plain tie-break -- decided the
 	// winner.
-	ambiguousSourceButBuildResolvable := containerImageIdentityImpactFactWithBuildProvenance(
-		"identity-5813-consensus-0-build", testScannerAnalysisImageDigest, decoyRepositoryID,
+	ambiguousSourceButBuildResolvable := testutil.ContainerImageIdentityImpactFactWithBuildProvenance(
+		"identity-5813-consensus-0-build", testutil.ScannerAnalysisImageDigest, decoyRepositoryID,
 		buildRepositoryID, buildRepositoryID, deployRepositoryID,
 	)
 
 	loader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-repo-anchor-consensus",
 					"CVE-2026-5813",
 					"debian",
@@ -210,7 +189,7 @@ func TestSupplyChainImpactHandlerSourceConsensusBeatsSingleBuildProvenanceRow(t 
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-repo-anchor-consensus",
 					"CVE-2026-5813",
 					"debian",
@@ -223,7 +202,7 @@ func TestSupplyChainImpactHandlerSourceConsensusBeatsSingleBuildProvenanceRow(t 
 				),
 				// Tied to the DEPLOYING repository, so a correct resolution (not
 				// the builder) is the only way this workload is reachable.
-				workloadIdentityImpactFact("workload-repo-anchor-consensus-1", deployRepositoryID, workloadID),
+				testutil.WorkloadIdentityImpactFact("workload-repo-anchor-consensus-1", deployRepositoryID, workloadID),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {scannerAnalysis},
 		},
@@ -235,7 +214,7 @@ func TestSupplyChainImpactHandlerSourceConsensusBeatsSingleBuildProvenanceRow(t 
 			return []facts.Envelope{osPackage}
 		}
 		for _, digest := range filter.SubjectDigests {
-			if digest == testScannerAnalysisImageDigest {
+			if digest == testutil.ScannerAnalysisImageDigest {
 				// All three rows for the same digest, mirroring the corpus's
 				// 11-rows-per-digest shape (trimmed to 3 here).
 				return []facts.Envelope{agreeingRowOne, ambiguousSourceButBuildResolvable, agreeingRowTwo}
@@ -270,5 +249,5 @@ func TestSupplyChainImpactHandlerSourceConsensusBeatsSingleBuildProvenanceRow(t 
 			got.RepositoryID, deployRepositoryID, buildRepositoryID,
 		)
 	}
-	assertContainsString(t, got.WorkloadIDs, workloadID)
+	testutil.AssertContainsString(t, got.WorkloadIDs, workloadID)
 }

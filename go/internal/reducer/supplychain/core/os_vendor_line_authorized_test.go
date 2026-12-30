@@ -28,9 +28,9 @@ import (
 func TestAuthorizedBranchFilterDropsForeignLineVendorFacts(t *testing.T) {
 	t.Parallel()
 	const dir = "pkg:deb/debian/curl?distro="
-	same := vendorLineFact("debian", dir+"debian-12", "1:1.0-3")
-	other := vendorLineFact("debian", dir+"debian-11", "1:1.0-3")
-	unknown := vendorLineFact("debian", "pkg:deb/debian/curl", "1:1.0-3")
+	same := testutil.VendorLineFact("debian", dir+"debian-12", "1:1.0-3")
+	other := testutil.VendorLineFact("debian", dir+"debian-11", "1:1.0-3")
+	unknown := testutil.VendorLineFact("debian", "pkg:deb/debian/curl", "1:1.0-3")
 	osv := testutil.OSVDebianCurlFact() // tagged for debian:12, 13 and 14
 
 	got := evaluate.FilterAuthorizedBranchesToHostLine([]supplychainmodel.AffectedPackage{same, other, unknown, osv}, "debian:12")
@@ -68,7 +68,7 @@ func TestAuthorizedBranchFilterKeepsNonVendorBranchesWithAForeignLine(t *testing
 	}
 	// A vendor branch with the same foreign line is dropped, and so is a
 	// blank-source OS fact, which classifies as a non-OSV source.
-	dropped := append(slices.Clone(branches), vendorLineFact("debian", foreign, "1:1.0-3"), vendorLineFact("", foreign, "1:1.0-3"))
+	dropped := append(slices.Clone(branches), testutil.VendorLineFact("debian", foreign, "1:1.0-3"), testutil.VendorLineFact("", foreign, "1:1.0-3"))
 	if got := evaluate.FilterAuthorizedBranchesToHostLine(dropped, "debian:12"); !reflect.DeepEqual(got, branches) {
 		t.Fatalf("kept %+v, want only the vendor-sourced OS branches dropped", got)
 	}
@@ -78,7 +78,7 @@ func TestAuthorizedBranchFilterKeepsNonVendorBranchesWithAForeignLine(t *testing
 // authorized scan path: one disjoint [introduced, fixed) branch of the advisory.
 func authorizedVendorBranch(id, purl, introduced, fixed string) facts.Envelope {
 	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "DSA-9945-1", "source": "debian",
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "DSA-9945-1", "source": "debian",
 		"package_id": "pkg:deb/debian/curl", "ecosystem": "deb", "package_name": "curl",
 		"fixed_versions": []any{fixed},
 		"affected_ranges": []any{map[string]any{"type": "ECOSYSTEM", "events": []any{
@@ -126,7 +126,7 @@ func TestAuthorizedScanNeverTrustsAnUnverifiedVendorBranch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			scope, generation := "vuln-intel://debian/feed", "gen-feed"
-			cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+			cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 			cve.Payload["source"], cve.Payload["advisory_id"] = "debian", "DSA-9945-1"
 			advisories := []facts.Envelope{
 				cve,
@@ -142,7 +142,7 @@ func TestAuthorizedScanNeverTrustsAnUnverifiedVendorBranch(t *testing.T) {
 				AdvisoryScopeID: scope, AdvisoryGenerationID: generation, ConfigFingerprint: "config-debian",
 				ProviderID: "debian", TrustedSourceClass: "debian", ContentProfile: "supply_chain_impact_v1",
 			}}
-			target := authorizedOSVTarget(0, advisories, authority, debianCurl(tc.release, hostVersion))
+			target := authorizedOSVTarget(0, advisories, authority, testutil.DebianCurl(tc.release, hostVersion))
 			findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 			if err != nil {
 				t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // These tests pin #10741: NVD API 2.0 reports lastModified and published as
@@ -55,11 +57,11 @@ func TestNewestCopyUnzonedNVDRetractsOlderActiveCopy10741(t *testing.T) {
 				// timestamps do not parse, the FactID tiebreak makes it win
 				// and the finding wrongly stays active.
 				older := []facts.Envelope{
-					newestCopyCVE("cve-z-older", "scope:w1", cveID, "nvd", cveID, 9.8, shape.olderTime, "Analyzed", ""),
+					testutil.NewestCopyCVE("cve-z-older", "scope:w1", cveID, "nvd", cveID, 9.8, shape.olderTime, "Analyzed", ""),
 					newestCopyPackage("pkg-z-older", "scope:w1", cveID, "nvd", cveID, "1.0.1"),
 				}
 				newer := []facts.Envelope{
-					newestCopyCVE("cve-a-newer", "scope:w2", cveID, "nvd", cveID, 9.8, shape.newerTime, "Rejected", ""),
+					testutil.NewestCopyCVE("cve-a-newer", "scope:w2", cveID, "nvd", cveID, 9.8, shape.newerTime, "Rejected", ""),
 					newestCopyPackage("pkg-a-newer", "scope:w2", cveID, "nvd", cveID, "1.0.1"),
 				}
 				in := append(append([]facts.Envelope(nil), older...), newer...)
@@ -91,9 +93,9 @@ func TestNewestCopyUnzonedNVDNewerAnalyzedStaysActive10741(t *testing.T) {
 
 	const cveID = "CVE-2026-9742"
 	in := []facts.Envelope{
-		newestCopyCVE("cve-z-older", "scope:w1", cveID, "nvd", cveID, 9.8, nvdShapedOlder, "Rejected", ""),
+		testutil.NewestCopyCVE("cve-z-older", "scope:w1", cveID, "nvd", cveID, 9.8, nvdShapedOlder, "Rejected", ""),
 		newestCopyPackage("pkg-z-older", "scope:w1", cveID, "nvd", cveID, "1.0.1"),
-		newestCopyCVE("cve-a-newer", "scope:w2", cveID, "nvd", cveID, 5.0, nvdShapedNewer, "Analyzed", ""),
+		testutil.NewestCopyCVE("cve-a-newer", "scope:w2", cveID, "nvd", cveID, 5.0, nvdShapedNewer, "Analyzed", ""),
 		newestCopyPackage("pkg-a-newer", "scope:w2", cveID, "nvd", cveID, "1.0.2"),
 		retractionConsumption(),
 	}
@@ -129,7 +131,7 @@ func TestNewestCopySingleCopyUnzonedUnchanged10741(t *testing.T) {
 				t.Parallel()
 				const cveID = "CVE-2026-9743"
 				finding := newestCopyFinding(t, []facts.Envelope{
-					newestCopyCVE("cve-only", "scope:w1", cveID, "nvd", cveID, 9.8, stamp, tc.status, ""),
+					testutil.NewestCopyCVE("cve-only", "scope:w1", cveID, "nvd", cveID, 9.8, stamp, tc.status, ""),
 					newestCopyPackage("pkg-only", "scope:w1", cveID, "nvd", cveID, "1.0.1"),
 					retractionConsumption(),
 				})
@@ -166,10 +168,10 @@ func TestAdvisoryAgeReadsUnzonedNVDTimestamps10741(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			const cveID = "CVE-2026-9744"
-			finding := supplyChainImpactFindingsByCVE(BuildSupplyChainImpactFindings([]facts.Envelope{
-				vulnerabilityCVEFactWithDates("cve-age", cveID, 9.8, "", tc.published, tc.updated),
-				vulnerabilityAffectedPackageFact("affected-age", cveID, testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-				packageConsumptionFactWithChain("consume-age", testImpactPackageID, testImpactRepositoryID, "1.2.3", []string{"example"}, 1, true),
+			finding := findingtest.SupplyChainImpactFindingsByCVE(BuildSupplyChainImpactFindings([]facts.Envelope{
+				testutil.VulnerabilityCVEFactWithDates("cve-age", cveID, 9.8, "", tc.published, tc.updated),
+				testutil.VulnerabilityAffectedPackageFact("affected-age", cveID, testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+				testutil.PackageConsumptionFactWithChain("consume-age", testutil.PackageID, testutil.RepositoryID, "1.2.3", []string{"example"}, 1, true),
 			}))[cveID]
 			var ageCodes []string
 			for _, code := range finding.PriorityReasonCodes {

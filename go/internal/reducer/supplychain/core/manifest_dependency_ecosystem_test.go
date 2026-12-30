@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 type manifestDependencyCall struct {
@@ -55,20 +55,20 @@ func (l *groupedManifestDependencyLoader) ListActivePackageManifestDependencyFac
 func multiEcosystemAffectedEnvelopes() []facts.Envelope {
 	return []facts.Envelope{
 		mavenOSVAffectedPackage(),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-commons-lang", "CVE-2026-1001",
 			"maven://repo.maven.apache.org/maven2/org.apache.commons:commons-lang3",
 			"gradle", "org.apache.commons:commons-lang3", "3.12.0", "3.14.0",
 		),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-undici", "CVE-2026-1002",
 			"npm://registry.npmjs.org/undici", "npm", "undici", "6.23.0", "6.23.1",
 		),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-requests", "CVE-2026-1003",
 			"pypi://pypi.org/requests", "pypi", "requests", "2.31.0", "2.32.0",
 		),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-x-net", "CVE-2026-1004",
 			"go://proxy.golang.org/golang.org/x/net", "go", "golang.org/x/net", "0.20.0", "0.23.0",
 		),
@@ -80,8 +80,8 @@ func TestLoadActivePackageManifestDependencyFactsGroupsByEcosystem(t *testing.T)
 
 	observedAt := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
 	makeFact := func(id, file, name, eco, ver string) facts.Envelope {
-		env := packageManifestDependencyFactWithMetadata(
-			testImpactRepositoryID, "svc", file, name, eco, ver, observedAt, map[string]any{},
+		env := testutil.PackageManifestDependencyFactWithMetadata(
+			testutil.RepositoryID, "svc", file, name, eco, ver, observedAt, map[string]any{},
 		)
 		env.FactID = id
 		return env
@@ -167,7 +167,7 @@ func TestLoadScopedPackageManifestDependencyFactsPreservesPerEcosystemSeeds(t *t
 
 	stamp := []string{"CVE-2026-2001", "CVE-2026-2002"}
 	filterEnvelopes := []facts.Envelope{
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-urllib3", "CVE-2026-2001",
 			"pypi://pypi.org/urllib3", "pypi", "urllib3", "2.0.0", "2.2.0",
 		),
@@ -233,7 +233,7 @@ func TestLoadScopedPackageManifestDependencyFactsPreservesPerEcosystemSeeds(t *t
 		t.Parallel()
 		advisoryEnvelopes := []facts.Envelope{
 			mavenOSVAffectedPackage(),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-undici-seed", "CVE-2026-2004",
 				"npm://registry.npmjs.org/undici", "npm", "undici", "6.23.0", "6.23.1",
 			),
@@ -416,11 +416,11 @@ func TestLoadManifestDependencyFactsSingleEcosystemSingleCall(t *testing.T) {
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-undici", "CVE-2026-3001",
 			"npm://registry.npmjs.org/undici", "npm", "undici", "6.23.0", "6.23.1",
 		),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-lodash", "CVE-2026-3001",
 			"npm://registry.npmjs.org/lodash", "nodejs", "lodash", "4.17.20", "4.17.21",
 		),

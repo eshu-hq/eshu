@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -153,9 +153,9 @@ func TestNewestCopyElectionSameInstantTwoShapesStaysActive10741(t *testing.T) {
 
 	const cveID = "CVE-2026-9745"
 	in := []facts.Envelope{
-		newestCopyCVE("cve-a-live", "scope:w1", cveID, "nvd", cveID, 5.0, "2026-01-02T00:00:00.000", "Analyzed", ""),
+		testutil.NewestCopyCVE("cve-a-live", "scope:w1", cveID, "nvd", cveID, 5.0, "2026-01-02T00:00:00.000", "Analyzed", ""),
 		newestCopyPackage("pkg-a-live", "scope:w1", cveID, "nvd", cveID, "1.0.2"),
-		newestCopyCVE("cve-z-dead", "scope:w2", cveID, "nvd", cveID, 9.8, "2026-01-02T00:00:00Z", "Rejected", ""),
+		testutil.NewestCopyCVE("cve-z-dead", "scope:w2", cveID, "nvd", cveID, 9.8, "2026-01-02T00:00:00Z", "Rejected", ""),
 		newestCopyPackage("pkg-z-dead", "scope:w2", cveID, "nvd", cveID, "1.0.1"),
 		retractionConsumption(),
 	}

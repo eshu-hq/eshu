@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // BenchmarkSupplyChainImpactParserFileRepositoryIDs10972 measures the real
@@ -29,7 +30,7 @@ func BenchmarkSupplyChainImpactParserFileRepositoryIDs10972(b *testing.B) {
 			envelopes := make([]facts.Envelope, 0, shape.affected+shape.deps)
 			for i := range shape.affected {
 				name := fmt.Sprintf("bench-pkg-%d", i%50)
-				envelopes = append(envelopes, vulnerabilityAffectedPackageFact(
+				envelopes = append(envelopes, testutil.VulnerabilityAffectedPackageFact(
 					fmt.Sprintf("affected-bench-10972-%d", i),
 					fmt.Sprintf("CVE-2026-%05d", i%25),
 					"pkg:npm/"+name,
@@ -42,7 +43,7 @@ func BenchmarkSupplyChainImpactParserFileRepositoryIDs10972(b *testing.B) {
 			for i := range shape.deps {
 				repo := fmt.Sprintf("repository:bench-%d", i%20)
 				name := fmt.Sprintf("bench-pkg-%d", i%50)
-				envelopes = append(envelopes, packageManifestDependencyFactWithMetadata(
+				envelopes = append(envelopes, testutil.PackageManifestDependencyFactWithMetadata(
 					repo, "api", "package-lock.json", name, "npm", "1.0.0",
 					observedAt, map[string]any{"lockfile": true},
 				))

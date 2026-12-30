@@ -8,11 +8,11 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"go.opentelemetry.io/otel/attribute"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -65,7 +65,7 @@ func TestOSAdvisoryUpstreamGroupCounter(t *testing.T) {
 	t.Parallel()
 
 	withUpstream := func(key string) []facts.Envelope {
-		return convertedOSVFixture(t, key, false)
+		return testutil.ConvertedOSVFixture(t, key, false)
 	}
 	var envelopes []facts.Envelope
 	envelopes = append(envelopes, withUpstream("built-signal-dsa")...)
@@ -74,7 +74,7 @@ func TestOSAdvisoryUpstreamGroupCounter(t *testing.T) {
 	envelopes = append(envelopes, withUpstream("built-signal-usn")...)
 	envelopes = append(envelopes, withUpstream("built-signal-alpine")...)
 	envelopes = append(envelopes, withUpstream("built-signal-some-other")...)
-	envelopes = append(envelopes, nvdCVEFact("CVE-2024-0001"), nvdCVEFact("CVE-2024-0006"))
+	envelopes = append(envelopes, testutil.NVDCVEFact("CVE-2024-0001"), testutil.NVDCVEFact("CVE-2024-0006"))
 
 	cells, subSignals, _ := upstreamGroupCells(t, envelopes)
 	want := map[string]int64{
@@ -102,8 +102,8 @@ func TestOSAdvisoryUpstreamGroupCounterPlantedRed(t *testing.T) {
 	t.Parallel()
 
 	var envelopes []facts.Envelope
-	envelopes = append(envelopes, convertedOSVFixture(t, "built-signal-dsa-noupstream", false)...)
-	envelopes = append(envelopes, convertedOSVFixture(t, "built-signal-alpine-noupstream", false)...)
+	envelopes = append(envelopes, testutil.ConvertedOSVFixture(t, "built-signal-dsa-noupstream", false)...)
+	envelopes = append(envelopes, testutil.ConvertedOSVFixture(t, "built-signal-alpine-noupstream", false)...)
 
 	cells, subSignals, _ := upstreamGroupCells(t, envelopes)
 	if want := map[string]int64{"debian/ungrouped": 1, "alpine/ungrouped": 1}; !maps.Equal(cells, want) {
@@ -120,7 +120,7 @@ func TestOSAdvisoryUpstreamGroupCounterPlantedRed(t *testing.T) {
 func TestOSAdvisoryJoinCensusCountsEachFactOnce(t *testing.T) {
 	t.Parallel()
 
-	envelopes := append(convertedOSVFixture(t, "built-census-usn", false), ubuntuCurl("22.04", "7.81.0-1ubuntu1.1").envelope())
+	envelopes := append(testutil.ConvertedOSVFixture(t, "built-census-usn", false), testutil.UbuntuCurl("22.04", "7.81.0-1ubuntu1.1").Envelope())
 	_, _, stats := upstreamGroupCells(t, envelopes)
 	if got := stats.OsAdvisoriesConsidered(); got != 1 {
 		t.Errorf("osAdvisoriesConsidered = %d, want the bundle's 1 affected fact", got)

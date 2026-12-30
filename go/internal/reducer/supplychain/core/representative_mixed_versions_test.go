@@ -13,56 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-)
-
-// mixedTopology is a set of installed rows for the ruling 9990-f6 tests: one or more
-// rows with an installed version and one or more without, placed in scopes with or
-// without an image digest.
-type mixedTopology struct {
-	name string
-	rows []mixedRow
-}
-
-// mixedRow is one installed row: its fact id, installed version, scope and image digest.
-type mixedRow struct{ id, ver, scope, digest string }
-
-// mixedHexDigest returns a 64-character image digest made of one repeated byte.
-func mixedHexDigest(c byte) string {
-	b := make([]byte, 64)
-	for i := range b {
-		b[i] = c
-	}
-	return "sha256:" + string(b)
-}
-
-// mixedEnvs returns the installed-row facts of rows and one scanner analysis per
-// digest-bearing scope.
-func mixedEnvs(rows []mixedRow) (out []facts.Envelope, analyses []facts.Envelope) {
-	seen := map[string]bool{}
-	for _, r := range rows {
-		e := ubuntuCurl("22.04", r.ver).envelope()
-		e.FactID, e.ScopeID, e.GenerationID = r.id, "image://"+r.scope, "g-"+r.scope
-		out = append(out, e)
-		if r.digest != "" && !seen[r.scope] {
-			seen[r.scope] = true
-			analyses = append(analyses, scannerWorkerAnalysisFact("image://"+r.scope, "g-"+r.scope, r.digest, "registry.example/"+r.scope+"@"+r.digest))
-		}
-	}
-	return out, analyses
-}
-
-var (
-	mixedDigestA, mixedDigestB, mixedDigestC = mixedHexDigest('a'), mixedHexDigest('b'), mixedHexDigest('c')
-	mixedTopologies                          = []mixedTopology{
-		{"two digests", []mixedRow{{"row-v", repJoinVersion, "a", mixedDigestA}, {"row-n", "", "b", mixedDigestB}}},
-		{"digest and digest-less", []mixedRow{{"row-v", repJoinVersion, "a", mixedDigestA}, {"row-n", "", "b", ""}}},
-		{"digest-less and digest", []mixedRow{{"row-v", repJoinVersion, "a", ""}, {"row-n", "", "b", mixedDigestB}}},
-		{"two digest-less", []mixedRow{{"row-v", repJoinVersion, "a", ""}, {"row-n", "", "b", ""}}},
-		{"one digest holds both", []mixedRow{{"row-v", repJoinVersion, "a", mixedDigestA}, {"row-n", "", "a", mixedDigestA}}},
-		{"whitespace version", []mixedRow{{"row-v", repJoinVersion, "a", mixedDigestA}, {"row-n", "  ", "b", mixedDigestB}}},
-		{"three digests", []mixedRow{{"row-v", repJoinVersion, "a", mixedDigestA}, {"row-w", repJoinVersion, "b", mixedDigestB}, {"row-n", "", "c", mixedDigestC}}},
-	}
 )
 
 // mixedFindingForRow returns the finding whose evidence names the installed row.
@@ -80,11 +33,11 @@ func mixedFindingForRow(fs []SupplyChainImpactFinding, row string) (SupplyChainI
 // order of facts and rows, whatever the other rows of the host look like.
 func TestVersionedRowEqualsTheOwnOnlyControl(t *testing.T) {
 	t.Parallel()
-	for _, topo := range mixedTopologies {
-		t.Run(topo.name, func(t *testing.T) {
-			rows, analyses := mixedEnvs(topo.rows)
-			cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-			own, other := repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
+	for _, topo := range testutil.MixedTopologies {
+		t.Run(topo.Name, func(t *testing.T) {
+			rows, analyses := testutil.MixedEnvs(topo.Rows)
+			cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+			own, other := testutil.RepJoinVendorFixFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")
 			var versionedRows []facts.Envelope
 			for _, e := range rows {
 				if strings.TrimSpace(fmt.Sprint(e.Payload["installed_version"])) != "" && e.FactID != "row-n" {
@@ -94,23 +47,23 @@ func TestVersionedRowEqualsTheOwnOnlyControl(t *testing.T) {
 			// The control holds only the versioned rows: on a shard that holds both, the
 			// classifier reads one row, so the own fact alone can read the other row.
 			control := BuildSupplyChainImpactFindings(append(append([]facts.Envelope{cve, own}, versionedRows...), analyses...))
-			for _, rowOrder := range repJoinPermutations(rows) {
-				for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
+			for _, rowOrder := range testutil.RepJoinPermutations(rows) {
+				for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, own, other}) {
 					got := BuildSupplyChainImpactFindings(append(append(slices.Clone(order), rowOrder...), analyses...))
-					for _, r := range topo.rows {
-						if r.ver != repJoinVersion {
+					for _, r := range topo.Rows {
+						if r.Ver != testutil.RepJoinVersion {
 							continue
 						}
-						want, ok := mixedFindingForRow(control, r.id)
+						want, ok := mixedFindingForRow(control, r.ID)
 						if !ok {
-							t.Fatalf("control has no finding on %s", r.id)
+							t.Fatalf("control has no finding on %s", r.ID)
 						}
-						f, ok := mixedFindingForRow(got, r.id)
+						f, ok := mixedFindingForRow(got, r.ID)
 						if !ok {
-							t.Fatalf("order %s: no finding on %s: %s", repDirectOrderLabel(order), r.id, repDirectSummary(got))
+							t.Fatalf("order %s: no finding on %s: %s", testutil.RepDirectOrderLabel(order), r.ID, findingtest.RepDirectSummary(got))
 						}
 						if !reflect.DeepEqual(f, want) {
-							t.Fatalf("order %s rows %s: %s\nwant %s", repDirectOrderLabel(order), repDirectOrderLabel(rowOrder), repDirectSummary([]SupplyChainImpactFinding{f}), repDirectSummary([]SupplyChainImpactFinding{want}))
+							t.Fatalf("order %s rows %s: %s\nwant %s", testutil.RepDirectOrderLabel(order), testutil.RepDirectOrderLabel(rowOrder), findingtest.RepDirectSummary([]SupplyChainImpactFinding{f}), findingtest.RepDirectSummary([]SupplyChainImpactFinding{want}))
 						}
 					}
 				}
@@ -124,11 +77,11 @@ func TestVersionedRowEqualsTheOwnOnlyControl(t *testing.T) {
 // its evidence in the order where the blank fact is the source-order representative.
 func TestVersionlessRowKeepsTheBaseWholeGroupRead(t *testing.T) {
 	t.Parallel()
-	rows, analyses := mixedEnvs(mixedTopologies[0].rows)
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-	own, other := repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
+	rows, analyses := testutil.MixedEnvs(testutil.MixedTopologies[0].Rows)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+	own, other := testutil.RepJoinVendorFixFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")
 	seen := 0
-	for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
+	for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, own, other}) {
 		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(append(append(slices.Clone(order), rows...), analyses...))
 		if err != nil {
 			t.Fatal(err)
@@ -136,7 +89,7 @@ func TestVersionlessRowKeepsTheBaseWholeGroupRead(t *testing.T) {
 		got := BuildSupplyChainImpactFindings(append(append(slices.Clone(order), rows...), analyses...))
 		f, ok := mixedFindingForRow(got, "row-n")
 		if !ok {
-			t.Fatalf("no finding on row-n: %s", repDirectSummary(got))
+			t.Fatalf("no finding on row-n: %s", findingtest.RepDirectSummary(got))
 		}
 		if f.Status != SupplyChainImpactPossiblyAffected || f.MatchReason != version.SupplyChainVersionReasonMissingInstalled {
 			t.Fatalf("row-n verdict %s/%s", f.Status, f.MatchReason)
@@ -145,8 +98,8 @@ func TestVersionlessRowKeepsTheBaseWholeGroupRead(t *testing.T) {
 			continue
 		}
 		seen++
-		if !slices.Contains(f.EvidenceFactIDs, repDirectOtherID) {
-			t.Fatalf("order %s: row-n lost the other fact: %v", repDirectOrderLabel(order), f.EvidenceFactIDs)
+		if !slices.Contains(f.EvidenceFactIDs, testutil.RepDirectOtherID) {
+			t.Fatalf("order %s: row-n lost the other fact: %v", testutil.RepDirectOrderLabel(order), f.EvidenceFactIDs)
 		}
 	}
 	if seen == 0 {
@@ -157,10 +110,10 @@ func TestVersionlessRowKeepsTheBaseWholeGroupRead(t *testing.T) {
 // TestMixedVersionGroupCountsOnce wants one outcome count per group, however its rows split.
 func TestMixedVersionGroupCountsOnce(t *testing.T) {
 	t.Parallel()
-	rows, analyses := mixedEnvs(mixedTopologies[0].rows)
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-	own, other := repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
-	for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
+	rows, analyses := testutil.MixedEnvs(testutil.MixedTopologies[0].Rows)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+	own, other := testutil.RepJoinVendorFixFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")
+	for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, own, other}) {
 		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(append(append(slices.Clone(order), rows...), analyses...))
 		if err != nil {
 			t.Fatal(err)
@@ -170,19 +123,19 @@ func TestMixedVersionGroupCountsOnce(t *testing.T) {
 			total += v
 		}
 		if total != 1 {
-			t.Fatalf("order %s: outcomes %v, want one count", repDirectOrderLabel(order), stats.OsRepresentativeOutcomes)
+			t.Fatalf("order %s: outcomes %v, want one count", testutil.RepDirectOrderLabel(order), stats.OsRepresentativeOutcomes)
 		}
 	}
 }
 
 // assertMixedVersionedKeepsOther wants the other fact in the evidence of the versioned
 // row, in every order where the group reached a direct finding.
-func assertMixedVersionedKeepsOther(t *testing.T, own, other facts.Envelope, extra []facts.Envelope, rows []mixedRow) {
+func assertMixedVersionedKeepsOther(t *testing.T, own, other facts.Envelope, extra []facts.Envelope, rows []testutil.MixedRow) {
 	t.Helper()
-	envs, analyses := mixedEnvs(rows)
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+	envs, analyses := testutil.MixedEnvs(rows)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 	checked := 0
-	for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other}) {
+	for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, own, other}) {
 		input := append(append(append(slices.Clone(order), envs...), analyses...), extra...)
 		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(slices.Clone(input))
 		if err != nil {
@@ -195,8 +148,8 @@ func assertMixedVersionedKeepsOther(t *testing.T, own, other facts.Envelope, ext
 		got := BuildSupplyChainImpactFindings(slices.Clone(input))
 		if f, ok := mixedFindingForRow(got, "row-v"); ok {
 			checked++
-			if !slices.Contains(f.EvidenceFactIDs, repDirectOtherID) {
-				t.Fatalf("order %s: row-v evidence %v lost the other fact", repDirectOrderLabel(order), f.EvidenceFactIDs)
+			if !slices.Contains(f.EvidenceFactIDs, testutil.RepDirectOtherID) {
+				t.Fatalf("order %s: row-v evidence %v lost the other fact", testutil.RepDirectOrderLabel(order), f.EvidenceFactIDs)
 			}
 		}
 	}
@@ -209,28 +162,28 @@ func assertMixedVersionedKeepsOther(t *testing.T, own, other facts.Envelope, ext
 // owns the finding.
 func TestMixedRowsSpelledOSKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
-	assertMixedVersionedKeepsOther(t, repJoinOwnFact("os"), repJoinOtherFact(repDirectOtherID, "nvd", ""), nil, mixedTopologies[0].rows)
+	assertMixedVersionedKeepsOther(t, testutil.RepJoinOwnFact("os"), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", ""), nil, testutil.MixedTopologies[0].Rows)
 }
 
 func TestMixedRowsSpelledDpkgKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
-	assertMixedVersionedKeepsOther(t, repJoinOwnFact("dpkg"), repJoinOtherFact(repDirectOtherID, "nvd", "os"), nil, mixedTopologies[0].rows)
+	assertMixedVersionedKeepsOther(t, testutil.RepJoinOwnFact("dpkg"), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"), nil, testutil.MixedTopologies[0].Rows)
 }
 
 func TestMixedRowsConsumerKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
-	consume := []facts.Envelope{packageConsumptionFactWithRange("consume-9990", repJoinPackageID, "repository:r_9990", repJoinVersion)}
-	assertMixedVersionedKeepsOther(t, repJoinOwnFact(""), repJoinOtherFact(repDirectOtherID, "nvd", "os"), consume, mixedTopologies[0].rows)
+	consume := []facts.Envelope{testutil.PackageConsumptionFactWithRange("consume-9990", testutil.RepJoinPackageID, "repository:r_9990", testutil.RepJoinVersion)}
+	assertMixedVersionedKeepsOther(t, testutil.RepJoinOwnFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"), consume, testutil.MixedTopologies[0].Rows)
 }
 
 func TestMixedRowsSBOMPathKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	sbom := []facts.Envelope{
-		sbomComponentImpactFactWithPackageIDVersion("component", "doc", repJoinPackageID+"@"+repJoinVersion, repJoinPackageID, repJoinVersion),
-		sbomAttachmentImpactFact("attachment", "doc", mixedDigestA),
-		containerImageIdentityImpactFact("image", mixedDigestA, "repository:r_1"),
+		testutil.SBOMComponentImpactFactWithPackageIDVersion("component", "doc", testutil.RepJoinPackageID+"@"+testutil.RepJoinVersion, testutil.RepJoinPackageID, testutil.RepJoinVersion),
+		testutil.SBOMAttachmentImpactFact("attachment", "doc", testutil.MixedDigestA),
+		testutil.ContainerImageIdentityImpactFact("image", testutil.MixedDigestA, "repository:r_1"),
 	}
-	assertMixedVersionedKeepsOther(t, repJoinOwnFact(""), repJoinOtherFact(repDirectOtherID, "nvd", "os"), sbom, mixedTopologies[0].rows)
+	assertMixedVersionedKeepsOther(t, testutil.RepJoinOwnFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"), sbom, testutil.MixedTopologies[0].Rows)
 }
 
 // TestMixedRowsSBOMPathDoesNotSplit keeps the split inside the no-SBOM-path branch (ruling
@@ -240,15 +193,15 @@ func TestMixedRowsSBOMPathKeepsTheWholeGroup(t *testing.T) {
 // the base, so a slip here would add to a group the rule leaves alone (review 5, F9).
 func TestMixedRowsSBOMPathDoesNotSplit(t *testing.T) {
 	t.Parallel()
-	envs, analyses := mixedEnvs(mixedTopologies[0].rows)
+	envs, analyses := testutil.MixedEnvs(testutil.MixedTopologies[0].Rows)
 	rest := append(append(envs, analyses...),
-		sbomComponentImpactFactWithPackageIDVersion("component", "doc", repJoinPackageID+"@"+repJoinVersion, repJoinPackageID, repJoinVersion),
-		sbomAttachmentImpactFact("attachment", "doc", mixedDigestA),
-		containerImageIdentityImpactFact("image", mixedDigestA, "repository:r_1"))
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-	for _, order := range repJoinPermutations([]facts.Envelope{cve, repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")}) {
+		testutil.SBOMComponentImpactFactWithPackageIDVersion("component", "doc", testutil.RepJoinPackageID+"@"+testutil.RepJoinVersion, testutil.RepJoinPackageID, testutil.RepJoinVersion),
+		testutil.SBOMAttachmentImpactFact("attachment", "doc", testutil.MixedDigestA),
+		testutil.ContainerImageIdentityImpactFact("image", testutil.MixedDigestA, "repository:r_1"))
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+	for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, testutil.RepJoinVendorFixFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")}) {
 		if got := BuildSupplyChainImpactFindings(append(slices.Clone(order), rest...)); len(got) > 2 {
-			t.Fatalf("order %s: %d findings, want at most 2: %s", repDirectOrderLabel(order), len(got), repDirectSummary(got))
+			t.Fatalf("order %s: %d findings, want at most 2: %s", testutil.RepDirectOrderLabel(order), len(got), findingtest.RepDirectSummary(got))
 		}
 	}
 }
@@ -257,28 +210,28 @@ func TestMixedRowsSBOMPathDoesNotSplit(t *testing.T) {
 // versioned row as the fleet path does, with the rows in two targets and in one.
 func TestMixedVersionRowsAuthorizedAgreesWithFleet(t *testing.T) {
 	t.Parallel()
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 	cve.Payload["source"], cve.Payload["advisory_id"] = "ubuntu", "USN-9990-1"
-	own, other := repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
+	own, other := testutil.RepJoinVendorFixFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")
 	authority := []AdvisoryAuthorityDependency{repJoinAuthority("ubuntu"), repJoinAuthority("osv")}
 	scoped := []facts.Envelope{repJoinAdvisory(cve, "ubuntu"), repJoinAdvisory(own, "ubuntu"), repJoinAdvisory(other, "osv")}
-	for _, order := range repJoinPermutations(scoped) {
+	for _, order := range testutil.RepJoinPermutations(scoped) {
 		targets := []AuthorizedScanImpactEvidence{
-			authorizedOSVTarget(0, order, authority, ubuntuCurl("22.04", repJoinVersion)),
-			authorizedOSVTarget(1, order, authority, ubuntuCurl("22.04", "")),
+			authorizedOSVTarget(0, order, authority, testutil.UbuntuCurl("22.04", testutil.RepJoinVersion)),
+			authorizedOSVTarget(1, order, authority, testutil.UbuntuCurl("22.04", "")),
 		}
 		got, err := BuildAuthorizedScanImpactFindings(nil, targets)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, f := range got {
-			if f.ObservedVersion == repJoinVersion && (f.FixedVersion != "1.0-5" || f.Status == SupplyChainImpactNotAffectedKnownFixed) {
-				t.Fatalf("order %s: %s", repDirectOrderLabel(order), repDirectSummary([]SupplyChainImpactFinding{f}))
+			if f.ObservedVersion == testutil.RepJoinVersion && (f.FixedVersion != "1.0-5" || f.Status == SupplyChainImpactNotAffectedKnownFixed) {
+				t.Fatalf("order %s: %s", testutil.RepDirectOrderLabel(order), findingtest.RepDirectSummary([]SupplyChainImpactFinding{f}))
 			}
 		}
 		// One target that holds both rows: its index is not split by target.
-		one := authorizedOSVTarget(0, order, authority, ubuntuCurl("22.04", repJoinVersion))
-		rowN := ubuntuCurl("22.04", "").envelope()
+		one := authorizedOSVTarget(0, order, authority, testutil.UbuntuCurl("22.04", testutil.RepJoinVersion))
+		rowN := testutil.UbuntuCurl("22.04", "").Envelope()
 		rowN.FactID, rowN.ScopeID, rowN.GenerationID = "row-n", one.OSPackages[0].ScopeID, one.OSPackages[0].GenerationID
 		one.OSPackages = append(one.OSPackages, rowN)
 		got, err = BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{one})
@@ -286,8 +239,8 @@ func TestMixedVersionRowsAuthorizedAgreesWithFleet(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, f := range got {
-			if f.ObservedVersion == repJoinVersion && (f.FixedVersion != "1.0-5" || f.Status == SupplyChainImpactNotAffectedKnownFixed) {
-				t.Fatalf("one target, order %s: %s", repDirectOrderLabel(order), repDirectSummary([]SupplyChainImpactFinding{f}))
+			if f.ObservedVersion == testutil.RepJoinVersion && (f.FixedVersion != "1.0-5" || f.Status == SupplyChainImpactNotAffectedKnownFixed) {
+				t.Fatalf("one target, order %s: %s", testutil.RepDirectOrderLabel(order), findingtest.RepDirectSummary([]SupplyChainImpactFinding{f}))
 			}
 		}
 	}
@@ -299,18 +252,18 @@ func TestMixedVersionRowsAuthorizedAgreesWithFleet(t *testing.T) {
 func TestVersionedRowBesideAVersionlessRowIsDecidedByTheFactsThatJoin(t *testing.T) {
 	t.Parallel()
 	const digestV, digestN = "sha256:" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "sha256:" + "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	rowV := ubuntuCurl("22.04", repJoinVersion).envelope()
+	rowV := testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope()
 	rowV.FactID, rowV.ScopeID, rowV.GenerationID = "row-v", "image://v", "g-v"
-	rowN := ubuntuCurl("22.04", "").envelope()
+	rowN := testutil.UbuntuCurl("22.04", "").Envelope()
 	rowN.FactID, rowN.ScopeID, rowN.GenerationID = "row-n", "image://n", "g-n"
 	rest := []facts.Envelope{
 		rowV, rowN,
-		scannerWorkerAnalysisFact("image://v", "g-v", digestV, "registry.example/v@"+digestV),
-		scannerWorkerAnalysisFact("image://n", "g-n", digestN, "registry.example/n@"+digestN),
+		testutil.ScannerWorkerAnalysisFact("image://v", "g-v", digestV, "registry.example/v@"+digestV),
+		testutil.ScannerWorkerAnalysisFact("image://n", "g-n", digestN, "registry.example/n@"+digestN),
 	}
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 	wrong, orders := 0, 0
-	for _, order := range repJoinPermutations([]facts.Envelope{cve, repJoinVendorFixFact(""), repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")}) {
+	for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, testutil.RepJoinVendorFixFact(""), testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")}) {
 		for _, finding := range BuildSupplyChainImpactFindings(append(slices.Clone(order), rest...)) {
 			if !slices.Contains(finding.EvidenceFactIDs, "row-v") {
 				continue
@@ -335,19 +288,19 @@ func TestVersionedRowBesideAVersionlessRowIsDecidedByTheFactsThatJoin(t *testing
 // so withdrawal moves nothing the split does not own.
 func TestMixedRowsWithdrawalAcrossTheRowSplit(t *testing.T) {
 	t.Parallel()
-	rows, analyses := mixedEnvs(mixedTopologies[0].rows)
-	own := repJoinVendorFixFact("")
-	other := repJoinOtherFact(repDirectOtherID, "osv", "ubuntu")
+	rows, analyses := testutil.MixedEnvs(testutil.MixedTopologies[0].Rows)
+	own := testutil.RepJoinVendorFixFact("")
+	other := testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "osv", "ubuntu")
 	mkCVE := func(withdrawn bool, factID, source, advisory string) facts.Envelope {
 		if withdrawn {
-			return vulnerabilityCVEFactWithdrawn(factID, vendorLineCVE, source, advisory, 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z")
+			return testutil.VulnerabilityCVEFactWithdrawn(factID, testutil.VendorLineCVE, source, advisory, 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z")
 		}
-		return vulnerabilityCVEFactWithProvenance(factID, vendorLineCVE, source, advisory, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
+		return testutil.VulnerabilityCVEFactWithProvenance(factID, testutil.VendorLineCVE, source, advisory, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
 	}
 	build := func(ownWithdrawn, otherWithdrawn bool, pkgs []facts.Envelope) []SupplyChainImpactFinding {
 		envs := append([]facts.Envelope{
 			mkCVE(ownWithdrawn, "cve-own", "ubuntu", "USN-9990-1"),
-			mkCVE(otherWithdrawn, "cve-other", "osv", "EXT-"+repDirectOtherID),
+			mkCVE(otherWithdrawn, "cve-other", "osv", "EXT-"+testutil.RepDirectOtherID),
 		}, pkgs...)
 		envs = append(envs, rows...)
 		return BuildSupplyChainImpactFindings(append(envs, analyses...))
@@ -355,15 +308,15 @@ func TestMixedRowsWithdrawalAcrossTheRowSplit(t *testing.T) {
 	byRow := func(t *testing.T, findings []SupplyChainImpactFinding) map[string]SupplyChainImpactFinding {
 		t.Helper()
 		out := map[string]SupplyChainImpactFinding{}
-		for _, r := range mixedTopologies[0].rows {
-			f, ok := mixedFindingForRow(findings, r.id)
+		for _, r := range testutil.MixedTopologies[0].Rows {
+			f, ok := mixedFindingForRow(findings, r.ID)
 			if !ok {
-				t.Fatalf("no finding on %s: %s", r.id, repDirectSummary(findings))
+				t.Fatalf("no finding on %s: %s", r.ID, findingtest.RepDirectSummary(findings))
 			}
-			out[r.id] = f
+			out[r.ID] = f
 		}
 		if len(findings) != len(out) {
-			t.Fatalf("findings = %d, want one per row: %s", len(findings), repDirectSummary(findings))
+			t.Fatalf("findings = %d, want one per row: %s", len(findings), findingtest.RepDirectSummary(findings))
 		}
 		return out
 	}
@@ -375,7 +328,7 @@ func TestMixedRowsWithdrawalAcrossTheRowSplit(t *testing.T) {
 	// that cannot join yields no finding, in either fact order.
 	for _, pkgs := range pkgOrders {
 		if got := build(true, false, pkgs); len(got) != 0 {
-			t.Fatalf("own withdrawn: findings = %d, want 0: %s", len(got), repDirectSummary(got))
+			t.Fatalf("own withdrawn: findings = %d, want 0: %s", len(got), findingtest.RepDirectSummary(got))
 		}
 	}
 
@@ -400,7 +353,7 @@ func TestMixedRowsWithdrawalAcrossTheRowSplit(t *testing.T) {
 	live := map[string]SupplyChainImpactFinding{}
 	for _, pkgs := range pkgOrders {
 		for id, f := range byRow(t, build(false, false, pkgs)) {
-			live[repDirectOrderLabel(pkgs)+id] = f
+			live[testutil.RepDirectOrderLabel(pkgs)+id] = f
 		}
 	}
 	for _, pkgs := range pkgOrders {
@@ -408,10 +361,10 @@ func TestMixedRowsWithdrawalAcrossTheRowSplit(t *testing.T) {
 			if f.AdvisoryRetraction == nil {
 				t.Fatalf("%s: no retraction shown, want both records withdrawn", id)
 			}
-			if want := live[repDirectOrderLabel(pkgs)+id]; f.Status != want.Status || f.MatchReason != want.MatchReason {
+			if want := live[testutil.RepDirectOrderLabel(pkgs)+id]; f.Status != want.Status || f.MatchReason != want.MatchReason {
 				t.Fatalf("%s: verdict %s/%s, want the live baseline %s/%s", id, f.Status, f.MatchReason, want.Status, want.MatchReason)
 			}
-			if id == "row-v" && slices.Contains(f.EvidenceFactIDs, repDirectOtherID) {
+			if id == "row-v" && slices.Contains(f.EvidenceFactIDs, testutil.RepDirectOtherID) {
 				t.Fatalf("versioned row carries the fact that cannot join: %v", f.EvidenceFactIDs)
 			}
 		}

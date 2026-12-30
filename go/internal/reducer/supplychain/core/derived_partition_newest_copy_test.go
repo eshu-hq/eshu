@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestDerivedPassReportsNewestCopyDrops pins the #11048 item-3 fix: the
@@ -24,9 +25,9 @@ func TestDerivedPassReportsNewestCopyDrops(t *testing.T) {
 	const cveID = "CVE-2026-9106"
 	advisories := []facts.Envelope{
 		newestCopyNVDProductCVE("cve-10735-d-base", "scope:nvd-baseline", cveID, 7.5, "HIGH", newestCopyProductBaselineStamp),
-		newestCopyProduct("product-10735-d-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
+		testutil.NewestCopyProduct("product-10735-d-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
 		newestCopyNVDProductCVE("cve-10735-d-win", "scope:nvd-window", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-		newestCopyProduct("product-10735-d-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
+		testutil.NewestCopyProduct("product-10735-d-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 	}
 	authorityFor := func(scope string) AdvisoryAuthorityDependency {
 		return AdvisoryAuthorityDependency{
@@ -42,7 +43,7 @@ func TestDerivedPassReportsNewestCopyDrops(t *testing.T) {
 	}
 	const digest = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 	targetFor := func(id, target, generation string) AuthorizedScanImpactEvidence {
-		scan := derivedPartitionScan(id, target, generation, digest, "3.0.11-1~deb12u2")
+		scan := testutil.DerivedPartitionScan(id, target, generation, digest, "3.0.11-1~deb12u2")
 		return AuthorizedScanImpactEvidence{
 			ScanTargetID: target, ScanGenerationID: generation,
 			OSPackages: []facts.Envelope{scan[0]}, Analyses: []facts.Envelope{scan[1]},

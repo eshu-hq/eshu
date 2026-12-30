@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // Shared-criteria chain fixture for #11087: seed CVE-S shares versioned
@@ -46,8 +47,8 @@ func buildCriteriaChainUniverse() criteriaChainUniverse {
 		u.linkCriteria = append(u.linkCriteria, "cpe:2.3:a:chain:lib:"+itoa4(i)+".0:*:*:*:*:*:*:*")
 	}
 	u.componentCPE = u.linkCriteria[1] // C_T2: T2's outgoing criteria.
-	u.cves = append(u.cves, vulnerabilityCVEFact("cve-seed", u.seedCVE, 9.8))
-	u.products = append(u.products, vulnerabilityAffectedProductFact(
+	u.cves = append(u.cves, testutil.VulnerabilityCVEFact("cve-seed", u.seedCVE, 9.8))
+	u.products = append(u.products, testutil.VulnerabilityAffectedProductFact(
 		"prod-seed", u.seedCVE, u.seedCriteria, "match-seed", true))
 	prev := u.seedCriteria
 	for i, cve := range u.chain {
@@ -55,18 +56,18 @@ func buildCriteriaChainUniverse() criteriaChainUniverse {
 		if i == len(u.chain)-1 {
 			out = u.wildcard
 		}
-		u.cves = append(u.cves, vulnerabilityCVEFact("cve-"+cve, cve, 7.5))
+		u.cves = append(u.cves, testutil.VulnerabilityCVEFact("cve-"+cve, cve, 7.5))
 		u.products = append(u.products,
-			vulnerabilityAffectedProductFact("prod-"+cve+"-in", cve, prev, "match-"+cve+"-in", true),
-			vulnerabilityAffectedProductFact("prod-"+cve+"-out", cve, out, "match-"+cve+"-out", true))
+			testutil.VulnerabilityAffectedProductFact("prod-"+cve+"-in", cve, prev, "match-"+cve+"-in", true),
+			testutil.VulnerabilityAffectedProductFact("prod-"+cve+"-out", cve, out, "match-"+cve+"-out", true))
 		prev = u.linkCriteria[i]
 	}
 	for _, cve := range u.wildcardSiblings {
-		u.cves = append(u.cves, vulnerabilityCVEFact("cve-"+cve, cve, 5.0))
-		u.products = append(u.products, vulnerabilityAffectedProductFact(
+		u.cves = append(u.cves, testutil.VulnerabilityCVEFact("cve-"+cve, cve, 5.0))
+		u.products = append(u.products, testutil.VulnerabilityAffectedProductFact(
 			"prod-"+cve, cve, u.wildcard, "match-"+cve, true))
 	}
-	u.components = append(u.components, sbomComponentCPEImpactFact("comp-t2", "doc-1", u.componentCPE))
+	u.components = append(u.components, testutil.SBOMComponentCPEImpactFact("comp-t2", "doc-1", u.componentCPE))
 	return u
 }
 
@@ -144,8 +145,8 @@ func criteriaChainLoader(u criteriaChainUniverse) func(SupplyChainImpactFactFilt
 
 func criteriaChainInitial(u criteriaChainUniverse) []facts.Envelope {
 	return []facts.Envelope{
-		vulnerabilityCVEFact("cve-seed", u.seedCVE, 9.8),
-		vulnerabilityAffectedProductFact("prod-seed", u.seedCVE, u.seedCriteria, "match-seed", true),
+		testutil.VulnerabilityCVEFact("cve-seed", u.seedCVE, 9.8),
+		testutil.VulnerabilityAffectedProductFact("prod-seed", u.seedCVE, u.seedCriteria, "match-seed", true),
 	}
 }
 

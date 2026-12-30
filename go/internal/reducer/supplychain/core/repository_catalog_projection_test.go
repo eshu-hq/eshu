@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
@@ -193,7 +194,7 @@ func runCatalogDiff(t *testing.T, repositories []facts.Envelope) catalogDiffOutp
 		})
 	}
 	for j := 0; j < catalogDiffSCIIntents*2; j++ {
-		loader.dependencies = append(loader.dependencies, packageManifestDependencyFactWithMetadata(
+		loader.dependencies = append(loader.dependencies, testutil.PackageManifestDependencyFactWithMetadata(
 			catalogDiffRepoID(j%catalogDiffRepos), fmt.Sprintf("service-%03d", j%catalogDiffRepos),
 			"package-lock.json", catalogDiffPkg(j%catalogDiffSCIIntents), "npm", "1.0.0", fixedNow(),
 			map[string]any{"section": "package-lock", "lockfile": true, "direct_dependency": true}))
@@ -222,8 +223,8 @@ func runCatalogDiff(t *testing.T, repositories []facts.Envelope) catalogDiffOutp
 		scope := fmt.Sprintf("vuln-intel://osv/npm/%s@1.0.0", name)
 		cve := fmt.Sprintf("CVE-2026-%05d", i)
 		loader.scopeFacts[scope] = []facts.Envelope{
-			vulnerabilityCVEFact("cve-"+name, cve, 7.5),
-			vulnerabilityAffectedPackageFact("affected-"+name, cve, "npm://registry.npmjs.org/"+name, "npm", name, "1.0.0", "1.0.1"),
+			testutil.VulnerabilityCVEFact("cve-"+name, cve, 7.5),
+			testutil.VulnerabilityAffectedPackageFact("affected-"+name, cve, "npm://registry.npmjs.org/"+name, "npm", name, "1.0.0", "1.0.1"),
 		}
 		intent := reducercontract.Intent{
 			IntentID: fmt.Sprintf("sci-%03d", i), ScopeID: scope,

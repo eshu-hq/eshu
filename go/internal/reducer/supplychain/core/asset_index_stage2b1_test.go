@@ -10,19 +10,18 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 type fakeCatalogAssetIndexPort struct {
@@ -986,7 +985,7 @@ func TestFilterMatchingAuthorizedStaticAdvisoriesPreventsBudgetExhaustionAndDeri
 		},
 	}
 	derivedID := "image://derived/1111111111111111111111111111111111111111111111111111111111111111"
-	scan := derivedPartitionScan("scan-leak", derivedID, "gen-scan-1", "sha256:aaaa", "1.0")
+	scan := testutil.DerivedPartitionScan("scan-leak", derivedID, "gen-scan-1", "sha256:aaaa", "1.0")
 	engaged := fakeStage2B1EngagedLoader{
 		factLoader:       loader,
 		publicAdvisories: advisories,
@@ -995,7 +994,7 @@ func TestFilterMatchingAuthorizedStaticAdvisoriesPreventsBudgetExhaustionAndDeri
 			ScanGenerationID: "gen-scan-1",
 			OSPackages:       []facts.Envelope{scan[0]},
 			Analyses:         []facts.Envelope{scan[1]},
-			Advisories:       []facts.Envelope{derivedPartitionAdvisory("pub", "vuln-intel://nvd", "2.0")[0]},
+			Advisories:       []facts.Envelope{testutil.DerivedPartitionAdvisory("pub", "vuln-intel://nvd", "2.0")[0]},
 			AuthorityDependencies: []AdvisoryAuthorityDependency{{
 				Kind: "public_registration", ID: "reg-1", RevisionID: "1", AuthorityEpoch: 1,
 				AdvisoryScopeEpoch: 1, AdvisoryScopeID: "vuln-intel://nvd", AdvisoryGenerationID: "g1",

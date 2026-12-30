@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
@@ -37,48 +37,48 @@ func TestProductVersionRangeMegaWildcardPreRound2Filter(t *testing.T) {
 
 	for i := 0; i < outOfRangeN; i++ {
 		cveID := fmt.Sprintf("CVE-2020-%05d", i)
-		p := vulnerabilityAffectedProductWithRangeFact(
+		p := testutil.VulnerabilityAffectedProductWithRangeFact(
 			fmt.Sprintf("prod-oor-%d", i), cveID, kernelWildcard, fmt.Sprintf("mc-oor-%d", i), true,
 			"5.4.0", "", "", "5.15.0",
 		)
 		p.ScopeID = nvdScope
 		universeProducts = append(universeProducts, p)
-		c := vulnerabilityCVEFact(fmt.Sprintf("cve-oor-%d", i), cveID, 7.5)
+		c := testutil.VulnerabilityCVEFact(fmt.Sprintf("cve-oor-%d", i), cveID, 7.5)
 		c.ScopeID = nvdScope
 		cveByID[cveID] = c
 	}
 	// One unbounded wildcard candidate that must fail closed and be counted.
-	unboundedProd := vulnerabilityAffectedProductFact("prod-unbounded", "CVE-2026-9999", kernelWildcard, "mc-unbounded", true)
+	unboundedProd := testutil.VulnerabilityAffectedProductFact("prod-unbounded", "CVE-2026-9999", kernelWildcard, "mc-unbounded", true)
 	unboundedProd.ScopeID = nvdScope
 	universeProducts = append(universeProducts, unboundedProd)
-	unboundedCVE := vulnerabilityCVEFact("cve-unbounded", "CVE-2026-9999", 8.0)
+	unboundedCVE := testutil.VulnerabilityCVEFact("cve-unbounded", "CVE-2026-9999", 8.0)
 	unboundedCVE.ScopeID = nvdScope
 	cveByID["CVE-2026-9999"] = unboundedCVE
 
 	for idx, cveID := range inRangeCVEs {
-		p := vulnerabilityAffectedProductWithRangeFact(
+		p := testutil.VulnerabilityAffectedProductWithRangeFact(
 			fmt.Sprintf("prod-hit-%d", idx), cveID, kernelWildcard, fmt.Sprintf("mc-hit-%d", idx), true,
 			"6.1.0", "", "", "6.1.60",
 		)
 		p.ScopeID = nvdScope
 		universeProducts = append(universeProducts, p)
-		c := vulnerabilityCVEFact(fmt.Sprintf("cve-hit-%d", idx), cveID, 8.8)
+		c := testutil.VulnerabilityCVEFact(fmt.Sprintf("cve-hit-%d", idx), cveID, 8.8)
 		c.ScopeID = nvdScope
 		cveByID[cveID] = c
 	}
 
-	comp := sbomComponentCPEWithVersionFact("comp-kernel", "doc-kernel", kernelPinned, "6.1.50", "")
+	comp := testutil.SBOMComponentCPEWithVersionFact("comp-kernel", "doc-kernel", kernelPinned, "6.1.50", "")
 	comp.ScopeID = ownScope
-	att := sbomAttachmentImpactFact("att-kernel", "doc-kernel", digest)
+	att := testutil.SBOMAttachmentImpactFact("att-kernel", "doc-kernel", digest)
 	att.ScopeID = ownScope
-	img := containerImageIdentityImpactFact("img-kernel", digest, repoID)
+	img := testutil.ContainerImageIdentityImpactFact("img-kernel", digest, repoID)
 	img.ScopeID = ownScope
 	// Include 200 unrelated owned SBOM components (C = 201) to prove O(W + C)
 	// identity-indexed filtering stays fast at multi-component image scale (#11098).
 	initial := make([]facts.Envelope, 0, 203)
 	initial = append(initial, comp, att, img)
 	for i := 0; i < 200; i++ {
-		c := sbomComponentCPEWithVersionFact(
+		c := testutil.SBOMComponentCPEWithVersionFact(
 			fmt.Sprintf("comp-other-%d", i), "doc-kernel",
 			fmt.Sprintf("cpe:2.3:a:vendor%d:pkg%d:1.0.0:*:*:*:*:*:*:*", i, i), "1.0.0", "",
 		)
@@ -178,33 +178,33 @@ func TestProductVersionRangeMultiRoundLateComponentConvergence(t *testing.T) {
 	// Round 0 has owned comp1 (6.1.0) plus attachment for doc2 on an owned digest.
 	// Round 1 loads wildcard affected_products (including 5.15.0 CVE) AND late comp2 (5.15.0) via doc2.
 	// Round 2 must NOT re-request kernelWildcard, yet MUST widen CVE-2026-5150 from retained affected_product envelopes.
-	comp1 := sbomComponentCPEWithVersionFact("comp-610", "doc-1", "cpe:2.3:o:linux:linux_kernel:6.1.0:*:*:*:*:*:*:*", "6.1.0", "")
+	comp1 := testutil.SBOMComponentCPEWithVersionFact("comp-610", "doc-1", "cpe:2.3:o:linux:linux_kernel:6.1.0:*:*:*:*:*:*:*", "6.1.0", "")
 	comp1.ScopeID = ownScope
-	att1 := sbomAttachmentImpactFact("att-1", "doc-1", digest1)
+	att1 := testutil.SBOMAttachmentImpactFact("att-1", "doc-1", digest1)
 	att1.ScopeID = ownScope
-	img1 := containerImageIdentityImpactFact("img-1", digest1, repoID)
+	img1 := testutil.ContainerImageIdentityImpactFact("img-1", digest1, repoID)
 	img1.ScopeID = ownScope
 
-	att2 := sbomAttachmentImpactFact("att-2", "doc-2", digest2)
+	att2 := testutil.SBOMAttachmentImpactFact("att-2", "doc-2", digest2)
 	att2.ScopeID = ownScope
-	img2 := containerImageIdentityImpactFact("img-2", digest2, repoID)
+	img2 := testutil.ContainerImageIdentityImpactFact("img-2", digest2, repoID)
 	img2.ScopeID = ownScope
 
-	comp2 := sbomComponentCPEWithVersionFact("comp-515", "doc-2", "cpe:2.3:o:linux:linux_kernel:5.15.0:*:*:*:*:*:*:*", "5.15.0", "")
+	comp2 := testutil.SBOMComponentCPEWithVersionFact("comp-515", "doc-2", "cpe:2.3:o:linux:linux_kernel:5.15.0:*:*:*:*:*:*:*", "5.15.0", "")
 	comp2.ScopeID = "scope:sbom:doc-2"
 
-	prod610 := vulnerabilityAffectedProductWithRangeFact("prod-610", "CVE-2026-6100", kernelWildcard, "mc-610", true, "6.0.0", "", "", "6.2.0")
+	prod610 := testutil.VulnerabilityAffectedProductWithRangeFact("prod-610", "CVE-2026-6100", kernelWildcard, "mc-610", true, "6.0.0", "", "", "6.2.0")
 	prod610.ScopeID = nvdScope
-	prod515 := vulnerabilityAffectedProductWithRangeFact("prod-515", "CVE-2026-5150", kernelWildcard, "mc-515", true, "5.10.0", "", "", "5.16.0")
+	prod515 := testutil.VulnerabilityAffectedProductWithRangeFact("prod-515", "CVE-2026-5150", kernelWildcard, "mc-515", true, "5.10.0", "", "", "5.16.0")
 	prod515.ScopeID = nvdScope
-	prodOOR := vulnerabilityAffectedProductWithRangeFact("prod-400", "CVE-2026-4000", kernelWildcard, "mc-400", true, "4.0.0", "", "", "4.19.0")
+	prodOOR := testutil.VulnerabilityAffectedProductWithRangeFact("prod-400", "CVE-2026-4000", kernelWildcard, "mc-400", true, "4.0.0", "", "", "4.19.0")
 	prodOOR.ScopeID = nvdScope
 
-	cve610 := vulnerabilityCVEFact("cve-610", "CVE-2026-6100", 7.8)
+	cve610 := testutil.VulnerabilityCVEFact("cve-610", "CVE-2026-6100", 7.8)
 	cve610.ScopeID = nvdScope
-	cve515 := vulnerabilityCVEFact("cve-515", "CVE-2026-5150", 8.2)
+	cve515 := testutil.VulnerabilityCVEFact("cve-515", "CVE-2026-5150", 8.2)
 	cve515.ScopeID = nvdScope
-	cve400 := vulnerabilityCVEFact("cve-400", "CVE-2026-4000", 6.5)
+	cve400 := testutil.VulnerabilityCVEFact("cve-400", "CVE-2026-4000", 6.5)
 	cve400.ScopeID = nvdScope
 
 	wildcardRequests := 0
@@ -271,23 +271,23 @@ func TestProductVersionRangeSubSignalsPresentOnHandle(t *testing.T) {
 		opensslWildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
 		opensslPinned   = "cpe:2.3:a:openssl:openssl:3.0.11:*:*:*:*:*:*:*"
 	)
-	comp := sbomComponentCPEWithVersionFact("comp-1", "doc-1", opensslPinned, "3.0.11", "")
+	comp := testutil.SBOMComponentCPEWithVersionFact("comp-1", "doc-1", opensslPinned, "3.0.11", "")
 	comp.ScopeID = ownScope
-	att := sbomAttachmentImpactFact("att-1", "doc-1", testImpactSubjectDigest)
+	att := testutil.SBOMAttachmentImpactFact("att-1", "doc-1", testutil.ImpactSubjectDigest)
 	att.ScopeID = ownScope
-	img := containerImageIdentityImpactFact("img-1", testImpactSubjectDigest, testImpactRepositoryID)
+	img := testutil.ContainerImageIdentityImpactFact("img-1", testutil.ImpactSubjectDigest, testutil.RepositoryID)
 	img.ScopeID = ownScope
 
-	prodHit := vulnerabilityAffectedProductWithRangeFact("prod-hit", "CVE-2026-8101", opensslWildcard, "mc-1", true, "3.0.0", "", "", "3.0.12")
+	prodHit := testutil.VulnerabilityAffectedProductWithRangeFact("prod-hit", "CVE-2026-8101", opensslWildcard, "mc-1", true, "3.0.0", "", "", "3.0.12")
 	prodHit.ScopeID = "scope:nvd:2026"
 	// Second out-of-range row for the SAME CVE must NOT leave CVE-2026-8101 in product_range_filtered_cves (#11098).
-	prodHitSameCVEOOR := vulnerabilityAffectedProductWithRangeFact("prod-hit-oor", "CVE-2026-8101", opensslWildcard, "mc-1b", true, "1.0.0", "", "", "1.1.0")
+	prodHitSameCVEOOR := testutil.VulnerabilityAffectedProductWithRangeFact("prod-hit-oor", "CVE-2026-8101", opensslWildcard, "mc-1b", true, "1.0.0", "", "", "1.1.0")
 	prodHitSameCVEOOR.ScopeID = "scope:nvd:2026"
-	prodMiss := vulnerabilityAffectedProductWithRangeFact("prod-miss", "CVE-2026-8102", opensslWildcard, "mc-2", true, "1.0.0", "", "", "1.1.0")
+	prodMiss := testutil.VulnerabilityAffectedProductWithRangeFact("prod-miss", "CVE-2026-8102", opensslWildcard, "mc-2", true, "1.0.0", "", "", "1.1.0")
 	prodMiss.ScopeID = "scope:nvd:2026"
-	prodUnbounded := vulnerabilityAffectedProductFact("prod-unb", "CVE-2026-8103", opensslWildcard, "mc-3", true)
+	prodUnbounded := testutil.VulnerabilityAffectedProductFact("prod-unb", "CVE-2026-8103", opensslWildcard, "mc-3", true)
 	prodUnbounded.ScopeID = "scope:nvd:2026"
-	cveHit := vulnerabilityCVEFact("cve-hit", "CVE-2026-8101", 7.5)
+	cveHit := testutil.VulnerabilityCVEFact("cve-hit", "CVE-2026-8101", 7.5)
 	cveHit.ScopeID = "scope:nvd:2026"
 
 	loader := &stubSupplyChainImpactFactLoader{
@@ -340,11 +340,11 @@ func TestProductVersionRangeForeignComponentDoesNotWidenUnderBound(t *testing.T)
 		foreign  = "scope:sbom:foreign"
 		wildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
 	)
-	foreignComp := sbomComponentCPEWithVersionFact("comp-foreign", "doc-foreign", wildcard, "3.0.11", "")
+	foreignComp := testutil.SBOMComponentCPEWithVersionFact("comp-foreign", "doc-foreign", wildcard, "3.0.11", "")
 	foreignComp.ScopeID = foreign
-	prodForeign := vulnerabilityAffectedProductFact("prod-foreign", "CVE-2026-8201", wildcard, "mc-f", true)
+	prodForeign := testutil.VulnerabilityAffectedProductFact("prod-foreign", "CVE-2026-8201", wildcard, "mc-f", true)
 	prodForeign.ScopeID = "scope:nvd:2026"
-	negated := vulnerabilityAffectedProductFact("prod-neg", "CVE-2026-8202", wildcard, "mc-neg", true)
+	negated := testutil.VulnerabilityAffectedProductFact("prod-neg", "CVE-2026-8202", wildcard, "mc-neg", true)
 	negated.ScopeID = "scope:nvd:2026"
 	negated.Payload["source_configuration_negate"] = true
 

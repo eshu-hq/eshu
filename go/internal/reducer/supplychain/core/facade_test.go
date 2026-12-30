@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -261,7 +262,7 @@ func TestScopedEnvelopeInclusionAndAuthorizedSeedMatching(t *testing.T) {
 	}
 
 	seeds := []facts.Envelope{
-		vulnerabilityAffectedPackageFact("seed-lodash", "CVE-2026-1000", "pkg:npm/lodash@4.17.21", "npm", "lodash", "<4.17.21", "4.17.21"),
+		testutil.VulnerabilityAffectedPackageFact("seed-lodash", "CVE-2026-1000", "pkg:npm/lodash@4.17.21", "npm", "lodash", "<4.17.21", "4.17.21"),
 		{
 			FactID:   "seed-consumption",
 			FactKind: correlation.PackageConsumptionFactKind,
@@ -274,9 +275,9 @@ func TestScopedEnvelopeInclusionAndAuthorizedSeedMatching(t *testing.T) {
 		},
 	}
 	advisories := []facts.Envelope{
-		vulnerabilityAffectedPackageFact("adv-match-pkg", "CVE-2026-1111", "pkg:npm/lodash@4.17.21", "npm", "lodash", "<4.17.21", "4.17.21"),
-		vulnerabilityAffectedPackageFact("adv-match-express", "CVE-2026-1112", "pkg:npm/express@4.19.0", "npm", "express", "<4.19.0", "4.19.0"),
-		vulnerabilityAffectedPackageFact("adv-unmatched", "CVE-2026-3333", "pkg:pypi/requests@2.31.0", "pypi", "requests", "<2.31.0", "2.31.0"),
+		testutil.VulnerabilityAffectedPackageFact("adv-match-pkg", "CVE-2026-1111", "pkg:npm/lodash@4.17.21", "npm", "lodash", "<4.17.21", "4.17.21"),
+		testutil.VulnerabilityAffectedPackageFact("adv-match-express", "CVE-2026-1112", "pkg:npm/express@4.19.0", "npm", "express", "<4.19.0", "4.19.0"),
+		testutil.VulnerabilityAffectedPackageFact("adv-unmatched", "CVE-2026-3333", "pkg:pypi/requests@2.31.0", "pypi", "requests", "<2.31.0", "2.31.0"),
 	}
 	matched := filterMatchingAuthorizedStaticAdvisories(seeds, advisories)
 	if len(matched) != 2 {

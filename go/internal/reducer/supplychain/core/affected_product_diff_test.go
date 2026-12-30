@@ -13,14 +13,13 @@ import (
 	"testing"
 	"time"
 
-	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // TestRealWriterUnanchoredNVDAffectedProductReopensSBOMHolder pins #11743 P0:
@@ -42,9 +41,9 @@ func TestRealWriterUnanchoredNVDAffectedProductReopensSBOMHolder(t *testing.T) {
 		opensslInRange  = "cpe:2.3:a:openssl:openssl:3.0.11:*:*:*:*:*:*:*"
 	)
 
-	cveEnv := vulnerabilityCVEFact("cve-9751", cveID, 8.6)
+	cveEnv := sctestutil.VulnerabilityCVEFact("cve-9751", cveID, 8.6)
 	cveEnv.ScopeID = nvdScope
-	prodEnv := vulnerabilityAffectedProductWithRangeFact(
+	prodEnv := sctestutil.VulnerabilityAffectedProductWithRangeFact(
 		"prod-9751", cveID, opensslWildcard, "mc-9751", true,
 		"3.0.0", "", "", "3.0.12",
 	)
@@ -113,9 +112,9 @@ func TestAffectedProductDiffContract(t *testing.T) {
 
 	t.Run("unchanged rescan produces zero diff and zero fan-out", func(t *testing.T) {
 		t.Parallel()
-		cveEnv := vulnerabilityCVEFact("cve-9752", cveID, 8.0)
+		cveEnv := sctestutil.VulnerabilityCVEFact("cve-9752", cveID, 8.0)
 		cveEnv.ScopeID = nvdScope
-		prodEnv := vulnerabilityAffectedProductWithRangeFact("prod-9752", cveID, opensslWildcard, "mc-9752", true, "3.0.0", "", "", "3.0.12")
+		prodEnv := sctestutil.VulnerabilityAffectedProductWithRangeFact("prod-9752", cveID, opensslWildcard, "mc-9752", true, "3.0.0", "", "", "3.0.12")
 		prodEnv.ScopeID = nvdScope
 
 		beginner, state := wireBeginner()
@@ -153,7 +152,7 @@ func TestAffectedProductDiffContract(t *testing.T) {
 	t.Run("retracted affected_product reopens existing finding holder via FindHolderScopes", func(t *testing.T) {
 		t.Parallel()
 		// Current generation removed affected_product, leaving only vulnerability.cve.
-		cveEnv := vulnerabilityCVEFact("cve-9753", priorCVEID, 8.0)
+		cveEnv := sctestutil.VulnerabilityCVEFact("cve-9753", priorCVEID, 8.0)
 		cveEnv.ScopeID = nvdScope
 
 		beginner, state := wireBeginner()
@@ -223,9 +222,9 @@ func TestAffectedProductDiffContract(t *testing.T) {
 
 	t.Run("stamped one-hop first pass of NVD generation still fans out affected_product", func(t *testing.T) {
 		t.Parallel()
-		cveEnv := vulnerabilityCVEFact("cve-9752", cveID, 8.0)
+		cveEnv := sctestutil.VulnerabilityCVEFact("cve-9752", cveID, 8.0)
 		cveEnv.ScopeID = nvdScope
-		prodEnv := vulnerabilityAffectedProductWithRangeFact("prod-9752", cveID, opensslWildcard, "mc-9752", true, "3.0.0", "", "", "3.0.12")
+		prodEnv := sctestutil.VulnerabilityAffectedProductWithRangeFact("prod-9752", cveID, opensslWildcard, "mc-9752", true, "3.0.0", "", "", "3.0.12")
 		prodEnv.ScopeID = nvdScope
 
 		beginner, state := wireBeginner()
@@ -417,9 +416,9 @@ func TestHandleEmitsAffectedProductDiffSubSignalsAndLog(t *testing.T) {
 		nvdScope        = "vuln-intel://nvd/cve"
 		opensslWildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
 	)
-	cveEnv := vulnerabilityCVEFact("cve-1001", "CVE-2026-1001", 8.0)
+	cveEnv := sctestutil.VulnerabilityCVEFact("cve-1001", "CVE-2026-1001", 8.0)
 	cveEnv.ScopeID = nvdScope
-	prodEnv := vulnerabilityAffectedProductWithRangeFact(
+	prodEnv := sctestutil.VulnerabilityAffectedProductWithRangeFact(
 		"prod-1001", "CVE-2026-1001", opensslWildcard, "mc-1001", true,
 		"3.0.0", "", "", "3.0.12",
 	)

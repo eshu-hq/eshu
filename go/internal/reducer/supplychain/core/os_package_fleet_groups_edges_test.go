@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
@@ -21,11 +22,11 @@ import (
 // case's least row loses on every later field, so dropping a field changes it.
 func TestDigestlessFleetRepresentativeIsStable(t *testing.T) {
 	t.Parallel()
-	arm := debianCurl("12", "1:1.0-3")
-	arm.arch = "arm64"
-	amd := debianCurl("12", "1:1.0-3")
-	build := func(row installedOSRow, factID, scope, generation string) facts.Envelope {
-		envelope := row.envelope()
+	arm := testutil.DebianCurl("12", "1:1.0-3")
+	arm.Arch = "arm64"
+	amd := testutil.DebianCurl("12", "1:1.0-3")
+	build := func(row testutil.InstalledOSRow, factID, scope, generation string) facts.Envelope {
+		envelope := row.Envelope()
 		envelope.FactID, envelope.ScopeID, envelope.GenerationID = factID, scope, generation
 		return envelope
 	}
@@ -38,7 +39,7 @@ func TestDigestlessFleetRepresentativeIsStable(t *testing.T) {
 			name: "raw version decides before purl",
 			rows: []facts.Envelope{
 				build(arm, "a-fact", "a-scope", "a-gen"),
-				build(debianCurl("12", "1:1.0-3 "), "z-fact", "a-scope", "a-gen"),
+				build(testutil.DebianCurl("12", "1:1.0-3 "), "z-fact", "a-scope", "a-gen"),
 			},
 			want: "a-fact",
 		},
@@ -99,20 +100,20 @@ func TestSBOMBaseRowsSplitLikeTheFleet(t *testing.T) {
 	unattached := fmt.Sprintf("sha256:%064x", 0xd4)
 	other := fmt.Sprintf("sha256:%064x", 0xe5)
 	packageID := vendorLineScenarios[0].packageID
-	withUnattached := fleetOSRow(debianCurl("12", "1:1.0-3"), "image://fleet/unattached", "gen-unattached", unattached)
-	withOther := fleetOSRow(debianCurl("12", "1:1.0-3"), "image://fleet/other", "gen-other", other)
+	withUnattached := testutil.FleetOSRow(testutil.DebianCurl("12", "1:1.0-3"), "image://fleet/unattached", "gen-unattached", unattached)
+	withOther := testutil.FleetOSRow(testutil.DebianCurl("12", "1:1.0-3"), "image://fleet/other", "gen-other", other)
 	advisory := append(vendorDebian11Facts(),
-		sbomComponentImpactFactWithPackageIDVersion("component-subject", "doc-subject", packageID+"@1:1.0-3", packageID, "1:1.0-3"),
-		sbomAttachmentImpactFact("attachment-subject", "doc-subject", subject),
-		containerImageIdentityImpactFact("image-subject", subject, testImpactRepositoryID),
+		testutil.SBOMComponentImpactFactWithPackageIDVersion("component-subject", "doc-subject", packageID+"@1:1.0-3", packageID, "1:1.0-3"),
+		testutil.SBOMAttachmentImpactFact("attachment-subject", "doc-subject", subject),
+		testutil.ContainerImageIdentityImpactFact("image-subject", subject, testutil.RepositoryID),
 		withUnattached[1],
 		withOther[1],
 	)
 	findings := assertFleetOrderIndependent(t, advisory, []facts.Envelope{
 		withUnattached[0],
 		withOther[0],
-		digestlessOSRow(debianCurl("11", "1:1.0-3"), "bare-11"),
-		digestlessOSRow(debianCurl("12", "1:1.0-3"), "bare-12"),
+		digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "bare-11"),
+		digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "bare-12"),
 	})
 	seen := map[string]int{}
 	for _, finding := range findings {
@@ -130,7 +131,7 @@ func TestSBOMBaseRowsSplitLikeTheFleet(t *testing.T) {
 func TestDigestlessFleetPURLWithoutDistroCoalescesAcrossLines(t *testing.T) {
 	t.Parallel()
 	bare := func(release, scope string) facts.Envelope {
-		envelope := digestlessOSRow(debianCurl(release, "1:1.0-3"), scope)
+		envelope := digestlessOSRow(testutil.DebianCurl(release, "1:1.0-3"), scope)
 		payload := make(map[string]any, len(envelope.Payload))
 		for key, value := range envelope.Payload {
 			payload[key] = value
@@ -165,7 +166,7 @@ func TestDigestlessFleetPURLWithoutDistroCoalescesAcrossLines(t *testing.T) {
 func TestDigestlessFleetCoalescedShardsKeepOneStableFix(t *testing.T) {
 	t.Parallel()
 	bare := func(release, scope string) facts.Envelope {
-		envelope := digestlessOSRow(debianCurl(release, "7.0.0-1"), scope)
+		envelope := digestlessOSRow(testutil.DebianCurl(release, "7.0.0-1"), scope)
 		payload := make(map[string]any, len(envelope.Payload))
 		for key, value := range envelope.Payload {
 			payload[key] = value
@@ -174,7 +175,7 @@ func TestDigestlessFleetCoalescedShardsKeepOneStableFix(t *testing.T) {
 		envelope.Payload = payload
 		return envelope
 	}
-	advisory := convertedOSVFixture(t, "file-debian-cve-2023-38039", false)
+	advisory := testutil.ConvertedOSVFixture(t, "file-debian-cve-2023-38039", false)
 	rows := []facts.Envelope{bare("12", "d12"), bare("13", "d13")}
 	want, findings := fleetFindingsJSON(t, advisory, rows)
 	if len(findings) != 1 {
@@ -193,7 +194,7 @@ func TestDigestlessFleetCoalescedShardsKeepOneStableFix(t *testing.T) {
 // bareDebianCurl is a digest-less curl row whose purl names no distro
 // qualifier, so the writer identity cannot tell its release line apart.
 func bareDebianCurl(release, scope string) facts.Envelope {
-	envelope := digestlessOSRow(debianCurl(release, "1:1.0-3"), scope)
+	envelope := digestlessOSRow(testutil.DebianCurl(release, "1:1.0-3"), scope)
 	payload := make(map[string]any, len(envelope.Payload))
 	for key, value := range envelope.Payload {
 		payload[key] = value
@@ -270,13 +271,13 @@ func TestDigestlessFleetTwoLookupKeysInOneGroupAreOrderIndependent(t *testing.T)
 	t.Parallel()
 	scenario := vendorLineScenarios[0]
 	advisory := []facts.Envelope{
-		vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5),
+		testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5),
 		scenario.affectedEnvelope("pkg:deb/debian/libcurl?distro=debian-12"),
 	}
-	library := debianCurl("12", "1:1.0-3")
-	library.name = "libcurl"
+	library := testutil.DebianCurl("12", "1:1.0-3")
+	library.Name = "libcurl"
 	rows := []facts.Envelope{
-		digestlessOSRow(debianCurl("12", "1:1.0-3"), "under-curl"),
+		digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "under-curl"),
 		digestlessOSRow(library, "under-libcurl"),
 	}
 	want, findings := fleetFindingsJSON(t, advisory, rows)

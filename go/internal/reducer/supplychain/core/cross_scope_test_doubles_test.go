@@ -13,8 +13,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 )
 
 // fixedCrossScopeReadiness answers the readiness question with a canned result
@@ -34,20 +32,6 @@ type fixedCrossScopeReadiness struct {
 	readyByProducer map[reducercontract.Domain]bool
 	err             error
 	calls           int
-}
-
-// stringSliceContains reports whether values contains want. Its twins of the
-// same name live in the reducer root
-// (container_image_identity_root_test_doubles_test.go) and the cicdrun and
-// containerimage suites; each keeps its own copy across the package seams
-// (issue #6061).
-func stringSliceContains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
 }
 
 // assertSubDurationsPresent fails if SubDurations is nil or any required key is
@@ -73,39 +57,6 @@ func mapKeys(m map[string]float64) []string {
 		keys = append(keys, k)
 	}
 	return keys
-}
-
-// boolPtr is the core twin of the same-named helper in the reducer root
-// (correlation_root_test_doubles_test.go) and correlation's source_test.go,
-// kept for the moved tests that build *bool fields without importing another
-// suite (issue #6061).
-func boolPtr(value bool) *bool {
-	return &value
-}
-
-// packageSourceRepositoryFact builds a repository fact envelope. Its twins of
-// the same name live in the reducer root (correlation_root_test_doubles_test.go)
-// and packages/correlation/source_test.go; this copy serves the moved
-// supplychain tests across the root/core seam (issue #6061). The bodies are
-// identical by construction, and must stay that way.
-func packageSourceRepositoryFact(
-	repositoryID string,
-	repositoryName string,
-	remoteURL string,
-	tombstone bool,
-	observedAt time.Time,
-) facts.Envelope {
-	return facts.Envelope{
-		FactKind:      factload.FactKindRepository,
-		ObservedAt:    observedAt,
-		IsTombstone:   tombstone,
-		StableFactKey: "repository:" + repositoryID,
-		Payload: map[string]any{
-			"graph_id":   repositoryID,
-			"name":       repositoryName,
-			"remote_url": remoteURL,
-		},
-	}
 }
 
 // stubContainerImageIdentityFactLoader is a local copy of
@@ -306,109 +257,6 @@ func ociImageFact(factID string, kind string, digest string, extra map[string]an
 			SourceSystem: "oci_registry",
 		},
 		Payload: payload,
-	}
-}
-
-// securityAlertEnvelopeMissingRepositoryID builds a
-// security_alert.repository_alert envelope whose payload deliberately omits
-// the required repository_id identity anchor, so the typed decode seam
-// dead-letters it as input_invalid. It intentionally does NOT route through
-// securityAlertEnvelope, which always stamps repository_id. Twin of the
-// reducer root's security_alert_test_fixtures_test.go helper for the moved
-// input-invalid tests (issue #6061).
-func securityAlertEnvelopeMissingRepositoryID(factID string, payload map[string]any) facts.Envelope {
-	return facts.Envelope{
-		FactID:           factID,
-		ScopeID:          "security-alert:github:acme/api",
-		GenerationID:     "generation-1",
-		FactKind:         facts.SecurityAlertRepositoryAlertFactKind,
-		SchemaVersion:    facts.SecurityAlertSchemaVersionV1,
-		SourceConfidence: facts.SourceConfidenceReported,
-		ObservedAt:       time.Date(2026, 5, 23, 10, 0, 0, 0, time.UTC),
-		Payload:          payload,
-	}
-}
-
-// packageConsumptionCorrelationEnvelope builds a package-consumption
-// correlation fact envelope. Its twin of the same name lives in the reducer
-// root (security_alert_test_fixtures_test.go) for the staying tests; this
-// copy serves the moved supplychain tests across the root/core seam
-// (issue #6061). The bodies are identical by construction, and must stay
-// that way.
-func packageConsumptionCorrelationEnvelope(factID string, repoID string, packageID string, relativePath string) facts.Envelope {
-	return facts.Envelope{
-		FactID:       factID,
-		ScopeID:      repoID,
-		GenerationID: "generation-1",
-		FactKind:     correlation.PackageConsumptionFactKind,
-		ObservedAt:   time.Date(2026, 5, 23, 11, 0, 0, 0, time.UTC),
-		Payload: map[string]any{
-			"repository_id": repoID,
-			"package_id":    packageID,
-			"relative_path": relativePath,
-			"outcome":       "exact",
-		},
-	}
-}
-
-// securityAlertEnvelope builds a provider security-alert fact envelope. Its
-// twins of the same name live in the reducer root
-// (security_alert_test_fixtures_test.go) for the staying tests and in the
-// securityalert suite; this copy serves the moved supplychain tests across
-// the root/core seam (issue #6061). The bodies are identical by construction,
-// and must stay that way.
-func securityAlertEnvelope(factID string, repoID string, payload map[string]any) facts.Envelope {
-	payload["repository_id"] = repoID
-	return facts.Envelope{
-		FactID:           factID,
-		ScopeID:          repoID,
-		GenerationID:     "generation-1",
-		FactKind:         facts.SecurityAlertRepositoryAlertFactKind,
-		SchemaVersion:    facts.SecurityAlertSchemaVersionV1,
-		SourceConfidence: facts.SourceConfidenceReported,
-		ObservedAt:       time.Date(2026, 5, 23, 10, 0, 0, 0, time.UTC),
-		Payload:          payload,
-	}
-}
-
-// packageManifestDependencyFactWithMetadata builds a content-entity manifest
-// dependency fact envelope. Its twins of the same name live in the reducer
-// root (correlation_root_test_doubles_test.go) for the staying tests and in
-// packages/correlation/source_test.go for the moved correlation tests; this
-// copy serves the moved supplychain tests across the root/core seam
-// (issue #6061). The bodies are identical by construction apart from the
-// leaf-qualified fact-kind const, and must stay that way.
-func packageManifestDependencyFactWithMetadata(
-	repositoryID string,
-	repositoryName string,
-	relativePath string,
-	dependencyName string,
-	packageManager string,
-	dependencyRange string,
-	observedAt time.Time,
-	metadata map[string]any,
-) facts.Envelope {
-	metadata["config_kind"] = "dependency"
-	metadata["package_manager"] = packageManager
-	metadata["value"] = dependencyRange
-	if _, ok := metadata["section"]; !ok {
-		metadata["section"] = "dependencies"
-	}
-	return facts.Envelope{
-		FactID:        "manifest-dep:" + repositoryID + ":" + dependencyName,
-		FactKind:      factload.FactKindContentEntity,
-		ObservedAt:    observedAt,
-		IsTombstone:   false,
-		SourceRef:     facts.Ref{SourceSystem: "git"},
-		StableFactKey: "content_entity:" + repositoryID + ":" + dependencyName,
-		Payload: map[string]any{
-			"repo_id":         repositoryID,
-			"relative_path":   relativePath,
-			"entity_type":     "Variable",
-			"entity_name":     dependencyName,
-			"entity_metadata": metadata,
-			"repo_name":       repositoryName,
-		},
 	}
 }
 

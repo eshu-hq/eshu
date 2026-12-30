@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 type sbomProductFanOutStub struct {
@@ -88,11 +88,11 @@ func TestNVDToSBOMReverseArrivalConvergence(t *testing.T) {
 	)
 
 	// Step 1: SBOM scopes converge BEFORE NVD CVE arrives.
-	compA := sbomComponentCPEWithVersionFact("comp-a", "doc-a", opensslInRange, "3.0.11-r1", "pkg:apk/alpine/openssl@3.0.11-r1")
+	compA := testutil.SBOMComponentCPEWithVersionFact("comp-a", "doc-a", opensslInRange, "3.0.11-r1", "pkg:apk/alpine/openssl@3.0.11-r1")
 	compA.ScopeID = sbomScopeMatch
-	attA := sbomAttachmentImpactFact("att-a", "doc-a", digestA)
+	attA := testutil.SBOMAttachmentImpactFact("att-a", "doc-a", digestA)
 	attA.ScopeID = sbomScopeMatch
-	imgA := containerImageIdentityImpactFact("img-a", digestA, repoA)
+	imgA := testutil.ContainerImageIdentityImpactFact("img-a", digestA, repoA)
 	imgA.ScopeID = sbomScopeMatch
 
 	sbomLoaderBefore := &stubSupplyChainImpactFactLoader{
@@ -122,9 +122,9 @@ func TestNVDToSBOMReverseArrivalConvergence(t *testing.T) {
 	}
 
 	// Step 2: NVD wildcard CVE arrives AFTER SBOM converged.
-	cveEnv := vulnerabilityCVEFact("cve-9743", cveID, 8.6)
+	cveEnv := testutil.VulnerabilityCVEFact("cve-9743", cveID, 8.6)
 	cveEnv.ScopeID = nvdScope
-	prodEnv := vulnerabilityAffectedProductWithRangeFact(
+	prodEnv := testutil.VulnerabilityAffectedProductWithRangeFact(
 		"prod-9743", cveID, opensslWildcard, "mc-9743", true,
 		"3.0.0", "", "", "3.0.12",
 	)
@@ -250,9 +250,9 @@ func TestSBOMProductFanOutSkipsUnboundedAndNonProbeReachableEdgeCases(t *testing
 
 	t.Run("unbounded wildcard makes zero SBOM-holder queries", func(t *testing.T) {
 		t.Parallel()
-		cveEnv := vulnerabilityCVEFact("cve-unb", "CVE-2026-9744", 7.0)
+		cveEnv := testutil.VulnerabilityCVEFact("cve-unb", "CVE-2026-9744", 7.0)
 		cveEnv.ScopeID = nvdScope
-		prodEnv := vulnerabilityAffectedProductFact("prod-unb", "CVE-2026-9744", "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", "mc-unb", true)
+		prodEnv := testutil.VulnerabilityAffectedProductFact("prod-unb", "CVE-2026-9744", "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*", "mc-unb", true)
 		prodEnv.ScopeID = nvdScope
 
 		port := &sbomProductFanOutStub{
@@ -279,22 +279,22 @@ func TestSBOMProductFanOutSkipsUnboundedAndNonProbeReachableEdgeCases(t *testing
 
 	t.Run("edge cases (1) and (2) avoid spurious reopens while probe-reachable tails reopen", func(t *testing.T) {
 		t.Parallel()
-		cve1 := vulnerabilityCVEFact("cve-e1", "CVE-2026-9745", 7.5)
+		cve1 := testutil.VulnerabilityCVEFact("cve-e1", "CVE-2026-9745", 7.5)
 		cve1.ScopeID = nvdScope
 		// Edge case (1): NVD specifies only slot 0 (sp1); component has 3 concrete tails (sp1, pro, en).
-		prodE1 := vulnerabilityAffectedProductWithRangeFact("prod-e1", "CVE-2026-9745", "cpe:2.3:a:vendor1:app1:*:sp1:*:*:*:*:*:*", "mc-e1", true, "1.0.0", "", "", "2.0.0")
+		prodE1 := testutil.VulnerabilityAffectedProductWithRangeFact("prod-e1", "CVE-2026-9745", "cpe:2.3:a:vendor1:app1:*:sp1:*:*:*:*:*:*", "mc-e1", true, "1.0.0", "", "", "2.0.0")
 		prodE1.ScopeID = nvdScope
 
-		cve2 := vulnerabilityCVEFact("cve-e2", "CVE-2026-9746", 7.5)
+		cve2 := testutil.VulnerabilityCVEFact("cve-e2", "CVE-2026-9746", 7.5)
 		cve2.ScopeID = nvdScope
 		// Edge case (2): NVD specifies `-` (NA) in update slot; component has `*`.
-		prodE2 := vulnerabilityAffectedProductWithRangeFact("prod-e2", "CVE-2026-9746", "cpe:2.3:a:vendor2:app2:*:-:*:*:*:*:*:*", "mc-e2", true, "1.0.0", "", "", "2.0.0")
+		prodE2 := testutil.VulnerabilityAffectedProductWithRangeFact("prod-e2", "CVE-2026-9746", "cpe:2.3:a:vendor2:app2:*:-:*:*:*:*:*:*", "mc-e2", true, "1.0.0", "", "", "2.0.0")
 		prodE2.ScopeID = nvdScope
 
-		cve3 := vulnerabilityCVEFact("cve-e3", "CVE-2026-9747", 7.5)
+		cve3 := testutil.VulnerabilityCVEFact("cve-e3", "CVE-2026-9747", 7.5)
 		cve3.ScopeID = nvdScope
 		// Probe-reachable concrete tail (top slot of 2 concrete tails: target_sw=wordpress).
-		prodE3 := vulnerabilityAffectedProductWithRangeFact("prod-e3", "CVE-2026-9747", "cpe:2.3:a:vendor3:app3:*:*:*:*:*:wordpress:*:*", "mc-e3", true, "1.0.0", "", "", "2.0.0")
+		prodE3 := testutil.VulnerabilityAffectedProductWithRangeFact("prod-e3", "CVE-2026-9747", "cpe:2.3:a:vendor3:app3:*:*:*:*:*:wordpress:*:*", "mc-e3", true, "1.0.0", "", "", "2.0.0")
 		prodE3.ScopeID = nvdScope
 
 		port := &sbomProductFanOutStub{
@@ -339,9 +339,9 @@ func TestSBOMProductFanOutPrefilterAndErrorContract(t *testing.T) {
 		opensslWildcard = "cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"
 		opensslInRange  = "cpe:2.3:a:openssl:openssl:3.0.11:*:*:*:*:*:*:*"
 	)
-	cveEnv := vulnerabilityCVEFact("cve-9748", cveID, 8.0)
+	cveEnv := testutil.VulnerabilityCVEFact("cve-9748", cveID, 8.0)
 	cveEnv.ScopeID = nvdScope
-	prodEnv := vulnerabilityAffectedProductWithRangeFact("prod-9748", cveID, opensslWildcard, "mc-9748", true, "3.0.0", "", "", "3.0.12")
+	prodEnv := testutil.VulnerabilityAffectedProductWithRangeFact("prod-9748", cveID, opensslWildcard, "mc-9748", true, "3.0.0", "", "", "3.0.12")
 	prodEnv.ScopeID = nvdScope
 
 	t.Run("queued scoped holder is widened to full pass, not prefiltered out", func(t *testing.T) {

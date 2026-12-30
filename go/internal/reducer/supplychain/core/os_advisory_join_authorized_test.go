@@ -8,12 +8,12 @@ import (
 	"maps"
 	"testing"
 
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // osvTargetsAuthorizedLoader is a protection-engaged loader that returns
@@ -61,8 +61,8 @@ func TestSupplyChainImpactAuthorizedPathCountsOSAdvisoryJoins(t *testing.T) {
 	loader.activeForFilter = nil
 	advisories, authority := authorizedOSVAdvisories(t, "file-debian-cve-2023-38039")
 	targets := []AuthorizedScanImpactEvidence{
-		authorizedOSVTarget(0, advisories, authority, debianCurl("12", "7.88.1-10+deb12u2")),
-		authorizedOSVTarget(1, advisories, authority, ubuntuCurl("22.04", "7.81.0-1ubuntu1")),
+		authorizedOSVTarget(0, advisories, authority, testutil.DebianCurl("12", "7.88.1-10+deb12u2")),
+		authorizedOSVTarget(1, advisories, authority, testutil.UbuntuCurl("22.04", "7.81.0-1ubuntu1")),
 	}
 	handler := SupplyChainImpactHandler{
 		FencingTokenIssuer:       newTestImpactFencingTokenIssuer(),

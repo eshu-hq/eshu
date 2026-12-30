@@ -10,10 +10,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // limitHonoringOSPackageLoader wraps the scope-partitioned fixture loader with
@@ -105,11 +105,11 @@ func runOSPackageCapPass(
 	base := &scanScopedSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				sctestutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-cap", "CVE-2026-6831", "debian", "DSA-2026-6831",
 					7.5, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "HIGH", "2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				sctestutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-cap", "CVE-2026-6831", "debian", "DSA-2026-6831",
 					"pkg:deb/debian/pkg-0000", "deb", "pkg-0000", "1.0-1", "1.0-2",
 				),

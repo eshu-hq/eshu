@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestPackageExpansionBoundOwnedSBOMVersionedPURLKeepsVersionlessSuppression is
@@ -37,10 +38,10 @@ func TestPackageExpansionBoundOwnedSBOMVersionedPURLKeepsVersionlessSuppression(
 		cveID     = "CVE-2026-8101"
 	)
 
-	comp := withScopeID(sbomComponentImpactFactWithPackageIDVersion("comp-express", docID, verPURL, pkgID, "4.17.0"), sbomScope)
-	att := withScopeID(sbomAttachmentImpactFact("att-web", docID, digest), sbomScope)
-	img := withScopeID(containerImageIdentityImpactFact("img-web", digest, repoID), sbomScope)
-	cveRec := withScopeID(vulnerabilityCVEFact("cve-8101", cveID, 8.5), vulnScope)
+	comp := withScopeID(testutil.SBOMComponentImpactFactWithPackageIDVersion("comp-express", docID, verPURL, pkgID, "4.17.0"), sbomScope)
+	att := withScopeID(testutil.SBOMAttachmentImpactFact("att-web", docID, digest), sbomScope)
+	img := withScopeID(testutil.ContainerImageIdentityImpactFact("img-web", digest, repoID), sbomScope)
+	cveRec := withScopeID(testutil.VulnerabilityCVEFact("cve-8101", cveID, 8.5), vulnScope)
 	aff := withScopeID(facts.Envelope{
 		FactID:   "aff-8101",
 		FactKind: chain.VulnerabilityAffectedPackageFactKind,
@@ -72,7 +73,7 @@ func TestPackageExpansionBoundOwnedSBOMVersionedPURLKeepsVersionlessSuppression(
 	// package_id) proves Round 2 keeps basePURL on owned PURLs (not suppressed
 	// and not demoted to SeedPURLs).
 	const cvePURLOnly = "CVE-2026-8102"
-	cveRec2 := withScopeID(vulnerabilityCVEFact("cve-8102", cvePURLOnly, 7.2), vulnScope)
+	cveRec2 := withScopeID(testutil.VulnerabilityCVEFact("cve-8102", cvePURLOnly, 7.2), vulnScope)
 	affPURLOnly := withScopeID(facts.Envelope{
 		FactID:   "aff-8102-purl-only",
 		FactKind: chain.VulnerabilityAffectedPackageFactKind,
@@ -129,7 +130,7 @@ func TestPackageExpansionBoundMatchesASCIICaseAndWhitespaceNormalization(t *test
 
 	const ownScope = "sbom://example/norm"
 	envelopes := []facts.Envelope{
-		withScopeID(sbomComponentImpactFactWithPackageIDVersion(
+		withScopeID(testutil.SBOMComponentImpactFactWithPackageIDVersion(
 			"comp-norm", "doc-1", "  PKG:NPM/Express@4.17.0  ", "  NPM://Registry.NPMJS.Org/Express  ", "4.17.0",
 		), ownScope),
 	}
@@ -175,13 +176,13 @@ func TestPackageExpansionBoundForeignAlertAndSuppressionOnSeedPackageDoNotLeakCV
 		cveC       = "CVE-2026-8203"
 	)
 
-	cveRecA := withScopeID(vulnerabilityCVEFact("cve-a", cveA, 9.0), scopeA)
-	affA := withScopeID(vulnerabilityAffectedPackageFact("aff-a", cveA, pkgP, "npm", "shared-pkg", "1.0.0", "1.1.0"), scopeA)
-	cveRecB := withScopeID(vulnerabilityCVEFact("cve-b", cveB, 8.0), scopeB)
-	affB := withScopeID(vulnerabilityAffectedPackageFact("aff-b", cveB, pkgP, "npm", "shared-pkg", "1.0.0", "1.1.0"), scopeB)
-	cveRecC := withScopeID(vulnerabilityCVEFact("cve-c", cveC, 7.0), scopeC)
-	affC := withScopeID(vulnerabilityAffectedPackageFact("aff-c", cveC, pkgP, "npm", "shared-pkg", "1.0.0", "1.1.0"), scopeC)
-	consP := withScopeID(packageConsumptionFactWithRange("cons-p", pkgP, repoID, "1.0.0"), repoScope)
+	cveRecA := withScopeID(testutil.VulnerabilityCVEFact("cve-a", cveA, 9.0), scopeA)
+	affA := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-a", cveA, pkgP, "npm", "shared-pkg", "1.0.0", "1.1.0"), scopeA)
+	cveRecB := withScopeID(testutil.VulnerabilityCVEFact("cve-b", cveB, 8.0), scopeB)
+	affB := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-b", cveB, pkgP, "npm", "shared-pkg", "1.0.0", "1.1.0"), scopeB)
+	cveRecC := withScopeID(testutil.VulnerabilityCVEFact("cve-c", cveC, 7.0), scopeC)
+	affC := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-c", cveC, pkgP, "npm", "shared-pkg", "1.0.0", "1.1.0"), scopeC)
+	consP := withScopeID(testutil.PackageConsumptionFactWithRange("cons-p", pkgP, repoID, "1.0.0"), repoScope)
 	foreignAlertB := withScopeID(facts.Envelope{
 		FactID:   "alert-b",
 		FactKind: facts.SecurityAlertRepositoryAlertFactKind,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
 
@@ -30,24 +31,24 @@ func osAdvisoryBenchEnvelopes(b *testing.B, records []string, imagesPerVendor in
 	b.Helper()
 	var envelopes []facts.Envelope
 	for _, name := range records {
-		envelopes = append(envelopes, convertedOSVFixture(b, name, false)...)
+		envelopes = append(envelopes, testutil.ConvertedOSVFixture(b, name, false)...)
 	}
 	vendors := []struct {
-		row      installedOSRow
+		row      testutil.InstalledOSRow
 		versions []string
 	}{
-		{debianCurl("12", ""), []string{"7.88.1-10+deb12u2", "7.88.1-10+deb12u3", "8.3.0-1"}},
-		{ubuntuCurl("22.04", ""), []string{"7.68.0-1ubuntu2.7", "7.81.0-1ubuntu1", "7.81.0-1ubuntu1.1"}},
-		{alpineCurl("3.18.4", ""), []string{"7.88.1-r0", "8.0.0-r0", "8.0.1-r0"}},
+		{testutil.DebianCurl("12", ""), []string{"7.88.1-10+deb12u2", "7.88.1-10+deb12u3", "8.3.0-1"}},
+		{testutil.UbuntuCurl("22.04", ""), []string{"7.68.0-1ubuntu2.7", "7.81.0-1ubuntu1", "7.81.0-1ubuntu1.1"}},
+		{testutil.AlpineCurl("3.18.4", ""), []string{"7.88.1-r0", "8.0.0-r0", "8.0.1-r0"}},
 	}
 	for _, vendor := range vendors {
 		for i := 0; i < imagesPerVendor; i++ {
 			row := vendor.row
-			row.name = packageName
-			row.version = vendor.versions[i%len(vendor.versions)]
-			envelope := row.envelope()
-			envelope.FactID = fmt.Sprintf("os-%s-%s-%d", row.vendor, packageName, i)
-			envelope.ScopeID = fmt.Sprintf("image://registry.example/app-%d@sha256:%s%d", i, row.vendor, i)
+			row.Name = packageName
+			row.Version = vendor.versions[i%len(vendor.versions)]
+			envelope := row.Envelope()
+			envelope.FactID = fmt.Sprintf("os-%s-%s-%d", row.Vendor, packageName, i)
+			envelope.ScopeID = fmt.Sprintf("image://registry.example/app-%d@sha256:%s%d", i, row.Vendor, i)
 			envelopes = append(envelopes, envelope)
 		}
 	}
@@ -98,10 +99,10 @@ func BenchmarkOSAdvisoryJoin(b *testing.B) {
 func osAdvisoryBenchTargets(b *testing.B, count int) []AuthorizedScanImpactEvidence {
 	b.Helper()
 	advisories, authority := authorizedOSVAdvisories(b, osAdvisoryBenchRecords...)
-	rows := []installedOSRow{
-		debianCurl("12", "7.88.1-10+deb12u2"), debianCurl("12", "7.88.1-10+deb12u3"), debianCurl("12", "8.3.0-1"),
-		ubuntuCurl("22.04", "7.68.0-1ubuntu2.7"), ubuntuCurl("22.04", "7.81.0-1ubuntu1"), ubuntuCurl("22.04", "7.81.0-1ubuntu1.1"),
-		alpineCurl("3.18.4", "7.88.1-r0"), alpineCurl("3.18.4", "8.0.0-r0"), alpineCurl("3.18.4", "8.0.1-r0"),
+	rows := []testutil.InstalledOSRow{
+		testutil.DebianCurl("12", "7.88.1-10+deb12u2"), testutil.DebianCurl("12", "7.88.1-10+deb12u3"), testutil.DebianCurl("12", "8.3.0-1"),
+		testutil.UbuntuCurl("22.04", "7.68.0-1ubuntu2.7"), testutil.UbuntuCurl("22.04", "7.81.0-1ubuntu1"), testutil.UbuntuCurl("22.04", "7.81.0-1ubuntu1.1"),
+		testutil.AlpineCurl("3.18.4", "7.88.1-r0"), testutil.AlpineCurl("3.18.4", "8.0.0-r0"), testutil.AlpineCurl("3.18.4", "8.0.1-r0"),
 	}
 	targets := make([]AuthorizedScanImpactEvidence, 0, count)
 	for i := 0; i < count; i++ {
@@ -161,13 +162,13 @@ func BenchmarkOSAdvisoryJoinTargets(b *testing.B) {
 // many images, each of which must keep its own verdict.
 func osFleetDigestBenchEnvelopes(b *testing.B, images int) []facts.Envelope {
 	b.Helper()
-	envelopes := convertedOSVFixture(b, "file-debian-cve-2023-38039", false)
+	envelopes := testutil.ConvertedOSVFixture(b, "file-debian-cve-2023-38039", false)
 	versions := []string{"7.88.1-10+deb12u2", "7.88.1-10+deb12u3", "8.3.0-1"}
 	for i := range images {
 		scope := fmt.Sprintf("image://fleet/bench-%d", i)
 		generation := fmt.Sprintf("fleet-bench-gen-%d", i)
 		digest := fmt.Sprintf("sha256:%064x", i+1)
-		envelopes = append(envelopes, fleetOSRow(debianCurl("12", versions[i%len(versions)]), scope, generation, digest)...)
+		envelopes = append(envelopes, testutil.FleetOSRow(testutil.DebianCurl("12", versions[i%len(versions)]), scope, generation, digest)...)
 	}
 	return envelopes
 }

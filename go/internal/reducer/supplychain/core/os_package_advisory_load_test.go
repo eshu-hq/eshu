@@ -9,9 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestSupplyChainImpactHandlerLoadsOSPackageFromAdvisoryTargetReader is the
@@ -36,16 +36,16 @@ func TestSupplyChainImpactHandlerLoadsOSPackageFromAdvisoryTargetReader(t *testi
 		intentGenerationID = "generation-intel-5705"
 		scanScopeID        = "scan-target-debian-app-os-package-advisory-reader"
 		scanGenerationID   = "generation-scan-5705"
-		imageRef           = "registry.example/debian-app@" + testScannerAnalysisImageDigest
+		imageRef           = "registry.example/debian-app@" + testutil.ScannerAnalysisImageDigest
 		purl               = "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12"
 	)
 
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
 
 	loader := &scanScopedSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-advisory-reader",
 					"CVE-2026-5705",
 					"debian",
@@ -55,7 +55,7 @@ func TestSupplyChainImpactHandlerLoadsOSPackageFromAdvisoryTargetReader(t *testi
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-advisory-reader",
 					"CVE-2026-5705",
 					"debian",
@@ -116,12 +116,12 @@ func TestSupplyChainImpactHandlerLoadsOSPackageFromAdvisoryTargetReader(t *testi
 		t.Fatalf("len(Findings) = %d, want 1 (os_package finding sourced from the advisory-target reader): %#v", got, writer.write.Findings)
 	}
 	got := writer.write.Findings[0]
-	if got.SubjectDigest != testScannerAnalysisImageDigest {
+	if got.SubjectDigest != testutil.ScannerAnalysisImageDigest {
 		t.Fatalf(
 			"SubjectDigest = %q, want the scan-scope scanner_worker.analysis digest %q; the reconstructed "+
 				"os_package envelope must carry the advisory target's ScopeID/GenerationID so the sibling "+
 				"scanner-analysis-scope load stage and digest join fire",
-			got.SubjectDigest, testScannerAnalysisImageDigest,
+			got.SubjectDigest, testutil.ScannerAnalysisImageDigest,
 		)
 	}
 	if got.ImageRef != imageRef {
@@ -154,7 +154,7 @@ func TestSupplyChainImpactOSPackageAdvisoryEcosystemsDerivesVendorSourceNotRawEc
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		vulnerabilityAffectedPackageFactWithSource(
+		testutil.VulnerabilityAffectedPackageFactWithSource(
 			"debian-affected-ecosystem-derive",
 			"CVE-2026-9001",
 			"debian",
@@ -165,7 +165,7 @@ func TestSupplyChainImpactOSPackageAdvisoryEcosystemsDerivesVendorSourceNotRawEc
 			"3.0.11-1~deb12u2",
 			"3.0.11-1~deb12u3",
 		),
-		vulnerabilityAffectedPackageFactWithSource(
+		testutil.VulnerabilityAffectedPackageFactWithSource(
 			"alpine-affected-ecosystem-derive",
 			"CVE-2026-9002",
 			"alpine",
@@ -177,7 +177,7 @@ func TestSupplyChainImpactOSPackageAdvisoryEcosystemsDerivesVendorSourceNotRawEc
 			"8.5.0-r1",
 		),
 		// Not an affected_package fact: must be ignored by the derivation.
-		vulnerabilityCVEFactWithProvenance(
+		testutil.VulnerabilityCVEFactWithProvenance(
 			"cve-ecosystem-derive",
 			"CVE-2026-9003",
 			"nvd",

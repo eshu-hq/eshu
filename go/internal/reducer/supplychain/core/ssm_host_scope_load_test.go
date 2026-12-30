@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // ssmHostScopeLoader returns the fixture's SSM host envelopes from the
@@ -84,21 +85,21 @@ func TestSupplyChainImpactHandlerLoadsSSMHostFactsFromHostScope(t *testing.T) {
 	loader := &scanScopedSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFact("cve-scope-host", "CVE-2026-0211", 8.6),
-				vulnerabilityAffectedProductFact(
+				testutil.VulnerabilityCVEFact("cve-scope-host", "CVE-2026-0211", 8.6),
+				testutil.VulnerabilityAffectedProductFact(
 					"product-scope-host",
 					"CVE-2026-0211",
-					testHostSBOMCriteria,
-					testHostSBOMMatchID,
+					testutil.HostSBOMCriteria,
+					testutil.HostSBOMMatchID,
 					true,
 				),
 				ssmHostDocumentFact("doc-scope-host", "doc-ami-live", "host", instanceID),
-				sbomComponentCPEImpactFact("component-scope-host", "doc-ami-live", testHostSBOMCriteria),
+				testutil.SBOMComponentCPEImpactFact("component-scope-host", "doc-ami-live", testutil.HostSBOMCriteria),
 				ssmHostAttachmentFact("attachment-scope-host", "doc-ami-live", "host", instanceID),
 			},
 		},
 		ssmHostFactEnvelopes: []facts.Envelope{
-			ssmHostPlatformImpactFact("platform-crossscope", instanceID),
+			testutil.SSMHostPlatformImpactFact("platform-crossscope", instanceID),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -136,7 +137,7 @@ func TestSupplyChainImpactHandlerLoadsSSMHostFactsFromHostScope(t *testing.T) {
 	if got.SubjectDigest != instanceID {
 		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, instanceID)
 	}
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedDerived)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedDerived)
 }
 
 // TestSupplyChainImpactHandlerSkipsSSMHostStageWithoutReaderInterface proves
@@ -154,16 +155,16 @@ func TestSupplyChainImpactHandlerSkipsSSMHostStageWithoutReaderInterface(t *test
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-scope-host-nr", "CVE-2026-0212", 8.6),
-			vulnerabilityAffectedProductFact(
+			testutil.VulnerabilityCVEFact("cve-scope-host-nr", "CVE-2026-0212", 8.6),
+			testutil.VulnerabilityAffectedProductFact(
 				"product-scope-host-nr",
 				"CVE-2026-0212",
-				testHostSBOMCriteria,
-				testHostSBOMMatchID,
+				testutil.HostSBOMCriteria,
+				testutil.HostSBOMMatchID,
 				true,
 			),
 			ssmHostDocumentFact("doc-scope-host-nr", "doc-ami-nr", "host", instanceID),
-			sbomComponentCPEImpactFact("component-scope-host-nr", "doc-ami-nr", testHostSBOMCriteria),
+			testutil.SBOMComponentCPEImpactFact("component-scope-host-nr", "doc-ami-nr", testutil.HostSBOMCriteria),
 			ssmHostAttachmentFact("attachment-scope-host-nr", "doc-ami-nr", "host", instanceID),
 		},
 	}

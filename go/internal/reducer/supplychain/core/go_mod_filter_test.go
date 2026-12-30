@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // Regression scope for eshu-hq/eshu#10032 shape (A): a git-repo scope whose
@@ -38,7 +39,7 @@ func TestSupplyChainImpactFilterSeedsGoModPackageIDsFromContentEntities(t *testi
 
 	observedAt := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	envelopes := []facts.Envelope{
-		packageManifestDependencyFactWithMetadata(
+		testutil.PackageManifestDependencyFactWithMetadata(
 			goModFilterTestRepository,
 			"go-service",
 			"go.mod",
@@ -78,7 +79,7 @@ func TestSupplyChainImpactFilterSkipsNonGoManifestPackageIDs(t *testing.T) {
 
 	observedAt := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	envelopes := []facts.Envelope{
-		packageManifestDependencyFactWithMetadata(
+		testutil.PackageManifestDependencyFactWithMetadata(
 			goModFilterTestRepository,
 			"go-service",
 			"go.mod",
@@ -91,7 +92,7 @@ func TestSupplyChainImpactFilterSkipsNonGoManifestPackageIDs(t *testing.T) {
 				"direct_dependency": true,
 			},
 		),
-		packageManifestDependencyFactWithMetadata(
+		testutil.PackageManifestDependencyFactWithMetadata(
 			goModFilterTestRepository,
 			"go-service",
 			"go.mod",
@@ -104,7 +105,7 @@ func TestSupplyChainImpactFilterSkipsNonGoManifestPackageIDs(t *testing.T) {
 				"direct_dependency": true,
 			},
 		),
-		packageManifestDependencyFactWithMetadata(
+		testutil.PackageManifestDependencyFactWithMetadata(
 			goModFilterTestRepository,
 			"go-service",
 			"package-lock.json",
@@ -218,7 +219,7 @@ func TestSupplyChainImpactHandlerLoadsAdvisoriesFromGoModSeededFilter(t *testing
 	observedAt := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	loader := &goModFilterBackedLoader{
 		scopeFacts: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
+			testutil.PackageManifestDependencyFactWithMetadata(
 				goModFilterTestRepository,
 				"go-service",
 				"go.mod",
@@ -233,11 +234,11 @@ func TestSupplyChainImpactHandlerLoadsAdvisoriesFromGoModSeededFilter(t *testing
 					"dependency_depth":  1,
 				},
 			),
-			goModuleEvidenceEnvelope(t, goModFilterTestRepository, "go.mod", goModFilterTestModule, "v0.3.7", false, "", ""),
+			testutil.GoModuleEvidenceEnvelope(t, goModFilterTestRepository, "go.mod", goModFilterTestModule, "v0.3.7", false, "", ""),
 		},
 		advisoryFacts: []facts.Envelope{
-			vulnerabilityCVEFact("go-filter-cve", goModFilterTestAdvisory, 7.5),
-			vulnerabilityAffectedPackageGoRangeFact(
+			testutil.VulnerabilityCVEFact("go-filter-cve", goModFilterTestAdvisory, 7.5),
+			testutil.VulnerabilityAffectedPackageGoRangeFact(
 				"go-filter-affected",
 				goModFilterTestAdvisory,
 				goModFilterTestPackageID,
@@ -246,7 +247,7 @@ func TestSupplyChainImpactHandlerLoadsAdvisoriesFromGoModSeededFilter(t *testing
 			),
 		},
 		repositoryFacts: []facts.Envelope{
-			packageSourceRepositoryFact(
+			testutil.PackageSourceRepositoryFact(
 				goModFilterTestRepository,
 				"go-service",
 				"https://github.com/acme/go-service",
@@ -279,12 +280,12 @@ func TestSupplyChainImpactHandlerLoadsAdvisoriesFromGoModSeededFilter(t *testing
 	if got, want := roundOne.PURLs, []string{goModFilterTestPURL}; !slices.Equal(got, want) {
 		t.Fatalf("round-1 PURLs = %v, want %v (the versionless advisory purl form)", got, want)
 	}
-	findings := supplyChainImpactFindingsByCVE(writer.write.Findings)[goModFilterTestAdvisory]
+	findings := findingtest.SupplyChainImpactFindingsByCVE(writer.write.Findings)[goModFilterTestAdvisory]
 	if findings.CVEID == "" {
 		t.Fatalf("no finding for %s in %d findings, want the co-loaded advisory rows to prove impact",
 			goModFilterTestAdvisory, len(writer.write.Findings))
 	}
-	assertSupplyChainImpactStatus(t, findings, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, findings, SupplyChainImpactAffectedExact)
 	if findings.ObservedVersion != "v0.3.7" || findings.RequestedRange != "v0.3.7" {
 		t.Fatalf("version readback = observed %q requested %q, want go.mod require version on both",
 			findings.ObservedVersion, findings.RequestedRange)

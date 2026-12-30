@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -17,12 +18,12 @@ import (
 // later one-subject pass retracts only the absent subject.
 func TestSBOMMultiSubjectWriterKeepsFullSetAndRefreshesWinner(t *testing.T) {
 	t.Parallel()
-	facts := sbomVersionGuardEnvelopes("4.17.12", "pkg:npm/lodash@4.17.12")
+	facts := sctestutil.SBOMVersionGuardEnvelopes("4.17.12", "pkg:npm/lodash@4.17.12")
 	const digestFixed = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	facts = append(facts,
-		sbomComponentImpactFactWithPackageIDVersion("fixed-writer", "doc-fixed-writer", "pkg:npm/lodash@4.17.21", crossScopeAffectedPackageID, "4.17.21"),
-		sbomAttachmentImpactFact("attachment-fixed-writer", "doc-fixed-writer", digestFixed),
-		containerImageIdentityImpactFact("image-fixed-writer", digestFixed, testImpactRepositoryID),
+		sctestutil.SBOMComponentImpactFactWithPackageIDVersion("fixed-writer", "doc-fixed-writer", "pkg:npm/lodash@4.17.21", sctestutil.CrossScopeAffectedPackageID, "4.17.21"),
+		sctestutil.SBOMAttachmentImpactFact("attachment-fixed-writer", "doc-fixed-writer", digestFixed),
+		sctestutil.ContainerImageIdentityImpactFact("image-fixed-writer", digestFixed, sctestutil.RepositoryID),
 	)
 	findings := BuildSupplyChainImpactFindings(facts)
 	if len(findings) != 2 {

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -21,8 +22,8 @@ func retractTestWrite() SupplyChainImpactWrite {
 		GenerationID: "generation-6831",
 		SourceSystem: "vulnerability_intelligence",
 		Findings: []SupplyChainImpactFinding{
-			{CVEID: "CVE-2026-1", PackageID: testImpactPackageID, Status: SupplyChainImpactAffectedExact, RepositoryID: testImpactRepositoryID},
-			{CVEID: "CVE-2026-2", PackageID: testImpactPackageID, Status: SupplyChainImpactAffectedExact, RepositoryID: testImpactRepositoryID},
+			{CVEID: "CVE-2026-1", PackageID: sctestutil.PackageID, Status: SupplyChainImpactAffectedExact, RepositoryID: sctestutil.RepositoryID},
+			{CVEID: "CVE-2026-2", PackageID: sctestutil.PackageID, Status: SupplyChainImpactAffectedExact, RepositoryID: sctestutil.RepositoryID},
 		},
 	}
 }

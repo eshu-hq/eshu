@@ -10,13 +10,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // packageBoundLoader simulates the production storage split (#11097):
@@ -159,14 +159,14 @@ func TestPackageExpansionBoundSuppressesForeignVulnerabilityFanOut(t *testing.T)
 		cveC      = "CVE-2026-1003"
 	)
 
-	cveRecA := withScopeID(vulnerabilityCVEFact("cve-a", cveA, 9.0), scopeA)
-	affA := withScopeID(vulnerabilityAffectedPackageFact("aff-a", cveA, pkgP, "npm", "shared-lib", "1.0.0", "1.2.0"), scopeA)
-	cveRecB := withScopeID(vulnerabilityCVEFact("cve-b", cveB, 8.0), scopeB)
-	affB := withScopeID(vulnerabilityAffectedPackageFact("aff-b", cveB, pkgP, "npm", "shared-lib", "1.0.0", "1.2.0"), scopeB)
-	cveRecC := withScopeID(vulnerabilityCVEFact("cve-c", cveC, 7.0), scopeC)
-	affC := withScopeID(vulnerabilityAffectedPackageFact("aff-c", cveC, pkgQ, "npm", "other-lib", "2.0.0", "2.1.0"), scopeC)
-	consP := withScopeID(packageConsumptionFactWithRange("cons-p", pkgP, repoID, "1.0.0"), repoScope)
-	consQ := withScopeID(packageConsumptionFactWithRange("cons-q", pkgQ, repoID, "2.0.0"), repoScope)
+	cveRecA := withScopeID(testutil.VulnerabilityCVEFact("cve-a", cveA, 9.0), scopeA)
+	affA := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-a", cveA, pkgP, "npm", "shared-lib", "1.0.0", "1.2.0"), scopeA)
+	cveRecB := withScopeID(testutil.VulnerabilityCVEFact("cve-b", cveB, 8.0), scopeB)
+	affB := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-b", cveB, pkgP, "npm", "shared-lib", "1.0.0", "1.2.0"), scopeB)
+	cveRecC := withScopeID(testutil.VulnerabilityCVEFact("cve-c", cveC, 7.0), scopeC)
+	affC := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-c", cveC, pkgQ, "npm", "other-lib", "2.0.0", "2.1.0"), scopeC)
+	consP := withScopeID(testutil.PackageConsumptionFactWithRange("cons-p", pkgP, repoID, "1.0.0"), repoScope)
+	consQ := withScopeID(testutil.PackageConsumptionFactWithRange("cons-q", pkgQ, repoID, "2.0.0"), repoScope)
 
 	universe := []facts.Envelope{cveRecA, affA, cveRecB, affB, cveRecC, affC, consP, consQ}
 	initial := []facts.Envelope{cveRecA, affA}
@@ -244,14 +244,14 @@ func TestPackageExpansionBoundPreservesOwnedConsumerAndOwnDigestSBOM(t *testing.
 		cveForeign   = "CVE-2026-2002"
 	)
 
-	img := withScopeID(containerImageIdentityImpactFact("img-own", ownDigest, "repo://example/app"), imageScope)
-	attOwn := withScopeID(sbomAttachmentImpactFact("att-own", ownDoc, ownDigest), sbomScope)
-	compOwn := withScopeID(sbomComponentImpactFactWithPackageIDVersion("comp-own", ownDoc, purlOwn, pkgOwn, "1.0.0"), sbomScope)
-	compForeign := withScopeID(sbomComponentImpactFactWithPackageIDVersion("comp-foreign", foreignDoc, purlForeign, pkgForeign, "1.0.0"), foreignScope)
-	cveRecOwn := withScopeID(vulnerabilityCVEFact("cve-own", cveOwn, 8.5), vulnScope)
-	affOwn := withScopeID(vulnerabilityAffectedPackageFact("aff-own", cveOwn, pkgOwn, "npm", "own-dep", "1.0.0", "1.1.0"), vulnScope)
-	cveRecForeign := withScopeID(vulnerabilityCVEFact("cve-foreign", cveForeign, 7.5), vulnScope)
-	affForeign := withScopeID(vulnerabilityAffectedPackageFact("aff-foreign", cveForeign, pkgForeign, "npm", "foreign-dep", "1.0.0", "1.1.0"), vulnScope)
+	img := withScopeID(testutil.ContainerImageIdentityImpactFact("img-own", ownDigest, "repo://example/app"), imageScope)
+	attOwn := withScopeID(testutil.SBOMAttachmentImpactFact("att-own", ownDoc, ownDigest), sbomScope)
+	compOwn := withScopeID(testutil.SBOMComponentImpactFactWithPackageIDVersion("comp-own", ownDoc, purlOwn, pkgOwn, "1.0.0"), sbomScope)
+	compForeign := withScopeID(testutil.SBOMComponentImpactFactWithPackageIDVersion("comp-foreign", foreignDoc, purlForeign, pkgForeign, "1.0.0"), foreignScope)
+	cveRecOwn := withScopeID(testutil.VulnerabilityCVEFact("cve-own", cveOwn, 8.5), vulnScope)
+	affOwn := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-own", cveOwn, pkgOwn, "npm", "own-dep", "1.0.0", "1.1.0"), vulnScope)
+	cveRecForeign := withScopeID(testutil.VulnerabilityCVEFact("cve-foreign", cveForeign, 7.5), vulnScope)
+	affForeign := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-foreign", cveForeign, pkgForeign, "npm", "foreign-dep", "1.0.0", "1.1.0"), vulnScope)
 	suppForeign := withScopeID(facts.Envelope{
 		FactID:   "supp-foreign",
 		FactKind: chain.VulnerabilitySuppressionFactKind,
@@ -330,9 +330,9 @@ func TestPackageExpansionBoundSeedsAliasAndAdvisoryClosure(t *testing.T) {
 			"aliases":     []any{ghsaID, cveID},
 		},
 	}, scopeA)
-	cveNVD := withScopeID(vulnerabilityCVEFact("cve-nvd", cveID, 8.2), scopeB)
-	affNVD := withScopeID(vulnerabilityAffectedPackageFact("aff-nvd", cveID, pkgA, "npm", "alias-pkg", "1.0.0", "1.1.0"), scopeB)
-	cons := withScopeID(packageConsumptionFactWithRange("cons-alias", pkgA, repoID, "1.0.0"), repoScope)
+	cveNVD := withScopeID(testutil.VulnerabilityCVEFact("cve-nvd", cveID, 8.2), scopeB)
+	affNVD := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-nvd", cveID, pkgA, "npm", "alias-pkg", "1.0.0", "1.1.0"), scopeB)
+	cons := withScopeID(testutil.PackageConsumptionFactWithRange("cons-alias", pkgA, repoID, "1.0.0"), repoScope)
 
 	universe := []facts.Envelope{cveGHSA, cveNVD, affNVD, cons}
 	initial := []facts.Envelope{cveGHSA}
@@ -458,7 +458,7 @@ func TestPackageExpansionBoundOSSiblingRetractedVsLiveParity(t *testing.T) {
 		FactID: "aff-dsa-l", FactKind: chain.VulnerabilityAffectedPackageFactKind,
 		Payload: map[string]any{"cve_id": "DSA-6101-1", "advisory_id": "DSA-6101-1", "source": "osv", "ecosystem": "os", "package_id": pkgID, "purl": purl, "package": "openssl", "ranges": ranges},
 	}, scopeL)
-	installed := osPackageFact("os-pkg-ret", "scanner-worker://image/debian-12", map[string]any{
+	installed := testutil.OSPackageFact("os-pkg-ret", "scanner-worker://image/debian-12", map[string]any{
 		"distro": "debian", "distro_version": "12", "package_manager": "dpkg", "name": "openssl",
 		"source_package": "openssl", "arch": "amd64", "repository_class": "vendor",
 		"vendor_advisory_source": "debian", "installed_version_raw": "3.0.14-1~deb12u1",

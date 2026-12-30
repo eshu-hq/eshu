@@ -14,25 +14,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
-
-// vendorLineCVE is the CVE every vendor-line scenario fact names.
-const vendorLineCVE = "CVE-2099-9945"
-
-// withDistroLine sets the purl distro qualifier of a vendor affected_package
-// fixture to line ("debian-12"), the release line the join checks (#9945). The
-// fixture keeps its package_id, so identity and the join keys do not change.
-func withDistroLine(envelope facts.Envelope, line string) facts.Envelope {
-	payload := make(map[string]any, len(envelope.Payload)+1)
-	for key, value := range envelope.Payload {
-		payload[key] = value
-	}
-	packageID, _ := payload["package_id"].(string)
-	payload["purl"] = packageID + "?distro=" + line
-	envelope.Payload = payload
-	return envelope
-}
 
 // vendorLineScenario is one OS family and join derivation for the vendor
 // release-line check (#9945). advisoryPURL has one %s for the distro
@@ -48,7 +33,7 @@ type vendorLineScenario struct {
 	// matchLine and otherLine are distro qualifier values for the host's own
 	// release and for a different release of the same vendor.
 	matchLine, otherLine string
-	row                  func(release string) installedOSRow
+	row                  func(release string) testutil.InstalledOSRow
 	hostRelease          string
 	derivation           string
 	exactReason          string
@@ -59,31 +44,33 @@ var vendorLineScenarios = []vendorLineScenario{
 		name: "dpkg binary", source: "debian", packageID: "pkg:deb/debian/curl", ecosystem: "deb", advisory: "curl",
 		purlFormat: "pkg:deb/debian/curl?arch=amd64&distro=%s", version: "1:1.0-3",
 		matchLine: "debian-12", otherLine: "debian-11", hostRelease: "12",
-		row:        func(release string) installedOSRow { return debianCurl(release, "1:1.0-3") },
+		row:        func(release string) testutil.InstalledOSRow { return testutil.DebianCurl(release, "1:1.0-3") },
 		derivation: evaluate.OsPackageMatchDerivationBinary, exactReason: scfinding.SupplyChainVersionReasonDPKGExactAffected,
 	},
 	{
 		name: "dpkg source", source: "debian", packageID: "pkg:deb/debian/openssl", ecosystem: "deb", advisory: "openssl",
 		purlFormat: "pkg:deb/debian/openssl?arch=source&distro=%s", version: "3.0.9-1",
 		matchLine: "debian-12", otherLine: "debian-11", hostRelease: "12",
-		row:        func(release string) installedOSRow { return libsslRow("debian", release, "3.0.9-1", "openssl") },
+		row: func(release string) testutil.InstalledOSRow {
+			return testutil.LibsslRow("debian", release, "3.0.9-1", "openssl")
+		},
 		derivation: evaluate.OsPackageMatchDerivationSource, exactReason: scfinding.SupplyChainVersionReasonDPKGExactAffected,
 	},
 	{
 		name: "apk binary", source: "alpine", packageID: "pkg:apk/alpine/curl", ecosystem: "apk", advisory: "curl",
 		purlFormat: "pkg:apk/alpine/curl?arch=x86_64&distro=%s", version: "8.15.0-r4",
 		matchLine: "alpine-3.18", otherLine: "alpine-3.19", hostRelease: "3.18.4",
-		row:        func(release string) installedOSRow { return alpineCurl(release, "8.15.0-r4") },
+		row:        func(release string) testutil.InstalledOSRow { return testutil.AlpineCurl(release, "8.15.0-r4") },
 		derivation: evaluate.OsPackageMatchDerivationBinary, exactReason: scfinding.SupplyChainVersionReasonAPKExactAffected,
 	},
 	{
 		name: "apk source", source: "alpine", packageID: "pkg:apk/alpine/curl", ecosystem: "apk", advisory: "curl",
 		purlFormat: "pkg:apk/alpine/curl?arch=source&distro=%s", version: "8.15.0-r4",
 		matchLine: "alpine-3.18", otherLine: "alpine-3.19", hostRelease: "3.18.4",
-		row: func(release string) installedOSRow {
-			return installedOSRow{
-				vendor: "alpine", release: release, manager: "apk", name: "libcurl", arch: "x86_64",
-				version: "8.15.0-r4", source: "curl",
+		row: func(release string) testutil.InstalledOSRow {
+			return testutil.InstalledOSRow{
+				Vendor: "alpine", Release: release, Manager: "apk", Name: "libcurl", Arch: "x86_64",
+				Version: "8.15.0-r4", Source: "curl",
 			}
 		},
 		derivation: evaluate.OsPackageMatchDerivationSource, exactReason: scfinding.SupplyChainVersionReasonAPKExactAffected,
@@ -94,7 +81,7 @@ var vendorLineScenarios = []vendorLineScenario{
 // full purl, or "" for a fact that carries none.
 func (s vendorLineScenario) affectedEnvelope(purl string) facts.Envelope {
 	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "VENDOR-9945-1", "source": s.source,
+		"cve_id": testutil.VendorLineCVE, "advisory_id": "VENDOR-9945-1", "source": s.source,
 		"package_id": s.packageID, "ecosystem": s.ecosystem, "package_name": s.advisory,
 		"affected_versions": []any{s.version},
 	}
@@ -102,14 +89,6 @@ func (s vendorLineScenario) affectedEnvelope(purl string) facts.Envelope {
 		payload["purl"] = purl
 	}
 	return facts.Envelope{FactID: "affected-vendor-9945", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: payload}
-}
-
-// assertVendorLineVerdict fails with the verdict, not the whole finding.
-func assertVendorLineVerdict(t *testing.T, got SupplyChainImpactFinding, status SupplyChainImpactStatus, reason string) {
-	t.Helper()
-	if got.Status != status || got.MatchReason != reason {
-		t.Fatalf("verdict = %s/%s, want %s/%s", got.Status, got.MatchReason, status, reason)
-	}
 }
 
 func (s vendorLineScenario) purl(line string) string {
@@ -121,9 +100,9 @@ func (s vendorLineScenario) purl(line string) string {
 // the two orders agree on the verdict.
 func vendorLineFindings(t *testing.T, s vendorLineScenario, purl, hostRelease string) SupplyChainImpactFinding {
 	t.Helper()
-	cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 	affected := s.affectedEnvelope(purl)
-	host := s.row(hostRelease).envelope()
+	host := s.row(hostRelease).Envelope()
 	var got []SupplyChainImpactFinding
 	for _, order := range [][]facts.Envelope{{cve, affected, host}, {host, affected, cve}} {
 		findings := BuildSupplyChainImpactFindings(slices.Clone(order))
@@ -152,7 +131,7 @@ func TestVendorFactForAnotherReleaseLineIsNotExactForTheHost(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			got := vendorLineFindings(t, s, s.purl(s.otherLine), s.hostRelease)
-			assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
+			findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 			if got.OSPackageMatchDerivation != s.derivation {
 				t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, s.derivation)
 			}
@@ -169,7 +148,7 @@ func TestVendorFactForAnotherVendorsReleaseIsNotExactForTheHost(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			got := vendorLineFindings(t, s, base+"?distro=ubuntu-22.04", s.hostRelease)
-			assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
+			findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 		})
 	}
 }
@@ -182,7 +161,7 @@ func TestVendorFactForTheHostsReleaseLineStaysExact(t *testing.T) {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			got := vendorLineFindings(t, s, s.purl(s.matchLine), s.hostRelease)
-			assertVendorLineVerdict(t, got, SupplyChainImpactAffectedExact, s.exactReason)
+			findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactAffectedExact, s.exactReason)
 			if got.OSPackageMatchDerivation != s.derivation {
 				t.Fatalf("OSPackageMatchDerivation = %q, want %q", got.OSPackageMatchDerivation, s.derivation)
 			}
@@ -213,7 +192,7 @@ func TestVendorFactWithoutLineEvidenceIsNeverExact(t *testing.T) {
 			t.Run(s.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				got := vendorLineFindings(t, s, tc.purl, s.hostRelease)
-				assertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
+				findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseUnverified)
 			})
 		}
 	}
@@ -236,7 +215,7 @@ func TestVendorFactLineSpellingsAllMatchTheHost(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got := vendorLineFindings(t, s, purl, s.hostRelease)
-			assertVendorLineVerdict(t, got, SupplyChainImpactAffectedExact, s.exactReason)
+			findingtest.AssertVendorLineVerdict(t, got, SupplyChainImpactAffectedExact, s.exactReason)
 		})
 	}
 }
@@ -249,12 +228,12 @@ func TestVendorFactLineSpellingsAllMatchTheHost(t *testing.T) {
 // release-line split instead, which os_package_fleet_groups_test.go pins (#9984).
 func TestVendorLineVerdictIsFleetOrderIndependentWithDigests(t *testing.T) {
 	t.Parallel()
-	cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 	// The vendor fact is published for debian-11 and its list names the shared
 	// version, so only the debian-11 host may read it as exact.
-	vendor := withDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-11")
-	d11 := fleetOSRow(debianCurl("11", "1:1.0-3"), "image://fleet/d11", "gen-d11", fmt.Sprintf("sha256:%064x", 0x11))
-	d12 := fleetOSRow(debianCurl("12", "1:1.0-3"), "image://fleet/d12", "gen-d12", fmt.Sprintf("sha256:%064x", 0x12))
+	vendor := testutil.WithDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-11")
+	d11 := testutil.FleetOSRow(testutil.DebianCurl("11", "1:1.0-3"), "image://fleet/d11", "gen-d11", fmt.Sprintf("sha256:%064x", 0x11))
+	d12 := testutil.FleetOSRow(testutil.DebianCurl("12", "1:1.0-3"), "image://fleet/d12", "gen-d12", fmt.Sprintf("sha256:%064x", 0x12))
 	summarize := func(rows ...[]facts.Envelope) []string {
 		envelopes := []facts.Envelope{cve, vendor}
 		for _, group := range rows {

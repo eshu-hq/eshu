@@ -8,17 +8,14 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
-
-// repDirectOtherID is the fact id of the fact that cannot join the host's row in
-// every scenario below, so a control can be built by dropping it by id.
-const repDirectOtherID = "affected-other"
 
 // repDirectScenario is one blank-ecosystem group whose own fact joins the host's
 // installed row directly (#9990, arbiter ruling 9990-orderdep). The other fact is
@@ -26,7 +23,7 @@ const repDirectOtherID = "affected-other"
 type repDirectScenario struct {
 	own, other  facts.Envelope
 	otherSource string
-	host        installedOSRow
+	host        testutil.InstalledOSRow
 	// extra envelopes follow the permuted ones on the fleet path, for example a
 	// consuming repository.
 	extra []facts.Envelope
@@ -47,25 +44,17 @@ func (r repDirectRun) joinedDirectly() bool {
 
 // withoutOther drops the fact that cannot join, which builds the control.
 func repDirectWithoutOther(envelopes []facts.Envelope) []facts.Envelope {
-	return slices.DeleteFunc(slices.Clone(envelopes), func(e facts.Envelope) bool { return e.FactID == repDirectOtherID })
-}
-
-func repDirectOrderLabel(envelopes []facts.Envelope) string {
-	ids := make([]string, 0, len(envelopes))
-	for _, e := range envelopes {
-		ids = append(ids, e.FactID)
-	}
-	return strings.Join(ids, ",")
+	return slices.DeleteFunc(slices.Clone(envelopes), func(e facts.Envelope) bool { return e.FactID == testutil.RepDirectOtherID })
 }
 
 // fleet builds the findings for every order of cve, own, other and the host row,
 // with or without the other fact.
 func (sc repDirectScenario) fleet(t *testing.T, withOther bool) []repDirectRun {
 	t.Helper()
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-	base := []facts.Envelope{cve, sc.own, sc.other, sc.host.envelope()}
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+	base := []facts.Envelope{cve, sc.own, sc.other, sc.host.Envelope()}
 	var runs []repDirectRun
-	for _, order := range repJoinPermutations(base) {
+	for _, order := range testutil.RepJoinPermutations(base) {
 		if !withOther {
 			order = repDirectWithoutOther(order)
 		}
@@ -74,7 +63,7 @@ func (sc repDirectScenario) fleet(t *testing.T, withOther bool) []repDirectRun {
 		if err != nil {
 			t.Fatalf("build findings: %v", err)
 		}
-		runs = append(runs, repDirectRun{repDirectOrderLabel(order), got, stats.OsRepresentativeOutcomes})
+		runs = append(runs, repDirectRun{testutil.RepDirectOrderLabel(order), got, stats.OsRepresentativeOutcomes})
 	}
 	return runs
 }
@@ -83,12 +72,12 @@ func (sc repDirectScenario) fleet(t *testing.T, withOther bool) []repDirectRun {
 // the per-target path, with or without the other fact.
 func (sc repDirectScenario) authorized(t *testing.T, withOther bool) []repDirectRun {
 	t.Helper()
-	cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 	cve.Payload["source"], cve.Payload["advisory_id"] = "ubuntu", "USN-9990-1"
 	authority := []AdvisoryAuthorityDependency{repJoinAuthority("ubuntu"), repJoinAuthority(sc.otherSource)}
 	scoped := []facts.Envelope{repJoinAdvisory(cve, "ubuntu"), repJoinAdvisory(sc.own, "ubuntu"), repJoinAdvisory(sc.other, sc.otherSource)}
 	var runs []repDirectRun
-	for _, order := range repJoinPermutations(scoped) {
+	for _, order := range testutil.RepJoinPermutations(scoped) {
 		if !withOther {
 			order = repDirectWithoutOther(order)
 		}
@@ -97,7 +86,7 @@ func (sc repDirectScenario) authorized(t *testing.T, withOther bool) []repDirect
 		if err != nil {
 			t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)
 		}
-		runs = append(runs, repDirectRun{repDirectOrderLabel(order), got, nil})
+		runs = append(runs, repDirectRun{testutil.RepDirectOrderLabel(order), got, nil})
 	}
 	return runs
 }
@@ -113,10 +102,10 @@ var (
 // a fact that cannot join and whose fix is below it.
 func repDirectVendorScenario(source, ecosystem string) repDirectScenario {
 	return repDirectScenario{
-		own:         repJoinVendorFixFact(""),
-		other:       repJoinOtherFact(repDirectOtherID, source, ecosystem),
+		own:         testutil.RepJoinVendorFixFact(""),
+		other:       testutil.RepJoinOtherFact(testutil.RepDirectOtherID, source, ecosystem),
 		otherSource: source,
-		host:        ubuntuCurl("22.04", repJoinVersion),
+		host:        testutil.UbuntuCurl("22.04", testutil.RepJoinVersion),
 	}
 }
 
@@ -149,15 +138,6 @@ func TestDirectlyJoinedBlankGroupIsDecidedByTheFactsThatJoin(t *testing.T) {
 	}
 }
 
-// repDirectSummary names what a failure message needs from a set of findings.
-func repDirectSummary(findings []SupplyChainImpactFinding) string {
-	var parts []string
-	for _, f := range findings {
-		parts = append(parts, fmt.Sprintf("%s/%s adv=%s fix=%q evidence=%v", f.Status, f.MatchReason, f.AdvisoryID, f.FixedVersion, f.EvidenceFactIDs))
-	}
-	return "[" + strings.Join(parts, "; ") + "]"
-}
-
 // assertRepDirectEqualsControl holds every order to the finding the same envelopes
 // give without the fact that cannot join (test 4.2): a fact with no anchor must not
 // change a finding, down to its advisory id, evidence and fix.
@@ -166,7 +146,7 @@ func assertRepDirectEqualsControl(t *testing.T, runs, controls []repDirectRun) {
 	want := controls[0].findings
 	for _, control := range controls {
 		if !reflect.DeepEqual(control.findings, want) {
-			t.Fatalf("the control depends on fact order:\n%s\n%s", repDirectSummary(control.findings), repDirectSummary(want))
+			t.Fatalf("the control depends on fact order:\n%s\n%s", findingtest.RepDirectSummary(control.findings), findingtest.RepDirectSummary(want))
 		}
 	}
 	if len(want) != 1 {
@@ -174,7 +154,7 @@ func assertRepDirectEqualsControl(t *testing.T, runs, controls []repDirectRun) {
 	}
 	for _, run := range runs {
 		if !reflect.DeepEqual(run.findings, want) {
-			t.Fatalf("order %s differs from the control without the other fact:\n got %s\nwant %s", run.order, repDirectSummary(run.findings), repDirectSummary(want))
+			t.Fatalf("order %s differs from the control without the other fact:\n got %s\nwant %s", run.order, findingtest.RepDirectSummary(run.findings), findingtest.RepDirectSummary(want))
 		}
 	}
 }
@@ -190,10 +170,10 @@ func TestFactThatCannotJoinChangesNothingOnADirectBlankRow(t *testing.T) {
 		}
 	}
 	scenarios["affected list/other=os/nvd"] = repDirectScenario{
-		own:         repJoinOwnFact(""),
-		other:       repJoinOtherFact(repDirectOtherID, "nvd", "os"),
+		own:         testutil.RepJoinOwnFact(""),
+		other:       testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"),
 		otherSource: "nvd",
-		host:        ubuntuCurl("22.04", repJoinVersion),
+		host:        testutil.UbuntuCurl("22.04", testutil.RepJoinVersion),
 	}
 	for _, name := range slices.Sorted(maps.Keys(scenarios)) {
 		sc := scenarios[name]
@@ -212,11 +192,11 @@ func TestFactThatCannotJoinChangesNothingOnADirectBlankRow(t *testing.T) {
 // repDirectKnownFixedScenario is a blank vendor fact whose fix is below the host and
 // that lists no affected versions, beside an nvd fact under os that lists the host.
 func repDirectKnownFixedScenario() repDirectScenario {
-	own := repJoinVendorFixFact("")
+	own := testutil.RepJoinVendorFixFact("")
 	own.Payload["fixed_versions"] = []any{"1.0-2"}
-	other := repJoinOtherFact(repDirectOtherID, "nvd", "os")
-	other.Payload["affected_versions"] = []any{repJoinVersion}
-	return repDirectScenario{own: own, other: other, otherSource: "nvd", host: ubuntuCurl("22.04", repJoinVersion)}
+	other := testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os")
+	other.Payload["affected_versions"] = []any{testutil.RepJoinVersion}
+	return repDirectScenario{own: own, other: other, otherSource: "nvd", host: testutil.UbuntuCurl("22.04", testutil.RepJoinVersion)}
 }
 
 // TestKnownFixedVerdictDoesNotDependOnFactOrder is test 4.3. The vendor says the host
@@ -245,12 +225,12 @@ func TestKnownFixedVerdictDoesNotDependOnFactOrder(t *testing.T) {
 // repDirectBorrowedScenario is the vendor's fact spelled debian that carries the
 // Ubuntu purl, beside a blank Ubuntu fact with no purl that does join the host.
 func repDirectBorrowedScenario() repDirectScenario {
-	debianSpelled := repJoinOwnFact("debian")
-	debianSpelled.FactID = repDirectOtherID
-	blank := repJoinOtherFact("affected-blank", "ubuntu", "")
-	blank.Payload["affected_versions"] = []any{repJoinVersion}
+	debianSpelled := testutil.RepJoinOwnFact("debian")
+	debianSpelled.FactID = testutil.RepDirectOtherID
+	blank := testutil.RepJoinOtherFact("affected-blank", "ubuntu", "")
+	blank.Payload["affected_versions"] = []any{testutil.RepJoinVersion}
 	delete(blank.Payload, "fixed_versions")
-	return repDirectScenario{own: blank, other: debianSpelled, otherSource: "ubuntu", host: ubuntuCurl("22.04", repJoinVersion)}
+	return repDirectScenario{own: blank, other: debianSpelled, otherSource: "ubuntu", host: testutil.UbuntuCurl("22.04", testutil.RepJoinVersion)}
 }
 
 // TestBlankFactDoesNotBorrowItsMatcherFromAFactThatCannotJoin is test 4.4. The
@@ -272,7 +252,7 @@ func TestBlankFactDoesNotBorrowItsMatcherFromAFactThatCannotJoin(t *testing.T) {
 				t.Fatalf("order %s: verdict = %s/%s, want %s/%s", run.order, got.Status, got.MatchReason,
 					SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonOSReleaseUnverified)
 			}
-			if slices.Contains(got.EvidenceFactIDs, repDirectOtherID) {
+			if slices.Contains(got.EvidenceFactIDs, testutil.RepDirectOtherID) {
 				t.Fatalf("order %s: evidence %v holds the fact that cannot join", run.order, got.EvidenceFactIDs)
 			}
 		}
@@ -299,10 +279,10 @@ func assertRepDirectKeepsOtherFact(t *testing.T, runs []repDirectRun, directOnly
 		}
 		checked++
 		if len(run.findings) != 1 {
-			t.Fatalf("order %s: findings = %d, want 1: %s", run.order, len(run.findings), repDirectSummary(run.findings))
+			t.Fatalf("order %s: findings = %d, want 1: %s", run.order, len(run.findings), findingtest.RepDirectSummary(run.findings))
 		}
 		got := run.findings[0]
-		if !slices.Contains(got.EvidenceFactIDs, repDirectOtherID) {
+		if !slices.Contains(got.EvidenceFactIDs, testutil.RepDirectOtherID) {
 			t.Fatalf("order %s: evidence %v lost the other fact", run.order, got.EvidenceFactIDs)
 		}
 		if status != "" && (got.Status != status || got.MatchReason != reason) {
@@ -317,10 +297,10 @@ func assertRepDirectKeepsOtherFact(t *testing.T, runs []repDirectRun, directOnly
 func TestRowWithNoVersionKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	sc := repDirectScenario{
-		own:         repJoinOwnFact(""),
-		other:       repJoinOtherFact(repDirectOtherID, "nvd", "os"),
+		own:         testutil.RepJoinOwnFact(""),
+		other:       testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"),
 		otherSource: "nvd",
-		host:        ubuntuCurl("22.04", ""),
+		host:        testutil.UbuntuCurl("22.04", ""),
 	}
 	assertRepDirectKeepsOtherFact(t, sc.fleet(t, true), true, SupplyChainImpactPossiblyAffected, version.SupplyChainVersionReasonMissingInstalled)
 }
@@ -331,10 +311,10 @@ func TestRowWithNoVersionKeepsTheWholeGroup(t *testing.T) {
 func TestSpelledEcosystemThatJoinsKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	sc := repDirectScenario{
-		own:         repJoinOwnFact("os"),
-		other:       repJoinOtherFact(repDirectOtherID, "nvd", ""),
+		own:         testutil.RepJoinOwnFact("os"),
+		other:       testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", ""),
 		otherSource: "nvd",
-		host:        ubuntuCurl("22.04", repJoinVersion),
+		host:        testutil.UbuntuCurl("22.04", testutil.RepJoinVersion),
 	}
 	assertRepDirectKeepsOtherFact(t, sc.fleet(t, true), true, "", "")
 }
@@ -346,10 +326,10 @@ func TestSpelledEcosystemThatJoinsKeepsTheWholeGroup(t *testing.T) {
 func TestSpelledDpkgThatJoinsKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	sc := repDirectScenario{
-		own:         repJoinOwnFact("dpkg"),
-		other:       repJoinOtherFact(repDirectOtherID, "nvd", "os"),
+		own:         testutil.RepJoinOwnFact("dpkg"),
+		other:       testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"),
 		otherSource: "nvd",
-		host:        ubuntuCurl("22.04", repJoinVersion),
+		host:        testutil.UbuntuCurl("22.04", testutil.RepJoinVersion),
 	}
 	assertRepDirectKeepsOtherFact(t, sc.fleet(t, true), true, "", "")
 }
@@ -360,11 +340,11 @@ func TestSpelledDpkgThatJoinsKeepsTheWholeGroup(t *testing.T) {
 func TestBlankGroupWithAConsumerKeepsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	sc := repDirectScenario{
-		own:         repJoinOwnFact(""),
-		other:       repJoinOtherFact(repDirectOtherID, "nvd", "os"),
+		own:         testutil.RepJoinOwnFact(""),
+		other:       testutil.RepJoinOtherFact(testutil.RepDirectOtherID, "nvd", "os"),
 		otherSource: "nvd",
-		host:        ubuntuCurl("22.04", repJoinVersion),
-		extra:       []facts.Envelope{packageConsumptionFactWithRange("consume-9990", repJoinPackageID, "repository:r_9990", repJoinVersion)},
+		host:        testutil.UbuntuCurl("22.04", testutil.RepJoinVersion),
+		extra:       []facts.Envelope{testutil.PackageConsumptionFactWithRange("consume-9990", testutil.RepJoinPackageID, "repository:r_9990", testutil.RepJoinVersion)},
 	}
 	assertRepDirectKeepsOtherFact(t, sc.fleet(t, true), false, "", "")
 }

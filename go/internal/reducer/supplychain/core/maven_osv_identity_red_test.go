@@ -12,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // mavenOSVAffectedPackage carries the exact identity strings the OSV collector
@@ -102,13 +102,13 @@ func TestSupplyChainImpactHandlerAnchorsMavenOSVFindingOnColonCoordinateManifest
 	loader := &mavenManifestEntityNameLoader{
 		manifestBackedSupplyChainImpactLoader: manifestBackedSupplyChainImpactLoader{
 			scopeFacts: []facts.Envelope{
-				vulnerabilityCVEFact("cve-gson", "CVE-2022-25647", 7.5),
+				testutil.VulnerabilityCVEFact("cve-gson", "CVE-2022-25647", 7.5),
 				mavenOSVAffectedPackage(),
 			},
 		},
 		rows: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
-				testImpactRepositoryID, "api", "pom.xml",
+			testutil.PackageManifestDependencyFactWithMetadata(
+				testutil.RepositoryID, "api", "pom.xml",
 				"com.google.code.gson:gson", "maven", "2.8.8", observedAt,
 				map[string]any{"section": "dependencies", "direct_dependency": true},
 			),
@@ -130,8 +130,8 @@ func TestSupplyChainImpactHandlerAnchorsMavenOSVFindingOnColonCoordinateManifest
 	if got := len(writer.write.Findings); got != 1 {
 		t.Fatalf("len(Findings) = %d, want 1; requested manifest names = %q", got, strings.Join(loader.requestedNames, ", "))
 	}
-	if got := writer.write.Findings[0].RepositoryID; got != testImpactRepositoryID {
-		t.Fatalf("RepositoryID = %q, want %q", got, testImpactRepositoryID)
+	if got := writer.write.Findings[0].RepositoryID; got != testutil.RepositoryID {
+		t.Fatalf("RepositoryID = %q, want %q", got, testutil.RepositoryID)
 	}
 }
 
@@ -145,12 +145,12 @@ func TestSupplyChainImpactHandlerJoinsMavenOSVFindingWhenManifestRowIsLoaded(t *
 	observedAt := time.Date(2026, 10, 27, 8, 0, 0, 0, time.UTC)
 	loader := &manifestBackedSupplyChainImpactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-gson", "CVE-2022-25647", 7.5),
+			testutil.VulnerabilityCVEFact("cve-gson", "CVE-2022-25647", 7.5),
 			mavenOSVAffectedPackage(),
 		},
 		manifestFacts: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
-				testImpactRepositoryID, "api", "pom.xml",
+			testutil.PackageManifestDependencyFactWithMetadata(
+				testutil.RepositoryID, "api", "pom.xml",
 				"com.google.code.gson:gson", "maven", "2.8.8", observedAt,
 				map[string]any{"section": "dependencies", "direct_dependency": true},
 			),

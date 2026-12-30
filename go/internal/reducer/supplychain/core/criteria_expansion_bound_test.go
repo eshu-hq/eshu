@@ -11,11 +11,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestCriteriaExpansionBoundSuppressesTransitiveChain is the #11087 RED-first
@@ -107,10 +107,10 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 		critX = "cpe:2.3:a:scope:toaster:2.0:*:*:*:*:*:*:*"
 		critY = "cpe:2.3:a:other:blender:3.0:*:*:*:*:*:*:*"
 	)
-	comp := sbomComponentCPEImpactFact("comp-x", "doc-x", critX)
-	prodX := vulnerabilityAffectedProductFact("prod-x", cveX, critX, "match-x", true)
-	prodY := vulnerabilityAffectedProductFact("prod-y", cveX, critY, "match-y", true)
-	cveRecX := vulnerabilityCVEFact("cve-x", cveX, 6.0)
+	comp := testutil.SBOMComponentCPEImpactFact("comp-x", "doc-x", critX)
+	prodX := testutil.VulnerabilityAffectedProductFact("prod-x", cveX, critX, "match-x", true)
+	prodY := testutil.VulnerabilityAffectedProductFact("prod-y", cveX, critY, "match-y", true)
+	cveRecX := testutil.VulnerabilityCVEFact("cve-x", cveX, 6.0)
 	universeProducts := []facts.Envelope{prodX, prodY}
 	universeComponents := []facts.Envelope{comp}
 	universeCVEs := []facts.Envelope{cveRecX}
@@ -177,7 +177,7 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 		cveS  = "CVE-2026-0301"
 		critS = "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*"
 	)
-	compS := sbomComponentCPEImpactFact("comp-s", "doc-s", critS)
+	compS := testutil.SBOMComponentCPEImpactFact("comp-s", "doc-s", critS)
 	stub2 := &stubSupplyChainImpactFactLoader{activeForFilter: func(filter SupplyChainImpactFactFilter) []facts.Envelope {
 		componentOK := map[string]struct{}{}
 		for _, c := range filter.ProductCriteria {
@@ -196,8 +196,8 @@ func TestCriteriaExpansionBoundPreservesComponentHops(t *testing.T) {
 		CriteriaExpansionBound: &SupplyChainImpactCriteriaExpansionBound{},
 	}
 	seedEnvelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-s", cveS, 9.0),
-		vulnerabilityAffectedProductFact("prod-s", cveS, critS, "match-s", true),
+		testutil.VulnerabilityCVEFact("cve-s", cveS, 9.0),
+		testutil.VulnerabilityAffectedProductFact("prod-s", cveS, critS, "match-s", true),
 	}
 	initial2 := evidence.SupplyChainImpactFilter(seedEnvelopes)
 	loaded2, _, _, err := h2.loadActiveSupplyChainImpactFactsUntilStable(
@@ -232,10 +232,10 @@ func TestCriteriaExpansionBoundSeedsAliasClosure(t *testing.T) {
 			"aliases": []any{cveS, cveA},
 		},
 	}
-	cveRecA := vulnerabilityCVEFact("cve-a", cveA, 8.0)
-	prodS := vulnerabilityAffectedProductFact("prod-s", cveS, critS, "match-s", true)
-	prodA := vulnerabilityAffectedProductFact("prod-a", cveA, critA, "match-a", true)
-	compA := sbomComponentCPEImpactFact("comp-a", "doc-a", critA)
+	cveRecA := testutil.VulnerabilityCVEFact("cve-a", cveA, 8.0)
+	prodS := testutil.VulnerabilityAffectedProductFact("prod-s", cveS, critS, "match-s", true)
+	prodA := testutil.VulnerabilityAffectedProductFact("prod-a", cveA, critA, "match-a", true)
+	compA := testutil.SBOMComponentCPEImpactFact("comp-a", "doc-a", critA)
 
 	stub := &stubSupplyChainImpactFactLoader{activeForFilter: criteriaChainLoader(criteriaChainUniverse{
 		products:   []facts.Envelope{prodS, prodA},
@@ -292,9 +292,9 @@ func TestCriteriaExpansionBoundMatchesClassifyNormalization(t *testing.T) {
 	stored := "CPE:2.3:A:Seeded:Gadget:1.0:*:*:*:*:*:*:*"
 	borne := "  cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*  "
 	envelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-s", cveS, 9.0),
-		vulnerabilityAffectedProductFact("prod-s", cveS, stored, "match-s", true),
-		sbomComponentCPEImpactFact("comp-s", "doc-s", borne),
+		testutil.VulnerabilityCVEFact("cve-s", cveS, 9.0),
+		testutil.VulnerabilityAffectedProductFact("prod-s", cveS, stored, "match-s", true),
+		testutil.SBOMComponentCPEImpactFact("comp-s", "doc-s", borne),
 	}
 	initial := evidence.SupplyChainImpactFilter(envelopes)
 	bound := evidence.NewCriteriaExpansionBoundState(initial, nil, "")
@@ -323,11 +323,11 @@ func TestCriteriaExpansionBoundSubSignalsRideEveryPass(t *testing.T) {
 		t.Helper()
 		loader := &stubSupplyChainImpactFactLoader{
 			scopeFacts: []facts.Envelope{
-				vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-				vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
+				testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+				testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
 			},
 			active: []facts.Envelope{
-				packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+				testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 			},
 		}
 		handler := SupplyChainImpactHandler{
@@ -398,9 +398,9 @@ func TestCriteriaExpansionBoundSeamOffIsNoop(t *testing.T) {
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		vulnerabilityCVEFact("cve-s", "CVE-2026-0001", 9.0),
-		vulnerabilityAffectedProductFact("prod-s", "CVE-2026-0001", "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*", "match-s", true),
-		sbomComponentCPEImpactFact("comp-s", "doc-s", "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*"),
+		testutil.VulnerabilityCVEFact("cve-s", "CVE-2026-0001", 9.0),
+		testutil.VulnerabilityAffectedProductFact("prod-s", "CVE-2026-0001", "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*", "match-s", true),
+		testutil.SBOMComponentCPEImpactFact("comp-s", "doc-s", "cpe:2.3:a:seeded:gadget:1.0:*:*:*:*:*:*:*"),
 	}
 	filter := evidence.SupplyChainImpactFilter(envelopes)
 	var bound *evidence.CriteriaExpansionBoundState
@@ -437,7 +437,7 @@ func TestCriteriaExpansionBoundScopedPassConverges(t *testing.T) {
 		unseededCriteria = "cpe:2.3:a:unseeded:thing:1.0:*:*:*:*:*:*:*"
 	)
 	initialEnvelopes := append(append([]facts.Envelope(nil), criteriaChainInitial(u)...),
-		vulnerabilityAffectedProductFact("prod-unseeded", unseededCVE, unseededCriteria, "match-unseeded", true))
+		testutil.VulnerabilityAffectedProductFact("prod-unseeded", unseededCVE, unseededCriteria, "match-unseeded", true))
 	initial := restrictSupplyChainImpactFilter(
 		evidence.SupplyChainImpactFilter(initialEnvelopes), scoped)
 	loaded, truncation, outcome, err := h.loadActiveSupplyChainImpactFactsUntilStable(
@@ -512,9 +512,9 @@ func TestCriteriaExpansionBoundExcludesRejectedHostSBOMAttachments(t *testing.T)
 	// Verify wildcard probe observation, split, & bounded expansion also exclude rejected host SBOM attachments.
 	badCPE := "cpe:2.3:a:badvendor:badproduct:1.0:*:*:*:*:*:*:*"
 	goodCPE := "cpe:2.3:a:goodvendor:goodproduct:2.0:*:*:*:*:*:*:*"
-	badWildcardProd := vulnerabilityAffectedProductFact("prod-bad-wild", "CVE-2026-9001", "cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*", "m-bad", true)
+	badWildcardProd := testutil.VulnerabilityAffectedProductFact("prod-bad-wild", "CVE-2026-9001", "cpe:2.3:a:badvendor:badproduct:*:*:*:*:*:*:*:*", "m-bad", true)
 	badWildcardProd.Payload["version_end_excluding"] = "2.0"
-	goodWildcardProd := vulnerabilityAffectedProductFact("prod-good-wild", "CVE-2026-9002", "cpe:2.3:a:goodvendor:goodproduct:*:*:*:*:*:*:*:*", "m-good", true)
+	goodWildcardProd := testutil.VulnerabilityAffectedProductFact("prod-good-wild", "CVE-2026-9002", "cpe:2.3:a:goodvendor:goodproduct:*:*:*:*:*:*:*:*", "m-good", true)
 	goodWildcardProd.Payload["version_end_excluding"] = "3.0"
 	badComp := facts.Envelope{
 		FactID: "comp-bad-host", ScopeID: "sbom://other-scope", GenerationID: "gen-other",

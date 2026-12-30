@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -38,20 +39,20 @@ func TestPostgresSupplyChainImpactWriterPersistsBatchedFacts(t *testing.T) {
 		Findings: []SupplyChainImpactFinding{
 			{
 				CVEID:           "CVE-2026-1001",
-				PackageID:       testImpactPackageID,
-				PURL:            testImpactPURL,
+				PackageID:       sctestutil.PackageID,
+				PURL:            sctestutil.ImpactPURL,
 				ObservedVersion: "1.2.3",
 				Status:          SupplyChainImpactAffectedExact,
-				RepositoryID:    testImpactRepositoryID,
+				RepositoryID:    sctestutil.RepositoryID,
 				CanonicalWrites: 1,
 			},
 			{
 				CVEID:           "CVE-2026-1002",
-				PackageID:       testImpactPackageID,
-				PURL:            testImpactPURL,
+				PackageID:       sctestutil.PackageID,
+				PURL:            sctestutil.ImpactPURL,
 				ObservedVersion: "1.2.4",
 				Status:          SupplyChainImpactAffectedExact,
-				RepositoryID:    testImpactRepositoryID,
+				RepositoryID:    sctestutil.RepositoryID,
 				CanonicalWrites: 1,
 			},
 		},
@@ -122,11 +123,11 @@ func TestWriteSupplyChainImpactFindingsBoundedExecCount(t *testing.T) {
 	for i := range findings {
 		findings[i] = SupplyChainImpactFinding{
 			CVEID:           fmt.Sprintf("CVE-2026-%d", i),
-			PackageID:       testImpactPackageID,
-			PURL:            testImpactPURL,
+			PackageID:       sctestutil.PackageID,
+			PURL:            sctestutil.ImpactPURL,
 			ObservedVersion: "1.2.3",
 			Status:          SupplyChainImpactAffectedExact,
-			RepositoryID:    testImpactRepositoryID,
+			RepositoryID:    sctestutil.RepositoryID,
 			CanonicalWrites: 1,
 		}
 	}

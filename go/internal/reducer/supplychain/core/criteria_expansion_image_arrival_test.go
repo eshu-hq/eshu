@@ -28,9 +28,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
@@ -92,7 +91,7 @@ func (u sdUniverse) withBatchSuppression() sdUniverse {
 // repository, so its pass reaches the digest through the image identity row.
 func (u sdUniverse) withRepoScope() sdUniverse {
 	out := u.clone()
-	out[sdScopeRepo] = sdScoped(sdScopeRepo, packageConsumptionFactWithRange("cons-m", "pkg:npm/m-app", sdRepoM, "1.0.0"))
+	out[sdScopeRepo] = sdScoped(sdScopeRepo, testutil.PackageConsumptionFactWithRange("cons-m", "pkg:npm/m-app", sdRepoM, "1.0.0"))
 	return out
 }
 

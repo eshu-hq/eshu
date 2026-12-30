@@ -12,14 +12,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestBuildSupplyChainImpactFindingsMarksJVMReachableFromParserImport(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-jvm-parser", "CVE-2026-118701", 9.1),
-		jvmAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-jvm-parser", "CVE-2026-118701", 9.1),
+		testutil.JVMAffectedPackageRangeFact(
 			"affected-jvm-parser",
 			"CVE-2026-118701",
 			"pkg:maven/org.apache.logging.log4j/log4j-core",
@@ -48,8 +50,8 @@ func TestBuildSupplyChainImpactFindingsMarksJVMReachableFromParserImport(t *test
 		}),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118701"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118701"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.Confidence != "exact" {
 		t.Fatalf("Confidence = %q, want exact impact confidence", got.Confidence)
 	}
@@ -68,16 +70,16 @@ func TestBuildSupplyChainImpactFindingsMarksJVMReachableFromParserImport(t *test
 	if got.Reachability.Source != "jvm_parser_resolver" {
 		t.Fatalf("Reachability.Source = %q, want jvm_parser_resolver", got.Reachability.Source)
 	}
-	assertContainsString(t, got.Reachability.MissingEvidence, "jvm reflection evidence incomplete")
-	assertContainsString(t, got.Reachability.MissingEvidence, "jvm dependency-injection evidence incomplete")
+	testutil.AssertContainsString(t, got.Reachability.MissingEvidence, "jvm reflection evidence incomplete")
+	testutil.AssertContainsString(t, got.Reachability.MissingEvidence, "jvm dependency-injection evidence incomplete")
 }
 
 func TestBuildSupplyChainImpactFindingsMarksJVMReachableFromSCIPEvidence(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-jvm-scip", "CVE-2026-118702", 8.4),
-		jvmAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-jvm-scip", "CVE-2026-118702", 8.4),
+		testutil.JVMAffectedPackageRangeFact(
 			"affected-jvm-scip",
 			"CVE-2026-118702",
 			"pkg:maven/org.springframework/spring-core",
@@ -108,8 +110,8 @@ func TestBuildSupplyChainImpactFindingsMarksJVMReachableFromSCIPEvidence(t *test
 		}),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118702"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118702"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.RuntimeReachability != "jvm_package_api_reachable" {
 		t.Fatalf("RuntimeReachability = %q, want jvm_package_api_reachable", got.RuntimeReachability)
 	}
@@ -125,8 +127,8 @@ func TestBuildSupplyChainImpactFindingsKeepsJVMGapsUnknownWithoutAPIIdentity(t *
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-jvm-no-api", "CVE-2026-118703", 7.8),
-		jvmAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-jvm-no-api", "CVE-2026-118703", 7.8),
+		testutil.JVMAffectedPackageRangeFact(
 			"affected-jvm-no-api",
 			"CVE-2026-118703",
 			"pkg:maven/com.example/misleading-artifact",
@@ -152,23 +154,23 @@ func TestBuildSupplyChainImpactFindingsKeepsJVMGapsUnknownWithoutAPIIdentity(t *
 		}),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118703"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118703"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.RuntimeReachability == "jvm_package_api_reachable" {
 		t.Fatalf("RuntimeReachability = %q, want unknown without proven API identity", got.RuntimeReachability)
 	}
 	if got.Reachability.State != SupplyChainReachabilityUnknown {
 		t.Fatalf("Reachability.State = %q, want unknown", got.Reachability.State)
 	}
-	assertContainsString(t, got.Reachability.MissingEvidence, "jvm package API identity evidence missing")
+	testutil.AssertContainsString(t, got.Reachability.MissingEvidence, "jvm package API identity evidence missing")
 }
 
 func TestBuildSupplyChainImpactFindingsNeverMarksJVMNotCalledWithoutAnalyzer(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-jvm-not-called", "CVE-2026-118704", 7.5),
-		jvmAffectedPackageRangeFact(
+		testutil.VulnerabilityCVEFact("cve-jvm-not-called", "CVE-2026-118704", 7.5),
+		testutil.JVMAffectedPackageRangeFact(
 			"affected-jvm-not-called",
 			"CVE-2026-118704",
 			"pkg:maven/io.netty/netty-codec-http2",
@@ -196,12 +198,12 @@ func TestBuildSupplyChainImpactFindingsNeverMarksJVMNotCalledWithoutAnalyzer(t *
 		}),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-118704"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-118704"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.Reachability.State == SupplyChainReachabilityNotCalled {
 		t.Fatal("Reachability.State = not_called, want unknown without JVM not-called analyzer")
 	}
-	assertContainsString(t, got.Reachability.MissingEvidence, "jvm parser or SCIP package usage evidence missing")
+	testutil.AssertContainsString(t, got.Reachability.MissingEvidence, "jvm parser or SCIP package usage evidence missing")
 }
 
 func TestSupplyChainImpactHandlerLoadsActiveJVMReachabilityFacts(t *testing.T) {
@@ -210,8 +212,8 @@ func TestSupplyChainImpactHandlerLoadsActiveJVMReachabilityFacts(t *testing.T) {
 	observedAt := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
 	loader := &manifestBackedSupplyChainImpactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-handler-jvm", "CVE-2026-118705", 8.8),
-			jvmAffectedPackageRangeFact(
+			testutil.VulnerabilityCVEFact("cve-handler-jvm", "CVE-2026-118705", 8.8),
+			testutil.JVMAffectedPackageRangeFact(
 				"affected-handler-jvm",
 				"CVE-2026-118705",
 				"pkg:maven/org.apache.logging.log4j/log4j-core",
@@ -221,7 +223,7 @@ func TestSupplyChainImpactHandlerLoadsActiveJVMReachabilityFacts(t *testing.T) {
 			),
 		},
 		manifestFacts: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
+			testutil.PackageManifestDependencyFactWithMetadata(
 				"repo://example/handler-jvm",
 				"handler-jvm",
 				"pom.xml",
@@ -285,7 +287,7 @@ func jvmManifestDependencyFact(
 	dependencyRange string,
 	metadata map[string]any,
 ) facts.Envelope {
-	return packageManifestDependencyFactWithMetadata(
+	return testutil.PackageManifestDependencyFactWithMetadata(
 		repositoryID,
 		"jvm-app",
 		relativePath,

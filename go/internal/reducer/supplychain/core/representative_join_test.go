@@ -12,49 +12,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // The issue's fixture host: an Ubuntu row. "ubuntu" ranks 999 under the deb and
 // language tables and loses a rank-1 tie to "debian" under the os table (#9990).
-const (
-	repJoinPackageID = "pkg:deb/ubuntu/curl"
-	repJoinPURL      = "pkg:deb/ubuntu/curl?arch=amd64&distro=ubuntu-22.04"
-	repJoinVersion   = "1.0-3"
-)
-
-// repJoinOwnFact is the fact of the host's own vendor. Its purl names the host's
-// release line and its exact-version list names the installed version.
-func repJoinOwnFact(ecosystem string) facts.Envelope {
-	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "USN-9990-1", "source": "ubuntu",
-		"package_id": repJoinPackageID, "package_name": "curl", "purl": repJoinPURL,
-		"affected_versions": []any{repJoinVersion},
-	}
-	if ecosystem != "" {
-		payload["ecosystem"] = ecosystem
-	}
-	return facts.Envelope{FactID: "affected-own", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: payload}
-}
-
-// repJoinOtherFact is a fact from a source that is not the host's vendor. It
-// carries a fix below the host so a leak of that fix shows on the finding. A
-// source of osv with the ecosystem os reads the vendor from the purl, so such a
-// fact is given no purl: it stays a fact that cannot join.
-func repJoinOtherFact(factID, source, ecosystem string) facts.Envelope {
-	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "EXT-" + factID, "package_id": repJoinPackageID,
-		"package_name": "curl", "fixed_versions": []any{"1.0-2"},
-	}
-	if source != "" {
-		payload["source"] = source
-	}
-	if ecosystem != "" {
-		payload["ecosystem"] = ecosystem
-	}
-	return facts.Envelope{FactID: factID, FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: payload}
-}
 
 // repJoinCases are the issue's n=0 shapes: an ecosystem and another source.
 func repJoinCases() []struct{ ecosystem, other string } {
@@ -65,21 +29,6 @@ func repJoinCases() []struct{ ecosystem, other string } {
 		}
 	}
 	return append(cases, struct{ ecosystem, other string }{"os", "debian"})
-}
-
-// repJoinPermutations returns every ordering of envelopes.
-func repJoinPermutations(envelopes []facts.Envelope) [][]facts.Envelope {
-	if len(envelopes) < 2 {
-		return [][]facts.Envelope{slices.Clone(envelopes)}
-	}
-	var out [][]facts.Envelope
-	for i := range envelopes {
-		rest := slices.Delete(slices.Clone(envelopes), i, i+1)
-		for _, tail := range repJoinPermutations(rest) {
-			out = append(out, append([]facts.Envelope{envelopes[i]}, tail...))
-		}
-	}
-	return out
 }
 
 // assertRepJoinFinding holds every issue shape to one verdict: a verified line and
@@ -94,7 +43,7 @@ func assertRepJoinFinding(t *testing.T, findings []SupplyChainImpactFinding) {
 	if got.Status != SupplyChainImpactAffectedExact || got.MatchReason != finding.SupplyChainVersionReasonDPKGExactAffected {
 		t.Fatalf("verdict = %s/%s, want %s/%s", got.Status, got.MatchReason, SupplyChainImpactAffectedExact, finding.SupplyChainVersionReasonDPKGExactAffected)
 	}
-	if got.PURL == "" || got.ObservedVersion != repJoinVersion {
+	if got.PURL == "" || got.ObservedVersion != testutil.RepJoinVersion {
 		t.Fatalf("purl %q, observed %q, want the installed row's", got.PURL, got.ObservedVersion)
 	}
 	if !slices.Contains(got.EvidencePath, chain.VulnerabilityOSPackageFactKind) {
@@ -115,15 +64,15 @@ func assertRepJoinFinding(t *testing.T, findings []SupplyChainImpactFinding) {
 func TestBlankEcosystemReadsTheFamilyAndASpelledOneKeepsItsMatcher(t *testing.T) {
 	t.Parallel()
 	group := func(purl string) []supplychainmodel.AffectedPackage {
-		return []supplychainmodel.AffectedPackage{{PURL: purl, AffectedVersions: []string{repJoinVersion}}}
+		return []supplychainmodel.AffectedPackage{{PURL: purl, AffectedVersions: []string{testutil.RepJoinVersion}}}
 	}
 	decide := func(ecosystem, purl string) version.SupplyChainVersionMatchDecision {
-		return version.EvaluateSupplyChainVersionMatch(ecosystem, repJoinVersion, "", "", group(purl))
+		return version.EvaluateSupplyChainVersionMatch(ecosystem, testutil.RepJoinVersion, "", "", group(purl))
 	}
-	if got, want := decide("", repJoinPURL), decide("deb", repJoinPURL); !reflect.DeepEqual(got, want) {
+	if got, want := decide("", testutil.RepJoinPURL), decide("deb", testutil.RepJoinPURL); !reflect.DeepEqual(got, want) {
 		t.Fatalf("blank with a deb purl = %+v, want what deb earns: %+v", got, want)
 	}
-	if got, want := decide(" \t", repJoinPURL), decide("deb", repJoinPURL); !reflect.DeepEqual(got, want) {
+	if got, want := decide(" \t", testutil.RepJoinPURL), decide("deb", testutil.RepJoinPURL); !reflect.DeepEqual(got, want) {
 		t.Fatalf("whitespace ecosystem with a deb purl = %+v, want what deb earns: %+v", got, want)
 	}
 	if got := decide("", "pkg:npm/example").Reason; got != version.SupplyChainVersionReasonUnsupportedEcosystem {
@@ -145,12 +94,12 @@ func TestRepresentativeJoinsTheInstalledRowForEveryIssueShape(t *testing.T) {
 	for _, tc := range repJoinCases() {
 		t.Run(fmt.Sprintf("ecosystem=%q/other=%q", tc.ecosystem, tc.other), func(t *testing.T) {
 			t.Parallel()
-			cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-			own := repJoinOwnFact(tc.ecosystem)
-			other := repJoinOtherFact("affected-other", tc.other, tc.ecosystem)
-			host := ubuntuCurl("22.04", repJoinVersion).envelope()
+			cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+			own := testutil.RepJoinOwnFact(tc.ecosystem)
+			other := testutil.RepJoinOtherFact("affected-other", tc.other, tc.ecosystem)
+			host := testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope()
 			var first []SupplyChainImpactFinding
-			for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other, host}) {
+			for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, own, other, host}) {
 				got := BuildSupplyChainImpactFindings(order)
 				assertRepJoinFinding(t, got)
 				if first == nil {
@@ -182,20 +131,6 @@ func repJoinAuthority(source string) AdvisoryAuthorityDependency {
 	}
 }
 
-// repJoinVendorFixFact is the host vendor's fact with a fix above the installed
-// version, spelled with the given ecosystem.
-func repJoinVendorFixFact(ecosystem string) facts.Envelope {
-	payload := map[string]any{
-		"cve_id": vendorLineCVE, "advisory_id": "USN-9990-1", "source": "ubuntu",
-		"package_id": repJoinPackageID, "package_name": "curl", "purl": repJoinPURL,
-		"fixed_versions": []any{"1.0-5"},
-	}
-	if ecosystem != "" {
-		payload["ecosystem"] = ecosystem
-	}
-	return facts.Envelope{FactID: "affected-own", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: payload}
-}
-
 // assertRepJoinVendorVerdict wants the verdict the host vendor's fact earns: its fix
 // is above the host, so the host is not known-fixed.
 func assertRepJoinVendorVerdict(t *testing.T, findings []SupplyChainImpactFinding) {
@@ -222,22 +157,22 @@ func TestReselectedGroupIsDecidedByTheFactsThatJoin(t *testing.T) {
 		for _, source := range []string{"nvd", "debian", "osv"} {
 			t.Run(fmt.Sprintf("ecosystem=%q/other=%q", ecosystem, source), func(t *testing.T) {
 				t.Parallel()
-				cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
-				own := repJoinVendorFixFact(ecosystem)
-				other := repJoinOtherFact("affected-other", source, ecosystem)
-				host := ubuntuCurl("22.04", repJoinVersion).envelope()
+				cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
+				own := testutil.RepJoinVendorFixFact(ecosystem)
+				other := testutil.RepJoinOtherFact("affected-other", source, ecosystem)
+				host := testutil.UbuntuCurl("22.04", testutil.RepJoinVersion).Envelope()
 				t.Run("fleet", func(t *testing.T) {
-					for _, order := range repJoinPermutations([]facts.Envelope{cve, own, other, host}) {
+					for _, order := range testutil.RepJoinPermutations([]facts.Envelope{cve, own, other, host}) {
 						assertRepJoinVendorVerdict(t, BuildSupplyChainImpactFindings(order))
 					}
 				})
 				t.Run("authorized", func(t *testing.T) {
-					scopedCVE := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+					scopedCVE := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 					scopedCVE.Payload["source"], scopedCVE.Payload["advisory_id"] = "ubuntu", "USN-9990-1"
 					authority := []AdvisoryAuthorityDependency{repJoinAuthority("ubuntu"), repJoinAuthority(source)}
 					scoped := []facts.Envelope{repJoinAdvisory(scopedCVE, "ubuntu"), repJoinAdvisory(own, "ubuntu"), repJoinAdvisory(other, source)}
-					for _, order := range repJoinPermutations(scoped) {
-						target := authorizedOSVTarget(0, order, authority, ubuntuCurl("22.04", repJoinVersion))
+					for _, order := range testutil.RepJoinPermutations(scoped) {
+						target := authorizedOSVTarget(0, order, authority, testutil.UbuntuCurl("22.04", testutil.RepJoinVersion))
 						got, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 						if err != nil {
 							t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)
@@ -258,10 +193,10 @@ func TestAuthorizedScanRepresentativeJoinsTheInstalledRow(t *testing.T) {
 	for _, tc := range repJoinCases() {
 		t.Run(fmt.Sprintf("ecosystem=%q/other=%q", tc.ecosystem, tc.other), func(t *testing.T) {
 			t.Parallel()
-			cve := vulnerabilityCVEFact("cve-9990", vendorLineCVE, 7.5)
+			cve := testutil.VulnerabilityCVEFact("cve-9990", testutil.VendorLineCVE, 7.5)
 			cve.Payload["source"], cve.Payload["advisory_id"] = "ubuntu", "USN-9990-1"
-			own := repJoinAdvisory(repJoinOwnFact(tc.ecosystem), "ubuntu")
-			other := repJoinOtherFact("affected-other", tc.other, tc.ecosystem)
+			own := repJoinAdvisory(testutil.RepJoinOwnFact(tc.ecosystem), "ubuntu")
+			other := testutil.RepJoinOtherFact("affected-other", tc.other, tc.ecosystem)
 			otherScope := tc.other
 			if otherScope == "" {
 				otherScope = "ubuntu"
@@ -273,8 +208,8 @@ func TestAuthorizedScanRepresentativeJoinsTheInstalledRow(t *testing.T) {
 			}
 			base := []facts.Envelope{repJoinAdvisory(cve, "ubuntu"), own, other}
 			var first []SupplyChainImpactFinding
-			for _, order := range repJoinPermutations(base) {
-				target := authorizedOSVTarget(0, order, authority, ubuntuCurl("22.04", repJoinVersion))
+			for _, order := range testutil.RepJoinPermutations(base) {
+				target := authorizedOSVTarget(0, order, authority, testutil.UbuntuCurl("22.04", testutil.RepJoinVersion))
 				got, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 				if tc.other == "" {
 					if err == nil {

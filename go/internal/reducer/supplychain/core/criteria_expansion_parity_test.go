@@ -25,11 +25,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // criteriaParityUniverse is the QA-shaped synthetic corpus: the 9-hop chain
@@ -87,41 +87,41 @@ func buildCriteriaParityUniverse() criteriaParityUniverse {
 	addAll(c.components...)
 	// Hop-A anchor kit: comp-t2 is in-scope, so C_T2 drives both probes in
 	// the bounded arm and pulls the T2/T3 rows directly.
-	addInitial(sbomComponentCPEImpactFact("comp-t2", "doc-1", c.componentCPE))
-	addInitial(sbomAttachmentImpactFact("att-t2", "doc-1", digestT2))
-	addInitial(containerImageIdentityImpactFact("img-t2", digestT2, repoT2))
+	addInitial(testutil.SBOMComponentCPEImpactFact("comp-t2", "doc-1", c.componentCPE))
+	addInitial(testutil.SBOMAttachmentImpactFact("att-t2", "doc-1", digestT2))
+	addInitial(testutil.ContainerImageIdentityImpactFact("img-t2", digestT2, repoT2))
 	// Hop B: seed CVE-B's criteria pulls comp-B through the component probe.
 	// The attachment and image are scope-owned evidence; only the component
 	// row itself is discovered.
-	addAll(vulnerabilityCVEFact("cve-b", cveB, 9.0))
-	addAll(vulnerabilityAffectedProductFact("prod-b", cveB, critB, "match-b", true))
-	addAll(sbomComponentCPEImpactFact("comp-b", "doc-b", critB))
-	addInitial(vulnerabilityCVEFact("cve-b", cveB, 9.0))
-	addInitial(vulnerabilityAffectedProductFact("prod-b", cveB, critB, "match-b", true))
-	addInitial(sbomAttachmentImpactFact("att-b", "doc-b", digestB))
-	addInitial(containerImageIdentityImpactFact("img-b", digestB, repoB))
+	addAll(testutil.VulnerabilityCVEFact("cve-b", cveB, 9.0))
+	addAll(testutil.VulnerabilityAffectedProductFact("prod-b", cveB, critB, "match-b", true))
+	addAll(testutil.SBOMComponentCPEImpactFact("comp-b", "doc-b", critB))
+	addInitial(testutil.VulnerabilityCVEFact("cve-b", cveB, 9.0))
+	addInitial(testutil.VulnerabilityAffectedProductFact("prod-b", cveB, critB, "match-b", true))
+	addInitial(testutil.SBOMAttachmentImpactFact("att-b", "doc-b", digestB))
+	addInitial(testutil.ContainerImageIdentityImpactFact("img-b", digestB, repoB))
 	// Case variant: non-canonical but consistent spelling on both sides of
 	// the join flows through the loop and classifies identically.
-	addAll(vulnerabilityCVEFact("cve-k", cveK, 7.0))
-	addAll(vulnerabilityAffectedProductFact("prod-k", cveK, critK, "match-k", true))
-	addAll(sbomComponentCPEImpactFact("comp-k", "doc-k", critK))
-	addInitial(vulnerabilityCVEFact("cve-k", cveK, 7.0))
+	addAll(testutil.VulnerabilityCVEFact("cve-k", cveK, 7.0))
+	addAll(testutil.VulnerabilityAffectedProductFact("prod-k", cveK, critK, "match-k", true))
+	addAll(testutil.SBOMComponentCPEImpactFact("comp-k", "doc-k", critK))
+	addInitial(testutil.VulnerabilityCVEFact("cve-k", cveK, 7.0))
 	// prod-k is loader-discovered through the product probe, never initial:
 	// the in-scope component keeps its criteria on the both-probes arm.
-	addInitial(sbomComponentCPEImpactFact("comp-k", "doc-k", critK))
-	addInitial(sbomAttachmentImpactFact("att-k", "doc-k", digestK))
-	addInitial(containerImageIdentityImpactFact("img-k", digestK, repoK))
+	addInitial(testutil.SBOMComponentCPEImpactFact("comp-k", "doc-k", critK))
+	addInitial(testutil.SBOMAttachmentImpactFact("att-k", "doc-k", digestK))
+	addInitial(testutil.ContainerImageIdentityImpactFact("img-k", digestK, repoK))
 	// Native packages suppress the product path: CVE-N classifies through
 	// its affected package and consumption in every arm.
-	addAll(vulnerabilityCVEFact("cve-n", cveN, 8.0))
-	addAll(vulnerabilityAffectedProductFact("prod-n", cveN, critN, "match-n", true))
-	addInitial(vulnerabilityCVEFact("cve-n", cveN, 8.0))
-	addInitial(vulnerabilityAffectedProductFact("prod-n", cveN, critN, "match-n", true))
-	addInitial(vulnerabilityAffectedPackageFact("pkg-n", cveN, pkgN, "npm", "native-victim", "1.2.3", "1.3.0"))
-	addInitial(packageConsumptionFactWithRange("cons-n", pkgN, repoN, "1.2.3"))
+	addAll(testutil.VulnerabilityCVEFact("cve-n", cveN, 8.0))
+	addAll(testutil.VulnerabilityAffectedProductFact("prod-n", cveN, critN, "match-n", true))
+	addInitial(testutil.VulnerabilityCVEFact("cve-n", cveN, 8.0))
+	addInitial(testutil.VulnerabilityAffectedProductFact("prod-n", cveN, critN, "match-n", true))
+	addInitial(testutil.VulnerabilityAffectedPackageFact("pkg-n", cveN, pkgN, "npm", "native-victim", "1.2.3", "1.3.0"))
+	addInitial(testutil.PackageConsumptionFactWithRange("cons-n", pkgN, repoN, "1.2.3"))
 	// Non-vulnerable row for the seed: widens the CVE arm unconditionally
 	// but emits no criteria.
-	addInitial(vulnerabilityAffectedProductFact("prod-nv", cveNV, critNV, "match-nv", false))
+	addInitial(testutil.VulnerabilityAffectedProductFact("prod-nv", cveNV, critNV, "match-nv", false))
 	return u
 }
 
@@ -396,7 +396,7 @@ func TestCriteriaExpansionBoundAsymmetricAliasResidual(t *testing.T) {
 		repoS = "repo://example/asym-s"
 		repoT = "repo://example/asym-t"
 	)
-	cveRecS := vulnerabilityCVEFact("cve-asym-s", cveS, 9.0)
+	cveRecS := testutil.VulnerabilityCVEFact("cve-asym-s", cveS, 9.0)
 	// Asymmetry: T lists S, S lists only itself.
 	cveRecT := facts.Envelope{
 		FactID:   "cve-asym-t",
@@ -406,14 +406,14 @@ func TestCriteriaExpansionBoundAsymmetricAliasResidual(t *testing.T) {
 			"aliases": []any{cveT, cveS},
 		},
 	}
-	prodS := vulnerabilityAffectedProductFact("prod-asym-s", cveS, critS, "match-asym-s", true)
-	prodT := vulnerabilityAffectedProductFact("prod-asym-t", cveT, critT, "match-asym-t", true)
-	compS := sbomComponentCPEImpactFact("comp-asym-s", docS, critS)
-	compT := sbomComponentCPEImpactFact("comp-asym-t", docT, critT)
-	attS := sbomAttachmentImpactFact("att-asym-s", docS, digS)
-	attT := sbomAttachmentImpactFact("att-asym-t", docT, digT)
-	imgS := containerImageIdentityImpactFact("img-asym-s", digS, repoS)
-	imgT := containerImageIdentityImpactFact("img-asym-t", digT, repoT)
+	prodS := testutil.VulnerabilityAffectedProductFact("prod-asym-s", cveS, critS, "match-asym-s", true)
+	prodT := testutil.VulnerabilityAffectedProductFact("prod-asym-t", cveT, critT, "match-asym-t", true)
+	compS := testutil.SBOMComponentCPEImpactFact("comp-asym-s", docS, critS)
+	compT := testutil.SBOMComponentCPEImpactFact("comp-asym-t", docT, critT)
+	attS := testutil.SBOMAttachmentImpactFact("att-asym-s", docS, digS)
+	attT := testutil.SBOMAttachmentImpactFact("att-asym-t", docT, digT)
+	imgS := testutil.ContainerImageIdentityImpactFact("img-asym-s", digS, repoS)
+	imgT := testutil.ContainerImageIdentityImpactFact("img-asym-t", digT, repoT)
 	u := criteriaParityUniverse{
 		all: []facts.Envelope{cveRecS, cveRecT, prodS, prodT, compS, compT, attS, attT, imgS, imgT},
 		initial: []facts.Envelope{

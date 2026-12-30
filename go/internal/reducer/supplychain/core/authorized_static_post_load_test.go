@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestLoadSupplyChainImpactEvidenceAuthorizedStaticAssetOwnedRunsPostLoadAdvisories
@@ -29,11 +30,11 @@ func TestLoadSupplyChainImpactEvidenceAuthorizedStaticAssetOwnedRunsPostLoadAdvi
 	loader := &scanScopedSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(scopeID, generationID): {
-				vulnerabilityAffectedPackageFact("scope-lodash", "CVE-2026-1001", "pkg:npm/lodash@4.17.21", "npm", "lodash", "<4.17.21", "4.17.21"),
+				testutil.VulnerabilityAffectedPackageFact("scope-lodash", "CVE-2026-1001", "pkg:npm/lodash@4.17.21", "npm", "lodash", "<4.17.21", "4.17.21"),
 			},
 		},
 		activeFacts: []facts.Envelope{
-			vulnerabilityAffectedPackageFact("active-react", "CVE-2026-1002", "pkg:npm/react@18.0.0", "npm", "react", "<18.0.0", "18.0.3"),
+			testutil.VulnerabilityAffectedPackageFact("active-react", "CVE-2026-1002", "pkg:npm/react@18.0.0", "npm", "react", "<18.0.0", "18.0.3"),
 		},
 	}
 	port := &fakeCatalogAssetIndexPort{assetEvalReady: true}
@@ -43,7 +44,7 @@ func TestLoadSupplyChainImpactEvidenceAuthorizedStaticAssetOwnedRunsPostLoadAdvi
 		AssetOwnedEvaluationEnabled: true,
 		authorizedStaticOnly:        true,
 		authorizedStaticAdvisories: []facts.Envelope{
-			vulnerabilityAffectedPackageFact("static-adv-react", "CVE-2026-1002", "pkg:npm/react@18.0.0", "npm", "react", "<18.0.0", "18.0.3"),
+			testutil.VulnerabilityAffectedPackageFact("static-adv-react", "CVE-2026-1002", "pkg:npm/react@18.0.0", "npm", "react", "<18.0.0", "18.0.3"),
 		},
 	}
 

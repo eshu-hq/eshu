@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -22,11 +23,11 @@ import (
 func TestUnreadableLiveAliasRecordDoesNotLetAWithdrawalRetract(t *testing.T) {
 	t.Parallel()
 
-	withdrawn := vulnerabilityCVEFactWithdrawn(
+	withdrawn := testutil.VulnerabilityCVEFactWithdrawn(
 		"gh-cve", "CVE-2026-5001", "osv", "GHSA-wdrn-aaaa-bbbb", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
-	nvd := retractionCVEFact("nvd-cve", "CVE-2026-5001", "nvd", "CVE-2026-5001", "")
+	nvd := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-5001", "nvd", "CVE-2026-5001", "")
 	nvd.Payload["cvss_score"] = "9.8"
 	envelopes := []facts.Envelope{
 		nvd,
@@ -44,7 +45,7 @@ func TestUnreadableLiveAliasRecordDoesNotLetAWithdrawalRetract(t *testing.T) {
 	}
 	// Control: the same evidence with the alias readable stays active.
 	readable := buildRetractionFinding(t,
-		retractionCVEFact("nvd-cve", "CVE-2026-5001", "nvd", "CVE-2026-5001", ""),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-5001", "nvd", "CVE-2026-5001", ""),
 		withdrawn,
 		retractionPackageFact("gh-pkg", "CVE-2026-5001", "osv", "GHSA-wdrn-aaaa-bbbb", "1.0.1"),
 		retractionConsumption(),
@@ -61,12 +62,12 @@ func TestUnreadableLiveRecordKeepsAProductFindingActive(t *testing.T) {
 	t.Parallel()
 
 	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
-		retractionCVEFact("nvd-cve", "CVE-2026-5011", "nvd", "CVE-2026-5011", "Rejected"),
-		quarantinedCVEFact("ghsa-cve", "CVE-2026-5011", "osv", "GHSA-live-mmmm-nnnn"),
-		vulnerabilityAffectedProductFact("product-1", "CVE-2026-5011", testImpactProductCriteria, testImpactMatchCriteriaID, true),
-		sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-		sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-5011", "nvd", "CVE-2026-5011", "Rejected"),
+		testutil.QuarantinedCVEFact("ghsa-cve", "CVE-2026-5011", "osv", "GHSA-live-mmmm-nnnn"),
+		testutil.VulnerabilityAffectedProductFact("product-1", "CVE-2026-5011", testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true),
+		testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+		testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+		testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 	})
 	if err != nil || len(quarantined) != 1 || len(findings) != 1 {
 		t.Fatalf("err=%v quarantined=%d findings=%d, want one quarantined fact and one finding", err, len(quarantined), len(findings))
@@ -84,9 +85,9 @@ func TestUnreadableLiveRecordKeepsAProductFindingActive(t *testing.T) {
 func TestIdentityFollowsTheHighestPriorityScoredSource(t *testing.T) {
 	t.Parallel()
 
-	ghsa := retractionCVEFact("ghsa-cve", "CVE-2026-6001", "osv", "GHSA-aaaa-bbbb-cccc", "")
+	ghsa := testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-6001", "osv", "GHSA-aaaa-bbbb-cccc", "")
 	ghsa.Payload["cvss_score"] = 9.0
-	nvd := retractionCVEFact("nvd-cve", "CVE-2026-6001", "nvd", "CVE-2026-6001", "")
+	nvd := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-6001", "nvd", "CVE-2026-6001", "")
 	nvd.Payload["cvss_score"] = 7.0
 	for name, order := range map[string][]facts.Envelope{"ghsa first": {ghsa, nvd}, "nvd first": {nvd, ghsa}} {
 		finding := buildRetractionFinding(t, append(append([]facts.Envelope{}, order...),
@@ -104,7 +105,7 @@ func TestIdentityFollowsTheHighestPriorityScoredSource(t *testing.T) {
 			Source:        chain.VulnerabilitySuppressionSourcePolicy,
 			Justification: chain.VulnerabilitySuppressionJustificationAcceptedRisk,
 			AuthoredAt:    time.Unix(10, 0).UTC(),
-			Scope:         suppress.VulnerabilitySuppressionScope{AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageID: retractionPackageID},
+			Scope:         suppress.VulnerabilitySuppressionScope{AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageID: testutil.RetractionPackageID},
 		}}, time.Unix(20, 0).UTC())
 		if decision.State != SupplyChainSuppressionStateAcceptedRisk {
 			t.Fatalf("%s: suppression state = %q, want accepted_risk", name, decision.State)
@@ -121,12 +122,12 @@ func TestIdentitySkipsAWithdrawnTopSourceAndKeepsALowerOne(t *testing.T) {
 
 	build := func(ghsaWithdrawn, nvdWithdrawn bool) string {
 		const groupKey = "GHSA-0000-6101"
-		ghsa := retractionCVEFact("ghsa-cve", groupKey, "osv", "GHSA-aaaa-bbbb-cccc", "")
+		ghsa := testutil.RetractionCVEFact("ghsa-cve", groupKey, "osv", "GHSA-aaaa-bbbb-cccc", "")
 		ghsa.Payload["cvss_score"] = 9.0
-		nvd := retractionCVEFact("nvd-cve", groupKey, "nvd", "OSV-2026-6101", "")
+		nvd := testutil.RetractionCVEFact("nvd-cve", groupKey, "nvd", "OSV-2026-6101", "")
 		nvd.Payload["cvss_score"] = 7.0
 		// A third live record keeps the group from retracting whichever source is withdrawn.
-		live := retractionCVEFact("gl-cve", groupKey, "gitlab", "GLSA-live-1", "")
+		live := testutil.RetractionCVEFact("gl-cve", groupKey, "gitlab", "GLSA-live-1", "")
 		live.Payload["cvss_score"] = 5.0
 		if ghsaWithdrawn {
 			ghsa.Payload["withdrawn_at"] = "2026-05-22T08:00:00Z"
@@ -159,11 +160,11 @@ func TestIdentitySkipsAWithdrawnTopSourceAndKeepsALowerOne(t *testing.T) {
 func TestSameSourceRetractedRecordsAreListedInFullAndInOrder(t *testing.T) {
 	t.Parallel()
 
-	first := vulnerabilityCVEFactWithdrawn(
+	first := testutil.VulnerabilityCVEFactWithdrawn(
 		"gh-cve-b", "CVE-2026-6201", "osv", "GHSA-bbbb-bbbb-bbbb", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
-	second := vulnerabilityCVEFactWithdrawn(
+	second := testutil.VulnerabilityCVEFactWithdrawn(
 		"gh-cve-a", "CVE-2026-6201", "osv", "GHSA-aaaa-aaaa-aaaa", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
@@ -196,7 +197,7 @@ func TestSameSourceRetractedRecordsAreListedInFullAndInOrder(t *testing.T) {
 func TestSecondPackageFactOfAWithdrawnRecordKeepsItsRetraction(t *testing.T) {
 	t.Parallel()
 
-	withdrawn := vulnerabilityCVEFactWithdrawn(
+	withdrawn := testutil.VulnerabilityCVEFactWithdrawn(
 		"gh-cve", "CVE-2026-6301", "osv", "GHSA-wdrn-dddd-eeee", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
@@ -231,11 +232,11 @@ func TestUnreadableRecordGuardUsesTheGroupKey(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			withdrawn := vulnerabilityCVEFactWithdrawn(
+			withdrawn := testutil.VulnerabilityCVEFactWithdrawn(
 				"gh-cve", tc.groupKey, "osv", tc.groupKey, 7.5, "HIGH",
 				"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 			)
-			live := retractionCVEFact("nvd-cve", tc.groupKey, "nvd", tc.groupKey, "")
+			live := testutil.RetractionCVEFact("nvd-cve", tc.groupKey, "nvd", tc.groupKey, "")
 			live.Payload["cvss_score"] = "9.8"
 			tc.unreadabl(live.Payload)
 			if tc.name == "keyed by advisory id, no cve_id" {

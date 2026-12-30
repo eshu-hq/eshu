@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // identityServingLoader is the active-evidence reader in miniature for the
@@ -85,17 +86,17 @@ func TestSupplyChainImpactNarrowedReadReconcilesAgainstMatchedScansAndSameOCIPee
 	universe, byScope := osPackageUniverse(1)
 	unrelatedDigest := "sha256:" + strings.Repeat("0", 63) + "1" // osPackageUniverse's first unrelated scan
 	identities := []facts.Envelope{
-		containerImageIdentityImpactFact("id-d1", testScannerAnalysisImageDigest, ociA),
-		containerImageIdentityImpactFact("id-d2", peerDigest, ociA),
-		containerImageIdentityImpactFact("id-d3", unrelatedDigest, ociB),
+		testutil.ContainerImageIdentityImpactFact("id-d1", testutil.ScannerAnalysisImageDigest, ociA),
+		testutil.ContainerImageIdentityImpactFact("id-d2", peerDigest, ociA),
+		testutil.ContainerImageIdentityImpactFact("id-d3", unrelatedDigest, ociB),
 	}
 	for i := range identities {
 		identities[i].Payload["source_repository_ids"] = []string{sourceRepo}
 	}
 	intel := []facts.Envelope{
-		vulnerabilityCVEFactWithProvenance("cve", "CVE-2026-7154", "debian", "DSA-2026-7154", 7.5,
+		testutil.VulnerabilityCVEFactWithProvenance("cve", "CVE-2026-7154", "debian", "DSA-2026-7154", 7.5,
 			"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "HIGH", "2026-06-05T12:00:00Z"),
-		vulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-7154", "debian", "DSA-2026-7154",
+		testutil.VulnerabilityAffectedPackageFactWithSource("aff", "CVE-2026-7154", "debian", "DSA-2026-7154",
 			"pkg:deb/debian/openssl", "deb", "openssl", "3.0.11-1~deb12u2", "3.0.11-1~deb12u3"),
 	}
 	run := func(narrow bool) SupplyChainImpactWrite {
@@ -140,8 +141,8 @@ func TestSupplyChainImpactNarrowedReadReconcilesAgainstMatchedScansAndSameOCIPee
 		}
 		return lines
 	}
-	d2 := "scanner_identity_digest_mismatch: scanner=" + testScannerAnalysisImageDigest + ", identity=" + peerDigest
-	d3 := "scanner_identity_digest_mismatch: scanner=" + testScannerAnalysisImageDigest + ", identity=" + unrelatedDigest
+	d2 := "scanner_identity_digest_mismatch: scanner=" + testutil.ScannerAnalysisImageDigest + ", identity=" + peerDigest
+	d3 := "scanner_identity_digest_mismatch: scanner=" + testutil.ScannerAnalysisImageDigest + ", identity=" + unrelatedDigest
 	// The finding sorts its evidence lines, and D3 (...01) sorts before D2 (...02).
 	if got, want := mismatch(fullFinding), []string{d3, d2}; !slices.Equal(got, want) {
 		t.Fatalf("full-drain mismatch lines = %v, want %v", got, want)
