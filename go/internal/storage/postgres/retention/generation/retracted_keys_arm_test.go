@@ -34,3 +34,17 @@ func TestRetentionRowCountsCountTheRetractedKeysTable(t *testing.T) {
 		t.Errorf("the composed statement names the retracted-keys table %d times, want 2 (the label and the join)", got)
 	}
 }
+
+func TestRetentionRowCountsIncludeSupportsAndOwedArms(t *testing.T) {
+	t.Parallel()
+
+	for name, arm := range map[string]string{
+		"supports":           generationRetentionRowCountsSupportsArm,
+		"owed":               generationRetentionRowCountsOwedArm,
+		"argocd_scope_index": generationRetentionRowCountsArgoCDScopeIndexArm,
+	} {
+		if !strings.Contains(RowCountsQuery, arm) {
+			t.Errorf("RowCountsQuery is missing the %s arm", name)
+		}
+	}
+}

@@ -81,3 +81,24 @@ func TestRenderedReferenceCarriesNoDanglingPlanningFragments(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthBootstrapEntriesCiteFlattenedCLICommands(t *testing.T) {
+	t.Parallel()
+	staleAdmin := regexp.MustCompile(`\beshu admin (?:initial-credential|reopen-setup)\b`)
+	wants := map[string]*regexp.Regexp{
+		"ESHU_AUTH_BOOTSTRAP_MODE": regexp.MustCompile(`\beshu initial-credential\b`),
+		"ESHU_AUTH_SETUP_REOPEN":   regexp.MustCompile(`\beshu reopen-setup --confirm\b`),
+	}
+	for name, want := range wants {
+		entry, ok := Default().Lookup(name)
+		if !ok {
+			t.Fatalf("missing env registry entry %q", name)
+		}
+		if !want.MatchString(entry.Description) {
+			t.Errorf("%s description %q does not match %s", name, entry.Description, want)
+		}
+		if staleAdmin.MatchString(entry.Description) {
+			t.Errorf("%s description %q still cites stuttering eshu admin prefix", name, entry.Description)
+		}
+	}
+}

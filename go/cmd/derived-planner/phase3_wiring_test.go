@@ -185,3 +185,12 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 		t.Fatal("expected non-nil scannerimage Store")
 	}
 }
+
+func TestBuildDomainAdaptersHandlesNilPlanners(t *testing.T) {
+	t.Parallel()
+
+	buildScannerImageAdapters(nil, nil)
+	buildPackageRegistryAdapters(nil, nil)
+	buildTerraformStateAdapters(nil, nil, nil, nil)
+	buildSecurityAlertAdapters(nil, nil, nil, nil, nil)
+}
