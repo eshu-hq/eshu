@@ -25,9 +25,10 @@ stay in that sibling's test files.
 
 - `PackageID` / `RepositoryID` and the `Impact*` constants — canonical
   test identities
-- `VulnerabilityCVEFact`, `VulnerabilityAffectedPackageFact` and kin —
-  vulnerability-intelligence fact envelopes (`impact_facts.go`,
-  `product_facts.go`, `provenance_facts.go`, `version_match.go`)
+- `VulnerabilityCVEFact`, `VulnerabilityAffectedPackageFact`,
+  `FilledImpactPayload` and kin — vulnerability-intelligence fact
+  envelopes (`impact_facts.go`, `product_facts.go`,
+  `provenance_facts.go`, `version_match.go`)
 - `PackageConsumptionFactWithRange`, `PackageConsumptionFactWithChain`
   and kin — consumption and manifest facts (`consumption_facts.go`)
 - `SBOMComponentImpactFact`, `ContainerImageIdentityImpactFact` and kin
@@ -44,8 +45,7 @@ stay in that sibling's test files.
 - `VulnerabilitySuppressionFactEnvelope`, `SemverLine`,
   `AffectedPackageWithRanges`, `TaggedRange` — suppression envelopes
   and range shapes (`envelope.go`, `ranges.go`)
-- `FillValue`, `FilledImpactPayload` — payload-filling support
-  (`writer_digest_coverage.go`)
+- `FillValue` — payload-filling support (`writer_digest_coverage.go`)
 
 See `doc.go` for the full contract.
 
@@ -59,6 +59,9 @@ See `doc.go` for the full contract.
 - `internal/reducer/contract` and `internal/reducer/packages/correlation`
   — fact-kind and correlation constants
 - `internal/reducer/supplychainmodel` — the affected-package shapes
+- `internal/scope` — canonical `GitRepositoryScopePrefix` constant
+- `internal/testutil/reporoot` — CWD-independent repository path resolution for
+  committed golden cassettes
 
 This package must never import `supplychain/core` or any other
 `supplychain/<sibling>`: sibling test packages include internal ones
@@ -83,10 +86,10 @@ None. Test-only support code with no production call path.
   owning handler packages may not be imported here. Pin tests in
   `pins_test.go` assert each literal still equals its owner constant,
   so drift fails loudly instead of silently changing fixture meaning.
-- Fixture files stay under `supplychain/core/testdata`; loaders here
-  resolve them from this package's source location
-  (`coreTestdataPath`), so they work from any sibling's test working
-  directory.
+- Fixture files stay under `supplychain/core/testdata` (resolved via
+  `coreTestdataPath`) and `testdata/cassettes` (resolved via
+  `internal/testutil/reporoot.Join`), so loaders work from any test
+  package working directory.
 
 ## Related docs
 

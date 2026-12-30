@@ -71,8 +71,7 @@ func TestFindingSelections(t *testing.T) {
 	if one.CVEID != "CVE-2026-0001" {
 		t.Fatalf("OneRecordFinding = %q, want CVE-2026-0001", one.CVEID)
 	}
-	if summary := RepDirectSummary(findings); !strings.Contains(summary, "CVE-2026-0001") &&
-		!strings.Contains(summary, "OSV-1") {
+	if summary := RepDirectSummary(findings); !strings.Contains(summary, "OSV-1") {
 		t.Fatalf("RepDirectSummary = %q, want it to name the advisory", summary)
 	}
 }
@@ -167,6 +166,11 @@ func TestAssertionHelpersRejectMismatches(t *testing.T) {
 
 	finding := sampleFinding()
 	if !runSubtestFailed(func(sub *testing.T) {
+		AssertSupplyChainImpactStatus(sub, finding, scfinding.SupplyChainImpactNotAffectedKnownFixed)
+	}) {
+		t.Fatal("AssertSupplyChainImpactStatus did not fail on wrong status")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
 		AssertVendorLineVerdict(sub, finding, scfinding.SupplyChainImpactNotAffectedKnownFixed, "exact_version_match")
 	}) {
 		t.Fatal("AssertVendorLineVerdict did not fail on wrong status")
@@ -175,6 +179,33 @@ func TestAssertionHelpersRejectMismatches(t *testing.T) {
 		AssertVendorLineVerdict(sub, finding, scfinding.SupplyChainImpactAffectedExact, "wrong_reason")
 	}) {
 		t.Fatal("AssertVendorLineVerdict did not fail on wrong reason")
+	}
+	nilReach := finding
+	nilReach.Reachability = nil
+	if !runSubtestFailed(func(sub *testing.T) {
+		AssertSupplyChainReachability(sub, nilReach, scfinding.SupplyChainReachabilityReachable, "govulncheck", "symbol")
+	}) {
+		t.Fatal("AssertSupplyChainReachability did not fail on nil reachability")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		AssertSupplyChainReachability(sub, finding, scfinding.SupplyChainReachabilityNotCalled, "govulncheck", "symbol")
+	}) {
+		t.Fatal("AssertSupplyChainReachability did not fail on wrong state")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		AssertSupplyChainReachability(sub, finding, scfinding.SupplyChainReachabilityReachable, "other-source", "symbol")
+	}) {
+		t.Fatal("AssertSupplyChainReachability did not fail on wrong source")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		AssertSupplyChainReachability(sub, finding, scfinding.SupplyChainReachabilityReachable, "govulncheck", "other-evidence")
+	}) {
+		t.Fatal("AssertSupplyChainReachability did not fail on wrong evidence")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		WantReachability(sub, nilReach, scfinding.SupplyChainReachabilityReachable, "reachable")
+	}) {
+		t.Fatal("WantReachability did not fail on nil reachability")
 	}
 	if !runSubtestFailed(func(sub *testing.T) {
 		WantReachability(sub, finding, scfinding.SupplyChainReachabilityNotCalled, "reachable")
@@ -185,5 +216,20 @@ func TestAssertionHelpersRejectMismatches(t *testing.T) {
 		WantReachability(sub, finding, scfinding.SupplyChainReachabilityReachable, "unreachable")
 	}) {
 		t.Fatal("WantReachability did not fail on wrong runtime")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		_ = OneRecordFinding(sub, nil)
+	}) {
+		t.Fatal("OneRecordFinding did not fail on empty slice")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		_ = OneRecordFinding(sub, []scfinding.SupplyChainImpactFinding{finding, finding})
+	}) {
+		t.Fatal("OneRecordFinding did not fail on length 2")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		_ = SupplyChainImpactFindingForDigest(sub, []scfinding.SupplyChainImpactFinding{finding}, "sha256:missing")
+	}) {
+		t.Fatal("SupplyChainImpactFindingForDigest did not fail on missing digest")
 	}
 }

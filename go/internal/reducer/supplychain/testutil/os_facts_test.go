@@ -56,10 +56,8 @@ func TestOSFactBuilders(t *testing.T) {
 		t.Fatalf("VendorLineFact = %+v", vendor)
 	}
 
-	base := OSPackageFact("os-3", "scope-1", map[string]any{"package_id": "pkg:deb/debian/curl"})
 	// Vendor-line facts carry a purl payload key; seed it through the builder shape.
 	vendorEnv := AliasAffectedPackageFact("alias-3", "CVE-2026-0001", "osv", "GHSA-1")
-	_ = base
 	stamped := WithDistroLine(vendorEnv, "debian-12")
 	if got, _ := stamped.Payload["purl"].(string); got == "" {
 		t.Fatalf("WithDistroLine did not stamp a purl: %+v", stamped.Payload)

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/testutil/reporoot"
 )
 
 // AliasAffectedPackageFact builds a vulnerability.affected_package envelope
@@ -218,7 +218,7 @@ func LibsslRow(vendor, release, version, source string) InstalledOSRow {
 func LoadGoldenCassetteScopeEnvelopes(t *testing.T, scopeID string) []facts.Envelope {
 	t.Helper()
 
-	path := filepath.Join("..", "..", "..", "..", "..", "testdata", "cassettes",
+	path := reporoot.Join(t, "testdata", "cassettes",
 		"vulnerabilityintelligence", "supply-chain-demo.json")
 	// #nosec G304 -- reads fixed committed golden cassette path in test-only helper
 	data, err := os.ReadFile(path)
