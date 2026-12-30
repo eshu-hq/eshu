@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package ifa //nolint:filelength // Per-family cassette registry at natural capacity (504 lines): each live family appends one FullPath+Load pair the lockstep test and callers reference by name, and no seam splits those pairs without scattering the registry -- a table-driven restructure is the real fix when the owner schedules it.
+package ifa // Per-family cassette registry at natural capacity (504 lines): each live family appends one FullPath+Load pair the lockstep test and callers reference by name, and no seam splits those pairs without scattering the registry -- a table-driven restructure is the real fix when the owner schedules it.
 
 import (
 	"bytes"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-test for the 500-line Go file cap in scripts/dev/precommit-go.sh.
+# Self-test for the 800-line Go file cap in scripts/dev/precommit-go.sh.
 #
 # The cap lives in three places that must agree: the authoritative CI plugin
 # (tools/golangci-lint-filelength/filelength.go, loaded by "Lint Go" in
@@ -217,17 +217,17 @@ assert_parity() {
 
 run_parity_matrix() {
 	assert_parity "oversized non-test file is capped" \
-		"go/internal/big/oversize.go" 501 "" 1
+		"go/internal/big/oversize.go" 801 "" 1
 	assert_parity "oversized _test.go is exempt" \
-		"go/internal/big/oversize_test.go" 501 "" 0
+		"go/internal/big/oversize_test.go" 801 "" 0
 	assert_parity "generated/ segment is exempt" \
-		"go/internal/generated/oversize.go" 501 "" 0
+		"go/internal/generated/oversize.go" 801 "" 0
 	assert_parity "vendor/ segment is exempt" \
-		"go/vendor/example.com/dep/oversize.go" 501 "" 0
+		"go/vendor/example.com/dep/oversize.go" 801 "" 0
 	assert_parity "testdata/ segment is exempt" \
-		"go/internal/big/testdata/oversize.go" 501 "" 0
+		"go/internal/big/testdata/oversize.go" 801 "" 0
 	assert_parity "//nolint:filelength marker is honoured" \
-		"go/internal/big/marked.go" 501 "nolint:filelength" 0
+		"go/internal/big/marked.go" 801 "nolint:filelength" 0
 	# The negative half of that exemption, guarded on both sides of the colon,
 	# because widening either side is its own one-token edit. Left of it:
 	# filecap_check_file greps for the literal `nolint:filelength`; shortening
@@ -236,39 +236,41 @@ run_parity_matrix() {
 	# The longest, go/internal/collector/repo/git/source_processing.go, is at 458
 	# lines, so the widening hands it 42 lines of headroom nobody asked for.
 	assert_parity "an unrelated nolint directive is NOT an exemption" \
-		"go/internal/big/othermarked.go" 501 "nolint:gocyclo" 1
+		"go/internal/big/othermarked.go" 801 "nolint:gocyclo" 1
 	# Right of it: dropping the `nolint:` prefix and grepping bare `filelength`
 	# exempts any file that merely says the word — including the plugin's own
 	# source, tools/golangci-lint-filelength/*.go. This fixture carries a real
 	# directive for a DIFFERENT linter and names the plugin in prose.
 	assert_parity "the word filelength without the nolint: prefix is NOT an exemption" \
-		"go/internal/big/prosemention.go" 501 \
+		"go/internal/big/prosemention.go" 801 \
 		"nolint:gocyclo // the filelength plugin is not involved" 1
-	assert_parity "exactly 500 lines is legal" \
-		"go/internal/big/boundary500.go" 500 "" 0
-	assert_parity "501 lines is a violation" \
-		"go/internal/big/boundary501.go" 501 "" 1
+	assert_parity "exactly 800 lines is legal" \
+		"go/internal/big/boundary800.go" 800 "" 0
+	assert_parity "801 lines is a violation" \
+		"go/internal/big/boundary801.go" 801 "" 1
+	assert_parity "a 600-line prod file in the 501-800 band now passes" \
+		"go/internal/big/band600.go" 600 "" 0
 	# Prefix-only lookalikes must stay capped: each exemption is a path SEGMENT,
 	# not a substring. That is what the plugin's "/generated/" (both separators)
 	# buys and a bare `*generated*` glob loses. One per segment, because a widened
 	# glob is a per-segment edit.
 	assert_parity "generated_foo/ is NOT a generated/ segment" \
-		"go/internal/generated_foo/oversize.go" 501 "" 1
+		"go/internal/generated_foo/oversize.go" 801 "" 1
 	assert_parity "vendored/ is NOT a vendor/ segment" \
-		"go/internal/vendored/oversize.go" 501 "" 1
+		"go/internal/vendored/oversize.go" 801 "" 1
 	assert_parity "testdata_foo/ is NOT a testdata/ segment" \
-		"go/internal/testdata_foo/oversize.go" 501 "" 1
+		"go/internal/testdata_foo/oversize.go" 801 "" 1
 	# The _test.go exemption is a SUFFIX in the plugin (strings.HasSuffix) and a
 	# glob here, so relaxing the glob to `*_test*` exempts load_tester.go,
 	# internal_testing.go, and anything else with `_test` mid-name. No other
 	# fixture puts `_test` anywhere but the end.
 	assert_parity "_test mid-name is not a _test.go suffix" \
-		"go/internal/big/load_tester.go" 501 "" 1
+		"go/internal/big/load_tester.go" 801 "" 1
 
 	# An exact count, not a `> 0` floor: the floor cannot tell a dropped case
 	# from a full matrix, and the exact count subsumes it. Read a mismatch as "a
 	# case stopped running", not as a stale constant to bump.
-	assert_equal "${parity_cases}" 14 "parity matrix evaluated all 14 cases"
+	assert_equal "${parity_cases}" 15 "parity matrix evaluated all 15 cases"
 }
 
 # Iteration and accumulation. Every case above hands `filecap` one path and puts
@@ -282,8 +284,8 @@ run_parity_matrix() {
 # defect hides another:
 #
 #   go/aaa/small.go      10 lines, clean, sorts FIRST in git ls-files order
-#   go/zzz/oversize.go  501 lines, violation
-#   go/zzz/oversize2.go 501 lines, violation
+#   go/zzz/oversize.go  801 lines, violation
+#   go/zzz/oversize2.go 801 lines, violation
 #   go/zzz/tail.go       10 lines, clean, sorts LAST in git ls-files order
 #
 # A violation last in argv catches a loop that stops early (`break`, or
@@ -311,8 +313,8 @@ test_every_input_is_checked() {
 	new_repo
 	repo_dir="${REPO_DIR}"
 	write_file "${repo_dir}" 10 "go/aaa/small.go"
-	write_file "${repo_dir}" 501 "go/zzz/oversize.go"
-	write_file "${repo_dir}" 501 "go/zzz/oversize2.go"
+	write_file "${repo_dir}" 801 "go/zzz/oversize.go"
+	write_file "${repo_dir}" 801 "go/zzz/oversize2.go"
 	write_file "${repo_dir}" 10 "${tail_fixture}"
 
 	last_tracked="$(git_in "${repo_dir}" ls-files 'go/*.go' | tail -1)"
@@ -353,7 +355,7 @@ test_filecap_all_walks_from_the_repo_root() {
 	local repo_dir
 	new_repo
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 501 "go/zzz/oversize.go"
+	write_file "${repo_dir}" 801 "go/zzz/oversize.go"
 
 	GATE_CWD="${repo_dir}/go/zzz"
 	run_gate "${repo_dir}" filecap-all
@@ -380,8 +382,8 @@ test_mutation_breaks_parity() {
 		'			[[ -f "${repo_root}/${f}" ]] || continue' \
 		'			rg -q "nolint:filelength" "${repo_root}/${f}" && continue' \
 		'			lines="$(wc -l < "${repo_root}/${f}")"' \
-		'			if (( lines > 500 )); then' \
-		'				note "${f}: ${lines} lines exceeds the 500-line cap"' \
+		'			if (( lines > 800 )); then' \
+		'				note "${f}: ${lines} lines exceeds the 800-line cap"' \
 		'				status=1' \
 		'			fi' \
 		>"${body}"
@@ -413,7 +415,7 @@ test_mutation_breaks_parity() {
 
 	new_repo "${mutated}"
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 501 "go/internal/big/oversize_test.go"
+	write_file "${repo_dir}" 801 "go/internal/big/oversize_test.go"
 	run_gate "${repo_dir}" filecap "go/internal/big/oversize_test.go"
 	changed_rc="${GATE_RC}"
 	run_gate "${repo_dir}" filecap-all
@@ -459,8 +461,8 @@ test_mutation_breaks_parity
 # weakened in place, and the two bare diagnostic guards in
 # test_mutation_breaks_parity (the `cmp -s` and `bash -n`), which are backed by
 # the counted assertions after them.
-[[ "${assertions}" == 70 ]] ||
-	fail "runner made ${assertions} assertions, expected 70 — a test function or assertion went missing"
+[[ "${assertions}" == 72 ]] ||
+	fail "runner made ${assertions} assertions, expected 72 — a test function or assertion went missing"
 
 printf 'test-precommit-go-filecap: all tests passed (%d assertions, %d parity cases)\n' \
 	"${assertions}" "${parity_cases}"

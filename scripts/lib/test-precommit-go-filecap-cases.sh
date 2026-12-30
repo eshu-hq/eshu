@@ -16,11 +16,11 @@ test_violation_message() {
 	local repo_dir
 	new_repo
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 501 "go/internal/big/oversize.go"
+	write_file "${repo_dir}" 801 "go/internal/big/oversize.go"
 	run_gate "${repo_dir}" filecap "go/internal/big/oversize.go"
-	assert_rc 1 "a 501-line non-test file is a violation"
+	assert_rc 1 "an 801-line non-test file is a violation"
 	assert_contains "go/internal/big/oversize.go"
-	assert_contains "501 lines"
+	assert_contains "801 lines"
 	assert_contains "split it"
 	assert_contains "//nolint:filelength"
 
@@ -31,7 +31,7 @@ test_violation_message() {
 	GATE_CWD="${repo_dir}/go"
 	run_gate "${repo_dir}" filecap "go/internal/big/oversize.go"
 	assert_rc 1 "a violating file is still a violation when the gate runs from a subdirectory"
-	assert_contains "501 lines"
+	assert_contains "801 lines"
 }
 
 # The other half of that working-directory contract, and the half nothing used to
@@ -41,7 +41,7 @@ test_violation_message() {
 # above leaves that one path unpinned — drop its `${repo_root}/` prefix and, run
 # from go/internal, rg cannot open the file. It prints an IO error, the
 # `&& return 0` never fires, and a file the marker exempts is reported as a
-# 501-line violation. From the repo root the same broken line looks perfect.
+# 801-line violation. From the repo root the same broken line looks perfect.
 #
 # So the two subdirectory fixtures are a pair: one expected to violate, one
 # expected to be exempt. Only the exempt one reaches the `rg` test, and both of
@@ -51,7 +51,7 @@ test_nolint_marker_is_read_from_the_repo_root() {
 	local repo_dir
 	new_repo
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 501 "go/internal/big/marked.go" "nolint:filelength"
+	write_file "${repo_dir}" 801 "go/internal/big/marked.go" "nolint:filelength"
 
 	GATE_CWD="${repo_dir}/go/internal"
 	run_gate "${repo_dir}" filecap "go/internal/big/marked.go"
@@ -71,7 +71,7 @@ test_non_go_file_is_ignored() {
 # First-party Go outside the go/ module. precommit-go.sh's header block calls
 # this asymmetry deliberate: the hook stages every .go path in the repo, so
 # `filecap` caps sdk/go and tools, while `filecap-all` and the CI plugin only
-# look at go/. The local arm is the ONLY thing enforcing the repo's 500-line rule
+# look at go/. The local arm is the ONLY thing enforcing the repo's 800-line rule
 # out here, which is why it must not be quietly narrowed. Both verdicts are
 # asserted because the claim is about the difference between them. Every other
 # fixture lives under go/, so `case "${f}" in go/*) ;; *) return 0 ;; esac` at
@@ -80,12 +80,12 @@ test_outside_go_module_is_capped_locally_only() {
 	local repo_dir
 	new_repo
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 501 "sdk/go/factschema/scratch.go"
+	write_file "${repo_dir}" 801 "sdk/go/factschema/scratch.go"
 
 	run_gate "${repo_dir}" filecap "sdk/go/factschema/scratch.go"
-	assert_rc 1 "a 501-line .go file outside go/ is capped by filecap"
+	assert_rc 1 "an 801-line .go file outside go/ is capped by filecap"
 	assert_contains "sdk/go/factschema/scratch.go"
-	assert_contains "501 lines"
+	assert_contains "801 lines"
 
 	run_gate "${repo_dir}" filecap-all
 	assert_rc 0 "filecap-all does not see that file, so the strictness is local-only by design"
@@ -106,18 +106,18 @@ test_leading_segment_is_exempt() {
 	local repo_dir
 	new_repo
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 501 "testdata/nornicdb/oversize.go"
-	write_file "${repo_dir}" 501 "generated/oversize.go"
-	write_file "${repo_dir}" 501 "vendor/example.com/dep/oversize.go"
+	write_file "${repo_dir}" 801 "testdata/nornicdb/oversize.go"
+	write_file "${repo_dir}" 801 "generated/oversize.go"
+	write_file "${repo_dir}" 801 "vendor/example.com/dep/oversize.go"
 
 	run_gate "${repo_dir}" filecap "testdata/nornicdb/oversize.go"
-	assert_rc 0 "a leading testdata/ segment is exempt (501-line file on disk)"
+	assert_rc 0 "a leading testdata/ segment is exempt (801-line file on disk)"
 
 	run_gate "${repo_dir}" filecap "generated/oversize.go"
-	assert_rc 0 "a leading generated/ segment is exempt (501-line file on disk)"
+	assert_rc 0 "a leading generated/ segment is exempt (801-line file on disk)"
 
 	run_gate "${repo_dir}" filecap "vendor/example.com/dep/oversize.go"
-	assert_rc 0 "a leading vendor/ segment is exempt (501-line file on disk)"
+	assert_rc 0 "a leading vendor/ segment is exempt (801-line file on disk)"
 }
 
 # A path the hook stages but that does not exist on disk (deleted in the same
@@ -140,20 +140,20 @@ test_missing_file_is_ignored() {
 }
 
 # A file with no trailing newline: the plugin's bufio.Scanner counts the final
-# partial line, `wc -l` does not. Counting with wc would let a 501-line file
+# partial line, `wc -l` does not. Counting with wc would let an 801-line file
 # through locally and fail in CI.
 test_missing_trailing_newline_counts() {
 	local repo_dir abs
 	new_repo
 	repo_dir="${REPO_DIR}"
-	write_file "${repo_dir}" 500 "go/internal/big/nonewline.go"
+	write_file "${repo_dir}" 800 "go/internal/big/nonewline.go"
 	abs="${repo_dir}/go/internal/big/nonewline.go"
 	printf '// trailing partial line with no newline' >>"${abs}"
 	git_in "${repo_dir}" add -A
 	git_in "${repo_dir}" commit -q -m "drop trailing newline"
 	run_gate "${repo_dir}" filecap "go/internal/big/nonewline.go"
 	assert_rc 1 "a final line without a trailing newline still counts (matches the plugin)"
-	assert_contains "501 lines"
+	assert_contains "801 lines"
 }
 
 # ---------------------------------------------------------------------------
@@ -174,7 +174,7 @@ test_nolint_must_be_a_directive_not_a_mention() {
 	new_repo
 	repo_dir="${REPO_DIR}"
 
-	write_file "${repo_dir}" 501 "go/internal/big/trailing.go" "nolint:filelength"
+	write_file "${repo_dir}" 801 "go/internal/big/trailing.go" "nolint:filelength"
 	run_gate "${repo_dir}" filecap "go/internal/big/trailing.go"
 	assert_rc 0 "a trailing //nolint:filelength directive on the package line exempts the file"
 
@@ -184,7 +184,7 @@ test_nolint_must_be_a_directive_not_a_mention() {
 		printf 'package fixture\n'
 		printf '// the repo uses //nolint:filelength on a few generated files\n'
 		i=4
-		while ((i <= 501)); do
+		while ((i <= 801)); do
 			printf '// filler line %d\n' "${i}"
 			i=$((i + 1))
 		done
@@ -213,7 +213,7 @@ test_package_clause_is_found_past_commented_decoys() {
 		printf '// SPDX-License-Identifier: MIT\n/*\npackage decoy\n*/\n'
 		printf 'package fixture //nolint:filelength // deliberate\n'
 		i=6
-		while ((i <= 501)); do printf '// filler line %d\n' "${i}"; i=$((i + 1)); done
+		while ((i <= 801)); do printf '// filler line %d\n' "${i}"; i=$((i + 1)); done
 	} >"${repo_dir}/go/internal/big/decoy.go"
 	run_gate "${repo_dir}" filecap "go/internal/big/decoy.go"
 	assert_rc 0 "a package decoy inside a block comment does not hide the real directive"
@@ -222,7 +222,7 @@ test_package_clause_is_found_past_commented_decoys() {
 		printf '// SPDX-License-Identifier: MIT\n/*\npackage decoy //nolint:filelength\n*/\n'
 		printf 'package fixture\n'
 		i=6
-		while ((i <= 501)); do printf '// filler line %d\n' "${i}"; i=$((i + 1)); done
+		while ((i <= 801)); do printf '// filler line %d\n' "${i}"; i=$((i + 1)); done
 	} >"${repo_dir}/go/internal/big/inside.go"
 	run_gate "${repo_dir}" filecap "go/internal/big/inside.go"
 	assert_rc 1 "a nolint written inside a block comment is text, not a directive"

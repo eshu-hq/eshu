@@ -3,7 +3,8 @@
 
 // Package main is a golangci-lint Go plugin (loaded as a .so via
 // linters.settings.custom.path) that enforces Eshu's repository-wide
-// 500-line file cap on non-test, non-generated Go source files.
+// 800-line file cap on non-test, non-generated Go source files.
+// Files ending in _test.go are exempt from the cap.
 //
 // The plugin implements the AnalyzerPlugin contract documented at
 // https://golangci-lint.run/docs/plugins/go-plugins and exports a
@@ -24,9 +25,10 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// maxFileLines is the repository's enforced 500-line cap for Go files,
-// the same cap the go-file-cap pre-commit hook applies.
-const maxFileLines = 500
+// maxFileLines is the repository's enforced 800-line cap for production
+// Go files, the same cap the go-file-cap pre-commit hook applies.
+// _test.go files are exempt (see skip).
+const maxFileLines = 800
 
 // New is the constructor invoked by golangci-lint when it loads this
 // plugin. The argument is the `settings` map from the linter config;
@@ -41,7 +43,7 @@ func New(_ any) ([]*analysis.Analyzer, error) {
 var Analyzer = &analysis.Analyzer{
 	Name: "filelength",
 	Doc: "reports Go source files that exceed Eshu's " +
-		"repository-wide 500-line cap.",
+		"repository-wide 800-line cap (_test.go files are exempt).",
 	Run:      run,
 	Requires: nil,
 }
@@ -92,6 +94,7 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 // skip returns true for files the cap intentionally does not apply to.
+// _test.go files are exempt from the 800-line cap.
 func skip(path string) bool {
 	base := filepath.Base(path)
 	if strings.HasSuffix(base, "_test.go") {
