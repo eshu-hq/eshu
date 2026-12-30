@@ -23,7 +23,7 @@ import (
 // of the graph. A third field, destination_namespace, was deliberately
 // removed before merge (#5441 review round 2): it has no evidence producer
 // on any of the five widened relationship types — see the Candidate doc
-// comment in go/internal/relationships/models.go. Absent values copy as ""
+// comment in go/internal/relationships/evidence_canonical.go. Absent values copy as ""
 // (never omitted, never Cypher null), matching every other optional field
 // here (resolution_source, rationale, #5441).
 // Cypher's remove-on-null semantics — "" is the only value this shared

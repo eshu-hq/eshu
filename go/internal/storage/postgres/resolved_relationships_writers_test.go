@@ -70,7 +70,7 @@ import (
 // Post-#8299 identity note: resolved_id is a pure function of the
 // unique-index identity (generation_id, coalesced source and target ids,
 // relationship_type) with deliberately no ordinal input
-// (ResolvedRelationshipID in go/internal/relationships/models.go), so an
+// (ResolvedRelationshipID in go/internal/relationships/evidence_canonical.go), so an
 // ordinal shift cannot collide two identities. Rows stored by the pre-#8299
 // ordinal digest keep their old ids and are never rewritten —
 // insertResolvedSQL is ON CONFLICT DO NOTHING — which reinforces append-only
