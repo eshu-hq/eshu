@@ -116,18 +116,19 @@ var (
 		`\(\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `(?:\s*[|&]\s*` + cypherLabelExpr + `)*\s*)+)?(\{)?`,
 	)
 	cypherRelPattern = regexp.MustCompile(
-		`\[\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `\s*)+)(?:(\{)|\])`,
+		`\[\s*(\w*)\s*((?::\s*` + cypherLabelExpr + `(?:\s*\|\s*:?\s*` + cypherLabelExpr + `)*\s*)+)(?:(\{)|\])`,
 	)
-	cypherLabelName    = regexp.MustCompile(cypherLabelExpr)
-	cypherSetLabel     = regexp.MustCompile(`(?s)^(\w+)\s*((?::\s*` + cypherLabelExpr + `\s*)+)$`)
-	cypherWriteLabel   = regexp.MustCompile(`:\s*(` + cypherLabelExpr + `)`)
-	cypherUnwindParam  = regexp.MustCompile(`(?i)\bUNWIND\s+\$(\w+)\s+AS\s+(\w+)`)
-	cypherWithAlias    = regexp.MustCompile(`(?is)^(\w+)(?:\.(\w+))?\s+AS\s+(\w+)$`)
-	cypherPropAssign   = regexp.MustCompile(`(?s)^(\w+)\.(\w+)\s*=\s*(.+)$`)
-	cypherMapAssign    = regexp.MustCompile(`(?s)^(\w+)\s*\+?=\s*(.+)$`)
-	cypherMapEntryKey  = regexp.MustCompile(`(?s)^\s*(\w+)\s*:\s*(.+)$`)
-	cypherLeadingIdent = regexp.MustCompile(`^(\w+)`)
-	cypherClauseSpaces = regexp.MustCompile(`\s+`)
+	cypherLabelName     = regexp.MustCompile(cypherLabelExpr)
+	cypherSetLabel      = regexp.MustCompile(`(?s)^(\w+)\s*((?::\s*` + cypherLabelExpr + `\s*)+)$`)
+	cypherWriteLabel    = regexp.MustCompile(`:\s*(` + cypherLabelExpr + `)`)
+	cypherWriteRelTypes = regexp.MustCompile(`:\s*` + cypherLabelExpr + `(?:\s*\|\s*:?\s*` + cypherLabelExpr + `)*`)
+	cypherUnwindParam   = regexp.MustCompile(`(?i)\bUNWIND\s+\$(\w+)\s+AS\s+(\w+)`)
+	cypherWithAlias     = regexp.MustCompile(`(?is)^(\w+)(?:\.(\w+))?\s+AS\s+(\w+)$`)
+	cypherPropAssign    = regexp.MustCompile(`(?s)^(\w+)\.(\w+)\s*=\s*(.+)$`)
+	cypherMapAssign     = regexp.MustCompile(`(?s)^(\w+)\s*\+?=\s*(.+)$`)
+	cypherMapEntryKey   = regexp.MustCompile(`(?s)^\s*(\w+)\s*:\s*(.+)$`)
+	cypherLeadingIdent  = regexp.MustCompile(`^(\w+)`)
+	cypherClauseSpaces  = regexp.MustCompile(`\s+`)
 )
 
 // analyzeIndexWrites builds the write plan for cypher. It returns a plan with
@@ -266,6 +267,10 @@ func bindIndexedRelPatterns(
 ) {
 	for _, loc := range cypherRelPattern.FindAllStringSubmatchIndex(cypher, -1) {
 		relTypeExpr := cypher[loc[4]:loc[5]]
+		clause := precedingClause(keywords, loc[0])
+		if (clause == "MERGE" || clause == "CREATE") && strings.Contains(relTypeExpr, "|") {
+			continue
+		}
 		indexedRel := false
 		for _, raw := range cypherLabelName.FindAllString(relTypeExpr, -1) {
 			if len(byRelType[strings.Trim(raw, "`")]) > 0 {
@@ -284,7 +289,6 @@ func bindIndexedRelPatterns(
 		v := varFor(name)
 		relVars[name] = true
 		addLabels(v, relTypeExpr)
-		clause := precedingClause(keywords, loc[0])
 		switch clause {
 		case "MATCH":
 			v.matched = true

@@ -208,8 +208,10 @@ func writeClauseRelTypes(cypher string, keywords []cypherKeyword) []string {
 				}
 			case ']':
 				if braceDepth == 0 && bracketStart >= 0 {
-					for _, m := range cypherWriteLabel.FindAllStringSubmatch(string(b[bracketStart+1:idx]), -1) {
-						relTypes = append(relTypes, strings.Trim(m[1], "`"))
+					for _, group := range cypherWriteRelTypes.FindAllString(string(b[bracketStart+1:idx]), -1) {
+						for _, raw := range cypherLabelName.FindAllString(group, -1) {
+							relTypes = append(relTypes, strings.Trim(raw, "`"))
+						}
 					}
 					bracketStart = -1
 				}

@@ -225,6 +225,26 @@ func TestUnanalyzedIndexWritesReportsIndexedRelationshipShapes(t *testing.T) {
 			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE|OTHER]->(b)",
 			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
 		},
+		{
+			name:   "unbound_rel_type_after_pipe_alternation",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:OTHER|SECRETS_IAM_ASSUMES_IAM_ROLE]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
+		},
+		{
+			name:   "unbound_rel_type_after_pipe_backticked",
+			cypher: "UNWIND $rows AS row\nMATCH (a {uid: row.a}), (b {uid: row.b})\nCREATE (a)-[rel:OTHER|`SECRETS_IAM_ASSUMES_IAM_ROLE`]->(b)",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnboundLabel},
+		},
+		{
+			name:   "match_pipe_alternated_rel_unresolved_set",
+			cypher: "MATCH (a)-[rel:SECRETS_IAM_ASSUMES_IAM_ROLE|OTHER]->(b)\nSET rel.scope_id = unknown_var",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnresolvedValue},
+		},
+		{
+			name:   "match_pipe_alternated_rel_after_pipe_backticked_unresolved_set",
+			cypher: "MATCH (a)-[rel:OTHER|`SECRETS_IAM_ASSUMES_IAM_ROLE`]->(b)\nSET rel.scope_id = unknown_var",
+			want:   UnanalyzedIndexWrite{Label: "SECRETS_IAM_ASSUMES_IAM_ROLE", Reason: UnanalyzedReasonUnresolvedValue},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc
