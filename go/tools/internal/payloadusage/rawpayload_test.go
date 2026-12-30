@@ -303,3 +303,24 @@ func TestDefaultRawPayloadExemptionsPointAtIntentsSubpackage(t *testing.T) {
 		t.Fatalf("missing intents subpackage exemptions: store=%v history=%v", foundStore, foundHistory)
 	}
 }
+
+func TestDefaultRawPayloadExemptionsPointAtContractRelationshipCatalog(t *testing.T) {
+	t.Parallel()
+
+	const (
+		current = "go/internal/contract/relationship/catalog.go"
+		removed = "go/internal/relationships/catalog.go"
+	)
+	var count int
+	for _, exemption := range defaultRawPayloadExemptions() {
+		if exemption.Path == removed {
+			t.Errorf("exemption %+v still names the removed shim %s", exemption, removed)
+		}
+		if exemption.Path == current && exemption.Accessor == "catalogPayloadString" {
+			count++
+		}
+	}
+	if count == 0 {
+		t.Fatalf("no catalogPayloadString exemptions found for %s", current)
+	}
+}
