@@ -7,11 +7,13 @@
 // whose entity_kind (falling back to entity_type) is K8sResource,
 // CrossplaneXRD, or CrossplaneComposition — the three candidate types
 // crossplane.ExtractCrossplaneSatisfiedByEdgeRows classifies (issues
-// #5347, #13461). Facts under excluded fixture or patch paths
-// (crossplanepath.IsExcludedPath) still trigger the intent (#13587): an
-// excluded-only generation must run the reducer so it retracts
-// prior-generation SATISFIED_BY edges, while the extractor writes zero new
-// edges for those paths. Only envelope-level fields and the
+// #5347, #13461). K8sResource facts under excluded fixture, example, or patch
+// paths (crossplanepath.IsExcludedPath) still trigger the intent (#13587) so
+// an excluded-only K8sResource generation runs the reducer and retracts
+// prior-generation SATISFIED_BY edges while the extractor writes zero new
+// edges for those paths; CrossplaneXRD and CrossplaneComposition entities at
+// excluded paths are already dropped upstream by materializeEntities (and the
+// git collector). Only envelope-level fields and the
 // two payload keys are read; the reducer's
 // DomainCrossplaneSatisfiedByMaterialization handler owns the cross-scope
 // join against active CrossplaneXRD facts and the SATISFIED_BY graph write.

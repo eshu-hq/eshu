@@ -6,12 +6,15 @@
 // graph writer (SecretsIAMGraphWriter) for vault-backed identity posture,
 // including the CloudResource to VaultAuthRole bridge edge for AWS and GCP
 // principals (#12263). SecretsIAMGraphWriter.RetractScope is cross-scope
-// safe (#13587): node upserts maintain an ownership reference set in
-// n.scope_ids alongside n.scope_id; retract deletes only the retracting
-// scope's edges, removes that scope from n.scope_ids (handing n.scope_id to
-// a remaining owner when present), and deletes a SecretsIAM* node only when
-// no owner remains and NOT EXISTS { MATCH (n)-[]-() }, so shared nodes
-// survive retract in either order and never leak once all owners retract.
+// safe and concurrency-safe (#13587): node upserts and retracts acquire a
+// per-node write lock (n._scope_lock) before reading n.scope_id/n.scope_ids,
+// retract deletes only the retracting scope's edges first, runs an indexed
+// primary scope_id probe followed by a secondary scope_ids contributing-owner
+// probe (falling back to surviving same-evidence incident edges for
+// pre-upgrade dual-scope nodes lacking n.scope_ids), hands n.scope_id to a
+// remaining owner when present, and plain-DELETEs a SecretsIAM* node only when
+// no owner remains and NOT EXISTS { MATCH (n)-[]-() }. Shared nodes survive
+// retract in either order and never leak once all owners retract.
 //
 // The parent cypher package owns the shared Executor, Statement, Operation,
 // and retry contracts; this leaf imports them as sourcecypher and the parent

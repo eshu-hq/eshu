@@ -8,10 +8,12 @@ scope generation and builds the reducer intent that asks the reducer to run its
 earliest `content_entity` fact whose `entity_kind` (falling back to
 `entity_type`) is `K8sResource`, `CrossplaneXRD`, or `CrossplaneComposition` —
 the three entity types `crossplane.ExtractCrossplaneSatisfiedByEdgeRows`
-classifies. Facts under excluded fixture or patch paths
-(`crossplanepath.IsExcludedPath`) still trigger the intent: an excluded-only
-generation must run the reducer so it retracts prior-generation `SATISFIED_BY`
-edges, while the extractor writes zero new edges for those paths. A Crossplane Claim candidate is never parser-labeled: it is an
+classifies. `K8sResource` facts under excluded fixture, example, or patch paths
+(`crossplanepath.IsExcludedPath`) still trigger the intent so an excluded-only
+`K8sResource` generation runs the reducer and retracts prior-generation
+`SATISFIED_BY` edges while the extractor writes zero new edges for those paths
+(`CrossplaneXRD` and `CrossplaneComposition` entities at excluded paths are
+already dropped upstream by `materializeEntities` and the git collector). A Crossplane Claim candidate is never parser-labeled: it is an
 ordinary `K8sResource` row, so the trigger reads the entity type directly
 rather than firing on any `content_entity` presence, which would enqueue a
 (cheap but unnecessary) intent for every repository with parsed code

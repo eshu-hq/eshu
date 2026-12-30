@@ -65,12 +65,14 @@ func BuildCrossplaneSatisfiedByMaterializationReducerIntent(
 // label a content_entity fact ultimately projects to), not the lowercase
 // keys of root's entityTypeLabelMap.
 //
-// Excluded fixture/example/patch paths (crossplanepath.IsExcludedPath)
-// deliberately still trigger (#13587): a generation whose only candidates
-// sit under excluded paths must run the reducer so it retracts
-// prior-generation SATISFIED_BY edges. Suppressing the intent here would
-// orphan those edges forever. The extractor owns writing zero new edges
-// for excluded paths; this trigger only decides whether the reducer runs.
+// K8sResource facts under excluded fixture/example/patch paths
+// (crossplanepath.IsExcludedPath) deliberately still trigger (#13587): an
+// excluded-only K8sResource generation must run the reducer so it retracts
+// prior-generation SATISFIED_BY edges while the extractor writes zero new
+// edges for those paths. CrossplaneXRD and CrossplaneComposition entities at
+// excluded paths are already dropped upstream by materializeEntities (and the
+// git collector), so they do not emit facts for excluded paths; triggerFact
+// still accepts them whenever present (for example legacy or direct facts).
 func triggerFact(envelope facts.Envelope) bool {
 	entityType, ok := payloadString(envelope.Payload, "entity_kind")
 	if !ok || entityType == "" {

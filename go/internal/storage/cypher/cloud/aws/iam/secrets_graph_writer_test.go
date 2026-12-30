@@ -169,8 +169,8 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 		t.Fatalf("RetractScope error = %v", err)
 	}
 	// Six scope-owned edge retracts + four orphan-guarded node prunes (#13587).
-	if len(exec.calls) != 10 {
-		t.Fatalf("retract statements = %d, want 10", len(exec.calls))
+	if len(exec.calls) != 14 {
+		t.Fatalf("retract statements = %d, want 14", len(exec.calls))
 	}
 	var sawEdge, sawNodeDelete int
 	lastEdgeRetract := -1
@@ -206,11 +206,13 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 				t.Fatalf("node prune missing orphan guard:\n%s", stmt.Cypher)
 			}
 			for _, want := range []string{
-				"$scope_id IN coalesce(n.scope_ids, [])",
+				"SET n._scope_lock = true",
+				"REMOVE n._scope_lock",
 				"[x IN coalesce(n.scope_ids, [n.scope_id]) WHERE x <> $scope_id] AS remaining",
-				"SET n.scope_ids = remaining,",
-				"n.scope_id = CASE WHEN size(remaining) > 0 THEN remaining[0] ELSE n.scope_id END",
-				"WHERE size(remaining) = 0 AND NOT EXISTS { MATCH (n)-[]-() }",
+				"collect(DISTINCT r.scope_id) AS edge_owners",
+				"SET n.scope_ids = next_owners,",
+				"n.scope_id = CASE WHEN size(next_owners) > 0 THEN next_owners[0] ELSE n.scope_id END",
+				"WHERE size(next_owners) = 0 AND NOT EXISTS { MATCH (n)-[]-() }",
 			} {
 				if !strings.Contains(stmt.Cypher, want) {
 					t.Fatalf("node prune missing ownership handoff %q:\n%s", want, stmt.Cypher)
@@ -222,8 +224,8 @@ func TestSecretsIAMGraphWriterRetractIsScoped(t *testing.T) {
 			t.Fatalf("retract deletes a retained endpoint node:\n%s", stmt.Cypher)
 		}
 	}
-	if sawEdge != 6 || sawNodeDelete != 4 {
-		t.Fatalf("retract shape: edge=%d nodeDelete=%d, want 6 and 4", sawEdge, sawNodeDelete)
+	if sawEdge != 6 || sawNodeDelete != 8 {
+		t.Fatalf("retract shape: edge=%d nodeDelete=%d, want 6 and 8 (4 primary indexed + 4 secondary owner)", sawEdge, sawNodeDelete)
 	}
 	if lastEdgeRetract >= firstNodeDelete {
 		t.Fatalf("scope-owned edge retracts must run before orphan node prunes: lastEdge=%d firstNode=%d", lastEdgeRetract, firstNodeDelete)
@@ -266,8 +268,8 @@ func TestSecretsIAMGraphWriterRetractUsesSequentialStatements(t *testing.T) {
 	if exec.groupCalls != 0 {
 		t.Fatalf("RetractScope used ExecuteGroup %d times, want 0", exec.groupCalls)
 	}
-	if got, want := len(exec.calls), 10; got != want {
-		t.Fatalf("RetractScope Execute calls = %d, want %d", got, want)
+	if got, want := len(exec.calls), 14; got != want {
+		t.Fatalf("RetractScope Execute calls = %d, want %d (6 edge + 4 primary indexed node + 4 secondary owner node)", got, want)
 	}
 
 	exec.calls = nil
@@ -322,7 +324,8 @@ func TestSecretsIAMGraphWriterRetractScopeIsCrossScopeSafe(t *testing.T) {
 	if err := w.RetractScope(context.Background(), []string{"scope-b"}, secretsIAMGraphEvidence); err != nil {
 		t.Fatalf("RetractScope error = %v", err)
 	}
-	sawServiceAccountPrune := false
+	sawPrimaryServiceAccountPrune := false
+	sawSecondaryServiceAccountPrune := false
 	for _, stmt := range exec.calls {
 		if got := stmt.Parameters["scope_id"]; got != "scope-b" {
 			t.Fatalf("retract statement carries scope_id %v, want scope-b only:\n%s", got, stmt.Cypher)
@@ -330,24 +333,38 @@ func TestSecretsIAMGraphWriterRetractScopeIsCrossScopeSafe(t *testing.T) {
 		if strings.Contains(stmt.Cypher, "DETACH DELETE") {
 			t.Fatalf("retract still DETACH DELETEs, which clobbers other scopes' edges on shared nodes:\n%s", stmt.Cypher)
 		}
-		if strings.Contains(stmt.Cypher, "MATCH (n:SecretsIAMServiceAccount)") {
-			sawServiceAccountPrune = true
+		if strings.Contains(stmt.Cypher, "MATCH (n:SecretsIAMServiceAccount {scope_id: $scope_id})") {
+			sawPrimaryServiceAccountPrune = true
 			for _, want := range []string{
-				"n.scope_id = $scope_id",
-				"$scope_id IN coalesce(n.scope_ids, [])",
+				"SET n._scope_lock = true",
+				"REMOVE n._scope_lock",
 				"n.evidence_source = $evidence_source",
-				"SET n.scope_ids = remaining,",
-				"size(remaining) = 0 AND NOT EXISTS { MATCH (n)-[]-() }",
+				"collect(DISTINCT r.scope_id) AS edge_owners",
+				"SET n.scope_ids = next_owners,",
+				"size(next_owners) = 0 AND NOT EXISTS { MATCH (n)-[]-() }",
 				"DELETE n",
 			} {
 				if !strings.Contains(stmt.Cypher, want) {
-					t.Fatalf("service-account prune missing %q:\n%s", want, stmt.Cypher)
+					t.Fatalf("primary service-account prune missing %q:\n%s", want, stmt.Cypher)
+				}
+			}
+		}
+		if strings.Contains(stmt.Cypher, "MATCH (n:SecretsIAMServiceAccount)\nWHERE n.evidence_source = $evidence_source\n  AND n.scope_ids IS NOT NULL") {
+			sawSecondaryServiceAccountPrune = true
+			for _, want := range []string{
+				"n.scope_id <> $scope_id",
+				"$scope_id IN n.scope_ids",
+				"SET n._scope_lock = true",
+				"DELETE n",
+			} {
+				if !strings.Contains(stmt.Cypher, want) {
+					t.Fatalf("secondary service-account prune missing %q:\n%s", want, stmt.Cypher)
 				}
 			}
 		}
 	}
-	if !sawServiceAccountPrune {
-		t.Fatal("retract has no SecretsIAMServiceAccount orphan prune statement")
+	if !sawPrimaryServiceAccountPrune || !sawSecondaryServiceAccountPrune {
+		t.Fatalf("retract missing primary (%v) or secondary (%v) SecretsIAMServiceAccount prune", sawPrimaryServiceAccountPrune, sawSecondaryServiceAccountPrune)
 	}
 }
 

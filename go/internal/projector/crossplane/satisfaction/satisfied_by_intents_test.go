@@ -162,10 +162,12 @@ func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentFromCrossplaneCom
 }
 
 // TestBuildCrossplaneSatisfiedByMaterializationReducerIntentTriggersOnExcludedPathsForRetract
-// pins Defect 5B (#13587): excluded-path candidates must still trigger the
-// intent so the reducer runs and retracts prior-generation SATISFIED_BY
-// edges. The reducer's extractor, not this trigger, owns writing zero new
-// edges for excluded paths.
+// pins Defect 5B (#13587): excluded-path K8sResource facts must still trigger
+// the intent so the reducer runs and retracts prior-generation SATISFIED_BY
+// edges (while the reducer's extractor writes zero new edges for those paths).
+// CrossplaneXRD and CrossplaneComposition entities at excluded paths are
+// dropped upstream by materializeEntities and the git collector; those cases
+// verify triggerFact itself remains path-agnostic if legacy/direct facts exist.
 func TestBuildCrossplaneSatisfiedByMaterializationReducerIntentTriggersOnExcludedPathsForRetract(t *testing.T) {
 	t.Parallel()
 

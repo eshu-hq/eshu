@@ -7,48 +7,30 @@ package iam_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 func openSecretsIAMMultiScopeBoltExecutor(t *testing.T) liveSecretsIAMExecutor {
 	t.Helper()
-	dsn := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DSN"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
-	}
-	if dsn == "" {
-		dsn = strings.TrimSpace(os.Getenv("NEO4J_URI"))
-	}
+	dsn := firstNonEmptyEnv("ESHU_CYPHER_BOLT_DSN", "ESHU_NEO4J_URI", "NEO4J_URI")
 	if dsn == "" {
 		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI/NEO4J_URI must be set when running -tags live_neo4j_answer_truth")
 	}
-	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
-	if database == "" {
-		database = strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
-	}
-	if database == "" {
-		database = strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
-	}
+	database := firstNonEmptyEnv("ESHU_CYPHER_BOLT_DATABASE", "ESHU_LIVE_GRAPH_DATABASE", "ESHU_NEO4J_DATABASE")
 	if database == "" {
 		database = "neo4j"
 	}
-
-	user := strings.TrimSpace(os.Getenv("ESHU_NEO4J_USERNAME"))
-	if user == "" {
-		user = strings.TrimSpace(os.Getenv("NEO4J_USERNAME"))
-	}
-	pass := os.Getenv("ESHU_NEO4J_PASSWORD")
-	if pass == "" {
-		pass = os.Getenv("NEO4J_PASSWORD")
-	}
+	user := firstNonEmptyEnv("ESHU_NEO4J_USERNAME", "NEO4J_USERNAME")
+	pass := firstNonEmptyEnv("ESHU_NEO4J_PASSWORD", "NEO4J_PASSWORD")
 	auth := neo4jdriver.NoAuth()
 	if user != "" || pass != "" {
 		auth = neo4jdriver.BasicAuth(user, pass, "")
@@ -66,6 +48,15 @@ func openSecretsIAMMultiScopeBoltExecutor(t *testing.T) liveSecretsIAMExecutor {
 	}
 	registerSecretsIAMLiveDriverClose(t, driver.Close)
 	return liveSecretsIAMExecutor{driver: driver, database: database}
+}
+
+func firstNonEmptyEnv(keys ...string) string {
+	for _, key := range keys {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe is the
@@ -87,10 +78,12 @@ func TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe(t *testing.T
 		name               string
 		firstRetractIsLast bool
 		legacyFirstWriter  bool
+		legacyBothWriters  bool
 	}{
 		{name: "retract_last_writer_first", firstRetractIsLast: true},
 		{name: "retract_first_writer_first", firstRetractIsLast: false},
 		{name: "legacy_node_without_scope_ids_retract_last_first", firstRetractIsLast: true, legacyFirstWriter: true},
+		{name: "both_legacy_nodes_without_scope_ids_retract_last_first", firstRetractIsLast: true, legacyBothWriters: true},
 	}
 
 	for _, tc := range orders {
@@ -146,7 +139,17 @@ func TestSecretsIAMGraphWriterLiveMultiScopeRetractIsCrossScopeSafe(t *testing.T
 			// Scope A writes first (optionally as a pre-upgrade node without
 			// n.scope_ids), then Scope B writes second so n.scope_id = scopeB
 			// and n.scope_ids = [scopeA, scopeB].
-			if tc.legacyFirstWriter {
+			if tc.legacyBothWriters {
+				// Both Scope A and Scope B wrote pre-upgrade without n.scope_ids;
+				// Scope B overwrote n.scope_id = scopeB while both scopes' edges remain.
+				if err := exec.Execute(ctx, sourcecypher.Statement{
+					Cypher: `MERGE (n:SecretsIAMServiceAccount {uid: $uid})
+SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evidence, n.confidence = 'exact'`,
+					Parameters: map[string]any{"uid": saUID, "scope_id": scopeB, "evidence": evidence},
+				}); err != nil {
+					t.Fatalf("seed dual-legacy SA node for %s: %v", scopeB, err)
+				}
+			} else if tc.legacyFirstWriter {
 				if err := exec.Execute(ctx, sourcecypher.Statement{
 					Cypher: `MERGE (n:SecretsIAMServiceAccount {uid: $uid})
 SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evidence, n.confidence = 'exact'`,
@@ -245,4 +248,243 @@ SET n.scope_id = $scope_id, n.generation_id = 'gen-1', n.evidence_source = $evid
 			}
 		})
 	}
+}
+
+// TestSecretsIAMGraphWriterLiveConcurrentRetractAndWriteContention proves
+// under real Neo4j READ_COMMITTED concurrency that overlapping RetractScope(A)
+// with concurrent WriteServiceAccountNodes + WriteAssumesIAMRoleEdges for
+// scopes B and C on the same shared SecretsIAMServiceAccount never loses an
+// owner in n.scope_ids and never drops a sibling scope's edge (#13587).
+func TestSecretsIAMGraphWriterLiveConcurrentRetractAndWriteContention(t *testing.T) {
+	exec := openSecretsIAMMultiScopeBoltExecutor(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	runID := secretsIAMLiveTestRunID(t)
+	evidence := "test/reducer/secrets-iam-contention/" + runID
+	saUID := "test:eshu:secrets-iam:" + runID + ":contended-sa"
+	scopeA := "kubernetes_live:test:contention-a:" + runID
+	scopeB := "aws:test:contention-b:" + runID
+	scopeC := "aws:test:contention-c:" + runID
+	roleA := "cloud:test:eshu:contention:" + runID + ":role-a"
+	roleB := "cloud:test:eshu:contention:" + runID + ":role-b"
+	roleC := "cloud:test:eshu:contention:" + runID + ":role-c"
+
+	for _, roleUID := range []string{roleA, roleB, roleC} {
+		if err := exec.Execute(ctx, sourcecypher.Statement{
+			Cypher: `MERGE (c:CloudResource {uid: $uid})`, Parameters: map[string]any{"uid": roleUID},
+		}); err != nil {
+			t.Fatalf("seed role %s: %v", roleUID, err)
+		}
+	}
+	w := iam.NewSecretsIAMGraphWriter(exec, 0)
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanupCancel()
+		_ = w.RetractScope(cleanupCtx, []string{scopeA, scopeB, scopeC}, evidence)
+		for _, uid := range []string{roleA, roleB, roleC} {
+			_ = exec.Execute(cleanupCtx, sourcecypher.Statement{
+				Cypher: `MATCH (c:CloudResource {uid: $uid}) DETACH DELETE c`, Parameters: map[string]any{"uid": uid},
+			})
+		}
+		_ = exec.Execute(cleanupCtx, sourcecypher.Statement{
+			Cypher: `MATCH (n:SecretsIAMServiceAccount {uid: $uid}) DETACH DELETE n`, Parameters: map[string]any{"uid": saUID},
+		})
+	})
+
+	retryOp := func(fn func() error) error {
+		var err error
+		for attempt := 0; attempt < 8; attempt++ {
+			if err = fn(); err == nil {
+				return nil
+			}
+		}
+		return err
+	}
+	nodeRow := func(scope string) []map[string]any {
+		return []map[string]any{{"uid": saUID, "scope_id": scope, "generation_id": "gen-1", "evidence_source": evidence, "confidence": "exact"}}
+	}
+	edgeRow := func(scope, roleUID string) []map[string]any {
+		return []map[string]any{{"service_account_uid": saUID, "cloud_resource_uid": roleUID, "assume_mode": "web_identity", "scope_id": scope, "generation_id": "gen-1", "evidence_source": evidence, "confidence": "exact", "evidence_fact_ids": []string{"f-" + scope}}}
+	}
+
+	for iter := 0; iter < 15; iter++ {
+		if err := w.WriteServiceAccountNodes(ctx, nodeRow(scopeA)); err != nil {
+			t.Fatalf("iter %d seed scopeA node: %v", iter, err)
+		}
+		if err := w.WriteAssumesIAMRoleEdges(ctx, edgeRow(scopeA, roleA)); err != nil {
+			t.Fatalf("iter %d seed scopeA edge: %v", iter, err)
+		}
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		errs := make(chan error, 3)
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := retryOp(func() error { return w.RetractScope(ctx, []string{scopeA}, evidence) }); err != nil {
+				errs <- fmt.Errorf("retract A: %w", err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := retryOp(func() error {
+				if err := w.WriteServiceAccountNodes(ctx, nodeRow(scopeB)); err != nil {
+					return err
+				}
+				return w.WriteAssumesIAMRoleEdges(ctx, edgeRow(scopeB, roleB))
+			}); err != nil {
+				errs <- fmt.Errorf("write B: %w", err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := retryOp(func() error {
+				if err := w.WriteServiceAccountNodes(ctx, nodeRow(scopeC)); err != nil {
+					return err
+				}
+				return w.WriteAssumesIAMRoleEdges(ctx, edgeRow(scopeC, roleC))
+			}); err != nil {
+				errs <- fmt.Errorf("write C: %w", err)
+			}
+		}()
+		close(start)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			t.Fatalf("iter %d concurrent error: %v", iter, err)
+		}
+		// Both B and C edges must survive, and retracting B then C must prune cleanly with zero orphans.
+		for _, check := range []struct{ scope string }{
+			{scopeB}, {scopeC},
+		} {
+			got, err := exec.count(ctx, `MATCH (:SecretsIAMServiceAccount {uid: $uid})-[r:SECRETS_IAM_ASSUMES_IAM_ROLE]->() WHERE r.scope_id = $scope AND r.evidence_source = $evidence RETURN count(r)`,
+				map[string]any{"uid": saUID, "scope": check.scope, "evidence": evidence})
+			if err != nil || got != 1 {
+				t.Fatalf("iter %d scope %s edge count = %d (err=%v), want 1", iter, check.scope, got, err)
+			}
+		}
+		if err := w.RetractScope(ctx, []string{scopeB}, evidence); err != nil {
+			t.Fatalf("iter %d retract B: %v", iter, err)
+		}
+		if err := w.RetractScope(ctx, []string{scopeC}, evidence); err != nil {
+			t.Fatalf("iter %d retract C: %v", iter, err)
+		}
+		saRemaining, err := exec.count(ctx, `MATCH (n:SecretsIAMServiceAccount {uid: $uid}) RETURN count(n)`, map[string]any{"uid": saUID})
+		if err != nil || saRemaining != 0 {
+			t.Fatalf("iter %d orphaned SA node after retracting A,B,C = %d (err=%v), want 0", iter, saRemaining, err)
+		}
+	}
+}
+
+// TestSecretsIAMGraphWriterLiveScaledRetractProfile proves on a 2,000-node /
+// 2,000-edge multi-scope fixture (50 scopes x 40 service accounts) that the
+// primary node retract executes as NodeIndexSeek on
+// secrets_iam_service_account_scope_id (zero NodeByLabelScan) and logs exact
+// PROFILE db hits, rows, and full RetractScope wall time (#13587).
+func TestSecretsIAMGraphWriterLiveScaledRetractProfile(t *testing.T) {
+	exec := openSecretsIAMMultiScopeBoltExecutor(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	for _, ddl := range []string{
+		`CREATE CONSTRAINT secrets_iam_service_account_uid_unique IF NOT EXISTS FOR (n:SecretsIAMServiceAccount) REQUIRE n.uid IS UNIQUE`,
+		`CREATE INDEX secrets_iam_service_account_scope_id IF NOT EXISTS FOR (n:SecretsIAMServiceAccount) ON (n.scope_id)`,
+	} {
+		if err := exec.Execute(ctx, sourcecypher.Statement{Cypher: ddl}); err != nil {
+			t.Fatalf("ensure schema %q: %v", ddl, err)
+		}
+	}
+
+	runID := secretsIAMLiveTestRunID(t)
+	evidence := "test/reducer/secrets-iam-scale/" + runID
+	roleUID := "cloud:test:eshu:scale:" + runID + ":role"
+	targetScope := fmt.Sprintf("k8s:scale:%s:00", runID)
+	if err := exec.Execute(ctx, sourcecypher.Statement{
+		Cypher: `MERGE (c:CloudResource {uid: $uid})`, Parameters: map[string]any{"uid": roleUID},
+	}); err != nil {
+		t.Fatalf("seed role: %v", err)
+	}
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cleanupCancel()
+		_ = exec.Execute(cleanupCtx, sourcecypher.Statement{
+			Cypher: `MATCH (n:SecretsIAMServiceAccount) WHERE n.evidence_source = $ev DETACH DELETE n`, Parameters: map[string]any{"ev": evidence},
+		})
+		_ = exec.Execute(cleanupCtx, sourcecypher.Statement{
+			Cypher: `MATCH (c:CloudResource {uid: $uid}) DETACH DELETE c`, Parameters: map[string]any{"uid": roleUID},
+		})
+	})
+
+	if err := exec.Execute(ctx, sourcecypher.Statement{
+		Cypher: `UNWIND range(0, 49) AS s
+UNWIND range(0, 39) AS i
+WITH 'k8s:scale:' + $run + ':' + CASE WHEN s < 10 THEN '0' + toString(s) ELSE toString(s) END AS scope,
+     'test:eshu:scale:' + $run + ':' + toString(s) + ':' + toString(i) AS uid
+MATCH (c:CloudResource {uid: $role})
+CREATE (n:SecretsIAMServiceAccount {uid: uid, scope_id: scope, scope_ids: [scope], generation_id: 'g1', evidence_source: $ev, confidence: 'exact'})
+CREATE (n)-[:SECRETS_IAM_ASSUMES_IAM_ROLE {scope_id: scope, generation_id: 'g1', evidence_source: $ev, confidence: 'exact'}]->(c)`,
+		Parameters: map[string]any{"run": runID, "ev": evidence, "role": roleUID},
+	}); err != nil {
+		t.Fatalf("seed 2000-node fixture: %v", err)
+	}
+
+	// Delete targetScope's edges, then PROFILE the primary node retract statement.
+	if err := exec.Execute(ctx, sourcecypher.Statement{
+		Cypher:     iam.RetractSecretsIAMAssumesIAMRoleEdgeCypher,
+		Parameters: map[string]any{"scope_id": targetScope, "evidence_source": evidence},
+	}); err != nil {
+		t.Fatalf("retract target edges before profile: %v", err)
+	}
+	sess := exec.driver.NewSession(ctx, neo4jdriver.SessionConfig{DatabaseName: exec.database})
+	defer func() { _ = sess.Close(ctx) }()
+	profileStart := time.Now()
+	res, err := sess.Run(ctx, "PROFILE "+iam.SecretsIAMServiceAccountNodeRetractCypher, map[string]any{
+		"scope_id": targetScope, "evidence_source": evidence,
+	})
+	if err != nil {
+		t.Fatalf("PROFILE primary node retract: %v", err)
+	}
+	summary, err := res.Consume(ctx)
+	if err != nil {
+		t.Fatalf("consume PROFILE summary: %v", err)
+	}
+	profileDur := time.Since(profileStart)
+	var ops []string
+	var totalHits int64
+	var walk func(p neo4jdriver.ProfiledPlan)
+	walk = func(p neo4jdriver.ProfiledPlan) {
+		if p == nil {
+			return
+		}
+		ops = append(ops, fmt.Sprintf("%s(rows=%d,hits=%d)", p.Operator(), p.Records(), p.DbHits()))
+		totalHits += p.DbHits()
+		for _, child := range p.Children() {
+			walk(child)
+		}
+	}
+	walk(summary.Profile())
+	planStr := strings.Join(ops, " -> ")
+	t.Logf("PROFILE primary node retract (2000 nodes / 50 scopes): dur=%s total_hits=%d plan=%s", profileDur, totalHits, planStr)
+	if !strings.Contains(planStr, "NodeIndexSeek") {
+		t.Fatalf("primary node retract did not use NodeIndexSeek on secrets_iam_service_account_scope_id: %s", planStr)
+	}
+	if strings.Contains(planStr, "NodeByLabelScan") {
+		t.Fatalf("primary node retract fell back to NodeByLabelScan: %s", planStr)
+	}
+
+	// Measure full 14-statement RetractScope on a second populated scope (40 nodes + 40 edges).
+	w := iam.NewSecretsIAMGraphWriter(exec, 0)
+	retractStart := time.Now()
+	if err := w.RetractScope(ctx, []string{fmt.Sprintf("k8s:scale:%s:01", runID)}, evidence); err != nil {
+		t.Fatalf("RetractScope(scope 01): %v", err)
+	}
+	retractDur := time.Since(retractStart)
+	remaining, err := exec.count(ctx, `MATCH (n:SecretsIAMServiceAccount) WHERE n.evidence_source = $ev RETURN count(n)`, map[string]any{"ev": evidence})
+	if err != nil || remaining != 1920 {
+		t.Fatalf("remaining nodes after retracting 2/50 scopes = %d (err=%v), want 1920", remaining, err)
+	}
+	t.Logf("full RetractScope(1/50 scope of 2000 nodes+edges): dur=%s remaining=%d", retractDur, remaining)
 }
