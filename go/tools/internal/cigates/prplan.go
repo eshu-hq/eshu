@@ -34,7 +34,7 @@ func PlanPRWorkflows(defs []manifest.PRWorkflowDefinition, paths []string, trunc
 		files = append(files, def.File)
 	}
 	if err := manifest.ValidatePRWorkflowCallerStems(files); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate PR workflow caller stems: %w", err)
 	}
 	planned := make(map[string][]string)
 	seen := make(map[string]bool)
