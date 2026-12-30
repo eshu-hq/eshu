@@ -68,9 +68,6 @@ type EnrichmentLatencyBucketVerdict = scwinners.EnrichmentLatencyBucketVerdict
 // EnrichmentLatencyBudget aliases the extracted winners.EnrichmentLatencyBudget type for compatibility.
 type EnrichmentLatencyBudget = scwinners.EnrichmentLatencyBudget
 
-// EnrichmentLatencyTier aliases the extracted winners.EnrichmentLatencyTier type for compatibility.
-type EnrichmentLatencyTier = scwinners.EnrichmentLatencyTier
-
 // FanOutOrigin aliases the extracted fanout.FanOutOrigin type for compatibility.
 type FanOutOrigin = scfanout.FanOutOrigin
 
@@ -104,9 +101,6 @@ type GoReachabilityEvidence = scevidence.GoReachabilityEvidence
 // GoReachabilityFactFilter aliases the extracted evidence.GoReachabilityFactFilter type for compatibility.
 type GoReachabilityFactFilter = scevidence.GoReachabilityFactFilter
 
-// GoVulnerabilityCallFrame aliases the extracted reach.GoVulnerabilityCallFrame type for compatibility.
-type GoVulnerabilityCallFrame = screach.GoVulnerabilityCallFrame
-
 // GoVulnerabilityFinding aliases the extracted reach.GoVulnerabilityFinding type for compatibility.
 type GoVulnerabilityFinding = screach.GoVulnerabilityFinding
 
@@ -127,9 +121,6 @@ type HolderMassEstimator = scfanout.HolderMassEstimator
 
 // HolderReadStatement aliases the extracted fanout.HolderReadStatement type for compatibility.
 type HolderReadStatement = scfanout.HolderReadStatement
-
-// HolderRoutingMassEstimator aliases the extracted fanout.HolderRoutingMassEstimator type for compatibility.
-type HolderRoutingMassEstimator = scfanout.HolderRoutingMassEstimator
 
 // InFlightClaim aliases the extracted fanout.InFlightClaim type for compatibility.
 type InFlightClaim = scfanout.InFlightClaim
@@ -161,29 +152,14 @@ type PackageHolderQuery = scfanout.PackageHolderQuery
 // PostgresSupplyChainImpactWriter aliases the extracted writer.PostgresSupplyChainImpactWriter type for compatibility.
 type PostgresSupplyChainImpactWriter = scwriter.PostgresSupplyChainImpactWriter
 
-// ProtectedScanImpactAdvisoryEvidence aliases the extracted writer.ProtectedScanImpactAdvisoryEvidence type for compatibility.
-type ProtectedScanImpactAdvisoryEvidence = scwriter.ProtectedScanImpactAdvisoryEvidence
-
 // ProtectedScanImpactAuthorizer aliases the extracted writer.ProtectedScanImpactAuthorizer type for compatibility.
 type ProtectedScanImpactAuthorizer = scwriter.ProtectedScanImpactAuthorizer
-
-// ProtectedScanImpactEvidenceAssociation aliases the extracted writer.ProtectedScanImpactEvidenceAssociation type for compatibility.
-type ProtectedScanImpactEvidenceAssociation = scwriter.ProtectedScanImpactEvidenceAssociation
-
-// ProtectedScanImpactFindingPayload aliases the extracted writer.ProtectedScanImpactFindingPayload type for compatibility.
-type ProtectedScanImpactFindingPayload = scwriter.ProtectedScanImpactFindingPayload
 
 // ProtectedScanImpactPublicationSet aliases the extracted writer.ProtectedScanImpactPublicationSet type for compatibility.
 type ProtectedScanImpactPublicationSet = scwriter.ProtectedScanImpactPublicationSet
 
 // ProtectedScanImpactPublisher aliases the extracted writer.ProtectedScanImpactPublisher type for compatibility.
 type ProtectedScanImpactPublisher = scwriter.ProtectedScanImpactPublisher
-
-// ProtectedScanImpactTargetPublication aliases the extracted writer.ProtectedScanImpactTargetPublication type for compatibility.
-type ProtectedScanImpactTargetPublication = scwriter.ProtectedScanImpactTargetPublication
-
-// ProtectedStaticImpactFinding aliases the extracted writer.ProtectedStaticImpactFinding type for compatibility.
-type ProtectedStaticImpactFinding = scwriter.ProtectedStaticImpactFinding
 
 // ProtectedStaticImpactPublicAdvisoryEvidence aliases the extracted writer.ProtectedStaticImpactPublicAdvisoryEvidence type for compatibility.
 type ProtectedStaticImpactPublicAdvisoryEvidence = scwriter.ProtectedStaticImpactPublicAdvisoryEvidence
@@ -197,9 +173,6 @@ type PublishLatencyBudget = scwriter.PublishLatencyBudget
 // PublishLatencyCohortVerdict aliases the extracted writer.PublishLatencyCohortVerdict type for compatibility.
 type PublishLatencyCohortVerdict = scwriter.PublishLatencyCohortVerdict
 
-// PublishLatencyTier aliases the extracted writer.PublishLatencyTier type for compatibility.
-type PublishLatencyTier = scwriter.PublishLatencyTier
-
 // RekeyOutcome aliases the extracted writer.RekeyOutcome type for compatibility.
 type RekeyOutcome = scwriter.RekeyOutcome
 
@@ -208,9 +181,6 @@ type RekeyReport = scwriter.RekeyReport
 
 // SBOMProductHolderCandidate aliases the extracted fanout.SBOMProductHolderCandidate type for compatibility.
 type SBOMProductHolderCandidate = scfanout.SBOMProductHolderCandidate
-
-// SBOMProductHolderReader aliases the extracted fanout.SBOMProductHolderReader type for compatibility.
-type SBOMProductHolderReader = scfanout.SBOMProductHolderReader
 
 // ScanImpactPublicationWitness aliases the extracted writer.ScanImpactPublicationWitness type for compatibility.
 type ScanImpactPublicationWitness = scwriter.ScanImpactPublicationWitness
@@ -305,20 +275,8 @@ type SupplyChainImpactWinnersCapturer = scwinners.SupplyChainImpactWinnersCaptur
 // SupplyChainImpactWinnersContract aliases the extracted winners.SupplyChainImpactWinnersContract type for compatibility.
 type SupplyChainImpactWinnersContract = scwinners.SupplyChainImpactWinnersContract
 
-// SupplyChainImpactWinnersContractStore aliases the extracted winners.SupplyChainImpactWinnersContractStore type for compatibility.
-type SupplyChainImpactWinnersContractStore = scwinners.SupplyChainImpactWinnersContractStore
-
-// SupplyChainImpactWinnersDirtyLogReader aliases the extracted winners.SupplyChainImpactWinnersDirtyLogReader type for compatibility.
-type SupplyChainImpactWinnersDirtyLogReader = scwinners.SupplyChainImpactWinnersDirtyLogReader
-
 // SupplyChainImpactWinnersDirtyStats aliases the extracted winners.SupplyChainImpactWinnersDirtyStats type for compatibility.
 type SupplyChainImpactWinnersDirtyStats = scwinners.SupplyChainImpactWinnersDirtyStats
-
-// SupplyChainImpactWinnersKeyedRebuilder aliases the extracted winners.SupplyChainImpactWinnersKeyedRebuilder type for compatibility.
-type SupplyChainImpactWinnersKeyedRebuilder = scwinners.SupplyChainImpactWinnersKeyedRebuilder
-
-// SupplyChainImpactWinnersLeaseManager aliases the extracted winners.SupplyChainImpactWinnersLeaseManager type for compatibility.
-type SupplyChainImpactWinnersLeaseManager = scwinners.SupplyChainImpactWinnersLeaseManager
 
 // SupplyChainImpactWinnersMaintainer aliases the extracted winners.SupplyChainImpactWinnersMaintainer type for compatibility.
 type SupplyChainImpactWinnersMaintainer = scwinners.SupplyChainImpactWinnersMaintainer
@@ -329,17 +287,38 @@ type SupplyChainImpactWinnersRebuilder = scwinners.SupplyChainImpactWinnersRebui
 // SupplyChainImpactWinnersResweep aliases the extracted winners.SupplyChainImpactWinnersResweep type for compatibility.
 type SupplyChainImpactWinnersResweep = scwinners.SupplyChainImpactWinnersResweep
 
-// SupplyChainImpactWinnersShardedKeyedRebuilder aliases the extracted winners.SupplyChainImpactWinnersShardedKeyedRebuilder type for compatibility.
-type SupplyChainImpactWinnersShardedKeyedRebuilder = scwinners.SupplyChainImpactWinnersShardedKeyedRebuilder
-
 // SupplyChainImpactWinnersSupportsGate aliases the extracted winners.SupplyChainImpactWinnersSupportsGate type for compatibility.
 type SupplyChainImpactWinnersSupportsGate = scwinners.SupplyChainImpactWinnersSupportsGate
 
-// SupplyChainImpactWinnersSupportsGateReader aliases the extracted winners.SupplyChainImpactWinnersSupportsGateReader type for compatibility.
-type SupplyChainImpactWinnersSupportsGateReader = scwinners.SupplyChainImpactWinnersSupportsGateReader
-
-// SupplyChainImpactWinnersWatermarkReader aliases the extracted winners.SupplyChainImpactWinnersWatermarkReader type for compatibility.
-type SupplyChainImpactWinnersWatermarkReader = scwinners.SupplyChainImpactWinnersWatermarkReader
-
 // SupplyChainImpactWrite aliases the extracted writer.SupplyChainImpactWrite type for compatibility.
 type SupplyChainImpactWrite = scwriter.SupplyChainImpactWrite
+
+// SupplyChainImpactWriteResult aliases the extracted writer.SupplyChainImpactWriteResult type for compatibility.
+type SupplyChainImpactWriteResult = scwriter.SupplyChainImpactWriteResult
+
+// SupplyChainImpactWriter aliases the extracted writer.SupplyChainImpactWriter type for compatibility.
+type SupplyChainImpactWriter = scwriter.SupplyChainImpactWriter
+
+// SupplyChainReachabilityState aliases the extracted finding.SupplyChainReachabilityState type for compatibility.
+type SupplyChainReachabilityState = scfinding.SupplyChainReachabilityState
+
+// SupplyChainServiceWorkloadPair aliases the extracted finding.SupplyChainServiceWorkloadPair type for compatibility.
+type SupplyChainServiceWorkloadPair = scfinding.SupplyChainServiceWorkloadPair
+
+// SupplyChainSuppressionDecision aliases the extracted finding.SupplyChainSuppressionDecision type for compatibility.
+type SupplyChainSuppressionDecision = scfinding.SupplyChainSuppressionDecision
+
+// SupplyChainSuppressionState aliases the extracted finding.SupplyChainSuppressionState type for compatibility.
+type SupplyChainSuppressionState = scfinding.SupplyChainSuppressionState
+
+// VulnCatalogCPEKey aliases the extracted evidence.VulnCatalogCPEKey type for compatibility.
+type VulnCatalogCPEKey = scevidence.VulnCatalogCPEKey
+
+// VulnCatalogPackageKey aliases the extracted evidence.VulnCatalogPackageKey type for compatibility.
+type VulnCatalogPackageKey = scevidence.VulnCatalogPackageKey
+
+// WinnersDirtyIdentifier aliases the extracted winners.WinnersDirtyIdentifier type for compatibility.
+type WinnersDirtyIdentifier = scwinners.WinnersDirtyIdentifier
+
+// WinnersTriggerCaptured aliases the extracted winners.WinnersTriggerCaptured type for compatibility.
+type WinnersTriggerCaptured = scwinners.WinnersTriggerCaptured

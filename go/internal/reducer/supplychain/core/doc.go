@@ -6,7 +6,17 @@
 // attachment readiness waits, fact-kind registry bindings, SQL proof seams,
 // and the compatibility facade over the acyclic supplychain sibling
 // subpackages (winners, finding, suppress, version, advisory, reach, evaluate,
-// writer, evidence, and fanout).
+// writer, evidence, and fanout). The facade lives in facade_consts.go,
+// facade_types.go, and facade_funcs.go; forwards with no caller anywhere in
+// the tree are deleted rather than kept as dead shims (#13610).
+//
+// Most of this package's test files exercise sibling behavior through the
+// facade, but they share one helper graph rooted in impact_test.go and the
+// other fixture files, and _test.go helpers are not importable across
+// packages, so the suite stays here until the sanctioned follow-up lane
+// extracts shared helpers into a supplychain/testutil package in
+// per-sibling slices (#13610). Tests of this package's own handler and
+// evidence loading belong here permanently.
 //
 // The family reads vulnerability-intelligence facts (CVE, affected package /
 // product, OS package, EPSS, KEV, suppression), package-registry and

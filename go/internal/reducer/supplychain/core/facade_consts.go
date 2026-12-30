@@ -10,6 +10,8 @@ import (
 	scfanout "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	screach "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	scsuppress "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	scwinners "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
@@ -46,54 +48,6 @@ const EnrichmentCohortExclusionBackfill = scwinners.EnrichmentCohortExclusionBac
 
 // EnrichmentCohortExclusionCarriedBeforeIngest forwards the extracted winners.EnrichmentCohortExclusionCarriedBeforeIngest constant.
 const EnrichmentCohortExclusionCarriedBeforeIngest = scwinners.EnrichmentCohortExclusionCarriedBeforeIngest
-
-// EnrichmentCohortExclusionNoIngestAnchor forwards the extracted winners.EnrichmentCohortExclusionNoIngestAnchor constant.
-const EnrichmentCohortExclusionNoIngestAnchor = scwinners.EnrichmentCohortExclusionNoIngestAnchor
-
-// EnrichmentCohortExclusionNoStamp forwards the extracted winners.EnrichmentCohortExclusionNoStamp constant.
-const EnrichmentCohortExclusionNoStamp = scwinners.EnrichmentCohortExclusionNoStamp
-
-// EnrichmentCohortExclusionUnknownSource forwards the extracted winners.EnrichmentCohortExclusionUnknownSource constant.
-const EnrichmentCohortExclusionUnknownSource = scwinners.EnrichmentCohortExclusionUnknownSource
-
-// EnrichmentCohortExclusionUnknownValue forwards the extracted winners.EnrichmentCohortExclusionUnknownValue constant.
-const EnrichmentCohortExclusionUnknownValue = scwinners.EnrichmentCohortExclusionUnknownValue
-
-// EnrichmentLatencyFirstEPSSP50Max forwards the extracted winners.EnrichmentLatencyFirstEPSSP50Max constant.
-const EnrichmentLatencyFirstEPSSP50Max = scwinners.EnrichmentLatencyFirstEPSSP50Max
-
-// EnrichmentLatencyFirstEPSSP95Max forwards the extracted winners.EnrichmentLatencyFirstEPSSP95Max constant.
-const EnrichmentLatencyFirstEPSSP95Max = scwinners.EnrichmentLatencyFirstEPSSP95Max
-
-// EnrichmentLatencyFirstEPSSReRatificationCycles forwards the extracted winners.EnrichmentLatencyFirstEPSSReRatificationCycles constant.
-const EnrichmentLatencyFirstEPSSReRatificationCycles = scwinners.EnrichmentLatencyFirstEPSSReRatificationCycles
-
-// EnrichmentLatencyMinGenerations forwards the extracted winners.EnrichmentLatencyMinGenerations constant.
-const EnrichmentLatencyMinGenerations = scwinners.EnrichmentLatencyMinGenerations
-
-// EnrichmentLatencyMinSamples forwards the extracted winners.EnrichmentLatencyMinSamples constant.
-const EnrichmentLatencyMinSamples = scwinners.EnrichmentLatencyMinSamples
-
-// EnrichmentLatencySteadyStateT0 references the extracted winners.EnrichmentLatencySteadyStateT0 variable.
-var EnrichmentLatencySteadyStateT0 = scwinners.EnrichmentLatencySteadyStateT0
-
-// EnrichmentLatencyTierObserveOnly forwards the extracted winners.EnrichmentLatencyTierObserveOnly constant.
-const EnrichmentLatencyTierObserveOnly = scwinners.EnrichmentLatencyTierObserveOnly
-
-// EnrichmentLatencyTierProvisional forwards the extracted winners.EnrichmentLatencyTierProvisional constant.
-const EnrichmentLatencyTierProvisional = scwinners.EnrichmentLatencyTierProvisional
-
-// EnrichmentLatencyVerdictBreach forwards the extracted winners.EnrichmentLatencyVerdictBreach constant.
-const EnrichmentLatencyVerdictBreach = scwinners.EnrichmentLatencyVerdictBreach
-
-// EnrichmentLatencyVerdictInsufficientCohort forwards the extracted winners.EnrichmentLatencyVerdictInsufficientCohort constant.
-const EnrichmentLatencyVerdictInsufficientCohort = scwinners.EnrichmentLatencyVerdictInsufficientCohort
-
-// EnrichmentLatencyVerdictObserveOnly forwards the extracted winners.EnrichmentLatencyVerdictObserveOnly constant.
-const EnrichmentLatencyVerdictObserveOnly = scwinners.EnrichmentLatencyVerdictObserveOnly
-
-// EnrichmentLatencyVerdictPass forwards the extracted winners.EnrichmentLatencyVerdictPass constant.
-const EnrichmentLatencyVerdictPass = scwinners.EnrichmentLatencyVerdictPass
 
 // EnrichmentSourceCISAKEV forwards the extracted winners.EnrichmentSourceCISAKEV constant.
 const EnrichmentSourceCISAKEV = scwinners.EnrichmentSourceCISAKEV
@@ -206,9 +160,6 @@ const PayloadKeyFanOutSBOMRemaining = scfinding.PayloadKeyFanOutSBOMRemaining
 // PayloadKeyManifestTriggerCompleted forwards the extracted fanout.PayloadKeyManifestTriggerCompleted constant.
 const PayloadKeyManifestTriggerCompleted = scfanout.PayloadKeyManifestTriggerCompleted
 
-// PayloadKeyStage2B1Backfill forwards the extracted fanout.PayloadKeyStage2B1Backfill constant.
-const PayloadKeyStage2B1Backfill = scfanout.PayloadKeyStage2B1Backfill
-
 // PayloadKeyTrigger forwards the extracted fanout.PayloadKeyTrigger constant.
 const PayloadKeyTrigger = scfanout.PayloadKeyTrigger
 
@@ -233,65 +184,11 @@ const PublishCohortExclusionUnparseablePublish = scwriter.PublishCohortExclusion
 // PublishCohortRetroactiveEditWindow forwards the extracted writer.PublishCohortRetroactiveEditWindow constant.
 const PublishCohortRetroactiveEditWindow = scwriter.PublishCohortRetroactiveEditWindow
 
-// PublishLatencyGHSAP50Ceiling forwards the extracted writer.PublishLatencyGHSAP50Ceiling constant.
-const PublishLatencyGHSAP50Ceiling = scwriter.PublishLatencyGHSAP50Ceiling
-
-// PublishLatencyGHSAP95Ceiling forwards the extracted writer.PublishLatencyGHSAP95Ceiling constant.
-const PublishLatencyGHSAP95Ceiling = scwriter.PublishLatencyGHSAP95Ceiling
-
 // PublishLatencyGHSAProvisionalNote forwards the extracted writer.PublishLatencyGHSAProvisionalNote constant.
 const PublishLatencyGHSAProvisionalNote = scwriter.PublishLatencyGHSAProvisionalNote
 
-// PublishLatencyMinDistinctCVEs forwards the extracted writer.PublishLatencyMinDistinctCVEs constant.
-const PublishLatencyMinDistinctCVEs = scwriter.PublishLatencyMinDistinctCVEs
-
-// PublishLatencyMinPublishDays forwards the extracted writer.PublishLatencyMinPublishDays constant.
-const PublishLatencyMinPublishDays = scwriter.PublishLatencyMinPublishDays
-
-// PublishLatencyMinSamples forwards the extracted writer.PublishLatencyMinSamples constant.
-const PublishLatencyMinSamples = scwriter.PublishLatencyMinSamples
-
-// PublishLatencyOSVP50Ceiling forwards the extracted writer.PublishLatencyOSVP50Ceiling constant.
-const PublishLatencyOSVP50Ceiling = scwriter.PublishLatencyOSVP50Ceiling
-
-// PublishLatencyOSVP95Ceiling forwards the extracted writer.PublishLatencyOSVP95Ceiling constant.
-const PublishLatencyOSVP95Ceiling = scwriter.PublishLatencyOSVP95Ceiling
-
-// PublishLatencySourceCVEList forwards the extracted writer.PublishLatencySourceCVEList constant.
-const PublishLatencySourceCVEList = scwriter.PublishLatencySourceCVEList
-
-// PublishLatencySourceGHSA forwards the extracted writer.PublishLatencySourceGHSA constant.
-const PublishLatencySourceGHSA = scwriter.PublishLatencySourceGHSA
-
-// PublishLatencySourceNVD forwards the extracted writer.PublishLatencySourceNVD constant.
-const PublishLatencySourceNVD = scwriter.PublishLatencySourceNVD
-
-// PublishLatencySourceOSV forwards the extracted writer.PublishLatencySourceOSV constant.
-const PublishLatencySourceOSV = scwriter.PublishLatencySourceOSV
-
-// PublishLatencySteadyStateT0 references the extracted writer.PublishLatencySteadyStateT0 variable.
-var PublishLatencySteadyStateT0 = scwriter.PublishLatencySteadyStateT0
-
-// PublishLatencyTierApproved forwards the extracted writer.PublishLatencyTierApproved constant.
-const PublishLatencyTierApproved = scwriter.PublishLatencyTierApproved
-
-// PublishLatencyTierObserveOnly forwards the extracted writer.PublishLatencyTierObserveOnly constant.
-const PublishLatencyTierObserveOnly = scwriter.PublishLatencyTierObserveOnly
-
 // PublishLatencyTierProvisional forwards the extracted writer.PublishLatencyTierProvisional constant.
 const PublishLatencyTierProvisional = scwriter.PublishLatencyTierProvisional
-
-// PublishLatencyVerdictBreach forwards the extracted writer.PublishLatencyVerdictBreach constant.
-const PublishLatencyVerdictBreach = scwriter.PublishLatencyVerdictBreach
-
-// PublishLatencyVerdictInsufficientCohort forwards the extracted writer.PublishLatencyVerdictInsufficientCohort constant.
-const PublishLatencyVerdictInsufficientCohort = scwriter.PublishLatencyVerdictInsufficientCohort
-
-// PublishLatencyVerdictObserveOnly forwards the extracted writer.PublishLatencyVerdictObserveOnly constant.
-const PublishLatencyVerdictObserveOnly = scwriter.PublishLatencyVerdictObserveOnly
-
-// PublishLatencyVerdictPass forwards the extracted writer.PublishLatencyVerdictPass constant.
-const PublishLatencyVerdictPass = scwriter.PublishLatencyVerdictPass
 
 // RekeyOutcomeMemberOnly forwards the extracted writer.RekeyOutcomeMemberOnly constant.
 const RekeyOutcomeMemberOnly = scwriter.RekeyOutcomeMemberOnly
@@ -305,29 +202,14 @@ const RekeyOutcomeRetireOnly = scwriter.RekeyOutcomeRetireOnly
 // RekeyOutcomeSplit forwards the extracted writer.RekeyOutcomeSplit constant.
 const RekeyOutcomeSplit = scwriter.RekeyOutcomeSplit
 
-// SupplyChainExploitedTierEPSS forwards the extracted finding.SupplyChainExploitedTierEPSS constant.
-const SupplyChainExploitedTierEPSS = scfinding.SupplyChainExploitedTierEPSS
-
 // SupplyChainExploitedTierKEV forwards the extracted finding.SupplyChainExploitedTierKEV constant.
 const SupplyChainExploitedTierKEV = scfinding.SupplyChainExploitedTierKEV
-
-// SupplyChainExploitedTierNone forwards the extracted finding.SupplyChainExploitedTierNone constant.
-const SupplyChainExploitedTierNone = scfinding.SupplyChainExploitedTierNone
-
-// SupplyChainExploitedTierSSVCActive forwards the extracted finding.SupplyChainExploitedTierSSVCActive constant.
-const SupplyChainExploitedTierSSVCActive = scfinding.SupplyChainExploitedTierSSVCActive
 
 // SupplyChainImpactActiveEvidenceFileFold forwards the extracted evidence.SupplyChainImpactActiveEvidenceFileFold constant.
 const SupplyChainImpactActiveEvidenceFileFold = scevidence.SupplyChainImpactActiveEvidenceFileFold
 
-// SupplyChainImpactActiveEvidenceIdentity forwards the extracted evidence.SupplyChainImpactActiveEvidenceIdentity constant.
-const SupplyChainImpactActiveEvidenceIdentity = scevidence.SupplyChainImpactActiveEvidenceIdentity
-
 // SupplyChainImpactActiveEvidencePayloadPage forwards the extracted evidence.SupplyChainImpactActiveEvidencePayloadPage constant.
 const SupplyChainImpactActiveEvidencePayloadPage = scevidence.SupplyChainImpactActiveEvidencePayloadPage
-
-// SupplyChainImpactActiveEvidenceScopeResolution forwards the extracted evidence.SupplyChainImpactActiveEvidenceScopeResolution constant.
-const SupplyChainImpactActiveEvidenceScopeResolution = scevidence.SupplyChainImpactActiveEvidenceScopeResolution
 
 // SupplyChainImpactAffectedDerived forwards the extracted finding.SupplyChainImpactAffectedDerived constant.
 const SupplyChainImpactAffectedDerived = scfinding.SupplyChainImpactAffectedDerived
@@ -343,3 +225,150 @@ const SupplyChainImpactConflictDomainLockQuery = scwriter.SupplyChainImpactConfl
 
 // SupplyChainImpactFanOutFailureClass forwards the extracted finding.SupplyChainImpactFanOutFailureClass constant.
 const SupplyChainImpactFanOutFailureClass = scfinding.SupplyChainImpactFanOutFailureClass
+
+// SupplyChainImpactGoEvidenceChangedFailureClass forwards the extracted writer.SupplyChainImpactGoEvidenceChangedFailureClass constant.
+const SupplyChainImpactGoEvidenceChangedFailureClass = scwriter.SupplyChainImpactGoEvidenceChangedFailureClass
+
+// SupplyChainImpactGoEvidenceSharedLockQuery forwards the extracted writer.SupplyChainImpactGoEvidenceSharedLockQuery constant.
+const SupplyChainImpactGoEvidenceSharedLockQuery = scwriter.SupplyChainImpactGoEvidenceSharedLockQuery
+
+// SupplyChainImpactNotAffectedKnownFixed forwards the extracted finding.SupplyChainImpactNotAffectedKnownFixed constant.
+const SupplyChainImpactNotAffectedKnownFixed = scfinding.SupplyChainImpactNotAffectedKnownFixed
+
+// SupplyChainImpactPossiblyAffected forwards the extracted finding.SupplyChainImpactPossiblyAffected constant.
+const SupplyChainImpactPossiblyAffected = scfinding.SupplyChainImpactPossiblyAffected
+
+// SupplyChainImpactSupportsNotReadyFailureClass forwards the extracted finding.SupplyChainImpactSupportsNotReadyFailureClass constant.
+const SupplyChainImpactSupportsNotReadyFailureClass = scfinding.SupplyChainImpactSupportsNotReadyFailureClass
+
+// SupplyChainImpactUnknown forwards the extracted finding.SupplyChainImpactUnknown constant.
+const SupplyChainImpactUnknown = scfinding.SupplyChainImpactUnknown
+
+// SupplyChainImpactWinnersDomain forwards the extracted winners.SupplyChainImpactWinnersDomain constant.
+const SupplyChainImpactWinnersDomain = scwinners.SupplyChainImpactWinnersDomain
+
+// SupplyChainImpactWriteSupersededFailureClass forwards the extracted writer.SupplyChainImpactWriteSupersededFailureClass constant.
+const SupplyChainImpactWriteSupersededFailureClass = scwriter.SupplyChainImpactWriteSupersededFailureClass
+
+// SupplyChainReachabilityMissingEvidence forwards the extracted finding.SupplyChainReachabilityMissingEvidence constant.
+const SupplyChainReachabilityMissingEvidence = scfinding.SupplyChainReachabilityMissingEvidence
+
+// SupplyChainReachabilityNotCalled forwards the extracted finding.SupplyChainReachabilityNotCalled constant.
+const SupplyChainReachabilityNotCalled = scfinding.SupplyChainReachabilityNotCalled
+
+// SupplyChainReachabilityReachable forwards the extracted finding.SupplyChainReachabilityReachable constant.
+const SupplyChainReachabilityReachable = scfinding.SupplyChainReachabilityReachable
+
+// SupplyChainReachabilityUnavailable forwards the extracted finding.SupplyChainReachabilityUnavailable constant.
+const SupplyChainReachabilityUnavailable = scfinding.SupplyChainReachabilityUnavailable
+
+// SupplyChainReachabilityUnknown forwards the extracted finding.SupplyChainReachabilityUnknown constant.
+const SupplyChainReachabilityUnknown = scfinding.SupplyChainReachabilityUnknown
+
+// SupplyChainRemediationConfidenceExact forwards the extracted version.SupplyChainRemediationConfidenceExact constant.
+const SupplyChainRemediationConfidenceExact = scversion.SupplyChainRemediationConfidenceExact
+
+// SupplyChainRemediationConfidencePartial forwards the extracted version.SupplyChainRemediationConfidencePartial constant.
+const SupplyChainRemediationConfidencePartial = scversion.SupplyChainRemediationConfidencePartial
+
+// SupplyChainRemediationConfidenceUnknown forwards the extracted version.SupplyChainRemediationConfidenceUnknown constant.
+const SupplyChainRemediationConfidenceUnknown = scversion.SupplyChainRemediationConfidenceUnknown
+
+// SupplyChainRemediationManifestAllowed forwards the extracted version.SupplyChainRemediationManifestAllowed constant.
+const SupplyChainRemediationManifestAllowed = scversion.SupplyChainRemediationManifestAllowed
+
+// SupplyChainRemediationManifestBlocked forwards the extracted version.SupplyChainRemediationManifestBlocked constant.
+const SupplyChainRemediationManifestBlocked = scversion.SupplyChainRemediationManifestBlocked
+
+// SupplyChainRemediationManifestUnknown forwards the extracted version.SupplyChainRemediationManifestUnknown constant.
+const SupplyChainRemediationManifestUnknown = scversion.SupplyChainRemediationManifestUnknown
+
+// SupplyChainRemediationMissingAdvisoryProvenance forwards the extracted version.SupplyChainRemediationMissingAdvisoryProvenance constant.
+const SupplyChainRemediationMissingAdvisoryProvenance = scversion.SupplyChainRemediationMissingAdvisoryProvenance
+
+// SupplyChainRemediationMissingEcosystemUnsupported forwards the extracted version.SupplyChainRemediationMissingEcosystemUnsupported constant.
+const SupplyChainRemediationMissingEcosystemUnsupported = scversion.SupplyChainRemediationMissingEcosystemUnsupported
+
+// SupplyChainRemediationMissingFixedBranchAmbiguous forwards the extracted version.SupplyChainRemediationMissingFixedBranchAmbiguous constant.
+const SupplyChainRemediationMissingFixedBranchAmbiguous = scversion.SupplyChainRemediationMissingFixedBranchAmbiguous
+
+// SupplyChainRemediationMissingObservedVersion forwards the extracted version.SupplyChainRemediationMissingObservedVersion constant.
+const SupplyChainRemediationMissingObservedVersion = scversion.SupplyChainRemediationMissingObservedVersion
+
+// SupplyChainRemediationReasonAlreadyFixed forwards the extracted version.SupplyChainRemediationReasonAlreadyFixed constant.
+const SupplyChainRemediationReasonAlreadyFixed = scversion.SupplyChainRemediationReasonAlreadyFixed
+
+// SupplyChainRemediationReasonDirectRangeBlocked forwards the extracted version.SupplyChainRemediationReasonDirectRangeBlocked constant.
+const SupplyChainRemediationReasonDirectRangeBlocked = scversion.SupplyChainRemediationReasonDirectRangeBlocked
+
+// SupplyChainRemediationReasonDirectUpgradeAllowed forwards the extracted version.SupplyChainRemediationReasonDirectUpgradeAllowed constant.
+const SupplyChainRemediationReasonDirectUpgradeAllowed = scversion.SupplyChainRemediationReasonDirectUpgradeAllowed
+
+// SupplyChainRemediationReasonMultiplePatchedBranches forwards the extracted version.SupplyChainRemediationReasonMultiplePatchedBranches constant.
+const SupplyChainRemediationReasonMultiplePatchedBranches = scversion.SupplyChainRemediationReasonMultiplePatchedBranches
+
+// SupplyChainRemediationReasonPackageManagerUnsupported forwards the extracted version.SupplyChainRemediationReasonPackageManagerUnsupported constant.
+const SupplyChainRemediationReasonPackageManagerUnsupported = scversion.SupplyChainRemediationReasonPackageManagerUnsupported
+
+// SupplyChainRemediationReasonTransitiveParentUpgrade forwards the extracted version.SupplyChainRemediationReasonTransitiveParentUpgrade constant.
+const SupplyChainRemediationReasonTransitiveParentUpgrade = scversion.SupplyChainRemediationReasonTransitiveParentUpgrade
+
+// SupplyChainSuppressionStateAcceptedRisk forwards the extracted suppress.SupplyChainSuppressionStateAcceptedRisk constant.
+const SupplyChainSuppressionStateAcceptedRisk = scsuppress.SupplyChainSuppressionStateAcceptedRisk
+
+// SupplyChainSuppressionStateActive forwards the extracted suppress.SupplyChainSuppressionStateActive constant.
+const SupplyChainSuppressionStateActive = scsuppress.SupplyChainSuppressionStateActive
+
+// SupplyChainSuppressionStateAdvisoryRetracted forwards the extracted suppress.SupplyChainSuppressionStateAdvisoryRetracted constant.
+const SupplyChainSuppressionStateAdvisoryRetracted = scsuppress.SupplyChainSuppressionStateAdvisoryRetracted
+
+// SupplyChainSuppressionStateExpired forwards the extracted suppress.SupplyChainSuppressionStateExpired constant.
+const SupplyChainSuppressionStateExpired = scsuppress.SupplyChainSuppressionStateExpired
+
+// SupplyChainSuppressionStateFalsePositive forwards the extracted suppress.SupplyChainSuppressionStateFalsePositive constant.
+const SupplyChainSuppressionStateFalsePositive = scsuppress.SupplyChainSuppressionStateFalsePositive
+
+// SupplyChainSuppressionStateIgnored forwards the extracted suppress.SupplyChainSuppressionStateIgnored constant.
+const SupplyChainSuppressionStateIgnored = scsuppress.SupplyChainSuppressionStateIgnored
+
+// SupplyChainSuppressionStateNotAffected forwards the extracted suppress.SupplyChainSuppressionStateNotAffected constant.
+const SupplyChainSuppressionStateNotAffected = scsuppress.SupplyChainSuppressionStateNotAffected
+
+// SupplyChainSuppressionStateProviderDismissed forwards the extracted suppress.SupplyChainSuppressionStateProviderDismissed constant.
+const SupplyChainSuppressionStateProviderDismissed = scsuppress.SupplyChainSuppressionStateProviderDismissed
+
+// SupplyChainSuppressionStateScopeMismatch forwards the extracted suppress.SupplyChainSuppressionStateScopeMismatch constant.
+const SupplyChainSuppressionStateScopeMismatch = scsuppress.SupplyChainSuppressionStateScopeMismatch
+
+// SuppressionMatchedViaDirect forwards the extracted suppress.SuppressionMatchedViaDirect constant.
+const SuppressionMatchedViaDirect = scsuppress.SuppressionMatchedViaDirect
+
+// SuppressionMatchedViaGroupMember forwards the extracted suppress.SuppressionMatchedViaGroupMember constant.
+const SuppressionMatchedViaGroupMember = scsuppress.SuppressionMatchedViaGroupMember
+
+// TriggerManifestDependency forwards the extracted fanout.TriggerManifestDependency constant.
+const TriggerManifestDependency = scfanout.TriggerManifestDependency
+
+// TriggerReasonStage2B1Backfill forwards the extracted fanout.TriggerReasonStage2B1Backfill constant.
+const TriggerReasonStage2B1Backfill = scfanout.TriggerReasonStage2B1Backfill
+
+// TriggerReasonSuppression forwards the extracted fanout.TriggerReasonSuppression constant.
+const TriggerReasonSuppression = scfanout.TriggerReasonSuppression
+
+// WinnersChunkTruncatedByBoth forwards the extracted winners.WinnersChunkTruncatedByBoth constant.
+const WinnersChunkTruncatedByBoth = scwinners.WinnersChunkTruncatedByBoth
+
+// WinnersChunkTruncatedByIdentifiers forwards the extracted winners.WinnersChunkTruncatedByIdentifiers constant.
+const WinnersChunkTruncatedByIdentifiers = scwinners.WinnersChunkTruncatedByIdentifiers
+
+// WinnersChunkTruncatedByScannedCopies forwards the extracted winners.WinnersChunkTruncatedByScannedCopies constant.
+const WinnersChunkTruncatedByScannedCopies = scwinners.WinnersChunkTruncatedByScannedCopies
+
+// WinnersChunkTruncatedByScannedVolume forwards the extracted winners.WinnersChunkTruncatedByScannedVolume constant.
+const WinnersChunkTruncatedByScannedVolume = scwinners.WinnersChunkTruncatedByScannedVolume
+
+// WinnersProbeVariantFallback forwards the extracted winners.WinnersProbeVariantFallback constant.
+const WinnersProbeVariantFallback = scwinners.WinnersProbeVariantFallback
+
+// WinnersProbeVariantTop1 forwards the extracted winners.WinnersProbeVariantTop1 constant.
+const WinnersProbeVariantTop1 = scwinners.WinnersProbeVariantTop1
