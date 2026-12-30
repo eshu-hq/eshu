@@ -111,9 +111,10 @@ disappears retires its document on the next projection.
 Search documents are derived retrieval evidence only. The write path performs no
 graph write, and retrieval score never becomes canonical graph truth.
 
-Runtime wiring for this domain — domain handler registration and
-`projector.SearchDocumentProjectionSweeper` — lives in
-`go/internal/app/reducer/handlers/wiring.go` and
+Runtime wiring for this domain spans adapter assembly in
+`go/internal/app/reducer/handlers/wiring.go`, domain handler registration in
+`go/internal/reducer/registry/defaults_additive_domains_correlation.go`, and the
+`projector.SearchDocumentProjectionSweeper` launcher in
 `go/internal/app/reducer/maintenance/search_document_sweeper.go`.
 
 ## Fixture Gate

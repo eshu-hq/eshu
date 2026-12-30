@@ -335,13 +335,13 @@ directory. A same-basename link from another directory resolves to its own
 sibling and is not reported, and cross-directory relative links
 (such as "../dir/file.md") are out of scope.
 
-The path form is load-bearing and is the gate's main blind spot: it searches for
-the vacated Go path as a fixed string, and every vacated Go path is
-`go/`-prefixed, so a reference written module-root-relative
-(such as "internal/reducer/widget.go") or as a package-relative shorthand
-(such as "reducer/widget.go") is invisible to it. Both forms occur in the tree today.
-Widening the match is tracked separately, because it widens a blocking gate
-and needs a repo-scale false-positive measurement first.
+The path form is load-bearing and is the gate's main blind spot: it strips a
+leading `go/` prefix from each vacated Go path before searching, so it catches
+both the full `go/...` path and the module-root-relative form (such as
+"internal/reducer/widget.go"), while package-relative shorthand (such as
+"reducer/widget.go") remains invisible to it. Widening the match further is
+tracked separately, because it widens a blocking gate and needs a repo-scale
+false-positive measurement first.
 
 The check is scoped to the branch, not the tree: a path is reported only when
 it existed at the diff base and does not exist at HEAD. That is what keeps it
@@ -363,8 +363,10 @@ would falsify the record rather than refresh it — goes in
 line with a comment saying why, and is pruned once the vacating change merges.
 An entry exempts one referencing file naming one vacated path; it does not
 exempt that path everywhere. `CHANGELOG.md` files, top-level `testdata/`,
-`fixtures/` trees, `specs/agents-invariant-audit/`, applied migrations under
-`go/internal/storage/postgres/migrations/`, and
+data-only fixture trees (`tests/fixtures/`, `examples/**/fixtures/`, and
+`go/tools/internal/replay/parserfixture/testdata/fixtures/`),
+`specs/agents-invariant-audit/`, applied SQL migrations
+(`go/internal/storage/postgres/migrations/*.sql`), and
 `docs/internal/gates/proofofvalue-evidence/` are excluded by default and need
 no entry.
 
