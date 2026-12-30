@@ -34,7 +34,7 @@ import (
 //     candidate through the SAME correlation/admission engine
 //     deployable_unit_edges uses
 //     (CorrelatedWorkloadProjectionInputLoader.LoadWorkloadProjectionInputs,
-//     go/internal/reducer/correlation/correlated_workload_projection_input_loader.go,
+//     go/internal/reducer/workload/correlation/correlated_workload_projection_input_loader.go,
 //     -> admittedCorrelatedWorkloadCandidates ->
 //     deployableUnitRulePack), which the pure offline guards never run at
 //     all. A Dockerfile-only candidate selects DockerfileRulePack

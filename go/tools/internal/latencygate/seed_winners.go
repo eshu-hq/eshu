@@ -13,7 +13,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	pgstore "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -130,14 +130,14 @@ func winnersFindingPayload(group, source int) map[string]any {
 // writer hands its supports step (supplychaincore.WriteSupplyChainImpactFindingRows):
 // the same VersionedRow the production writer builds, carrying the finding payload
 // verbatim. Split from the write so it stays unit-testable without a live Postgres.
-func winnersFindingVersionedRows(facts []WinnersFindingFact, now time.Time) ([]factwrite.VersionedRow, error) {
-	rows := make([]factwrite.VersionedRow, 0, len(facts))
+func winnersFindingVersionedRows(facts []WinnersFindingFact, now time.Time) ([]write.VersionedRow, error) {
+	rows := make([]write.VersionedRow, 0, len(facts))
 	for _, f := range facts {
 		payload, err := json.Marshal(f.Payload)
 		if err != nil {
 			return nil, fmt.Errorf("marshal winners payload for fact %s: %w", f.FactID, err)
 		}
-		rows = append(rows, factwrite.VersionedRow{
+		rows = append(rows, write.VersionedRow{
 			FactID:           f.FactID,
 			ScopeID:          f.ScopeID,
 			GenerationID:     f.GenerationID,

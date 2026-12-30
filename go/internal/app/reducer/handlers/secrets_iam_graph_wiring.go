@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/iam"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -48,8 +48,8 @@ func secretsIAMGraphProjectionEnabled(getenv func(string) string) (bool, error) 
 // claim, which would sit pending and hold the drain open forever.
 func secretsIAMGraphProjectionFollowUpWriter(
 	database db.ExecQueryer,
-	secretsIAMGraphWriter secretsiam.SecretsIAMGraphWriter,
-) secretsiam.GraphProjectionFollowUpWriter {
+	secretsIAMGraphWriter access.SecretsIAMGraphWriter,
+) access.GraphProjectionFollowUpWriter {
 	if secretsIAMGraphWriter == nil {
 		return nil
 	}
@@ -66,7 +66,7 @@ func SecretsIAMGraphProjectionWriter(
 	executor sourcecypher.Executor,
 	batchSize int,
 	logger *slog.Logger,
-) (secretsiam.SecretsIAMGraphWriter, error) {
+) (access.SecretsIAMGraphWriter, error) {
 	enabled, err := secretsIAMGraphProjectionEnabled(getenv)
 	if err != nil {
 		return nil, err

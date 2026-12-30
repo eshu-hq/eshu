@@ -221,7 +221,7 @@ count as passed until then.
 
 `advisory_group_winners_watermark_stale` is not eligible for exclusion. The
 code defines it as the signal that the winners maintainer is down
-(`go/internal/reducer/advisory/group/handler.go`, the doc comment on
+(`go/internal/reducer/supplychain/advisory/group/handler.go`, the doc comment on
 `WinnersWatermarkStaleFailureClass`). It must show zero arrivals for the 24
 hours before booking, and any arrival during the run is an abort. On
 2026-11-22 the `advisory_group_projection` / `advisory_group_winners_watermark_stale`

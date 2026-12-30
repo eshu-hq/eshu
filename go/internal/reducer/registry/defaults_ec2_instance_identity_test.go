@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
 )
 
 // stubEC2InstanceIdentityNodeWriter is a minimal root-side fake satisfying
@@ -64,7 +64,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesEC2InstanceIdentityWhenWired
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(ec2instance.EC2InstanceIdentityMaterializationHandler)
+		handler, ok := def.Handler.(instance.EC2InstanceIdentityMaterializationHandler)
 		if !ok {
 			t.Fatalf("ec2_instance_identity_materialization handler type = %T, want ec2instance.EC2InstanceIdentityMaterializationHandler", def.Handler)
 		}

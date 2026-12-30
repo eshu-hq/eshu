@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // CpeMatchOutcome defines a supply-chain domain type in the version package.
@@ -27,7 +27,7 @@ const (
 
 // ComponentMatchesAffectedPackage reports whether an SBOM component and a
 // vulnerability affected_package describe the same package.
-func ComponentMatchesAffectedPackage(component supplychainmodel.SBOMComponent, pkg supplychainmodel.AffectedPackage) bool {
+func ComponentMatchesAffectedPackage(component model.SBOMComponent, pkg model.AffectedPackage) bool {
 	if pkg.PURL != "" && component.PURL == pkg.PURL {
 		return true
 	}
@@ -42,7 +42,7 @@ func ComponentMatchesAffectedPackage(component supplychainmodel.SBOMComponent, p
 }
 
 // AffectedProductHasVersionBounds executes supply-chain reducer logic in the version package.
-func AffectedProductHasVersionBounds(product supplychainmodel.AffectedProduct) bool {
+func AffectedProductHasVersionBounds(product model.AffectedProduct) bool {
 	return product.VersionStartIncluding != "" ||
 		product.VersionStartExcluding != "" ||
 		product.VersionEndIncluding != "" ||
@@ -50,13 +50,13 @@ func AffectedProductHasVersionBounds(product supplychainmodel.AffectedProduct) b
 }
 
 // ComponentMatchesAffectedProduct executes supply-chain reducer logic in the version package.
-func ComponentMatchesAffectedProduct(component supplychainmodel.SBOMComponent, product supplychainmodel.AffectedProduct) bool {
+func ComponentMatchesAffectedProduct(component model.SBOMComponent, product model.AffectedProduct) bool {
 	outcome := EvaluateCPEProductMatch(component, product)
 	return outcome == CpeMatchExact || outcome == CpeMatchRange
 }
 
 // EvaluateCPEProductMatch executes supply-chain reducer logic in the version package.
-func EvaluateCPEProductMatch(component supplychainmodel.SBOMComponent, product supplychainmodel.AffectedProduct) CpeMatchOutcome {
+func EvaluateCPEProductMatch(component model.SBOMComponent, product model.AffectedProduct) CpeMatchOutcome {
 	criteria := strings.TrimSpace(product.Criteria)
 	cpe := strings.TrimSpace(component.CPE)
 	if criteria == "" || cpe == "" {
@@ -106,7 +106,7 @@ func EvaluateCPEProductMatch(component supplychainmodel.SBOMComponent, product s
 }
 
 // CpeVersionSatisfiesBounds executes supply-chain reducer logic in the version package.
-func CpeVersionSatisfiesBounds(version string, product supplychainmodel.AffectedProduct) bool {
+func CpeVersionSatisfiesBounds(version string, product model.AffectedProduct) bool {
 	if product.VersionStartIncluding != "" {
 		if c, ok := CompareCPEVersion(version, product.VersionStartIncluding); !ok || c < 0 {
 			return false
@@ -132,7 +132,7 @@ func CpeVersionSatisfiesBounds(version string, product supplychainmodel.Affected
 
 // sbomComponentVersionsConflict reports whether PayloadVersion and PURLVersion
 // are both set and do not compare equal.
-func sbomComponentVersionsConflict(component supplychainmodel.SBOMComponent) bool {
+func sbomComponentVersionsConflict(component model.SBOMComponent) bool {
 	pv := strings.TrimSpace(component.PayloadVersion)
 	uv := strings.TrimSpace(component.PURLVersion)
 	if pv == "" || uv == "" {
@@ -146,7 +146,7 @@ func sbomComponentVersionsConflict(component supplychainmodel.SBOMComponent) boo
 // It resolves the version for CPE 2.3 range comparison (#11098): the pinned CPE
 // version wins over component.Version. When the CPE version is wildcarded and
 // PayloadVersion and PURLVersion disagree, it fails closed.
-func SbomComponentEffectiveVersion(component supplychainmodel.SBOMComponent) (string, bool) {
+func SbomComponentEffectiveVersion(component model.SBOMComponent) (string, bool) {
 	if cpeVer := VersionFromCPE23Criteria(component.CPE); cpeVer != "" {
 		return cpeVer, true
 	}

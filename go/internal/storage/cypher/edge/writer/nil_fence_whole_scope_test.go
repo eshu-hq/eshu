@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestRetractEdgesNilFenceShapeSkipsWholeScopeDelete pins the one shape where

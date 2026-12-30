@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -21,10 +21,10 @@ import (
 type writeEdgesResult struct {
 	retractDuration float64
 	writeDuration   float64
-	upsertRows      []sharedintent.Row
+	upsertRows      []model.Row
 	// deadLettered holds the retract rows quarantined as unusable-delta this
 	// cycle. The caller marks them completed alongside the projected batch.
-	deadLettered []sharedintent.Row
+	deadLettered []model.Row
 }
 
 // writeEdgesAndUnroutable retracts, writes, and persists the unroutable
@@ -48,9 +48,9 @@ type writeEdgesResult struct {
 func writeEdgesAndUnroutable(
 	ctx context.Context,
 	cfg PartitionProcessorConfig,
-	edgeWriter sharedintent.EdgeWriter,
+	edgeWriter model.EdgeWriter,
 	unroutableWriter UnroutableWriter,
-	retractRows, writeRows []sharedintent.Row,
+	retractRows, writeRows []model.Row,
 	evidenceSource string,
 	now time.Time,
 ) (writeEdgesResult, error) {
@@ -71,7 +71,7 @@ func writeEdgesAndUnroutable(
 	}
 	result.retractDuration = time.Since(retractStart).Seconds()
 
-	result.upsertRows = sharedintent.FilterUpsertRows(writeRows)
+	result.upsertRows = model.FilterUpsertRows(writeRows)
 	writeStart := time.Now()
 	writeReport, err := edgeWriter.WriteEdges(ctx, cfg.Domain, result.upsertRows, evidenceSource)
 	if err != nil {
@@ -111,26 +111,26 @@ func writeEdgesAndUnroutable(
 func quarantineUnusableDeltaScope(
 	ctx context.Context,
 	cfg PartitionProcessorConfig,
-	edgeWriter sharedintent.EdgeWriter,
+	edgeWriter model.EdgeWriter,
 	unroutableWriter UnroutableWriter,
-	retractRows []sharedintent.Row,
+	retractRows []model.Row,
 	evidenceSource string,
 	now time.Time,
 	retractErr error,
-) (deadLettered []sharedintent.Row, err error) {
-	if !sharedintent.IsUnusableDeltaScopeError(retractErr) {
+) (deadLettered []model.Row, err error) {
+	if !model.IsUnusableDeltaScopeError(retractErr) {
 		return nil, fmt.Errorf("retract edges: %w", retractErr)
 	}
-	usable, unusable := sharedintent.SplitUnusableDeltaScopeRows(retractRows)
+	usable, unusable := model.SplitUnusableDeltaScopeRows(retractRows)
 	if len(unusable) == 0 {
 		return nil, fmt.Errorf("retract edges: %w", retractErr)
 	}
 	if unroutableWriter == nil {
 		return nil, fmt.Errorf("retract edges: %w", retractErr)
 	}
-	unroutable := make([]sharedintent.UnroutableRow, 0, len(unusable))
+	unroutable := make([]model.UnroutableRow, 0, len(unusable))
 	for _, row := range unusable {
-		unroutable = append(unroutable, sharedintent.UnroutableRowForUnusableDeltaScope(row, evidenceSource, now))
+		unroutable = append(unroutable, model.UnroutableRowForUnusableDeltaScope(row, evidenceSource, now))
 	}
 	if err := unroutableWriter.WriteUnroutableIntents(ctx, unroutable); err != nil {
 		return nil, fmt.Errorf("record unusable delta scope intents: %w", err)
@@ -146,8 +146,8 @@ func quarantineUnusableDeltaScope(
 			log.Domain(cfg.Domain),
 			slog.Int("quarantined_intents", len(unusable)),
 			slog.String("sample_intent_id", sample.IntentID),
-			slog.String("sample_repository_id", sharedintent.RowRepoID(sample)),
-			slog.String("unroutable_reason", sharedintent.UnusableDeltaScopeReason),
+			slog.String("sample_repository_id", model.RowRepoID(sample)),
+			slog.String("unroutable_reason", model.UnusableDeltaScopeReason),
 			telemetry.PhaseAttr(telemetry.PhaseShared),
 		)
 	}
@@ -159,9 +159,9 @@ func quarantineUnusableDeltaScope(
 // mark completed, and the count of per-edge rows the repo-wide-retract fence
 // deferred this cycle.
 type retractWriteRows struct {
-	retractRows         []sharedintent.Row
-	writeRows           []sharedintent.Row
-	completedLatestRows []sharedintent.Row
+	retractRows         []model.Row
+	writeRows           []model.Row
+	completedLatestRows []model.Row
 	deferred            int
 }
 
@@ -200,7 +200,7 @@ func resolveRetractWriteRows(
 ) (retractWriteRows, error) {
 	retractRows := batch.LatestRows
 	if len(batch.TerminalRows) > 0 {
-		retractRows = make([]sharedintent.Row, 0, len(batch.LatestRows)+len(batch.TerminalRows))
+		retractRows = make([]model.Row, 0, len(batch.LatestRows)+len(batch.TerminalRows))
 		retractRows = append(retractRows, batch.LatestRows...)
 		retractRows = append(retractRows, batch.TerminalRows...)
 	}
@@ -210,7 +210,7 @@ func resolveRetractWriteRows(
 		completedLatestRows: batch.LatestRows,
 	}
 
-	if refreshFence != nil && sharedintent.DomainHasRepoWideRetract(cfg.Domain) {
+	if refreshFence != nil && model.DomainHasRepoWideRetract(cfg.Domain) {
 		plan, planErr := PlanRepoWideRetractWork(ctx, cfg.Domain, batch.LatestRows, refreshFence, firstProjection, cfg.Logger)
 		if planErr != nil {
 			return retractWriteRows{}, planErr

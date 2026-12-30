@@ -8,9 +8,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -46,11 +46,11 @@ func CloudInventoryAdmissionWiring(
 	logger *slog.Logger,
 ) (
 	postgres.PostgresCloudInventoryEvidenceLoader,
-	cloudinventory.CloudInventoryAdmissionWriter,
-	reducer.GenerationFreshnessCheck,
-	cloudinventory.CloudTagEvidenceLoader,
-	cloudinventory.CloudIdentityPolicyEvidenceLoader,
-	cloudinventory.CloudResourceChangeEvidenceLoader,
+	inventory.CloudInventoryAdmissionWriter,
+	engine.GenerationFreshnessCheck,
+	inventory.CloudTagEvidenceLoader,
+	inventory.CloudIdentityPolicyEvidenceLoader,
+	inventory.CloudResourceChangeEvidenceLoader,
 ) {
 	driftOverlay := postgres.TerraformDriftOverlay{
 		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
@@ -63,7 +63,7 @@ func CloudInventoryAdmissionWiring(
 		OverlaidConfig:                driftOverlay.LoadDriftConfig,
 		Logger:                        logger,
 	}
-	writer := cloudinventory.PostgresCloudInventoryAdmissionWriter{DB: database}
+	writer := inventory.PostgresCloudInventoryAdmissionWriter{DB: database}
 	generationCheck := postgres.NewGenerationFreshnessCheck(database)
 	// Tag-evidence loader attaches azure_tag_observation fingerprints onto the
 	// canonical resource sharing their uid (#2192). It is additive: a nil loader

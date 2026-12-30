@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -33,11 +33,11 @@ func (c receiverMethodCandidates) add(repositoryID string, item map[string]any, 
 	if repositoryID == "" || entityID == "" {
 		return
 	}
-	if !receiverMethodLanguage(payloadcore.AnyToString(item["lang"])) {
+	if !receiverMethodLanguage(payload.AnyToString(item["lang"])) {
 		return
 	}
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(item["class_context"]))
-	methodName := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(item["class_context"]))
+	methodName := strings.TrimSpace(payload.AnyToString(item["name"]))
 	if receiverType == "" || methodName == "" {
 		return
 	}
@@ -100,7 +100,7 @@ func receiverMethodLanguage(lang string) bool {
 // absent. Callers register it in the before-repo-fallback phase so a confident
 // type-inferred match wins over the broad repo-unique-name guess.
 func ResolveReceiverMethodCallee(ctx ResolveContext) (string, string, codeprovenance.Method) {
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(ctx.Call["inferred_obj_type"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(ctx.Call["inferred_obj_type"]))
 	methodName := ctx.CallName()
 	if ctx.RepositoryID == "" || receiverType == "" || methodName == "" {
 		return "", "", ""

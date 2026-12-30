@@ -13,11 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // postCommitWakeFakeDB answers the exact wake statement. When block is set it

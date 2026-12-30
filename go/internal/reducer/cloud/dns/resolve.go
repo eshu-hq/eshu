@@ -13,8 +13,8 @@ import (
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
@@ -81,25 +81,25 @@ func newResourceJoinIndex() *resourceJoinIndex {
 func (idx *resourceJoinIndex) indexEnvelope(env facts.Envelope) {
 	switch env.FactKind {
 	case cloud.AWSResourceFactKind:
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
 			return
 		}
 		idx.indexAWSResource(resource)
 	case cloud.GCPCloudResourceFactKind:
-		resource, err := schemadecode.DecodeGCPCloudResource(env)
+		resource, err := schema.DecodeGCPCloudResource(env)
 		if err != nil {
 			return
 		}
 		idx.indexGCPResource(resource)
 	case cloud.AzureCloudResourceFactKind:
-		resource, err := schemadecode.DecodeAzureCloudResource(env)
+		resource, err := schema.DecodeAzureCloudResource(env)
 		if err != nil {
 			return
 		}
 		idx.indexAzureResource(resource)
 	case cloud.CloudflareZoneFactKind:
-		zone, err := schemadecode.DecodeCloudflareZone(env)
+		zone, err := schema.DecodeCloudflareZone(env)
 		if err != nil {
 			return
 		}

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // TestCodeCallShortfallWaitExceededReasonIsBounded pins the dead-letter
@@ -21,11 +21,11 @@ import (
 func TestCodeCallShortfallWaitExceededReasonIsBounded(t *testing.T) {
 	t.Parallel()
 
-	if got, want := sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded, "code_call_shortfall_wait_exceeded"; got != want {
+	if got, want := model.UnroutableReasonCodeCallShortfallWaitExceeded, "code_call_shortfall_wait_exceeded"; got != want {
 		t.Fatalf("unroutable reason = %q, want %q", got, want)
 	}
-	if got := worker.StaleReasonCodeCallShortfallWaitExceeded; got != sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded {
-		t.Fatalf("stale reason = %q, want the unroutable reason %q", got, sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded)
+	if got := worker.StaleReasonCodeCallShortfallWaitExceeded; got != model.UnroutableReasonCodeCallShortfallWaitExceeded {
+		t.Fatalf("stale reason = %q, want the unroutable reason %q", got, model.UnroutableReasonCodeCallShortfallWaitExceeded)
 	}
 }
 
@@ -40,7 +40,7 @@ func (e *unclassedShortfallError) Retryable() bool { return true }
 
 func boundTestRunner(
 	reader *fakeCodeCallIntentStore,
-	writer sharedintent.EdgeWriter,
+	writer model.EdgeWriter,
 	unroutable *capturingCodeCallUnroutableWriter,
 ) Runner {
 	return Runner{
@@ -48,7 +48,7 @@ func boundTestRunner(
 		LeaseManager:     reader,
 		EdgeWriter:       writer,
 		UnroutableWriter: unroutable,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -57,10 +57,10 @@ func boundTestRunner(
 
 func boundTestSetup(now time.Time) (*fakeCodeCallIntentStore, *shortfallCodeCallWriter, *capturingCodeCallUnroutableWriter) {
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-2", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-2", "gen-1", now),
 			},
@@ -126,7 +126,7 @@ func TestCodeCallProjectionExpiredShortfallDeadLettersBeforeCompletion(t *testin
 	now := time.Date(2026, time.November, 19, 12, 0, 0, 0, time.UTC)
 	reader, writer, unroutable := boundTestSetup(now)
 	reader.shortfallStamps = map[string]time.Time{
-		"edge-2": now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute),
+		"edge-2": now.Add(-scope.ProducerReadinessMaxWait - time.Minute),
 	}
 	runner := boundTestRunner(reader, writer, unroutable)
 
@@ -141,8 +141,8 @@ func TestCodeCallProjectionExpiredShortfallDeadLettersBeforeCompletion(t *testin
 	if deadLetter.IntentID != "edge-2" {
 		t.Fatalf("dead-letter intent = %q, want %q", deadLetter.IntentID, "edge-2")
 	}
-	if deadLetter.Reason != sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded {
-		t.Fatalf("dead-letter reason = %q, want %q", deadLetter.Reason, sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded)
+	if deadLetter.Reason != model.UnroutableReasonCodeCallShortfallWaitExceeded {
+		t.Fatalf("dead-letter reason = %q, want %q", deadLetter.Reason, model.UnroutableReasonCodeCallShortfallWaitExceeded)
 	}
 	if !deadLetter.DecidedAt.Equal(now) {
 		t.Fatalf("dead-letter decided_at = %v, want %v", deadLetter.DecidedAt, now)
@@ -165,16 +165,16 @@ type noStampCodeCallIntentStore struct {
 	inner *fakeCodeCallIntentStore
 }
 
-func (s *noStampCodeCallIntentStore) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error) {
+func (s *noStampCodeCallIntentStore) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]model.Row, error) {
 	return s.inner.ListPendingDomainIntents(ctx, domain, limit)
 }
 
 func (s *noStampCodeCallIntentStore) ListPendingAcceptanceUnitIntents(
 	ctx context.Context,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	domain string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	return s.inner.ListPendingAcceptanceUnitIntents(ctx, key, domain, limit)
 }
 
@@ -224,7 +224,7 @@ func TestCodeCallProjectionExpiredShortfallKeepsParkingWithoutSink(t *testing.T)
 	now := time.Date(2026, time.November, 19, 12, 0, 0, 0, time.UTC)
 	reader, writer, _ := boundTestSetup(now)
 	reader.shortfallStamps = map[string]time.Time{
-		"edge-2": now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute),
+		"edge-2": now.Add(-scope.ProducerReadinessMaxWait - time.Minute),
 	}
 	runner := shortfallTestRunner(writer, reader)
 
@@ -246,10 +246,10 @@ func TestCodeCallProjectionUnclassedWriteErrorSkipsShortfallBound(t *testing.T) 
 
 	now := time.Date(2026, time.November, 19, 12, 0, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-2", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-2", "gen-1", now),
 			},
@@ -311,7 +311,7 @@ func TestCodeCallProjectionDeadLetterWriteFailureFailsCycle(t *testing.T) {
 	now := time.Date(2026, time.November, 19, 12, 0, 0, 0, time.UTC)
 	reader, writer, unroutable := boundTestSetup(now)
 	reader.shortfallStamps = map[string]time.Time{
-		"edge-2": now.Add(-crossscope.ProducerReadinessMaxWait - time.Minute),
+		"edge-2": now.Add(-scope.ProducerReadinessMaxWait - time.Minute),
 	}
 	unroutable.err = errors.New("unroutable write failed")
 	runner := boundTestRunner(reader, writer, unroutable)

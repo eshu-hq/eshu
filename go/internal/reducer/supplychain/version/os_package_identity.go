@@ -11,12 +11,12 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // AffectedOSPackageLookupKeys executes supply-chain reducer logic in the version package.
-func AffectedOSPackageLookupKeys(pkg supplychainmodel.AffectedPackage) []string {
+func AffectedOSPackageLookupKeys(pkg model.AffectedPackage) []string {
 	var keys []string
 	if key := strings.TrimSpace(pkg.PackageID); key != "" {
 		keys = append(keys, key)
@@ -30,7 +30,7 @@ func AffectedOSPackageLookupKeys(pkg supplychainmodel.AffectedPackage) []string 
 	if key := CanonicalAdvisoryOSPackageKey(pkg); key != "" {
 		keys = append(keys, key)
 	}
-	return payloadcore.UniqueSortedStrings(keys)
+	return payload.UniqueSortedStrings(keys)
 }
 
 // PurlPackageKey returns pkg:<type>/<namespace>/<name> for an advisory purl,
@@ -105,7 +105,7 @@ func OsAdvisoryPURLReleaseLine(purl string) string {
 }
 
 // ClassifyAffectedPackageAdvisorySource executes supply-chain reducer logic in the version package.
-func ClassifyAffectedPackageAdvisorySource(pkg supplychainmodel.AffectedPackage) string {
+func ClassifyAffectedPackageAdvisorySource(pkg model.AffectedPackage) string {
 	if pkg.FactID == "" && pkg.PackageID == "" && pkg.PURL == "" {
 		return ""
 	}
@@ -120,7 +120,7 @@ func ClassifyAffectedPackageAdvisorySource(pkg supplychainmodel.AffectedPackage)
 }
 
 // OsPackageIdentityFromAffectedPackage executes supply-chain reducer logic in the version package.
-func OsPackageIdentityFromAffectedPackage(pkg supplychainmodel.AffectedPackage) string {
+func OsPackageIdentityFromAffectedPackage(pkg model.AffectedPackage) string {
 	if strings.HasPrefix(packageidentity.LowerASCII(strings.TrimSpace(pkg.PackageID)), "os://") {
 		return packageidentity.LowerASCII(strings.TrimSpace(pkg.PackageID))
 	}
@@ -168,7 +168,7 @@ func OsPackageVendorFromPURL(purl string) string {
 // helper so the narrow read and the join agree. Advisory-side only: the
 // installed key, the purl splitter, the scanner contract, and the OSV purls
 // stay untouched.
-func CanonicalAdvisoryOSPackageKey(pkg supplychainmodel.AffectedPackage) string {
+func CanonicalAdvisoryOSPackageKey(pkg model.AffectedPackage) string {
 	purlType, _ := OsPackagePURLTypeAndNamespace(pkg.PURL)
 	if purlType != "rpm" {
 		return ""
@@ -317,7 +317,7 @@ func SupplyChainImpactOSPackageScopeGenerationPairs(
 			continue
 		}
 		generationID := strings.TrimSpace(envelope.GenerationID)
-		key := supplychainmodel.ScopeGenerationKey(scopeID, generationID)
+		key := model.ScopeGenerationKey(scopeID, generationID)
 		if _, ok := seen[key]; ok {
 			continue
 		}

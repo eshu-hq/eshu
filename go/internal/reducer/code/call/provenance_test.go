@@ -6,7 +6,7 @@ package call
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -17,8 +17,8 @@ import (
 func resolutionMethodForCallee(t *testing.T, rows []map[string]any, calleeID string) string {
 	t.Helper()
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == calleeID {
-			return payloadcore.AnyToString(row["resolution_method"])
+		if payload.AnyToString(row["callee_entity_id"]) == calleeID {
+			return payload.AnyToString(row["resolution_method"])
 		}
 	}
 	t.Fatalf("no code-call row for callee %q (rows=%d)", calleeID, len(rows))
@@ -306,7 +306,7 @@ func TestPythonMetaclassRowsCarryDeclaredResolutionMethod(t *testing.T) {
 	if len(metaclassRows) != 1 {
 		t.Fatalf("len(metaclassRows) = %d, want 1", len(metaclassRows))
 	}
-	if got := payloadcore.AnyToString(metaclassRows[0]["resolution_method"]); got != codeprovenance.MethodDeclared {
+	if got := payload.AnyToString(metaclassRows[0]["resolution_method"]); got != codeprovenance.MethodDeclared {
 		t.Errorf("metaclass resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
 	}
 }

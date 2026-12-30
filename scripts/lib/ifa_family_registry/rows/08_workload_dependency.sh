@@ -12,6 +12,6 @@ IFA_FAMILY_ANCHOR[workload_dependency]="MERGE (source)-[rel:DEPENDS_ON {identity
 IFA_FAMILY_CELL_KIND[workload_dependency]="custom"
 IFA_FAMILY_CASSETTE_VAR[workload_dependency]="workload_dependency_cassette"
 IFA_FAMILY_EXPECTED_VAR[workload_dependency]="workload_dependency_expected_edges"
-IFA_FAMILY_HANDLER_GO_FILE[workload_dependency]="go/internal/reducer/correlation/workload_materialization_handler.go"
+IFA_FAMILY_HANDLER_GO_FILE[workload_dependency]="go/internal/reducer/workload/correlation/workload_materialization_handler.go"
 IFA_FAMILY_FAULT_SHARED_DRIVE[workload_dependency]="0"
 IFA_FAMILY_NAMES+=(workload_dependency)

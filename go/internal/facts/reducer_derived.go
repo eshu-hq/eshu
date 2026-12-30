@@ -137,7 +137,7 @@ var ReducerInternalFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "deterministic",
 	ProviderKeyIndependent: true,
 	Kinds: []contract.Kind{
-		{Kind: "reducer_cloud_asset_resolution", Disposition: "unconsumed", NoReducerReason: "Reducer-internal durable resolution fact with no production query, MCP, or storage consumer today (documented exemption).", NoReducerEvidence: "go/internal/reducer/cloudasset/doc.go; docs/internal/design/4784-reducer-derived-fact-governance.md"},
+		{Kind: "reducer_cloud_asset_resolution", Disposition: "unconsumed", NoReducerReason: "Reducer-internal durable resolution fact with no production query, MCP, or storage consumer today (documented exemption).", NoReducerEvidence: "go/internal/reducer/cloud/asset/doc.go; docs/internal/design/4784-reducer-derived-fact-governance.md"},
 	},
 	Producers: []contract.Producer{
 		{ID: "reducer", Repository: "eshu-hq/eshu", Path: "go/internal/reducer", AuthorityMode: "core_owned", Kinds: []string{"reducer_cloud_asset_resolution"}},

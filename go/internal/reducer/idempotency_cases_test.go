@@ -12,36 +12,40 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	codeownersv1 "github.com/eshu-hq/eshu-sdk/factschema/codeowners/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/refresh"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+
+	// replayRecordingCodeownersOwnershipEdgeWriter is a local copy of the
+	// [owners] package's own recordingCodeownersOwnershipEdgeWriter test fake,
+	// scoped to this replay case: it records every write request so the
+	// idempotency case can compare contents across replays. Go test files cannot
+	// share unexported symbols across a package boundary (issue #6061).
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
-// replayRecordingCodeownersOwnershipEdgeWriter is a local copy of the
-// [owners] package's own recordingCodeownersOwnershipEdgeWriter test fake,
-// scoped to this replay case: it records every write request so the
-// idempotency case can compare contents across replays. Go test files cannot
-// share unexported symbols across a package boundary (issue #6061).
 type replayRecordingCodeownersOwnershipEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *replayRecordingCodeownersOwnershipEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -52,12 +56,12 @@ func (r *replayRecordingCodeownersOwnershipEdgeWriter) RetractEdges(
 func (r *replayRecordingCodeownersOwnershipEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 // codeownersOwnershipReplayEnvelope is a local copy of the [owners] package's
@@ -74,7 +78,7 @@ func codeownersOwnershipReplayEnvelope(repoID, sourcePath, pattern string, owner
 		panic(err)
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindCodeownersOwnership,
+		FactKind: load.FactKindCodeownersOwnership,
 		Payload:  payload,
 	}
 }
@@ -85,15 +89,15 @@ func codeownersOwnershipReplayEnvelope(repoID, sourcePath, pattern string, owner
 // contents across replays. Go test files cannot share unexported symbols
 // across a package boundary (issue #6061).
 type replayRecordingCloudAssetResolutionWriter struct {
-	requests []cloudasset.CloudAssetResolutionWrite
-	result   cloudasset.CloudAssetResolutionWriteResult
+	requests []asset.CloudAssetResolutionWrite
+	result   asset.CloudAssetResolutionWriteResult
 	err      error
 }
 
 func (w *replayRecordingCloudAssetResolutionWriter) WriteCloudAssetResolution(
 	_ context.Context,
-	request cloudasset.CloudAssetResolutionWrite,
-) (cloudasset.CloudAssetResolutionWriteResult, error) {
+	request asset.CloudAssetResolutionWrite,
+) (asset.CloudAssetResolutionWriteResult, error) {
 	w.requests = append(w.requests, request)
 	return w.result, w.err
 }
@@ -218,7 +222,7 @@ func fencedFacts(envs []facts.Envelope) []facts.Envelope {
 // identity-keyed replay rows. The durable upsert MERGEs on IntentID
 // (sharedintent.Build derives it deterministically from the stable
 // scope/generation/partition identity), so IntentID is the MERGE identity.
-func sharedIntentRows(rows []sharedintent.Row) []idempotencyRow {
+func sharedIntentRows(rows []model.Row) []idempotencyRow {
 	out := make([]idempotencyRow, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, idempotencyRow{
@@ -255,8 +259,8 @@ func workloadIdentityReplayCase() idempotencyReplayCase {
 		domain: DomainWorkloadIdentity,
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
-			writer := &recordingWorkloadIdentityWriter{result: WorkloadIdentityWriteResult{CanonicalWrites: 1}}
-			handler := WorkloadIdentityHandler{Writer: writer}
+			writer := &recordingWorkloadIdentityWriter{result: workload.WorkloadIdentityWriteResult{CanonicalWrites: 1}}
+			handler := workload.WorkloadIdentityHandler{Writer: writer}
 			intent := replayIntent(DomainWorkloadIdentity, "scope-wi", []string{"workload:checkout", "workload:cart"})
 			if _, err := handler.Handle(drainContext(), intent); err != nil {
 				t.Fatalf("workload identity Handle: %v", err)
@@ -281,8 +285,8 @@ func cloudAssetResolutionReplayCase() idempotencyReplayCase {
 		domain: DomainCloudAssetResolution,
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
-			writer := &replayRecordingCloudAssetResolutionWriter{result: cloudasset.CloudAssetResolutionWriteResult{CanonicalWrites: 1}}
-			handler := cloudasset.CloudAssetResolutionHandler{Writer: writer}
+			writer := &replayRecordingCloudAssetResolutionWriter{result: asset.CloudAssetResolutionWriteResult{CanonicalWrites: 1}}
+			handler := asset.CloudAssetResolutionHandler{Writer: writer}
 			intent := replayIntent(DomainCloudAssetResolution, "scope-ca", []string{"arn:aws:s3:::bucket-a", "arn:aws:s3:::bucket-b"})
 			if _, err := handler.Handle(drainContext(), intent); err != nil {
 				t.Fatalf("cloud asset Handle: %v", err)
@@ -324,7 +328,7 @@ func sqlRelationshipReplayCase() idempotencyReplayCase {
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
 			writer := &recordingSQLRelationshipIntentWriter{}
-			handler := sqlrelationship.SQLRelationshipMaterializationHandler{
+			handler := relationship.SQLRelationshipMaterializationHandler{
 				FactLoader:   &stubFactLoader{envelopes: fencedFacts(sqlRelationshipEntityFacts())},
 				IntentWriter: writer,
 			}
@@ -378,7 +382,7 @@ func rationaleReplayCase() idempotencyReplayCase {
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
 			writer := &recordingRationaleIntentWriter{}
-			handler := RationaleEdgeMaterializationHandler{
+			handler := dependency.RationaleEdgeMaterializationHandler{
 				FactLoader:   &stubFactLoader{envelopes: fencedFacts(rationaleDeltaEntityFacts())},
 				IntentWriter: writer,
 			}
@@ -428,7 +432,7 @@ func documentationReplayCase() idempotencyReplayCase {
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
 			writer := &recordingDocumentationEdgeWriter{}
-			handler := DocumentationEdgeMaterializationHandler{
+			handler := dependency.DocumentationEdgeMaterializationHandler{
 				FactLoader: &stubFactLoader{envelopes: fencedFacts(documentationDeltaFacts())},
 				EdgeWriter: writer,
 			}
@@ -475,7 +479,7 @@ func submodulePinReplayCase() idempotencyReplayCase {
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
 			writer := &recordingSubmodulePinEdgeWriter{}
-			handler := SubmodulePinEdgeMaterializationHandler{
+			handler := dependency.SubmodulePinEdgeMaterializationHandler{
 				FactLoader: &stubFactLoader{envelopes: fencedFacts(submodulePinReplayFacts())},
 				EdgeWriter: writer,
 				PriorGenerationCheck: func(context.Context, string, string) (bool, error) {
@@ -503,9 +507,9 @@ func platformInfraReplayCase() idempotencyReplayCase {
 		run: func(t *testing.T) []idempotencyRow {
 			t.Helper()
 			executor := &recordingCypherExecutor{}
-			handler := PlatformInfraMaterializationHandler{
+			handler := cloud.PlatformInfraMaterializationHandler{
 				FactLoader:                 &stubFactLoader{envelopes: fencedFacts(platformInfraTerraformEnvelopes())},
-				InfrastructureMaterializer: NewInfrastructurePlatformMaterializer(executor),
+				InfrastructureMaterializer: cloud.NewInfrastructurePlatformMaterializer(executor),
 			}
 			intent := replayIntent(DomainPlatformInfraMaterialization, "scope-infra-eks", nil)
 			if _, err := handler.Handle(drainContext(), intent); err != nil {

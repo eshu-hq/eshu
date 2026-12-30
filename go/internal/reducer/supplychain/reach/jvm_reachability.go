@@ -11,10 +11,10 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // JvmRuntimeReachabilityPackageAPIReachable defines a supply-chain domain constant in the reach package.
@@ -56,8 +56,8 @@ func JvmReachabilityFactFilter(envelopes []facts.Envelope) JVMReachabilityFactFi
 		apiPackages = append(apiPackages, dependency.PackageAPIPackages...)
 	}
 	return JVMReachabilityFactFilter{
-		RepositoryIDs: payloadcore.UniqueSortedStrings(repositoryIDs),
-		APIPackages:   payloadcore.UniqueSortedStrings(apiPackages),
+		RepositoryIDs: payload.UniqueSortedStrings(repositoryIDs),
+		APIPackages:   payload.UniqueSortedStrings(apiPackages),
 	}
 }
 
@@ -65,15 +65,15 @@ func JvmReachabilityFactFilter(envelopes []facts.Envelope) JVMReachabilityFactFi
 func BuildJVMReachabilityIndex(envelopes []facts.Envelope) JvmReachabilityIndex {
 	index := JvmReachabilityIndex{usageByRepository: map[string][]JvmReachabilityUsage{}}
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindFile || envelope.IsTombstone {
+		if envelope.FactKind != load.FactKindFile || envelope.IsTombstone {
 			continue
 		}
-		repositoryID := payloadcore.PayloadStr(envelope.Payload, "repo_id")
+		repositoryID := payload.PayloadStr(envelope.Payload, "repo_id")
 		if repositoryID == "" {
 			continue
 		}
 		fileData, ok := envelope.Payload["parsed_file_data"].(map[string]any)
-		if !ok || !jvmParsedFile(fileData, payloadcore.PayloadStr(envelope.Payload, "relative_path")) {
+		if !ok || !jvmParsedFile(fileData, payload.PayloadStr(envelope.Payload, "relative_path")) {
 			continue
 		}
 		index.usageByRepository[repositoryID] = append(
@@ -86,7 +86,7 @@ func BuildJVMReachabilityIndex(envelopes []facts.Envelope) JvmReachabilityIndex 
 
 func jvmReachabilityUsagesFromFile(factID string, fileData map[string]any) []JvmReachabilityUsage {
 	var usages []JvmReachabilityUsage
-	for _, item := range payloadcore.MapSlice(fileData["imports"]) {
+	for _, item := range payload.MapSlice(fileData["imports"]) {
 		if apiPackage := jvmAPIPackageFromValues(item["source"], item["name"], item["full_import_name"]); apiPackage != "" {
 			usages = append(usages, JvmReachabilityUsage{
 				apiPackage:      apiPackage,
@@ -95,7 +95,7 @@ func jvmReachabilityUsagesFromFile(factID string, fileData map[string]any) []Jvm
 			})
 		}
 	}
-	for _, item := range payloadcore.MapSlice(fileData["function_calls"]) {
+	for _, item := range payload.MapSlice(fileData["function_calls"]) {
 		if apiPackage := jvmAPIPackageFromValues(item["full_name"], item["inferred_obj_type"], item["name"]); apiPackage != "" {
 			usages = append(usages, JvmReachabilityUsage{
 				apiPackage:      apiPackage,
@@ -104,7 +104,7 @@ func jvmReachabilityUsagesFromFile(factID string, fileData map[string]any) []Jvm
 			})
 		}
 	}
-	for _, item := range payloadcore.MapSlice(fileData["function_calls_scip"]) {
+	for _, item := range payload.MapSlice(fileData["function_calls_scip"]) {
 		if apiPackage := jvmAPIPackageFromValues(item["callee_symbol"], item["callee_name"]); apiPackage != "" {
 			usages = append(usages, JvmReachabilityUsage{
 				apiPackage:      apiPackage,
@@ -130,7 +130,7 @@ func (index JvmReachabilityIndex) Match(repositoryID string, apiPackages []strin
 }
 
 // JvmReachabilityBaselineMissingEvidence executes supply-chain reducer logic in the reach package.
-func JvmReachabilityBaselineMissingEvidence(consumption supplychainmodel.PackageConsumption) []string {
+func JvmReachabilityBaselineMissingEvidence(consumption model.PackageConsumption) []string {
 	missing := []string{
 		"jvm dependency-injection evidence incomplete",
 		"jvm reflection evidence incomplete",
@@ -145,7 +145,7 @@ func JvmReachabilityBaselineMissingEvidence(consumption supplychainmodel.Package
 }
 
 func jvmParsedFile(fileData map[string]any, relativePath string) bool {
-	switch strings.ToLower(strings.TrimSpace(payloadcore.AnyToString(fileData["lang"]))) {
+	switch strings.ToLower(strings.TrimSpace(payload.AnyToString(fileData["lang"]))) {
 	case "java", "kotlin", "scala":
 		return true
 	}
@@ -163,7 +163,7 @@ func jvmParsedFile(fileData map[string]any, relativePath string) bool {
 
 func jvmAPIPackageFromValues(values ...any) string {
 	for _, value := range values {
-		if apiPackage := jvmAPIPackageFromText(payloadcore.AnyToString(value)); apiPackage != "" {
+		if apiPackage := jvmAPIPackageFromText(payload.AnyToString(value)); apiPackage != "" {
 			return apiPackage
 		}
 	}

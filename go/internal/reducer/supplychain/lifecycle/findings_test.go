@@ -9,13 +9,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/env/eol"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestStandalonePriorityAndAttachProvenanceMetadata(t *testing.T) {
 	t.Parallel()
 
-	risk := supplychainmodel.EOLRisk{
+	risk := model.EOLRisk{
 		Status:            eol.StatusEOL,
 		Cycle:             "2.3",
 		EOLDate:           "2016-06-30",

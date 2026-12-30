@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	kubernetescorrelation "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -222,7 +222,7 @@ func SupplyChainImpactFilterForProductRange(
 		case correlation.PackageConsumptionFactKind:
 			packageIDs = append(packageIDs, payloadcore.PayloadStr(envelope.Payload, "package_id"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
-		case factload.FactKindContentEntity:
+		case load.FactKindContentEntity:
 			hasContentEntity = true
 		case "aws_ssm_host_application":
 			productCriteria = append(productCriteria, evaluate.HostAndManifestWildcardProbes(envelope)...)
@@ -272,7 +272,7 @@ func SupplyChainImpactFilterForProductRange(
 				payloadcore.PayloadStr(envelope.Payload, "referrer_digest"),
 			)
 			repositoryIDs = append(repositoryIDs, payloadcore.OCIRepositoryID(envelope.Payload))
-		case cicdrun.CICDRunCorrelationFactKind:
+		case run.CICDRunCorrelationFactKind:
 			digests = append(digests, payloadcore.PayloadStr(envelope.Payload, "artifact_digest"))
 			repositoryIDs = append(repositoryIDs, payloadcore.PayloadStr(envelope.Payload, "repository_id"))
 			imageRefs = append(imageRefs, payloadcore.PayloadStr(envelope.Payload, "image_ref"))
@@ -449,9 +449,9 @@ func ociRegistryImageRef(payload map[string]any, tag string) string {
 // path — buildSupplyChainImpactIndex is. A fact that fails typed decode here
 // is silently skipped rather than quarantined; the authoritative index build
 // still quarantines and reports it as an input_invalid dead-letter.
-func npmAffectedPackages(envelopes []facts.Envelope) (map[string]struct{}, map[string][]supplychainmodel.AffectedPackage) {
+func npmAffectedPackages(envelopes []facts.Envelope) (map[string]struct{}, map[string][]model.AffectedPackage) {
 	byPackageID := map[string]struct{}{}
-	groups := map[string][]supplychainmodel.AffectedPackage{}
+	groups := map[string][]model.AffectedPackage{}
 	for _, envelope := range envelopes {
 		if envelope.FactKind != chain.VulnerabilityAffectedPackageFactKind {
 			continue

@@ -12,7 +12,7 @@ import (
 	incidentv1 "github.com/eshu-hq/eshu-sdk/factschema/incident/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func benchIncidentRecord() incidentv1.IncidentRecord {
@@ -183,7 +183,7 @@ func TestIncidentRoutingMissingRequiredFieldDecodeError(t *testing.T) {
 			"redaction_state":         "none",
 		},
 	}
-	_, err := schemadecode.DecodeIncidentRoutingAppliedPagerDutyResource(env)
+	_, err := schema.DecodeIncidentRoutingAppliedPagerDutyResource(env)
 	if err == nil {
 		t.Fatal("decode missing resource_class: error = nil, want a classified decode error")
 	}

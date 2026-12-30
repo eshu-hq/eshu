@@ -112,7 +112,7 @@ var sinkCatalog = []SinkSpec{
 		TargetLabel:      "CloudResource",
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      true,
-		Provenance:       "reducer/iamcan/iam_can_perform_materialization.go (principal :CloudResource -[:CAN_PERFORM]-> resource :CloudResource)",
+		Provenance:       "reducer/aws/iam/permissions/materialization.go (principal :CloudResource -[:CAN_PERFORM]-> resource :CloudResource)",
 	},
 	{
 		Kind:             SinkIAMPrivilegedAction,
@@ -121,7 +121,7 @@ var sinkCatalog = []SinkSpec{
 		TargetLabel:      "CloudResource",
 		BaselineSeverity: SeverityCritical,
 		GraphBacked:      true,
-		Provenance:       "reducer/iamescalation/iam_escalation_materialization.go (principal -[:CAN_ESCALATE_TO]-> target :CloudResource)",
+		Provenance:       "reducer/aws/iam/escalation/materialization.go (principal -[:CAN_ESCALATE_TO]-> target :CloudResource)",
 	},
 	{
 		Kind:             SinkIAMPrivilegedAction,
@@ -130,7 +130,7 @@ var sinkCatalog = []SinkSpec{
 		TargetLabel:      "CloudResource",
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      true,
-		Provenance:       "reducer/iamcan/iam_can_assume_edge_rows.go (principal -[:CAN_ASSUME]-> role/user :CloudResource)",
+		Provenance:       "reducer/aws/iam/permissions/assume_edge_rows.go (principal -[:CAN_ASSUME]-> role/user :CloudResource)",
 	},
 	// Secret-reference sink: a node granted read on a secret metadata path.
 	{
@@ -140,7 +140,7 @@ var sinkCatalog = []SinkSpec{
 		TargetLabel:      "SecretsIAMSecretMetadataPath",
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      true,
-		Provenance:       "reducer/secretsiam/secrets_iam_graph_projection_extract.go (-[:SECRETS_IAM_GRANTS_SECRET_READ]-> :SecretsIAMSecretMetadataPath)",
+		Provenance:       "reducer/security/secret/access/graph_projection_extract.go (-[:SECRETS_IAM_GRANTS_SECRET_READ]-> :SecretsIAMSecretMetadataPath)",
 	},
 	// SQL table sink: a function that queries a SQL table. The SQL relationship
 	// materializer promotes parser embedded-query evidence into
@@ -153,7 +153,7 @@ var sinkCatalog = []SinkSpec{
 		TargetLabel:      "SqlTable",
 		BaselineSeverity: SeverityMedium,
 		GraphBacked:      true,
-		Provenance:       "reducer/sqlrelationship/sql_relationship_embedded_query.go and storage/cypher/edge/writer/sql.go (Function-[:QUERIES_TABLE]->SqlTable)",
+		Provenance:       "reducer/code/sql/relationship/embedded_query.go and storage/cypher/edge/writer/sql.go (Function-[:QUERIES_TABLE]->SqlTable)",
 	},
 	// Internet-exposed endpoint sink: a security-group rule that reaches the public
 	// internet (0.0.0.0/0 or ::/0), captured by the is_internet flag on the CIDR
@@ -166,7 +166,7 @@ var sinkCatalog = []SinkSpec{
 		TargetPredicates: []SinkPredicate{{Key: "is_internet", Value: "true"}},
 		BaselineSeverity: SeverityHigh,
 		GraphBacked:      true,
-		Provenance:       "reducer/secgroup/security_group_reachability.go (:SecurityGroupRule -[:TO]-> :CidrBlock{is_internet:true})",
+		Provenance:       "reducer/aws/security/group/reachability.go (:SecurityGroupRule -[:TO]-> :CidrBlock{is_internet:true})",
 	},
 	// Shell-exec sink: a function that constructs a command through a recognized
 	// Go, Python, or Node command-execution API. The materializer records

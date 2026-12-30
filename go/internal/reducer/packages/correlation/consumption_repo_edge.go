@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // PackageConsumptionEvidenceSource labels repo-to-repo DEPENDS_ON edges derived
@@ -69,7 +69,7 @@ type PackageOwnerResolution struct {
 // the downstream DEPENDS_ON MERGE idempotent under retries and re-projection.
 func BuildPackageConsumptionRepoDependencyIntents(
 	input PackageConsumptionRepoDependencyInput,
-) []sharedintent.Row {
+) []model.Row {
 	owners := ResolvePackageOwners(input.OwnershipDecisions, input.PublicationDecisions)
 	if len(owners) == 0 {
 		return nil
@@ -122,7 +122,7 @@ func BuildPackageConsumptionRepoDependencyIntents(
 	}
 
 	sort.Strings(order)
-	rows := make([]sharedintent.Row, 0, len(order))
+	rows := make([]model.Row, 0, len(order))
 	for _, edgeKey := range order {
 		acc := edges[edgeKey]
 		rows = append(rows, buildPackageConsumptionRepoEdgeIntent(input, acc.consumerRepoID, acc.ownerRepoID, len(acc.packageIDs), payloadcore.SortedKeys(acc.ecosystems)))
@@ -155,7 +155,7 @@ func BuildPackageConsumptionRepoDependencyIntents(
 // must be removed now (issue #3579, review comment 3455350032).
 func BuildPackageConsumptionRepoEdgeRefreshIntents(
 	input PackageConsumptionRepoDependencyInput,
-) []sharedintent.Row {
+) []model.Row {
 	owners := ResolvePackageOwners(input.OwnershipDecisions, input.PublicationDecisions)
 
 	// A consumer is "covered" by an upsert when at least one of its declared
@@ -184,7 +184,7 @@ func BuildPackageConsumptionRepoEdgeRefreshIntents(
 		}
 	}
 
-	rows := make([]sharedintent.Row, 0, len(candidateOrder))
+	rows := make([]model.Row, 0, len(candidateOrder))
 	sort.Strings(candidateOrder)
 	for _, consumerRepoID := range candidateOrder {
 		if _, ok := covered[consumerRepoID]; ok {
@@ -205,7 +205,7 @@ func BuildPackageConsumptionRepoEdgeRefreshIntents(
 func buildPackageConsumptionRepoEdgeRefreshIntent(
 	input PackageConsumptionRepoDependencyInput,
 	consumerRepoID string,
-) sharedintent.Row {
+) model.Row {
 	payload := map[string]any{
 		"action":          "retract",
 		"repo_id":         consumerRepoID,
@@ -213,7 +213,7 @@ func buildPackageConsumptionRepoEdgeRefreshIntent(
 		"generation_id":   input.GenerationID,
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     fmt.Sprintf("retract:repo:%s|%s", consumerRepoID, PackageConsumptionEvidenceSource),
 		ScopeID:          input.ScopeID,
@@ -278,7 +278,7 @@ func buildPackageConsumptionRepoEdgeIntent(
 	ownerRepoID string,
 	packageCount int,
 	ecosystems []string,
-) sharedintent.Row {
+) model.Row {
 	partitionKey := fmt.Sprintf("repo:%s->%s", consumerRepoID, ownerRepoID)
 	rationale := fmt.Sprintf(
 		"Consumer repository declares %d package dependency(ies) owned by target repository",
@@ -300,7 +300,7 @@ func buildPackageConsumptionRepoEdgeIntent(
 		"resolved_id":       packageConsumptionResolvedID(consumerRepoID, ownerRepoID),
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainRepoDependency,
 		PartitionKey:     partitionKey,
 		ScopeID:          input.ScopeID,

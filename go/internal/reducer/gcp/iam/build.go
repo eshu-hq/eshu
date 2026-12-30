@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fenced"
 	pgiam "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel"
 )
@@ -22,7 +22,7 @@ var factKinds = []string{cloud.GCPIAMPolicyObservationFactKind, cloud.GCPCollect
 // built is one scope generation's write plus what the build set aside.
 type built struct {
 	write       pgiam.Write
-	quarantined []factdecode.QuarantinedFact
+	quarantined []decode.QuarantinedFact
 	// skipped counts decodable observations with a blank identity field or
 	// no usable member; they write no row and make the snapshot partial.
 	skipped int
@@ -65,7 +65,7 @@ func buildWrite(envelopes []facts.Envelope, scopeID, generationID string) (built
 		}
 		b, filtered, ok, err := decodeBinding(env)
 		if err != nil {
-			q, quarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, quarantined, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return built{}, fatal
 			}
@@ -140,7 +140,7 @@ func maxFence(acc, f fenced.Fence) fenced.Fence {
 // carries no member with a fingerprint. filtered counts the personal
 // principals dropped.
 func decodeBinding(env facts.Envelope) (pgiam.Binding, int, bool, error) {
-	obs, err := schemadecode.DecodeGCPIAMPolicyObservation(env)
+	obs, err := schema.DecodeGCPIAMPolicyObservation(env)
 	if err != nil {
 		return pgiam.Binding{}, 0, false, err
 	}

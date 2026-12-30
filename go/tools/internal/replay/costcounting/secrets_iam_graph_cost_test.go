@@ -29,7 +29,7 @@ var secretsIAMGraphBudgetRelPath = filepath.Join(
 
 // secretsIAMGraphCostEvidence mirrors the evidence-source shape the
 // production secrets/IAM graph projection handler stamps
-// (go/internal/reducer/secretsiam/secrets_iam_graph_projection.go).
+// (go/internal/reducer/security/secret/access/graph_projection.go).
 const secretsIAMGraphCostEvidence = "reducer/secrets-iam-graph"
 
 // secretsIAMServiceAccountFixtureRows is the deterministic input for both the
@@ -95,7 +95,7 @@ func newInstrumentedSecretsIAMGraphWriter(t *testing.T) (
 //
 // Scoping rationale (why one of nine Write* families is representative): the
 // live projection handler (secretsiam.SecretsIAMGraphProjectionHandler,
-// go/internal/reducer/secretsiam/secrets_iam_graph_projection.go) can call nine
+// go/internal/reducer/security/secret/access/graph_projection.go) can call nine
 // Write* families per intent — four node families and five edge families.
 // Every one of the nine has exactly one fixed-const UNWIND Cypher template
 // (secrets_iam_graph_writer.go, ADR #1314 §5/§6: no data-driven token is ever

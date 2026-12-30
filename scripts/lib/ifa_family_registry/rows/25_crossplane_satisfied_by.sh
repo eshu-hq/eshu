@@ -26,7 +26,7 @@
 # Hand-derived, and non-vacuous now a fault cell exists:
 # CrossplaneSatisfiedByMaterializationHandler embeds `FactLoader
 # factload.FactLoader`
-# (go/internal/reducer/crossplane/satisfied_by_materialization.go:144-148)
+# (go/internal/reducer/kubernetes/crossplane/satisfied_by_materialization.go:144-148)
 # and Handle refuses to run without it (:177-179) before loading its facts
 # through loadEdgeFacts at :205. The handler reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table holds
@@ -83,6 +83,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[crossplane_satisfied_by]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[crossplane_satisfied_by]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[crossplane_satisfied_by]="go/internal/reducer/crossplane/satisfied_by_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[crossplane_satisfied_by]="go/internal/reducer/kubernetes/crossplane/satisfied_by_materialization.go"
 
 IFA_FAMILY_NAMES+=(crossplane_satisfied_by)

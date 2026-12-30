@@ -13,7 +13,8 @@ import (
 	"time"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
@@ -87,31 +88,31 @@ func (l *repoRetryLive) materializeRetryWorkloads(ctx context.Context, t *testin
 // materializeRetryWorkloadsErr is materializeRetryWorkloads for goroutines.
 func (l *repoRetryLive) materializeRetryWorkloadsErr(ctx context.Context) error {
 	repoID, otherID := l.repoID(retryFixtureRepo.name), l.repoID(retryFixtureOther.name)
-	own := &reducer.ProjectionResult{
-		WorkloadRows: []reducer.WorkloadRow{{
+	own := &workload.ProjectionResult{
+		WorkloadRows: []workload.WorkloadRow{{
 			RepoID: repoID, WorkloadID: l.workloadID(repoID, "payments"), WorkloadName: "payments",
 			WorkloadKind: "service", Classification: "service", Confidence: 0.95,
 		}},
-		EndpointRows: []reducer.APIEndpointRow{{
+		EndpointRows: []workload.APIEndpointRow{{
 			EndpointID: "endpoint:" + l.prefix + "-pay", RepoID: repoID,
 			WorkloadID: l.workloadID(repoID, "payments"), WorkloadName: "payments", Path: "/v1/pay",
 		}},
 	}
-	other := &reducer.ProjectionResult{
-		WorkloadRows: []reducer.WorkloadRow{{
+	other := &workload.ProjectionResult{
+		WorkloadRows: []workload.WorkloadRow{{
 			RepoID: otherID, WorkloadID: l.workloadID(otherID, "ledger"), WorkloadName: "ledger",
 			WorkloadKind: "service", Classification: "service", Confidence: 0.95,
 		}},
-		InstanceRows: []reducer.InstanceRow{{
+		InstanceRows: []workload.InstanceRow{{
 			WorkloadID: l.workloadID(otherID, "ledger"), InstanceID: "workload-instance:" + l.prefix + "-ledger:prod",
 			WorkloadName: "ledger", WorkloadKind: "service", Classification: "service",
 			Environment: "prod", RepoID: otherID, Confidence: 0.95,
 		}},
-		DeploymentSourceRows: []reducer.DeploymentSourceRow{{
+		DeploymentSourceRows: []workload.DeploymentSourceRow{{
 			InstanceID: "workload-instance:" + l.prefix + "-ledger:prod", DeploymentRepoID: repoID, Confidence: 0.9,
 		}},
 	}
-	for _, projection := range []*reducer.ProjectionResult{own, other} {
+	for _, projection := range []*workload.ProjectionResult{own, other} {
 		if _, err := l.materializer().Materialize(ctx, projection); err != nil {
 			return fmt.Errorf("materialize workloads: %w", err)
 		}

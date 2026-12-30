@@ -16,8 +16,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	ec2instance "github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
 )
 
 // ec2InstanceIdentityReadinessQueueDB proves the durable reducer queue gate

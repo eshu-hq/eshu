@@ -22,8 +22,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -51,7 +51,7 @@ func WithFanOutAffectedProducts(
 	ownScopeID string,
 	envelopes []facts.Envelope,
 ) writer.SupplyChainImpactWriteResult {
-	var eligible []supplychainmodel.AffectedProduct
+	var eligible []model.AffectedProduct
 	for _, env := range envelopes {
 		if env.FactKind != chain.VulnerabilityAffectedProductFactKind {
 			continue
@@ -78,13 +78,13 @@ func WithFanOutAffectedProducts(
 	return write
 }
 
-func sbomComponentFromProductHolderCandidate(c SBOMProductHolderCandidate) supplychainmodel.SBOMComponent {
+func sbomComponentFromProductHolderCandidate(c SBOMProductHolderCandidate) model.SBOMComponent {
 	payloadVer := strings.TrimSpace(c.Version)
 	purlVer := strings.TrimSpace(scversion.VersionFromPURL(c.PURL))
-	return supplychainmodel.SBOMComponent{
+	return model.SBOMComponent{
 		CPE:            strings.TrimSpace(c.CPE),
 		PURL:           strings.TrimSpace(c.PURL),
-		Version:        payloadcore.FirstNonBlank(payloadVer, purlVer),
+		Version:        payload.FirstNonBlank(payloadVer, purlVer),
 		PayloadVersion: payloadVer,
 		PURLVersion:    purlVer,
 	}
@@ -95,7 +95,7 @@ func sbomComponentFromProductHolderCandidate(c SBOMProductHolderCandidate) suppl
 // #11743). Keeping NVD-to-SBOM reopen aligned with SBOM-to-NVD probe coverage
 // guarantees arrival-order symmetry and prevents spurious reopens for the two
 // <= 4 probe-cap edge cases tracked on #11743.
-func componentProbesReachAffectedProduct(comp supplychainmodel.SBOMComponent, product supplychainmodel.AffectedProduct) bool {
+func componentProbesReachAffectedProduct(comp model.SBOMComponent, product model.AffectedProduct) bool {
 	criteria := strings.ToLower(strings.TrimSpace(product.Criteria))
 	if criteria == "" {
 		return false
@@ -150,7 +150,7 @@ func (h FanoutRunner) CollectSBOMProductHolders(
 	cause string,
 	ownScopeID string,
 	lookupIDs []string,
-	products []supplychainmodel.AffectedProduct,
+	products []model.AffectedProduct,
 	times *FanOutSiteTimes,
 ) ([]string, int, error) {
 	if len(lookupIDs) == 0 || len(products) == 0 {
@@ -166,7 +166,7 @@ func (h FanoutRunner) CollectSBOMProductHolders(
 			inLookup[id] = struct{}{}
 		}
 	}
-	byKey := map[string][]supplychainmodel.AffectedProduct{}
+	byKey := map[string][]model.AffectedProduct{}
 	for _, prod := range products {
 		if _, cveHit := inLookup[prod.CVEID]; !cveHit {
 			continue

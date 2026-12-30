@@ -87,6 +87,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[security_group_rule_endpoint]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[security_group_rule_endpoint]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[security_group_rule_endpoint]="go/internal/reducer/secgroup/security_group_reachability_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[security_group_rule_endpoint]="go/internal/reducer/aws/security/group/reachability_materialization.go"
 
 IFA_FAMILY_NAMES+=(security_group_rule_endpoint)

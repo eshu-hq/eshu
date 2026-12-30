@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 var (
@@ -31,9 +31,9 @@ type JavaScriptAliasSet struct {
 }
 
 func codeCallJavaScriptSourceFile(fileData map[string]any, rawPath string, relativePath string) bool {
-	language := payloadcore.AnyToString(fileData["language"])
+	language := payload.AnyToString(fileData["language"])
 	if language == "" {
-		language = payloadcore.AnyToString(fileData["lang"])
+		language = payload.AnyToString(fileData["lang"])
 	}
 	if JavaScriptFamily(language) {
 		return true
@@ -89,7 +89,7 @@ func JavaScriptContainingFunctionSource(fileData map[string]any, line int) strin
 	}
 	var source string
 	bestWidth := 0
-	for _, item := range payloadcore.MapSlice(fileData["functions"]) {
+	for _, item := range payload.MapSlice(fileData["functions"]) {
 		startLine := PayloadInt(item["line_number"], item["start_line"])
 		endLine := PayloadInt(item["end_line"])
 		if startLine <= 0 || line < startLine {
@@ -103,7 +103,7 @@ func JavaScriptContainingFunctionSource(fileData map[string]any, line int) strin
 		}
 		width := endLine - startLine
 		if source == "" || width < bestWidth {
-			source = payloadcore.AnyToString(item["source"])
+			source = payload.AnyToString(item["source"])
 			bestWidth = width
 		}
 	}

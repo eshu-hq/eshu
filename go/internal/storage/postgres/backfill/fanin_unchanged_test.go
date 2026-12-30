@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"

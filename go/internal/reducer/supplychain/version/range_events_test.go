@@ -6,7 +6,7 @@ package version
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // TestRangeEventsVulnerableFailsClosedOnAPairwiseUncomparableEvent pins that
@@ -23,7 +23,7 @@ func TestRangeEventsVulnerableFailsClosedOnAPairwiseUncomparableEvent(t *testing
 		rank := map[string]int{"a": 1, "b": 2, "z": 9}
 		return rank[left] - rank[right], true
 	}
-	events := []supplychainmodel.AffectedRangeEvent{{Introduced: "a"}, {Fixed: "b"}}
+	events := []model.AffectedRangeEvent{{Introduced: "a"}, {Fixed: "b"}}
 	if got, valid := rangeEventsVulnerable(events, "z", compare, nil); valid || got {
 		t.Fatalf("contains=%v valid=%v, want false false", got, valid)
 	}
@@ -35,7 +35,7 @@ func TestRangeEventsVulnerableFailsClosedOnAPairwiseUncomparableEvent(t *testing
 func TestRangeEventsVulnerableGoFloorSurvivesAPseudoVersion(t *testing.T) {
 	t.Parallel()
 	const pseudo = "v0.0.0-20200101000000-abcdefabcdef"
-	events := []supplychainmodel.AffectedRangeEvent{{Fixed: "1.5.0"}, {Introduced: "0"}}
+	events := []model.AffectedRangeEvent{{Fixed: "1.5.0"}, {Introduced: "0"}}
 	if got, valid := rangeEventsVulnerable(events, pseudo, CompareOSVSemver, GoModuleVersionFloor); !valid || !got {
 		t.Fatalf("with the floor: contains=%v valid=%v, want true true", got, valid)
 	}

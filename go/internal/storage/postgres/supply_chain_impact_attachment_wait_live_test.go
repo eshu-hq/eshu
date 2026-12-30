@@ -13,10 +13,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	sbomattest "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )

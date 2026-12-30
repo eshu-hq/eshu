@@ -18,7 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 )
 
 // TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive is the #9320

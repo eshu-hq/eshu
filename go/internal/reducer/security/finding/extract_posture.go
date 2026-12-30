@@ -13,9 +13,9 @@ import (
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 )
@@ -41,17 +41,17 @@ func ComputePostureUID(scopeID, provider, sourceService, accountID, region, reso
 	return cloud.ResourceVulnerabilityPostureFactKind + ":" + digest
 }
 
-func decodePostureEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decodedPosture, []factdecode.QuarantinedFact, error) {
-	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
+func decodePostureEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decodedPosture, []decode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := join.ParseAWSScopeID(scopeID)
 	var decoded []decodedPosture
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.ResourceVulnerabilityPostureFactKind {
 			continue
 		}
-		payload, err := schemadecode.DecodeCloudResourceVulnerabilityPosture(env)
+		payload, err := schema.DecodeCloudResourceVulnerabilityPosture(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -61,7 +61,7 @@ func decodePostureEnvelopes(scopeID string, envelopes []facts.Envelope) ([]decod
 			continue
 		}
 		if scopeIsAWS && strings.TrimSpace(payload.AccountID) != scopeAcct {
-			quarantined = append(quarantined, factdecode.QuarantinedFact{
+			quarantined = append(quarantined, decode.QuarantinedFact{
 				FactID:         env.FactID,
 				FactKind:       env.FactKind,
 				Field:          "account_id",

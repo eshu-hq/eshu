@@ -10,7 +10,7 @@ import (
 	ociregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/ociregistry/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 const (
@@ -126,7 +126,7 @@ func BuiltFromFamilyOdu() CatalogOdu {
 	factsForOdu = append(factsForOdu, facts.Envelope{
 		ScopeID:          builtFromFamilyScopeID,
 		GenerationID:     builtFromFamilyGenerationID,
-		FactKind:         factload.FactKindRepository,
+		FactKind:         load.FactKindRepository,
 		StableFactKey:    "repository:" + builtFromFamilyRepositoryID,
 		SchemaVersion:    builtFromFamilySchemaVersion,
 		CollectorKind:    builtFromFamilyGitCollectorKind,

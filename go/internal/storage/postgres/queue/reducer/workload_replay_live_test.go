@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -243,7 +244,7 @@ func TestWorkloadFencedReplaySupersedesOnlyOlderInFlightToken(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("claim fence B = (%v, %v), want work", ok, err)
 	}
-	if got := claimB.Payload[reducer.RepoDependencyReadinessFencePayloadKey]; got != "fence-b" {
+	if got := claimB.Payload[dependency.RepoDependencyReadinessFencePayloadKey]; got != "fence-b" {
 		t.Fatalf("claim B fence = %v, want fence-b", got)
 	}
 	if replayed, err = queue.ReplayWorkloadMaterializationForFence(
@@ -266,7 +267,7 @@ func TestWorkloadFencedReplaySupersedesOnlyOlderInFlightToken(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("claim fence C = (%v, %v), want work", ok, err)
 	}
-	if got := claimC.Payload[reducer.RepoDependencyReadinessFencePayloadKey]; got != "fence-c" {
+	if got := claimC.Payload[dependency.RepoDependencyReadinessFencePayloadKey]; got != "fence-c" {
 		t.Fatalf("claim C fence = %v, want fence-c", got)
 	}
 }
@@ -526,8 +527,8 @@ func TestWorkloadReplayOutcomeReportsSupersededStableItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReplayWorkloadMaterializationOutcome() error = %v", err)
 	}
-	if outcome != reducer.WorkloadMaterializationReplaySuperseded {
-		t.Fatalf("outcome = %q, want %q", outcome, reducer.WorkloadMaterializationReplaySuperseded)
+	if outcome != dependency.WorkloadMaterializationReplaySuperseded {
+		t.Fatalf("outcome = %q, want %q", outcome, dependency.WorkloadMaterializationReplaySuperseded)
 	}
 	replayed, err := queue.ReplayWorkloadMaterialization(ctx, scopeID, retiredGeneration, entityKey)
 	if err != nil {

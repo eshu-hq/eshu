@@ -15,9 +15,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -88,15 +88,15 @@ func (s *stubDNSStore) ListAccountSiblingScopes(_ context.Context, provider, acc
 }
 
 type stubWaitLedger struct {
-	rows map[string]crossscope.ReadinessWait
+	rows map[string]scope.ReadinessWait
 }
 
-func (l *stubWaitLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (crossscope.ReadinessWait, bool, error) {
+func (l *stubWaitLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (scope.ReadinessWait, bool, error) {
 	row, ok := l.rows[scopeID+"|"+string(domain)]
 	return row, ok, nil
 }
 
-func (l *stubWaitLedger) UpsertReadinessWait(_ context.Context, row crossscope.ReadinessWait) error {
+func (l *stubWaitLedger) UpsertReadinessWait(_ context.Context, row scope.ReadinessWait) error {
 	key := row.ScopeID + "|" + string(row.Domain)
 	existing, exists := l.rows[key]
 	if exists && row.AnchorEpoch < existing.AnchorEpoch {
@@ -107,7 +107,7 @@ func (l *stubWaitLedger) UpsertReadinessWait(_ context.Context, row crossscope.R
 	return nil
 }
 
-func (l *stubWaitLedger) ClearReadinessWait(_ context.Context, row crossscope.ReadinessWait) error {
+func (l *stubWaitLedger) ClearReadinessWait(_ context.Context, row scope.ReadinessWait) error {
 	key := row.ScopeID + "|" + string(row.Domain)
 	existing, exists := l.rows[key]
 	if exists && row.RowVersion != existing.RowVersion {
@@ -182,9 +182,9 @@ func (s *stubGraphWriter) RetractStaleDNSRecordNodes(context.Context, string, st
 	return nil
 }
 
-func readyAllCloudResources(scopeID, generationID string) gpphase.ReadinessLookup {
-	return func(k gpphase.PhaseKey, p gpphase.Phase) (bool, bool) {
-		if p != gpphase.PhaseCanonicalNodesCommitted {
+func readyAllCloudResources(scopeID, generationID string) readiness.ReadinessLookup {
+	return func(k readiness.PhaseKey, p readiness.Phase) (bool, bool) {
+		if p != readiness.PhaseCanonicalNodesCommitted {
 			return false, false
 		}
 		return k.ScopeID == scopeID && k.GenerationID == generationID, true
@@ -384,23 +384,23 @@ func TestHandlerAWSExactResolutionAmbiguityAndSameScopeStaleExclusion(t *testing
 	for _, r := range store.replacedRecords {
 		byName[r.NormalizedRecordName] = r
 	}
-	wantZoneUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_route53_hosted_zone", "Z111")
+	wantZoneUID := payload.CloudResourceUID(accountID, "us-east-1", "aws_route53_hosted_zone", "Z111")
 	if got := byName["app.example.com"].ZoneCloudResourceUID; got != wantZoneUID {
 		t.Fatalf("app zone UID = %q, want %q (same-scope stale zone excluded)", got, wantZoneUID)
 	}
-	if got := byName["app.example.com"].TargetCloudResourceUID; got != payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-1") {
+	if got := byName["app.example.com"].TargetCloudResourceUID; got != payload.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-1") {
 		t.Fatalf("app target UID = %q, want dualstack ALB match", got)
 	}
 	if got := byName["app.example.com"].OwningRepoID; got != "repo:web" {
 		t.Fatalf("app owning_repo_id = %q, want repo:web", got)
 	}
-	if got := byName["cdn.example.com"].TargetCloudResourceUID; got != payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_cloudfront_distribution", "EDFDVBD632BHDS5") {
+	if got := byName["cdn.example.com"].TargetCloudResourceUID; got != payload.CloudResourceUID(accountID, "us-east-1", "aws_cloudfront_distribution", "EDFDVBD632BHDS5") {
 		t.Fatalf("cdn target UID = %q", got)
 	}
-	if got := byName["api.example.com"].TargetCloudResourceUID; got != payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_apigateway_domain_name", "api.example.com") {
+	if got := byName["api.example.com"].TargetCloudResourceUID; got != payload.CloudResourceUID(accountID, "us-east-1", "aws_apigateway_domain_name", "api.example.com") {
 		t.Fatalf("api target UID = %q", got)
 	}
-	if got := byName["static.example.com"].TargetCloudResourceUID; got != payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_s3_bucket", "static-assets") {
+	if got := byName["static.example.com"].TargetCloudResourceUID; got != payload.CloudResourceUID(accountID, "us-east-1", "aws_s3_bucket", "static-assets") {
 		t.Fatalf("s3 target UID = %q", got)
 	}
 	if got := byName["shared.example.com"].TargetCloudResourceUID; got != "" {
@@ -536,7 +536,7 @@ func TestHandlerDefersWhenCloudResourceNodesNotReady(t *testing.T) {
 		}}},
 		Store:           store,
 		GraphWriter:     graph,
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false },
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false },
 	}
 	_, err := handler.Handle(context.Background(), reducercontract.Intent{
 		Domain:       reducercontract.DomainDNSRecordMaterialization,
@@ -565,9 +565,9 @@ func TestHandlerS3BareVirtualHostedEndpointPositiveAndNegative(t *testing.T) {
 		accountID = "123456789012"
 	)
 	now := time.Now().UTC()
-	bucketUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_s3_bucket", "static-assets")
-	cnBucketUID := payloadcore.CloudResourceUID(accountID, "cn-north-1", "aws_s3_bucket", "cn-assets")
-	zoneUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_route53_hosted_zone", "Z222")
+	bucketUID := payload.CloudResourceUID(accountID, "us-east-1", "aws_s3_bucket", "static-assets")
+	cnBucketUID := payload.CloudResourceUID(accountID, "cn-north-1", "aws_s3_bucket", "cn-assets")
+	zoneUID := payload.CloudResourceUID(accountID, "us-east-1", "aws_route53_hosted_zone", "Z222")
 
 	store := &stubDNSStore{
 		accountResources: map[string][]clouddns.AccountResourceFact{
@@ -800,8 +800,8 @@ func TestHandlerTwoScopeAWSSiblingReadinessPreventsSplitBrainAndConvergesOnCommi
 		accountID    = "123456789012"
 	)
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
-	albUID := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-split")
-	cfUID := payloadcore.CloudResourceUID(accountID, "aws-global", "aws_cloudfront_distribution", "CF123")
+	albUID := payload.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-split")
+	cfUID := payload.CloudResourceUID(accountID, "aws-global", "aws_cloudfront_distribution", "CF123")
 
 	envelopes := []facts.Envelope{
 		{
@@ -938,7 +938,7 @@ func TestHandlerTwoScopeAWSSiblingReadinessPreventsSplitBrainAndConvergesOnCommi
 				},
 			},
 		}
-		ledger := &stubWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+		ledger := &stubWaitLedger{rows: map[string]scope.ReadinessWait{}}
 		graph := &stubGraphWriter{}
 		priorChecks := 0
 		handler := Handler{
@@ -1041,8 +1041,8 @@ func TestHandlerSameGenerationRecommitAndCompletionWakeRetractStaleRoutesToEdges
 		albDNS       = "shared-api-alb.us-east-1.elb.amazonaws.com"
 	)
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
-	albUID1 := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-1")
-	albUID2 := payloadcore.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-2")
+	albUID1 := payload.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-1")
+	albUID2 := payload.CloudResourceUID(accountID, "us-east-1", "aws_elbv2_load_balancer", "alb-2")
 
 	route53Envelopes := []facts.Envelope{
 		{
@@ -1142,7 +1142,7 @@ func TestHandlerSameGenerationRecommitAndCompletionWakeRetractStaleRoutesToEdges
 	t.Run("recommit_same_generation_replaces_stale_routes_to_target", func(t *testing.T) {
 		t.Parallel()
 		ledger := &stubWaitLedger{
-			rows: map[string]crossscope.ReadinessWait{
+			rows: map[string]scope.ReadinessWait{
 				route53Scope + "|" + string(reducercontract.DomainDNSRecordMaterialization): {
 					ScopeID:               route53Scope,
 					Domain:                reducercontract.DomainDNSRecordMaterialization,

@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
@@ -43,7 +43,7 @@ func buildCloudflareDNSItem(
 	zoneID := strings.TrimSpace(rec.ZoneID)
 	recordID := strings.TrimSpace(rec.RecordID)
 	recordName := strings.TrimSpace(rec.RecordName)
-	normName := clouddns.NormalizeDNSName(payloadcore.FirstNonBlank(rec.NormalizedRecordName, recordName))
+	normName := clouddns.NormalizeDNSName(payload.FirstNonBlank(rec.NormalizedRecordName, recordName))
 	recordType := strings.ToUpper(strings.TrimSpace(rec.RecordType))
 	if accountID == "" || zoneID == "" || normName == "" || recordType == "" {
 		return extractedDNSItem{}
@@ -57,21 +57,21 @@ func buildCloudflareDNSItem(
 		"record_type":            recordType,
 	})
 	zoneUID := idx.resolveCloudflareZoneUID(accountID, zoneID)
-	zoneName := clouddns.NormalizeDNSName(payloadcore.FirstNonBlank(
-		payloadcore.DerefString(rec.ZoneName),
+	zoneName := clouddns.NormalizeDNSName(payload.FirstNonBlank(
+		payload.DerefString(rec.ZoneName),
 		idx.cloudflareZoneNames[zoneUID],
 	))
 
-	isRedacted := payloadcore.DerefBool(rec.TargetRedacted)
+	isRedacted := payload.DerefBool(rec.TargetRedacted)
 	var targets []string
 	if isRedacted {
-		if fp := strings.TrimSpace(payloadcore.DerefString(rec.TargetFingerprint)); fp != "" {
+		if fp := strings.TrimSpace(payload.DerefString(rec.TargetFingerprint)); fp != "" {
 			targets = []string{fp}
 		}
 	} else {
-		rawTarget := payloadcore.FirstNonBlank(
-			payloadcore.DerefString(rec.NormalizedTarget),
-			payloadcore.DerefString(rec.Target),
+		rawTarget := payload.FirstNonBlank(
+			payload.DerefString(rec.NormalizedTarget),
+			payload.DerefString(rec.Target),
 		)
 		if rawTarget != "" {
 			targets = clouddns.NormalizeUnfingerprintedTargets(recordType, []string{rawTarget})
@@ -99,7 +99,7 @@ func buildCloudflareDNSItem(
 			ZoneCloudResourceUID: zoneUID,
 			IsFingerprinted:      isRedacted,
 		},
-		orderKey:       payloadcore.SourceOrderKey(env),
+		orderKey:       payload.SourceOrderKey(env),
 		zoneUnresolved: zoneUID == "",
 	}
 }

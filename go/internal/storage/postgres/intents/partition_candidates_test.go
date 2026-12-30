@@ -17,8 +17,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // The shared intent store backs both the dedicated code-call runner and the

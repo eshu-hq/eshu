@@ -4,7 +4,7 @@
 package evidence
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
@@ -16,7 +16,7 @@ func MarkSupplyChainImpactFindingsActiveExpansionTruncated(
 	findings []finding.SupplyChainImpactFinding,
 ) []finding.SupplyChainImpactFinding {
 	for i := range findings {
-		findings[i].MissingEvidence = payloadcore.UniqueSortedStrings(append(
+		findings[i].MissingEvidence = payload.UniqueSortedStrings(append(
 			findings[i].MissingEvidence,
 			SupplyChainMissingActiveEvidenceExpansionLimit,
 		))

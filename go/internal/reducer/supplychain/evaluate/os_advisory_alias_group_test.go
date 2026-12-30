@@ -14,9 +14,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 const aliasGroupTestRepoID = "repository:supply-chain-demo/example-service"

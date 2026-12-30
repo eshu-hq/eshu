@@ -26,7 +26,7 @@ building, and its lease-heartbeat loop.
 package's selection and readiness logic calls into
 (`intents/shared/worker`), the code-call extraction/evidence-source
 vocabulary (`codecall`), or the graph-projection phase/readiness vocabulary
-(`gpphase`).
+(`intents/readiness`).
 
 ## Exported surface
 
@@ -75,12 +75,12 @@ nothing, and the lane sat shut in the QA environment for eight days without a si
 
 `internal/reducer/code/call` (`codecall`: evidence sources, partition-key
 version), `internal/reducer/contract` (`Domain*`, `IsRetryable`),
-`internal/reducer/gpphase` (`Phase*`, `Keyspace*`, `ReadinessLookup`/
+`internal/reducer/intents/readiness` (`Phase*`, `Keyspace*`, `ReadinessLookup`/
 `ReadinessPrefetch`), `internal/reducer/intents/shared/worker` (the shared
 partition-processing/selection/telemetry machinery this runner drives),
-`internal/reducer/sharedintent` (`Row`, `AcceptanceKey`, `EdgeWriter`,
+`internal/reducer/intents/shared/model` (`Row`, `AcceptanceKey`, `EdgeWriter`,
 `PartitionLeaseManager`, `AcceptedGenerationLookup`/`Prefetch`,
-`PartitionForKey`, `UniqueRepositoryIDs`), `internal/reducer/crossscope`
+`PartitionForKey`, `UniqueRepositoryIDs`), `internal/reducer/engine/cross/scope`
 (`ProducerReadinessMaxWait`, the shortfall park's elapsed bound), and
 `internal/telemetry` (`Instruments`). No dependency on the reducer root.
 
@@ -100,14 +100,14 @@ logs with the full phase-duration breakdown
 An enforced CALLS write that matches fewer rows than submitted parks the
 batch retryably under the shortfall failure class instead of completing it.
 The park carries a 30-minute elapsed bound
-(`crossscope.ProducerReadinessMaxWait`, the same named constant every other
+(`scope.ProducerReadinessMaxWait`, the same named constant every other
 elapsed wait uses) anchored on a durable per-intent stamp:
 `shared_projection_intents.first_code_call_shortfall_at` (migration 314),
 written COALESCE-once so the first park wins. Each parked cycle takes the
 oldest stamp in the batch; a batch with no anchor yet keeps parking (NULL
 defers), as does a reader without the `ShortfallStamper` port. Past the
 bound the runner dead-letters one
-`sharedintent.UnroutableRow` per active intent (bounded reason
+`model.UnroutableRow` per active intent (bounded reason
 `code_call_shortfall_wait_exceeded`) through `worker.UnroutableWriter`
 BEFORE `MarkIntentsCompleted`, then completes the batch — a deleted endpoint
 in a never-superseded generation terminates here instead of starving its

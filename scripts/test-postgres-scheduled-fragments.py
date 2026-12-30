@@ -84,7 +84,7 @@ class InventoryFragmentTest(unittest.TestCase):
         self.assertGreater(len(rows), 0)
         self.assertGreater(sum(len(row["tests"]) for row in rows.values()), 0)
         fragment = (ROOT / runner.FRAGMENT).read_text()
-        self.assertIn("go/internal/reducer/containerimage/*.go", fragment)
+        self.assertIn("go/internal/reducer/container/image/identity/*.go", fragment)
         action = (ROOT / runner.BULK_ACTION).read_text()
         args = ("-args -containerimage-bootstrap=1 "
                 "-containerimage-database=eshu_containerimage_scheduled")

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 )
 
 // replayAdvisoryGroupWinners is the fixed winners read model the

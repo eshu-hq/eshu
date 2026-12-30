@@ -20,7 +20,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -46,7 +46,7 @@ func TestRepoDependencyIfaProcessDeathLive(t *testing.T) {
 	graphExec, _ := openDeltaLiveBackend(ctx, t)
 	odu := mustRepoDependencyIfaOdu(t)
 	row := repoDependencyProcessDeathRow(t, repoDependencyIfaRows(t, odu))
-	rows := []sharedintent.Row{row}
+	rows := []model.Row{row}
 	artifactIDs := repoDependencyIfaArtifactIDs(t, rows)
 	acquireRepoDependencyIfaExclusiveBackend(ctx, t, graphExec, artifactIDs)
 
@@ -170,7 +170,7 @@ func runRepoDependencyProcessDeathHelper(t *testing.T) {
 		store,
 		gate,
 		writer,
-		repoDependencyIfaAcceptedGeneration([]sharedintent.Row{row}),
+		repoDependencyIfaAcceptedGeneration([]model.Row{row}),
 		"process-death-owner-a",
 		1,
 	)
@@ -180,18 +180,18 @@ func runRepoDependencyProcessDeathHelper(t *testing.T) {
 }
 
 type repoDependencyProcessDeathWriter struct {
-	inner sharedintent.EdgeWriter
+	inner model.EdgeWriter
 }
 
 func (w *repoDependencyProcessDeathWriter) RetractEdges(
-	ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string,
+	ctx context.Context, domain string, rows []model.Row, evidenceSource string,
 ) error {
 	return w.inner.RetractEdges(ctx, domain, rows, evidenceSource)
 }
 
 func (w *repoDependencyProcessDeathWriter) WriteEdges(
-	ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string,
-) (sharedintent.WriteReport, error) {
+	ctx context.Context, domain string, rows []model.Row, evidenceSource string,
+) (model.WriteReport, error) {
 	report, err := w.inner.WriteEdges(ctx, domain, rows, evidenceSource)
 	if err != nil {
 		return report, err
@@ -206,8 +206,8 @@ func (w *repoDependencyProcessDeathWriter) WriteEdges(
 }
 
 func repoDependencyProcessDeathRow(
-	t *testing.T, rows []sharedintent.Row,
-) sharedintent.Row {
+	t *testing.T, rows []model.Row,
+) model.Row {
 	t.Helper()
 	for _, row := range rows {
 		key, ok := row.AcceptanceKey()
@@ -216,7 +216,7 @@ func repoDependencyProcessDeathRow(
 		}
 	}
 	t.Fatal("Odù is missing repository:source-05 process-death row")
-	return sharedintent.Row{}
+	return model.Row{}
 }
 
 // openRepoDependencyProcessDeathProofDB bootstraps a fresh disposable

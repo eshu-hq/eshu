@@ -11,19 +11,22 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
+
+	// readinessLookupFromStates builds a GraphProjectionReadinessLookup over the
+	// concrete phase states a publisher recorded, so a test can gate the edge handler
+	// on the SAME GraphProjectionPhaseKey the workload handler actually published —
+	// not a stubbed readyLookup(true,true) that ignores the key. The lookup keys on
+	// the comparable GraphProjectionPhaseKey struct, so a drift in the
+	// gpphase.AcceptanceUnitID derivation on either side changes the key and the
+	// lookup misses.
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// readinessLookupFromStates builds a GraphProjectionReadinessLookup over the
-// concrete phase states a publisher recorded, so a test can gate the edge handler
-// on the SAME GraphProjectionPhaseKey the workload handler actually published —
-// not a stubbed readyLookup(true,true) that ignores the key. The lookup keys on
-// the comparable GraphProjectionPhaseKey struct, so a drift in the
-// gpphase.AcceptanceUnitID derivation on either side changes the key and the
-// lookup misses.
-func readinessLookupFromStates(states []gpphase.PhaseState) gpphase.ReadinessLookup {
-	return func(key gpphase.PhaseKey, phase gpphase.Phase) (bool, bool) {
+func readinessLookupFromStates(states []readiness.PhaseState) readiness.ReadinessLookup {
+	return func(key readiness.PhaseKey, phase readiness.Phase) (bool, bool) {
 		for _, state := range states {
 			if state.Key == key && state.Phase == phase {
 				return true, true
@@ -48,7 +51,7 @@ func runKubernetesCorrelationSeam(t *testing.T, workloadEntityKey string) (int, 
 	t.Helper()
 
 	publisher := &recordingGraphProjectionPhasePublisher{}
-	workload := KubernetesWorkloadMaterializationHandler{
+	workload := reducercorr.KubernetesWorkloadMaterializationHandler{
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			kubernetesPodTemplateEnvelope(samplePodTemplatePayload("object-a", "checkout")),
 		}},
@@ -67,13 +70,13 @@ func runKubernetesCorrelationSeam(t *testing.T, workloadEntityKey string) (int, 
 		t.Fatalf("workload Handle returned error: %v", err)
 	}
 
-	var states []gpphase.PhaseState
+	var states []readiness.PhaseState
 	for _, call := range publisher.calls {
 		states = append(states, call...)
 	}
 
 	writer := &recordingSeamKubernetesCorrelationEdgeWriter{}
-	edge := kubernetescorrelation.KubernetesCorrelationMaterializationHandler{
+	edge := correlation.KubernetesCorrelationMaterializationHandler{
 		FactLoader:           &stubSeamKubernetesCorrelationFactLoader{scopeFacts: seamExactDigestEdgeFixture()},
 		EdgeWriter:           writer,
 		ReadinessLookup:      readinessLookupFromStates(states),
@@ -134,7 +137,7 @@ func TestKubernetesCorrelationNodesNotReadyExposesFailureClass(t *testing.T) {
 	t.Parallel()
 
 	writer := &recordingSeamKubernetesCorrelationEdgeWriter{}
-	handler := kubernetescorrelation.KubernetesCorrelationMaterializationHandler{
+	handler := correlation.KubernetesCorrelationMaterializationHandler{
 		FactLoader:      &stubSeamKubernetesCorrelationFactLoader{scopeFacts: seamExactDigestEdgeFixture()},
 		EdgeWriter:      writer,
 		ReadinessLookup: readyLookup(false, false),
@@ -148,8 +151,8 @@ func TestKubernetesCorrelationNodesNotReadyExposesFailureClass(t *testing.T) {
 	if !errors.As(err, &classified) {
 		t.Fatalf("readiness-miss error does not expose FailureClass(): %v", err)
 	}
-	if got := classified.FailureClass(); got != kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass {
-		t.Fatalf("FailureClass() = %q, want %q", got, kubernetescorrelation.KubernetesCorrelationNodesNotReadyFailureClass)
+	if got := classified.FailureClass(); got != correlation.KubernetesCorrelationNodesNotReadyFailureClass {
+		t.Fatalf("FailureClass() = %q, want %q", got, correlation.KubernetesCorrelationNodesNotReadyFailureClass)
 	}
 }
 
@@ -182,9 +185,9 @@ func TestDefaultRegistryWiresKubernetesCorrelationReopenRecorder(t *testing.T) {
 	t.Parallel()
 
 	recorder := &stubKubernetesCorrelationReopenRecorder{id: "r"}
-	registry, err := NewDefaultRegistry(DefaultHandlers{
+	registry, err := reducerregistry.NewDefaultRegistry(reducerregistry.DefaultHandlers{
 		FactLoader: &stubFactLoader{},
-		KubernetesHandlers: KubernetesHandlers{
+		KubernetesHandlers: reducerregistry.KubernetesHandlers{
 			KubernetesCorrelationEdgeWriter:     stubKubernetesCorrelationEdgeWriter{},
 			KubernetesCorrelationReopenRecorder: recorder,
 		},
@@ -196,7 +199,7 @@ func TestDefaultRegistryWiresKubernetesCorrelationReopenRecorder(t *testing.T) {
 	if !ok {
 		t.Fatal("kubernetes_correlation_materialization is not registered")
 	}
-	handler, ok := def.Handler.(kubernetescorrelation.KubernetesCorrelationMaterializationHandler)
+	handler, ok := def.Handler.(correlation.KubernetesCorrelationMaterializationHandler)
 	if !ok {
 		t.Fatalf("handler = %T, want KubernetesCorrelationMaterializationHandler", def.Handler)
 	}

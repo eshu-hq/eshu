@@ -9,7 +9,7 @@
 # citations inline; it is never sourced, generated, or read back out of the
 # registry row.
 
-# go/internal/reducer/inheritance/materialization.go:62 embeds
+# go/internal/reducer/code/inheritance/materialization.go:62 embeds
 # `IntentWriter IntentWriter` as a struct field, and Handle calls
 # h.IntentWriter.UpsertIntents(ctx, intentRows) at :175. So this handler really
 # does write shared_projection_intents, and a lock on that table blocks a write

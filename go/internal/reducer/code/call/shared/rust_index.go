@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func addRustTraitMethodCandidate(
@@ -15,13 +15,13 @@ func addRustTraitMethodCandidate(
 	item map[string]any,
 	entityID string,
 ) {
-	traitName := strings.TrimSpace(payloadcore.AnyToString(item["trait_context"]))
-	methodName := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+	traitName := strings.TrimSpace(payload.AnyToString(item["trait_context"]))
+	methodName := strings.TrimSpace(payload.AnyToString(item["name"]))
 	if repositoryID == "" ||
 		traitName == "" ||
 		methodName == "" ||
 		entityID == "" ||
-		strings.TrimSpace(payloadcore.AnyToString(item["impl_context"])) != "" {
+		strings.TrimSpace(payload.AnyToString(item["impl_context"])) != "" {
 		return
 	}
 	if _, ok := candidates[repositoryID]; !ok {

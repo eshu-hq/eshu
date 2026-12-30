@@ -13,7 +13,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 )
 
 // Shared fixtures for the real-Postgres proofs of the #5847 fencing token.

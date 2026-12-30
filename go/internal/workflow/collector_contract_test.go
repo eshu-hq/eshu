@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -19,10 +19,10 @@ func TestCollectorContractForGitIncludesAcceptedCanonicalKeyspaces(t *testing.T)
 	if !ok {
 		t.Fatalf("CollectorContractFor(%q) found = false, want true", scope.CollectorGit)
 	}
-	want := []gpphase.Keyspace{
-		gpphase.KeyspaceCodeEntitiesUID,
-		gpphase.KeyspaceDeployableUnitUID,
-		gpphase.KeyspaceServiceUID,
+	want := []readiness.Keyspace{
+		readiness.KeyspaceCodeEntitiesUID,
+		readiness.KeyspaceDeployableUnitUID,
+		readiness.KeyspaceServiceUID,
 	}
 	if !reflect.DeepEqual(contract.CanonicalKeyspaces, want) {
 		t.Fatalf("CanonicalKeyspaces = %#v, want %#v", contract.CanonicalKeyspaces, want)
@@ -35,34 +35,34 @@ func TestRequiredPhasesForCollectorIncludesGitDeployableUnitGate(t *testing.T) {
 	requirements := RequiredPhasesForCollector(scope.CollectorGit)
 	want := []PhaseRequirement{
 		{
-			Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+			Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+			PhaseName: readiness.PhaseCanonicalNodesCommitted,
 			Required:  true,
 		},
 		{
-			Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-			PhaseName: gpphase.PhaseSemanticNodesCommitted,
+			Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+			PhaseName: readiness.PhaseSemanticNodesCommitted,
 			Required:  true,
 		},
 		{
-			Keyspace:  gpphase.KeyspaceDeployableUnitUID,
-			PhaseName: gpphase.PhaseDeployableUnitCorrelation,
+			Keyspace:  readiness.KeyspaceDeployableUnitUID,
+			PhaseName: readiness.PhaseDeployableUnitCorrelation,
 			Required:  true,
 		},
 		{
-			Keyspace:  gpphase.KeyspaceServiceUID,
-			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+			Keyspace:  readiness.KeyspaceServiceUID,
+			PhaseName: readiness.PhaseCanonicalNodesCommitted,
 			Required:  true,
 		},
 		{
-			Keyspace:         gpphase.KeyspaceServiceUID,
-			PhaseName:        gpphase.PhaseDeploymentMapping,
+			Keyspace:         readiness.KeyspaceServiceUID,
+			PhaseName:        readiness.PhaseDeploymentMapping,
 			Required:         true,
 			DeadLetterDomain: reducer.DomainDeploymentMapping,
 		},
 		{
-			Keyspace:         gpphase.KeyspaceServiceUID,
-			PhaseName:        gpphase.PhaseWorkloadMaterialization,
+			Keyspace:         readiness.KeyspaceServiceUID,
+			PhaseName:        readiness.PhaseWorkloadMaterialization,
 			Required:         true,
 			DeadLetterDomain: reducer.DomainWorkloadMaterialization,
 		},
@@ -78,13 +78,13 @@ func TestRequiredPhasesForCollectorMatchesTerraformStateReducerContract(t *testi
 	requirements := RequiredPhasesForCollector(scope.CollectorTerraformState)
 	want := []PhaseRequirement{
 		{
-			Keyspace:  gpphase.KeyspaceTerraformResourceUID,
-			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+			Keyspace:  readiness.KeyspaceTerraformResourceUID,
+			PhaseName: readiness.PhaseCanonicalNodesCommitted,
 			Required:  true,
 		},
 		{
-			Keyspace:  gpphase.KeyspaceTerraformModuleUID,
-			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+			Keyspace:  readiness.KeyspaceTerraformModuleUID,
+			PhaseName: readiness.PhaseCanonicalNodesCommitted,
 			Required:  true,
 		},
 	}
@@ -183,13 +183,13 @@ func TestRequiredPhasesForCollectorIncludesWebhookAnchorGate(t *testing.T) {
 	requirements := RequiredPhasesForCollector(scope.CollectorWebhook)
 	want := []PhaseRequirement{
 		{
-			Keyspace:  gpphase.KeyspaceWebhookEventUID,
-			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+			Keyspace:  readiness.KeyspaceWebhookEventUID,
+			PhaseName: readiness.PhaseCanonicalNodesCommitted,
 			Required:  true,
 		},
 		{
-			Keyspace:  gpphase.KeyspaceWebhookEventUID,
-			PhaseName: gpphase.PhaseCrossSourceAnchorReady,
+			Keyspace:  readiness.KeyspaceWebhookEventUID,
+			PhaseName: readiness.PhaseCrossSourceAnchorReady,
 			Required:  true,
 		},
 	}
@@ -205,8 +205,8 @@ func TestCollectorContractForWebhookIncludesAcceptedCanonicalKeyspaces(t *testin
 	if !ok {
 		t.Fatalf("CollectorContractFor(%q) found = false, want true", scope.CollectorWebhook)
 	}
-	want := []gpphase.Keyspace{
-		gpphase.KeyspaceWebhookEventUID,
+	want := []readiness.Keyspace{
+		readiness.KeyspaceWebhookEventUID,
 	}
 	if !reflect.DeepEqual(contract.CanonicalKeyspaces, want) {
 		t.Fatalf("CanonicalKeyspaces = %#v, want %#v", contract.CanonicalKeyspaces, want)
@@ -382,10 +382,10 @@ func TestCollectorContractForReturnsClonedSlices(t *testing.T) {
 	if !ok {
 		t.Fatalf("CollectorContractFor(%q) found = false, want true", scope.CollectorGit)
 	}
-	contract.CanonicalKeyspaces[0] = gpphase.KeyspaceCloudResourceUID
+	contract.CanonicalKeyspaces[0] = readiness.KeyspaceCloudResourceUID
 	contract.RequiredPhases[0] = PhaseRequirement{
-		Keyspace:  gpphase.KeyspaceCodeEntitiesUID,
-		PhaseName: gpphase.PhaseSemanticNodesCommitted,
+		Keyspace:  readiness.KeyspaceCodeEntitiesUID,
+		PhaseName: readiness.PhaseSemanticNodesCommitted,
 		Required:  true,
 	}
 
@@ -393,10 +393,10 @@ func TestCollectorContractForReturnsClonedSlices(t *testing.T) {
 	if !ok {
 		t.Fatalf("CollectorContractFor(%q) fresh found = false, want true", scope.CollectorGit)
 	}
-	if got, want := fresh.CanonicalKeyspaces[0], gpphase.KeyspaceCodeEntitiesUID; got != want {
+	if got, want := fresh.CanonicalKeyspaces[0], readiness.KeyspaceCodeEntitiesUID; got != want {
 		t.Fatalf("fresh CanonicalKeyspaces[0] = %q, want %q", got, want)
 	}
-	if got, want := fresh.RequiredPhases[0].PhaseName, gpphase.PhaseCanonicalNodesCommitted; got != want {
+	if got, want := fresh.RequiredPhases[0].PhaseName, readiness.PhaseCanonicalNodesCommitted; got != want {
 		t.Fatalf("fresh RequiredPhases[0].PhaseName = %q, want %q", got, want)
 	}
 }
@@ -409,8 +409,8 @@ func TestCollectorKindsRequiringPhaseCodeCanonicalNodes(t *testing.T) {
 	t.Parallel()
 
 	got := CollectorKindsRequiringPhase(
-		gpphase.KeyspaceCodeEntitiesUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCodeEntitiesUID,
+		readiness.PhaseCanonicalNodesCommitted,
 	)
 	if want := []scope.CollectorKind{scope.CollectorGit}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("CollectorKindsRequiringPhase(code_entities_uid, canonical_nodes_committed) = %#v, want %#v", got, want)
@@ -426,8 +426,8 @@ func TestCollectorKindsRequiringPhaseCodeCanonicalNodes(t *testing.T) {
 		requires := false
 		for _, requirement := range RequiredPhasesForCollector(kind) {
 			if requirement.Required &&
-				requirement.Keyspace == gpphase.KeyspaceCodeEntitiesUID &&
-				requirement.PhaseName == gpphase.PhaseCanonicalNodesCommitted {
+				requirement.Keyspace == readiness.KeyspaceCodeEntitiesUID &&
+				requirement.PhaseName == readiness.PhaseCanonicalNodesCommitted {
 				requires = true
 			}
 		}
@@ -440,7 +440,7 @@ func TestCollectorKindsRequiringPhaseCodeCanonicalNodes(t *testing.T) {
 func TestCollectorKindsRequiringPhaseUnknownPhaseIsEmpty(t *testing.T) {
 	t.Parallel()
 
-	got := CollectorKindsRequiringPhase(gpphase.Keyspace("no_such_keyspace"), gpphase.PhaseCanonicalNodesCommitted)
+	got := CollectorKindsRequiringPhase(readiness.Keyspace("no_such_keyspace"), readiness.PhaseCanonicalNodesCommitted)
 	if len(got) != 0 {
 		t.Fatalf("CollectorKindsRequiringPhase(unknown) = %#v, want empty", got)
 	}

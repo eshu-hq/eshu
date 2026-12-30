@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -60,9 +60,9 @@ func resolvePerlPackageImportCallee(ctx shared.ResolveContext) (string, string, 
 }
 
 func perlPackageQualifiedCall(call map[string]any) (string, string, bool) {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
 	if fullName == "" {
-		fullName = strings.TrimSpace(payloadcore.AnyToString(call["name"]))
+		fullName = strings.TrimSpace(payload.AnyToString(call["name"]))
 	}
 	separator := strings.LastIndex(fullName, "::")
 	if separator <= 0 || separator >= len(fullName)-2 {
@@ -78,11 +78,11 @@ func perlFileImportsPackage(fileData map[string]any, packageName string) bool {
 	if packageName == "" {
 		return false
 	}
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		if lang := strings.TrimSpace(payloadcore.AnyToString(entry["lang"])); lang != "" && lang != "perl" {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		if lang := strings.TrimSpace(payload.AnyToString(entry["lang"])); lang != "" && lang != "perl" {
 			continue
 		}
-		if strings.TrimSpace(payloadcore.AnyToString(entry["name"])) == packageName {
+		if strings.TrimSpace(payload.AnyToString(entry["name"])) == packageName {
 			return true
 		}
 	}

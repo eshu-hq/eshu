@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // errBackoffTestWrite fails edge writes for the error-hold test.
@@ -178,7 +178,7 @@ func TestRunnerHoldsBackoffOnError(t *testing.T) {
 
 	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 	reader := &fakeSharedIntentReader{
-		intents: []sharedintent.Row{selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-a", "unit-a", "gen-1", 0)},
+		intents: []model.Row{selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-a", "unit-a", "gen-1", 0)},
 	}
 	runner, leases := backoffTestRunner(&now, func(runner *Runner) {
 		runner.IntentReader = reader
@@ -209,12 +209,12 @@ func TestRunnerHoldsBackoffOnError(t *testing.T) {
 func TestRunnerBlockedOnlyCycleBacksOffGlobally(t *testing.T) {
 	t.Parallel()
 
-	pending := []sharedintent.Row{selectionTestRow(reducercontract.DomainSQLRelationships, "scope-a", "unit-a", "gen-1", 0)}
-	neverReady := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
-		return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false }, nil
+	pending := []model.Row{selectionTestRow(reducercontract.DomainSQLRelationships, "scope-a", "unit-a", "gen-1", 0)}
+	neverReady := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
+		return func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false }, nil
 	}
-	acceptAll := func(_ context.Context, _ []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
-		return func(sharedintent.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
+	acceptAll := func(_ context.Context, _ []model.Row) (model.AcceptedGenerationLookup, error) {
+		return func(model.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
 	}
 
 	var intervals []time.Duration
@@ -267,20 +267,20 @@ func TestRunnerPicksUpWorkWithinBackoffBound(t *testing.T) {
 	const poll = 50 * time.Millisecond
 	const maxBackoff = 300 * time.Millisecond
 
-	var pending []sharedintent.Row
+	var pending []model.Row
 	for i := 0; i < 10; i++ {
 		pending = append(pending, selectionTestRow(domain, "scope-blocked", "unit-a", "gen-1", i))
 	}
 	reader := &fakeSharedIntentReader{intents: pending}
 	// Blocked head rows never become ready; the scope-ready row behind
 	// them is ready from the moment it is injected.
-	readyBehindBlocked := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
-		return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+	readyBehindBlocked := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
+		return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			return key.ScopeID == "scope-ready", true
 		}, nil
 	}
-	acceptAll := func(_ context.Context, _ []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
-		return func(sharedintent.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
+	acceptAll := func(_ context.Context, _ []model.Row) (model.AcceptedGenerationLookup, error) {
+		return func(model.AcceptanceKey) (string, bool) { return "gen-1", true }, nil
 	}
 
 	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -65,7 +66,7 @@ func TestReducerContentionGateAckFanoutProbe(t *testing.T) {
 			t.Fatal(err)
 		}
 		event := insertCrossScopeCompletionEvent(t, ctx, database, reducer.DomainCICDRunCorrelation, "claimed", "fanout-6488", now.Add(time.Hour), 1, now)
-		lease := reducer.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "fanout-6488", ClaimEpoch: 1}
+		lease := engine.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "fanout-6488", ClaimEpoch: 1}
 		if trial == 0 {
 			explainAckFanoutProbe(t, ctx, database, now, intents, lease)
 			if os.Getenv("ESHU_ACK_FANOUT_PLAN_ONLY") == "1" {

@@ -13,8 +13,8 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )

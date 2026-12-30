@@ -13,7 +13,7 @@ import (
 	vulnerabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/vulnerability/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychainfacts "github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 const (
@@ -142,7 +142,7 @@ func advisoryGroupFamilyRepositoryFact(scopeID, generationID, repoID, name, loca
 	return facts.Envelope{
 		ScopeID:          scopeID,
 		GenerationID:     generationID,
-		FactKind:         factload.FactKindRepository,
+		FactKind:         load.FactKindRepository,
 		StableFactKey:    "repository:" + repoID,
 		SchemaVersion:    advisoryGroupFamilySchemaVersion,
 		CollectorKind:    advisoryGroupFamilyGitCollector,

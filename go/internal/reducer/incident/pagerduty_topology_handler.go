@@ -9,7 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // PagerDutyTopologyWriter persists one generation of #12236 PagerDuty
@@ -29,7 +29,7 @@ func projectPagerDutyTopology(
 	scopeID, generationID string,
 	inputs []IncidentRoutingEvidenceInput,
 	rawFacts []facts.Envelope,
-) ([]factdecode.QuarantinedFact, error) {
+) ([]decode.QuarantinedFact, error) {
 	nodes, edges, tally, quarantined, err := ExtractPagerDutyTopologyRows(inputs, rawFacts)
 	if err != nil {
 		return nil, fmt.Errorf("extract pagerduty topology rows: %w", err)

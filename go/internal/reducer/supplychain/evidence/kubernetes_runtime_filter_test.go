@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 )
 
 // A loaded Kubernetes correlation decision names the digest a live workload
@@ -21,7 +21,7 @@ func TestSupplyChainImpactFilterCarriesKubernetesRuntimeDigestAndImageRef(t *tes
 	const digest = "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 	filter := SupplyChainImpactFilter([]facts.Envelope{{
 		FactID:   "k8s-1",
-		FactKind: kubernetescorrelation.KubernetesCorrelationFactKind,
+		FactKind: correlation.KubernetesCorrelationFactKind,
 		Payload: map[string]any{
 			"source_digest":   digest,
 			"image_ref":       "registry.example/api@" + digest,
@@ -48,7 +48,7 @@ func TestSupplyChainImpactFilterSkipsNonPromotableKubernetesDecisions(t *testing
 	decision := func(outcome, joinMode string, provenanceOnly bool) facts.Envelope {
 		return facts.Envelope{
 			FactID:   "k8s-" + outcome + "-" + joinMode,
-			FactKind: kubernetescorrelation.KubernetesCorrelationFactKind,
+			FactKind: correlation.KubernetesCorrelationFactKind,
 			Payload: map[string]any{
 				"source_digest":   digest,
 				"image_ref":       "registry.example/api:latest",

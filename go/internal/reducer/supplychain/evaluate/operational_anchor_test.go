@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -29,7 +29,7 @@ func TestBuildSupplyChainImpactFindingsAttachesRepositoryScopedOperationalAnchor
 			testutil.RepositoryID,
 			testutil.ImpactServiceID,
 			testutil.ImpactWorkloadID,
-			string(servicecatalog.ServiceCatalogCorrelationExact),
+			string(service.ServiceCatalogCorrelationExact),
 			"matches",
 			false,
 		),
@@ -39,7 +39,7 @@ func TestBuildSupplyChainImpactFindingsAttachesRepositoryScopedOperationalAnchor
 			"registry.example/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			testutil.RepositoryID,
 			testutil.ImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact),
+			string(run.CICDRunCorrelationExact),
 		),
 	})
 
@@ -52,7 +52,7 @@ func TestBuildSupplyChainImpactFindingsAttachesRepositoryScopedOperationalAnchor
 	testutil.AssertContainsString(t, got.CatalogOwnerRefs, "team:default/platform")
 	testutil.AssertContainsString(t, got.EvidencePath, reducercontract.WorkloadIdentityFactKind)
 	testutil.AssertContainsString(t, got.EvidencePath, reducercontract.ServiceCatalogCorrelationFactKind)
-	testutil.AssertContainsString(t, got.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, run.CICDRunCorrelationFactKind)
 	testutil.AssertContainsString(t, got.EvidenceFactIDs, "deploy-1")
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "runtime deployment evidence not linked to vulnerable package")
 	testutil.AssertNotContainsString(t, got.MissingEvidence, "environment evidence missing")
@@ -76,7 +76,7 @@ func TestBuildSupplyChainImpactFindingsDoesNotAttachRepositoryOnlyEnvironment(t 
 			"registry.example/api@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 			testutil.RepositoryID,
 			testutil.ImpactEnv,
-			string(cicdrun.CICDRunCorrelationExact),
+			string(run.CICDRunCorrelationExact),
 		),
 	})
 
@@ -99,7 +99,7 @@ func TestBuildSupplyChainImpactFindingsKeepsProvenanceOnlyDeploymentEnvironmentM
 		"",
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationDerived),
+		string(run.CICDRunCorrelationDerived),
 	)
 	deployment.Payload["provenance_only"] = true
 	findings := scevaluate.BuildSupplyChainImpactFindings([]facts.Envelope{

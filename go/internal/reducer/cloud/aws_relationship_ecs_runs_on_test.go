@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 func TestExtractAWSRelationshipEdgeRowsECSTaskRunsOnEC2Instance(t *testing.T) {
@@ -67,8 +67,8 @@ func TestExtractAWSRelationshipEdgeRowsECSTaskRunsOnEC2Instance(t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatalf("len(rows) = %d, want 1 (tally=%+v)", len(rows), tally)
 		}
-		wantSrc := cloudjoin.CloudResourceUID("123456789012", "us-east-1", "aws_ecs_task", taskARN)
-		wantDst := cloudjoin.CloudResourceUID("123456789012", "us-east-1", "aws_ec2_instance", ec2ID)
+		wantSrc := join.CloudResourceUID("123456789012", "us-east-1", "aws_ecs_task", taskARN)
+		wantDst := join.CloudResourceUID("123456789012", "us-east-1", "aws_ec2_instance", ec2ID)
 		if rows[0]["source_uid"] != wantSrc || rows[0]["target_uid"] != wantDst ||
 			rows[0]["relationship_type"] != "ecs_task_runs_on_ec2_instance" ||
 			rows[0]["target_type"] != "aws_ec2_instance" {

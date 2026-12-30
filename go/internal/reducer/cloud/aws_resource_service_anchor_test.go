@@ -6,7 +6,7 @@ package cloud
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -34,13 +34,13 @@ func TestExtractCloudResourceNodeRowsAdmitsStrongServiceAnchor(t *testing.T) {
 		t.Fatalf("len(rows) = %d, want %d", got, want)
 	}
 	row := rows[0]
-	if got, want := payloadcore.AnyToString(row["service_anchor_status"]), "strong"; got != want {
+	if got, want := payload.AnyToString(row["service_anchor_status"]), "strong"; got != want {
 		t.Fatalf("service_anchor_status = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.AnyToString(row["service_name"]), "orders-api"; got != want {
+	if got, want := payload.AnyToString(row["service_name"]), "orders-api"; got != want {
 		t.Fatalf("service_name = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.AnyToString(row["service_anchor_source"]), "attributes.service_name"; got != want {
+	if got, want := payload.AnyToString(row["service_anchor_source"]), "attributes.service_name"; got != want {
 		t.Fatalf("service_anchor_source = %q, want %q", got, want)
 	}
 }
@@ -68,16 +68,16 @@ func TestExtractCloudResourceNodeRowsKeepsAmbiguousServiceAnchorsOutOfStrongFiel
 		t.Fatalf("len(rows) = %d, want %d", got, want)
 	}
 	row := rows[0]
-	if got, want := payloadcore.AnyToString(row["service_anchor_status"]), "ambiguous"; got != want {
+	if got, want := payload.AnyToString(row["service_anchor_status"]), "ambiguous"; got != want {
 		t.Fatalf("service_anchor_status = %q, want %q", got, want)
 	}
-	if got := payloadcore.AnyToString(row["service_name"]); got != "" {
+	if got := payload.AnyToString(row["service_name"]); got != "" {
 		t.Fatalf("service_name = %q, want empty for ambiguous anchors", got)
 	}
-	if got, want := payloadcore.AnyToString(row["service_anchor_reason"]), "multiple_service_anchors"; got != want {
+	if got, want := payload.AnyToString(row["service_anchor_reason"]), "multiple_service_anchors"; got != want {
 		t.Fatalf("service_anchor_reason = %q, want %q", got, want)
 	}
-	if got, want := payloadcore.AnyToString(row["service_anchor_name_tokens"]), "billing-api orders-api"; got != want {
+	if got, want := payload.AnyToString(row["service_anchor_name_tokens"]), "billing-api orders-api"; got != want {
 		t.Fatalf("service_anchor_name_tokens = %q, want %q", got, want)
 	}
 }
@@ -105,10 +105,10 @@ func TestExtractCloudResourceNodeRowsDoesNotPromoteGenericAWSServiceNameAttribut
 		t.Fatalf("len(rows) = %d, want %d", got, want)
 	}
 	row := rows[0]
-	if got := payloadcore.AnyToString(row["service_anchor_status"]); got != "" {
+	if got := payload.AnyToString(row["service_anchor_status"]); got != "" {
 		t.Fatalf("service_anchor_status = %q, want empty for generic AWS metadata", got)
 	}
-	if got := payloadcore.AnyToString(row["service_name"]); got != "" {
+	if got := payload.AnyToString(row["service_name"]); got != "" {
 		t.Fatalf("service_name = %q, want empty for generic AWS metadata", got)
 	}
 }

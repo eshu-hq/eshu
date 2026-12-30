@@ -58,7 +58,7 @@ See `doc.go` for the full contract.
   envelope shape and fact kinds
 - `internal/reducer/contract` and `internal/reducer/packages/correlation`
   — fact-kind and correlation constants
-- `internal/reducer/supplychainmodel` — the affected-package shapes
+- `internal/reducer/supplychain/model` — the affected-package shapes
 - `internal/scope` — canonical `GitRepositoryScopePrefix` constant
 - `internal/testutil/reporoot` — CWD-independent repository path resolution for
   committed golden cassettes

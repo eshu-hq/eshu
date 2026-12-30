@@ -174,7 +174,7 @@ func TestDecodeSymbolsResolveAcrossFiles(t *testing.T) {
 func TestReducerAliasChainsResolveToFixpoint(t *testing.T) {
 	root := writeFixtureTree(t, map[string]string{
 		"go/internal/reducer/a_alias.go": "package reducer\n\nvar decodeOrderSelAlias = foo.decodeOrderBase\n\nvar decodeOrderIdentAlias = decodeOrderBase\n",
-		"go/internal/reducer/z_alias.go": "package reducer\n\nvar decodeOrderBase = schemadecode.DecodeOrderWidget\n",
+		"go/internal/reducer/z_alias.go": "package reducer\n\nvar decodeOrderBase = schema.DecodeOrderWidget\n",
 	})
 	symbols := kindSymbols{
 		identToKind:  map[string]string{},

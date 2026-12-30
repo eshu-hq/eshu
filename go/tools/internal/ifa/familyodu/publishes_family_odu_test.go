@@ -6,7 +6,7 @@ package familyodu
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestPublishesFamilyOduStableKeysAreUnique pins that every fact in the
@@ -52,7 +52,7 @@ func TestPublishesFamilyOduRepositoryFactsCarrySourceRunID(t *testing.T) {
 	odu := PublishesFamilyOdu().Odu
 	repositories := 0
 	for _, env := range odu.Facts {
-		if env.FactKind != factload.FactKindRepository {
+		if env.FactKind != load.FactKindRepository {
 			continue
 		}
 		repositories++

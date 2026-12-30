@@ -19,10 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -73,7 +73,7 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 			CrossScope:     true,
 			CanonicalWrite: true,
 		},
-		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainDNSRecordMaterialization),
+		CrossScopeDependencies: scope.DependenciesForRegistration(reducercontract.DomainDNSRecordMaterialization),
 		TruthContract: truth.Contract{
 			CanonicalKind: "dns_record_materialization",
 			SourceLayers: []truth.Layer{
@@ -85,13 +85,13 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 
 // Handler reduces DomainDNSRecordMaterialization intents into Postgres and Neo4j.
 type Handler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	Store                DNSRecordStore
 	GraphWriter          DNSRecordGraphWriter
 	ReadinessLookup      gpphase.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	SiblingScopes        SiblingScopeLister
-	ReadinessWaits       crossscope.ReadinessWaitLedger
+	ReadinessWaits       scope.ReadinessWaitLedger
 	ReadinessMaxWait     time.Duration
 	Now                  func() time.Time
 	Logger               *slog.Logger
@@ -124,7 +124,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID,
 		[]string{
 			cloud.AWSDNSRecordFactKind,
@@ -149,7 +149,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		}
 	}
 
-	existingWait, waitFound, err := crossscope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID, reducercontract.DomainDNSRecordMaterialization, crossscope.ReadinessCycleAnchor(intent))
+	existingWait, waitFound, err := scope.ReadWait(ctx, h.ReadinessWaits, intent.ScopeID, reducercontract.DomainDNSRecordMaterialization, scope.ReadinessCycleAnchor(intent))
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
@@ -159,7 +159,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainDNSRecordMaterialization,
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
@@ -197,7 +197,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 				"dns sibling readiness wait settled in generation %s; %d pending sibling(s) expired",
 				intent.GenerationID, len(pendingSiblings),
 			),
-			SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
+			SubSignals: decode.InputInvalidSubSignals(inputInvalidCount),
 		}, nil
 	}
 
@@ -213,7 +213,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, fmt.Errorf("replace generation dns records in postgres: %w", err)
 	}
 
-	recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+	recommit := scope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
 	writeDuration, retractDuration, skipRetract, err := h.syncGraph(ctx, intent, nodeRows, edgeRows, recommit)
 	if err != nil {
 		return reducercontract.Result{}, err
@@ -244,7 +244,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 			"materialized %d DNS record(s) and %d graph edge(s); %d input_invalid fact(s) quarantined",
 			tally.totalMaterialized, tally.totalEdges, inputInvalidCount,
 		),
-		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals: decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -400,14 +400,14 @@ func (h Handler) nowTime() time.Time {
 
 func (h Handler) evaluateSiblingWaitDecision(
 	intent reducercontract.Intent,
-	existingWait crossscope.ReadinessWait,
+	existingWait scope.ReadinessWait,
 	waitFound bool,
 	pendingSiblings []string,
-) (crossscope.WaitDecision, bool) {
+) (scope.WaitDecision, bool) {
 	if h.ReadinessWaits == nil || (len(pendingSiblings) == 0 && (!waitFound || existingWait.Cleared())) {
-		return crossscope.WaitDecision{Commit: true}, false
+		return scope.WaitDecision{Commit: true}, false
 	}
-	return crossscope.DecideWait(crossscope.WaitInput{
+	return scope.DecideWait(scope.WaitInput{
 		Existing:       existingWait,
 		Found:          waitFound,
 		ScopeID:        intent.ScopeID,
@@ -423,9 +423,9 @@ func (h Handler) evaluateSiblingWaitDecision(
 func (h Handler) applySiblingWaitDecision(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	decision crossscope.WaitDecision,
+	decision scope.WaitDecision,
 ) error {
-	if err := crossscope.ApplyWaitDecision(
+	if err := scope.ApplyWaitDecision(
 		ctx, h.ReadinessWaits, decision, intent.ScopeID, reducercontract.DomainDNSRecordMaterialization,
 	); err != nil {
 		return err

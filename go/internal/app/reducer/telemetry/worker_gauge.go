@@ -7,8 +7,8 @@ import (
 	"context"
 	"sync/atomic"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // activeWorkerExecutor decorates a reducer.Executor and tracks how many intents
@@ -23,13 +23,13 @@ import (
 type activeWorkerExecutor struct {
 	// Inner is exported so wiring tests can walk the executor chain by
 	// reflection to reach the reducer runtime.
-	Inner  reducer.Executor
+	Inner  engine.Executor
 	active *atomic.Int64
 }
 
 // newActiveWorkerExecutor wraps inner so concurrent executions are counted into
 // active. A nil active counter returns inner unchanged so callers can opt out.
-func NewActiveWorkerExecutor(inner reducer.Executor, active *atomic.Int64) reducer.Executor {
+func NewActiveWorkerExecutor(inner engine.Executor, active *atomic.Int64) engine.Executor {
 	if active == nil {
 		return inner
 	}

@@ -12,8 +12,8 @@ import (
 
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -37,7 +37,7 @@ func TestCodeCallProjectionRunnerRecordCycleUsesAcceptanceLogKeys(t *testing.T) 
 
 	err = runner.recordCodeCallCycle(
 		context.Background(),
-		sharedintent.AcceptanceKey{
+		model.AcceptanceKey{
 			ScopeID:          "scope-a",
 			AcceptanceUnitID: "repo-a",
 			SourceRunID:      "run-1",

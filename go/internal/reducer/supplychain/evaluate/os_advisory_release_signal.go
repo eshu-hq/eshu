@@ -4,8 +4,8 @@
 package evaluate
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // OsAdvisoryReleaseMatched defines a supply-chain domain constant in the evaluate package.
@@ -108,7 +108,7 @@ func (s SupplyChainImpactBuildStats) OsAdvisoriesWithRelease(result string) int 
 // OsAdvisoryReleaseResult reports what one joined OS advisory fact says about
 // the installed row's release line, using the same rule
 // selectOSAdvisoryRelease applies before classification.
-func OsAdvisoryReleaseResult(pkg supplychainmodel.AffectedPackage, installed supplychainmodel.OSPackage) string {
+func OsAdvisoryReleaseResult(pkg model.AffectedPackage, installed model.OSPackage) string {
 	if version.OsAdvisoryFactIsHostVendorFact(pkg.Source, installed.VendorAdvisorySource) {
 		switch version.OsVendorFactLineStatus(pkg, version.OsHostReleaseLine(installed.Distro, installed.DistroVersion)) {
 		case version.OsVendorLineMatched:
@@ -160,7 +160,7 @@ func osAdvisoryReleaseRank(result string) int {
 // so the joined set is unchanged: only the label selection moves, from the
 // first row in index order to the strongest result over all joined rows. Each
 // row's own verdict is unchanged; read a finding's match_reason for it.
-func strongestOSAdvisoryReleaseResult(pkg supplychainmodel.AffectedPackage, index SupplyChainImpactIndex) (string, bool) {
+func strongestOSAdvisoryReleaseResult(pkg model.AffectedPackage, index SupplyChainImpactIndex) (string, bool) {
 	vendorSource := version.ClassifyAffectedPackageAdvisorySource(pkg)
 	if vendorSource == "" {
 		return "", false

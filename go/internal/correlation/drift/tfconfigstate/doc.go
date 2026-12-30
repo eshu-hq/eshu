@@ -124,7 +124,7 @@
 //     tfconfigstate.ResourceRow.ModuleResolutionReason ->
 //     BuildCandidates's EvidenceTypeModuleResolutionConfidence atom ->
 //     the reducer writer's moduleResolutionOutcome
-//     (go/internal/reducer/tfconfigstate/terraform_config_state_drift_writer.go), which
+//     (go/internal/reducer/terraform/drift/writer.go), which
 //     downgrades Outcome from "exact" to "derived" whenever that atom is
 //     present. One "derived" value covers both causes deliberately, rather
 //     than splitting into two outcome values: the atom's Value carries the

@@ -13,7 +13,7 @@ import (
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 

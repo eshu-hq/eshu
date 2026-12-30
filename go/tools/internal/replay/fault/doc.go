@@ -26,7 +26,7 @@
 // validated Script through the REAL reducer.Service loop with no Docker, no
 // Postgres, and no graph backend, decorating only the two seams
 // reducer.Service already exposes for this purpose (WorkSource/BatchWorkSource
-// and Executor — see go/internal/reducer/service.go:27-56). FaultingWorkSource
+// and Executor — see go/internal/reducer/engine/service.go:27-56). FaultingWorkSource
 // models kill-worker-after-claim and expire-lease-mid-handler as scripted
 // redelivery of an already-claimed intent (never a real goroutine kill or a
 // real lease timer). FaultingExecutor models fail-graph-write-once-then-

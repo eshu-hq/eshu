@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -52,7 +52,7 @@ func TestPollPreMaintenanceTreatsDeployableCanonicalNodesAsDeferred(t *testing.T
 	row := residualRow{
 		Domain:       "deployable_unit_correlation",
 		Status:       "retrying",
-		FailureClass: reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
+		FailureClass: dependency.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
 		Count:        1,
 	}
 	msg, quiescent := preMaintenanceQuiescence(counts, []residualRow{row})

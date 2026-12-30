@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -20,7 +20,7 @@ import (
 func TestInvokesCloudActionRowsToExpectedEdgesIsOneToOne(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		{
 			ProjectionDomain: reducercontract.DomainInvokesCloudAction,
 			Payload: map[string]any{

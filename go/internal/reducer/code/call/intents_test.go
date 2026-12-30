@@ -10,15 +10,15 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestBuildCodeCallSharedIntentRowsDeduplicatesIntentIdentity(t *testing.T) {
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.April, 17, 15, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:          "scope:git:repo-a",
 			AcceptanceUnitID: "repository:repo-a",
@@ -58,7 +58,7 @@ func TestBuildCodeCallSharedIntentRowsDeduplicatesIntentIdentity(t *testing.T) {
 	if got, want := len(intents), 1; got != want {
 		t.Fatalf("len(intents) = %d, want %d", got, want)
 	}
-	if got, want := intents[0].IntentID, sharedintent.Build(sharedintent.Input{
+	if got, want := intents[0].IntentID, model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "entity:caller->entity:callee",
 		ScopeID:          "scope:git:repo-a",
@@ -88,7 +88,7 @@ func TestBuildCodeCallRefreshIntentsCarriesDeltaFileScope(t *testing.T) {
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.June, 13, 8, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:      "scope-a",
 			SourceRunID:  "run-1",
@@ -126,7 +126,7 @@ func TestBuildCodeCallDeltaFilePathsByRepoIDUsesRepositoryDeltaFact(t *testing.T
 
 	got := buildCodeCallDeltaFilePathsByRepoID([]facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":                        "repo-a",
 				"path":                           "/repo",
@@ -137,7 +137,7 @@ func TestBuildCodeCallDeltaFilePathsByRepoIDUsesRepositoryDeltaFact(t *testing.T
 			},
 		},
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":              "repo-b",
 				"path":                 "/repo-b",
@@ -167,7 +167,7 @@ func TestBuildCodeCallRefreshIntentsDeadLettersUnusableDeltaScope(t *testing.T) 
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.June, 13, 8, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:      "scope-a",
 			SourceRunID:  "run-1",
@@ -185,7 +185,7 @@ func TestBuildCodeCallRefreshIntentsDeadLettersUnusableDeltaScope(t *testing.T) 
 	if got, want := len(intents), 2; got != want {
 		t.Fatalf("len(intents) = %d, want %d", got, want)
 	}
-	byRepo := make(map[string]sharedintent.Row, len(intents))
+	byRepo := make(map[string]model.Row, len(intents))
 	for _, intent := range intents {
 		byRepo[intent.RepositoryID] = intent
 	}
@@ -197,7 +197,7 @@ func TestBuildCodeCallRefreshIntentsDeadLettersUnusableDeltaScope(t *testing.T) 
 	if paths, ok := dead["delta_file_paths"].([]string); !ok || len(paths) != 0 {
 		t.Fatalf("repo-a delta_file_paths = %#v, want empty (the writer rejects it)", dead["delta_file_paths"])
 	}
-	if got, want := dead["intent_type"], sharedintent.RepoRefreshIntentType; got != want {
+	if got, want := dead["intent_type"], model.RepoRefreshIntentType; got != want {
 		t.Fatalf("repo-a intent_type = %#v, want %#v", got, want)
 	}
 
@@ -216,21 +216,21 @@ func TestDeltaGenerationRepoIDsCollectsDeltaRepositories(t *testing.T) {
 
 	got := DeltaGenerationRepoIDs([]facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":          "repo-a",
 				"delta_generation": true,
 			},
 		},
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":          "repo-b",
 				"delta_generation": false,
 			},
 		},
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			Payload: map[string]any{
 				"repo_id":          "repo-c",
 				"delta_generation": true,

@@ -9,10 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/winners"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestBuildCodeCallFileScopesFallsBackForUnsafeFullRefreshOwnership(t *testing.T) {
@@ -15,7 +15,7 @@ func TestBuildCodeCallFileScopesFallsBackForUnsafeFullRefreshOwnership(t *testin
 
 	result := BuildFileScopesByRepoID([]facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":       "repo-a",
 				"source_run_id": "run-a",
@@ -23,7 +23,7 @@ func TestBuildCodeCallFileScopesFallsBackForUnsafeFullRefreshOwnership(t *testin
 			},
 		},
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			Payload: map[string]any{
 				"repo_id":       "repo-a",
 				"relative_path": "../outside.py",
@@ -47,7 +47,7 @@ func TestBuildCodeCallFileScopesFallsBackWhenFullRefreshExceedsSafetyCap(t *test
 
 	envelopes := make([]facts.Envelope, 0, 3)
 	envelopes = append(envelopes, facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		Payload: map[string]any{
 			"repo_id":       "repo-a",
 			"source_run_id": "run-a",
@@ -56,7 +56,7 @@ func TestBuildCodeCallFileScopesFallsBackWhenFullRefreshExceedsSafetyCap(t *test
 	})
 	for _, relativePath := range []string{"a.py", "b.py"} {
 		envelopes = append(envelopes, facts.Envelope{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			Payload: map[string]any{
 				"repo_id":       "repo-a",
 				"relative_path": relativePath,
@@ -81,7 +81,7 @@ func TestBuildCodeCallFileScopesFallsBackForConflictingFullRefreshRoots(t *testi
 
 	result := BuildFileScopesByRepoID([]facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":       "repo-a",
 				"source_run_id": "run-a",
@@ -89,7 +89,7 @@ func TestBuildCodeCallFileScopesFallsBackForConflictingFullRefreshRoots(t *testi
 			},
 		},
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			Payload: map[string]any{
 				"repo_id":       "repo-a",
 				"source_run_id": "run-a",
@@ -97,7 +97,7 @@ func TestBuildCodeCallFileScopesFallsBackForConflictingFullRefreshRoots(t *testi
 			},
 		},
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			Payload: map[string]any{
 				"repo_id":       "repo-a",
 				"relative_path": "caller.py",

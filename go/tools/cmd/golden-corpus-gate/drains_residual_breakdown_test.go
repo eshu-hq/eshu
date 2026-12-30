@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 )
 
 // When the drain times out it prints one number: "fact residual=3". That number
@@ -211,7 +211,7 @@ func TestClassifyResidualRowsSplitsToleratedFromBlockingReadiness(t *testing.T) 
 	t.Parallel()
 
 	rows := []residualRow{
-		{Domain: "code_value_flow_refresh", Status: "retrying", FailureClass: crossscope.ValueFlowInputsNotReadyFailureClass, Count: 2},
+		{Domain: "code_value_flow_refresh", Status: "retrying", FailureClass: scope.ValueFlowInputsNotReadyFailureClass, Count: 2},
 		{Domain: "workload_materialization", Status: "retrying", FailureClass: contract.GenerationActivationNotReadyFailureClass, Count: 3},
 	}
 	got := classifyResidualRows(rows)

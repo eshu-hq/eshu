@@ -13,9 +13,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -53,7 +53,7 @@ func isCodeCallShortfallParkError(err error) bool {
 
 // oldestShortfallStamp returns the oldest stamp in the batch. A batch with
 // any unstamped intent has no anchor yet, so the park defers (NULL defers).
-func oldestShortfallStamp(active []sharedintent.Row, stamps map[string]time.Time) (time.Time, bool) {
+func oldestShortfallStamp(active []model.Row, stamps map[string]time.Time) (time.Time, bool) {
 	var oldest time.Time
 	for _, row := range active {
 		stamp, ok := stamps[row.IntentID]
@@ -86,7 +86,7 @@ func oldestShortfallStamp(active []sharedintent.Row, stamps map[string]time.Time
 func (r *Runner) expireShortfallParkIfDue(
 	ctx context.Context,
 	now time.Time,
-	active []sharedintent.Row,
+	active []model.Row,
 	writeErr error,
 ) (expired bool, err error) {
 	if !isCodeCallShortfallParkError(writeErr) {
@@ -119,7 +119,7 @@ func (r *Runner) expireShortfallParkIfDue(
 	if !ok {
 		return false, nil
 	}
-	if now.Sub(oldest) < crossscope.ProducerReadinessMaxWait {
+	if now.Sub(oldest) < scope.ProducerReadinessMaxWait {
 		return false, nil
 	}
 	if r.UnroutableWriter == nil {
@@ -131,15 +131,15 @@ func (r *Runner) expireShortfallParkIfDue(
 				log.Domain(reducercontract.DomainCodeCalls),
 				slog.Int("active_intents", len(active)),
 				slog.Duration("elapsed", now.Sub(oldest)),
-				slog.Duration("max_wait", crossscope.ProducerReadinessMaxWait),
+				slog.Duration("max_wait", scope.ProducerReadinessMaxWait),
 				telemetry.PhaseAttr(telemetry.PhaseShared),
 			)
 		}
 		return false, nil
 	}
-	unroutable := make([]sharedintent.UnroutableRow, 0, len(active))
+	unroutable := make([]model.UnroutableRow, 0, len(active))
 	for _, row := range active {
-		unroutable = append(unroutable, sharedintent.UnroutableRowForCodeCallShortfallWaitExceeded(row, codeCallRowEvidenceSource(row), now))
+		unroutable = append(unroutable, model.UnroutableRowForCodeCallShortfallWaitExceeded(row, codeCallRowEvidenceSource(row), now))
 	}
 	if werr := r.UnroutableWriter.WriteUnroutableIntents(ctx, unroutable); werr != nil {
 		return false, fmt.Errorf("record code call shortfall dead letters: %w", werr)
@@ -156,7 +156,7 @@ func (r *Runner) recordShortfallWaitExceeded(ctx context.Context, count int, ela
 	if r.Instruments != nil && r.Instruments.SharedEdgeUnroutableRows != nil {
 		r.Instruments.SharedEdgeUnroutableRows.Add(ctx, int64(count), metric.WithAttributes(
 			telemetry.AttrDomain(reducercontract.DomainCodeCalls),
-			telemetry.AttrReason(sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded),
+			telemetry.AttrReason(model.UnroutableReasonCodeCallShortfallWaitExceeded),
 		))
 	}
 	worker.AcceptanceTelemetry{Instruments: r.Instruments, Logger: r.Logger}.RecordCodeCallShortfallWaitExceededIntents(
@@ -170,8 +170,8 @@ func (r *Runner) recordShortfallWaitExceeded(ctx context.Context, count int, ela
 			log.Domain(reducercontract.DomainCodeCalls),
 			slog.Int("dead_lettered_intents", count),
 			slog.Duration("elapsed", elapsed),
-			slog.Duration("max_wait", crossscope.ProducerReadinessMaxWait),
-			slog.String("unroutable_reason", sharedintent.UnroutableReasonCodeCallShortfallWaitExceeded),
+			slog.Duration("max_wait", scope.ProducerReadinessMaxWait),
+			slog.String("unroutable_reason", model.UnroutableReasonCodeCallShortfallWaitExceeded),
 			telemetry.PhaseAttr(telemetry.PhaseShared),
 		)
 	}
@@ -182,7 +182,7 @@ func (r *Runner) recordShortfallWaitExceeded(ctx context.Context, count int, ela
 // completion (parked or dead-letter write failure). The success path records
 // the same series in recordCodeCallTiming, so every terminal outcome is
 // counted exactly once.
-func (r *Runner) recordShortfallTerminalCounts(ctx context.Context, report sharedintent.WriteReport) {
+func (r *Runner) recordShortfallTerminalCounts(ctx context.Context, report model.WriteReport) {
 	if r.Instruments == nil || report.SubmittedRows <= 0 {
 		return
 	}

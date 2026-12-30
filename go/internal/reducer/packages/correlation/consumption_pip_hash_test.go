@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes proves #12883:
@@ -23,7 +23,7 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 	envelopes := []facts.Envelope{
 		{
 			FactID:   "fact-pypi-hash",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"entity_type":   "Variable",
 				"entity_name":   "cryptography",
@@ -39,7 +39,7 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 		},
 		{
 			FactID:   "fact-pypi-resolved",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"entity_type":   "Variable",
 				"entity_name":   "pyyaml",
@@ -56,7 +56,7 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 		},
 		{
 			FactID:   "fact-pypi-space-and-short-c",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"entity_type":   "Variable",
 				"entity_name":   "uvicorn",
@@ -73,7 +73,7 @@ func TestExtractPackageManifestDependenciesSanitizesLegacyPipHashes(t *testing.T
 		},
 		{
 			FactID:   "fact-npm-untouched",
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			Payload: map[string]any{
 				"entity_type":   "Variable",
 				"entity_name":   "example",

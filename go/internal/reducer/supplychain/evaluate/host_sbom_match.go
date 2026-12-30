@@ -17,9 +17,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // HostSBOMRuntimeReachability names a finding whose SBOM component is
@@ -31,9 +31,9 @@ const HostSBOMRuntimeReachability = "host_sbom"
 // product: an SBOM component whose document attachment names an EC2 host
 // the SSM platform index proves.
 type hostSBOMProductImpactPath struct {
-	component       supplychainmodel.SBOMComponent
-	attachment      supplychainmodel.Attachment
-	hosts           []supplychainmodel.HostInstance
+	component       model.SBOMComponent
+	attachment      model.Attachment
+	hosts           []model.HostInstance
 	observedVersion string
 	evidenceFactIDs []string
 }
@@ -44,10 +44,10 @@ type hostSBOMProductImpactPath struct {
 // classifySupplyChainImpactProducts: image subjects resolve first, host
 // subjects resolve here, and only then does the CPE-consumption bridge run.
 func hostSBOMProductImpactFindings(
-	cve supplychainmodel.ImpactCVE,
-	severityObservation supplychainmodel.ImpactCVE,
-	publish supplychainmodel.ImpactCVE,
-	product supplychainmodel.AffectedProduct,
+	cve model.ImpactCVE,
+	severityObservation model.ImpactCVE,
+	publish model.ImpactCVE,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 ) ([]scfinding.SupplyChainImpactFinding, []string) {
 	paths, missing := matchingHostSBOMProductImpactPaths(product, index)
@@ -79,7 +79,7 @@ func hostSBOMProductImpactFindings(
 // (subject_mismatch, unknown_subject) never form a path here either — the
 // fail-closed classification there is the admission gate, not a hint.
 func matchingHostSBOMProductImpactPaths(
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 ) ([]hostSBOMProductImpactPath, []string) {
 	var raw []hostSBOMProductImpactPath
@@ -146,13 +146,13 @@ func matchingHostSBOMProductImpactPaths(
 // family. A fact missing a required host-tuple identity field, or naming a
 // non-EC2 resource, is a per-fact input_invalid dead-letter, never a blank
 // row that would join every host subject.
-func supplyChainHostInstanceFromEnvelope(envelope facts.Envelope) (supplychainmodel.HostInstance, error) {
+func supplyChainHostInstanceFromEnvelope(envelope facts.Envelope) (model.HostInstance, error) {
 	const kind = cloud.SSMHostPlatformFactKind
 	payload := envelope.Payload
 	required := func(key string) (string, error) {
 		value := payloadcore.PayloadStr(payload, key)
 		if strings.TrimSpace(value) == "" {
-			return "", factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
+			return "", decode.NewFactDecodeError(kind, &factschema.DecodeError{
 				FactKind:       kind,
 				Classification: factschema.ClassificationInputInvalid,
 				Field:          key,
@@ -161,15 +161,15 @@ func supplyChainHostInstanceFromEnvelope(envelope facts.Envelope) (supplychainmo
 		}
 		return value, nil
 	}
-	var host supplychainmodel.HostInstance
+	var host model.HostInstance
 	var err error
 	for _, key := range []string{"partition", "account_id", "region", "instance_id", "resource_type"} {
 		if _, err = required(key); err != nil {
-			return supplychainmodel.HostInstance{}, err
+			return model.HostInstance{}, err
 		}
 	}
 	if resourceType := payloadcore.PayloadStr(payload, "resource_type"); resourceType != "AWS::EC2::Instance" {
-		return supplychainmodel.HostInstance{}, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
+		return model.HostInstance{}, decode.NewFactDecodeError(kind, &factschema.DecodeError{
 			FactKind:       kind,
 			Classification: factschema.ClassificationInputInvalid,
 			Field:          "resource_type",

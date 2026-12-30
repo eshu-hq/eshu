@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -61,7 +61,7 @@ func TestGCPRelationshipMaterializationQuarantinesMissingRelationshipType(t *tes
 	if len(writer.writtenRows) != 1 {
 		t.Fatalf("written edge rows = %d, want 1", len(writer.writtenRows))
 	}
-	if got := payloadcore.AnyToString(writer.writtenRows[0]["relationship_type"]); got != "INSTANCE_TO_DISK" {
+	if got := payload.AnyToString(writer.writtenRows[0]["relationship_type"]); got != "INSTANCE_TO_DISK" {
 		t.Fatalf("relationship_type = %q, want INSTANCE_TO_DISK", got)
 	}
 }

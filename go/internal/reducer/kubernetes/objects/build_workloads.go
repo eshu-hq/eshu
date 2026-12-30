@@ -5,11 +5,11 @@ package objects
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func buildPodTemplate(env facts.Envelope) (built, error) {
-	p, err := schemadecode.DecodeKubernetesLivePodTemplate(env)
+	p, err := schema.DecodeKubernetesLivePodTemplate(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -53,7 +53,7 @@ func buildPodTemplate(env facts.Envelope) (built, error) {
 }
 
 func buildNamespace(env facts.Envelope) (built, error) {
-	n, err := schemadecode.DecodeKubernetesLiveNamespace(env)
+	n, err := schema.DecodeKubernetesLiveNamespace(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -68,7 +68,7 @@ func buildNamespace(env facts.Envelope) (built, error) {
 }
 
 func buildNode(env facts.Envelope) (built, error) {
-	n, err := schemadecode.DecodeKubernetesLiveNode(env)
+	n, err := schema.DecodeKubernetesLiveNode(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -90,7 +90,7 @@ func buildNode(env facts.Envelope) (built, error) {
 }
 
 func buildHPA(env facts.Envelope) (built, error) {
-	h, err := schemadecode.DecodeKubernetesLiveHPA(env)
+	h, err := schema.DecodeKubernetesLiveHPA(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -111,7 +111,7 @@ func buildHPA(env facts.Envelope) (built, error) {
 }
 
 func buildPDB(env facts.Envelope) (built, error) {
-	p, err := schemadecode.DecodeKubernetesLivePDB(env)
+	p, err := schema.DecodeKubernetesLivePDB(env)
 	if err != nil {
 		return built{}, err
 	}

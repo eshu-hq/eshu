@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -103,7 +103,7 @@ func (h EvidenceHandler) Handle(ctx context.Context, intent reducercontract.Inte
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("decode code taint evidence: %w", err)
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeTaintEvidence, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeTaintEvidence, intent.ScopeID, intent.GenerationID, quarantined)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
 	if err != nil {
@@ -166,7 +166,7 @@ func (h EvidenceHandler) Handle(ctx context.Context, intent reducercontract.Inte
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf("materialized %d taint evidence row(s) from %d fact(s)", len(rows), len(envelopes)),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 const testCriticalCVSSVector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
@@ -19,18 +19,18 @@ func TestCVEGroupSeverityObservationTiersRanksAndTiebreaks(t *testing.T) {
 	// lower-ranked observations across reported score (tier 0), vector-derived
 	// score (tier 1), and label-only (tier 2), while keeping unscored rep when
 	// nothing better exists.
-	repUnscored := supplychainmodel.ImpactCVE{
+	repUnscored := model.ImpactCVE{
 		FactID: "rep-ghsa", CVEID: "CVE-2026-1001", Source: "ghsa", AdvisoryID: "GHSA-1001-aaaa-bbbb",
 	}
-	labelOnly := supplychainmodel.ImpactCVE{
+	labelOnly := model.ImpactCVE{
 		FactID: "lbl-osv", CVEID: "CVE-2026-1001", Source: "osv", AdvisoryID: "OSV-2026-1001",
 		SeverityLabel: "HIGH",
 	}
-	vectorOnly := supplychainmodel.ImpactCVE{
+	vectorOnly := model.ImpactCVE{
 		FactID: "vec-cvelist", CVEID: "CVE-2026-1001", Source: "cve_list", AdvisoryID: "CVE-2026-1001",
 		CVSSVector: testCriticalCVSSVector,
 	}
-	reportedNVD := supplychainmodel.ImpactCVE{
+	reportedNVD := model.ImpactCVE{
 		FactID: "rep-nvd", CVEID: "CVE-2026-1001", Source: "nvd", AdvisoryID: "CVE-2026-1001",
 		CVSSScore: 7.5, SeverityLabel: "HIGH",
 	}
@@ -38,7 +38,7 @@ func TestCVEGroupSeverityObservationTiersRanksAndTiebreaks(t *testing.T) {
 	// Reported score (tier 0, rank 6) beats vector-only (tier 1) and label-only (tier 2, rank 5).
 	groupReported := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-1001",
-		Observations: []supplychainmodel.ImpactCVE{repUnscored, labelOnly, vectorOnly, reportedNVD},
+		Observations: []model.ImpactCVE{repUnscored, labelOnly, vectorOnly, reportedNVD},
 	}
 	if got := groupReported.SeverityObservation(repUnscored); got.FactID != reportedNVD.FactID {
 		t.Fatalf("reported tier winner = %q, want %q", got.FactID, reportedNVD.FactID)
@@ -47,7 +47,7 @@ func TestCVEGroupSeverityObservationTiersRanksAndTiebreaks(t *testing.T) {
 	// Vector-derived score (tier 1, rank 6) beats label-only (tier 2, rank 5) and unscored (tier 3, rank 1).
 	groupVector := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-1001",
-		Observations: []supplychainmodel.ImpactCVE{repUnscored, labelOnly, vectorOnly},
+		Observations: []model.ImpactCVE{repUnscored, labelOnly, vectorOnly},
 	}
 	if got := groupVector.SeverityObservation(repUnscored); got.FactID != vectorOnly.FactID {
 		t.Fatalf("vector tier winner = %q, want %q", got.FactID, vectorOnly.FactID)
@@ -56,7 +56,7 @@ func TestCVEGroupSeverityObservationTiersRanksAndTiebreaks(t *testing.T) {
 	// Label-only (tier 2, rank 5) beats unscored representative (tier 3, rank 1).
 	groupLabel := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-1001",
-		Observations: []supplychainmodel.ImpactCVE{repUnscored, labelOnly},
+		Observations: []model.ImpactCVE{repUnscored, labelOnly},
 	}
 	if got := groupLabel.SeverityObservation(repUnscored); got.FactID != labelOnly.FactID {
 		t.Fatalf("label tier winner = %q, want %q", got.FactID, labelOnly.FactID)
@@ -70,15 +70,15 @@ func TestCVEGroupSeverityObservationTiersRanksAndTiebreaks(t *testing.T) {
 
 	// 2. Within the same severity tier, source rank wins even when the lower-ranked
 	// source has a smaller FactID ("a-nvd" < "z-ghsa").
-	ghsaScoredLargeFact := supplychainmodel.ImpactCVE{
+	ghsaScoredLargeFact := model.ImpactCVE{
 		FactID: "z-ghsa", CVEID: "CVE-2026-1002", Source: "ghsa", AdvisoryID: "GHSA-1002-aaaa-bbbb",
 		CVSSScore: 6.5,
 	}
-	nvdScoredSmallFact := supplychainmodel.ImpactCVE{
+	nvdScoredSmallFact := model.ImpactCVE{
 		FactID: "a-nvd", CVEID: "CVE-2026-1002", Source: "nvd", AdvisoryID: "CVE-2026-1002",
 		CVSSScore: 9.8,
 	}
-	for _, obs := range [][]supplychainmodel.ImpactCVE{
+	for _, obs := range [][]model.ImpactCVE{
 		{ghsaScoredLargeFact, nvdScoredSmallFact},
 		{nvdScoredSmallFact, ghsaScoredLargeFact},
 	} {
@@ -92,15 +92,15 @@ func TestCVEGroupSeverityObservationTiersRanksAndTiebreaks(t *testing.T) {
 	}
 
 	// 3. Same severity tier AND same source rank: smaller FactID wins regardless of order.
-	osvSmall := supplychainmodel.ImpactCVE{
+	osvSmall := model.ImpactCVE{
 		FactID: "a-osv", CVEID: "CVE-2026-1003", Source: "osv", AdvisoryID: "OSV-2026-1",
 		CVSSScore: 8.1,
 	}
-	osvLarge := supplychainmodel.ImpactCVE{
+	osvLarge := model.ImpactCVE{
 		FactID: "z-osv", CVEID: "CVE-2026-1003", Source: "osv", AdvisoryID: "OSV-2026-2",
 		CVSSScore: 5.4,
 	}
-	for _, obs := range [][]supplychainmodel.ImpactCVE{
+	for _, obs := range [][]model.ImpactCVE{
 		{repUnscored, osvSmall, osvLarge},
 		{repUnscored, osvLarge, osvSmall},
 	} {
@@ -120,7 +120,7 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 	// 1. A superseded live representative whose newest copy is withdrawn earns no
 	// severity of its own: when no other live record scores, its identity stays
 	// intact while score/vector/label are blanked.
-	olderLive := supplychainmodel.ImpactCVE{
+	olderLive := model.ImpactCVE{
 		FactID:          "ghsa-old-live",
 		CVEID:           "CVE-2026-1076",
 		Source:          "ghsa",
@@ -132,7 +132,7 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 		SeverityLabel:   "CRITICAL",
 		SourceUpdatedAt: "2026-01-10T00:00:00Z",
 	}
-	newerWithdrawn := supplychainmodel.ImpactCVE{
+	newerWithdrawn := model.ImpactCVE{
 		FactID:          "ghsa-new-withdrawn",
 		CVEID:           "CVE-2026-1076",
 		Source:          "ghsa",
@@ -147,7 +147,7 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 	}
 	supersededGroup := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-1076",
-		Observations: []supplychainmodel.ImpactCVE{olderLive, newerWithdrawn},
+		Observations: []model.ImpactCVE{olderLive, newerWithdrawn},
 	}
 	rep := supersededGroup.Representative()
 	if rep.FactID != olderLive.FactID {
@@ -163,13 +163,13 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 
 	// When another live record exists alongside the superseded retracted record,
 	// the live record supplies severity while retracted records are skipped.
-	liveNVD := supplychainmodel.ImpactCVE{
+	liveNVD := model.ImpactCVE{
 		FactID: "nvd-live", CVEID: "CVE-2026-1076", Source: "nvd", AdvisoryID: "CVE-2026-1076",
 		ScopeID: "scope:nvd", GenerationID: "gen:nvd", CVSSScore: 5.3, SeverityLabel: "MEDIUM",
 	}
 	mixedGroup := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-1076",
-		Observations: []supplychainmodel.ImpactCVE{olderLive, newerWithdrawn, liveNVD},
+		Observations: []model.ImpactCVE{olderLive, newerWithdrawn, liveNVD},
 	}
 	if got := mixedGroup.SeverityObservation(rep); got.FactID != liveNVD.FactID || got.CVSSScore != 5.3 {
 		t.Fatalf("mixed group SeverityObservation = %+v, want live NVD 5.3", got)
@@ -177,7 +177,7 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 
 	// 2. All-retracted group (rejected representative): keeps representative FactID
 	// and blanks CVSSScore, CVSSVector, and SeverityLabel.
-	rejectedRep := supplychainmodel.ImpactCVE{
+	rejectedRep := model.ImpactCVE{
 		FactID:        "nvd-rejected",
 		CVEID:         "CVE-2026-1077",
 		Source:        "nvd",
@@ -189,7 +189,7 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 	}
 	allRetracted := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-1077",
-		Observations: []supplychainmodel.ImpactCVE{rejectedRep},
+		Observations: []model.ImpactCVE{rejectedRep},
 	}
 	gotRejected := allRetracted.SeverityObservation(rejectedRep)
 	if gotRejected.FactID != rejectedRep.FactID {
@@ -203,19 +203,19 @@ func TestCVEGroupSeverityObservationRetractionAndSupersededRepresentative(t *tes
 func TestCVEGroupNativeObservationsFiltersUpstreamCopiesWithoutMutatingInput(t *testing.T) {
 	t.Parallel()
 
-	nativeOne := supplychainmodel.ImpactCVE{FactID: "native-1", CVEID: "CVE-2026-2001"}
-	upstream := supplychainmodel.ImpactCVE{FactID: "copy-1", CVEID: "CVE-2026-2001", UpstreamCopy: true}
-	nativeTwo := supplychainmodel.ImpactCVE{FactID: "native-2", CVEID: "CVE-2026-2001"}
+	nativeOne := model.ImpactCVE{FactID: "native-1", CVEID: "CVE-2026-2001"}
+	upstream := model.ImpactCVE{FactID: "copy-1", CVEID: "CVE-2026-2001", UpstreamCopy: true}
+	nativeTwo := model.ImpactCVE{FactID: "native-2", CVEID: "CVE-2026-2001"}
 
 	noCopies := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-2001",
-		Observations: []supplychainmodel.ImpactCVE{nativeOne, nativeTwo},
+		Observations: []model.ImpactCVE{nativeOne, nativeTwo},
 	}
 	if got := noCopies.NativeObservations(); len(got.Observations) != 2 {
 		t.Fatalf("no-copy NativeObservations len = %d, want 2", len(got.Observations))
 	}
 
-	orig := []supplychainmodel.ImpactCVE{nativeOne, upstream, nativeTwo}
+	orig := []model.ImpactCVE{nativeOne, upstream, nativeTwo}
 	withCopy := SupplyChainCVEGroup{CveID: "CVE-2026-2001", Observations: orig}
 	filtered := withCopy.NativeObservations()
 	if len(filtered.Observations) != 2 || filtered.Observations[0].FactID != "native-1" || filtered.Observations[1].FactID != "native-2" {
@@ -236,24 +236,24 @@ func TestCVEGroupPublishObservationAndForScope(t *testing.T) {
 
 	// 1. PublishObservation skips withdrawn, empty, and unparseable higher-ranked
 	// observations while Representative() stays on the live GHSA observation.
-	ghsaNoDate := supplychainmodel.ImpactCVE{
+	ghsaNoDate := model.ImpactCVE{
 		FactID: "a-ghsa-empty", CVEID: "CVE-2026-3001", Source: "ghsa", AdvisoryID: "GHSA-3001-aaaa-bbbb",
 	}
-	ghsaBadDate := supplychainmodel.ImpactCVE{
+	ghsaBadDate := model.ImpactCVE{
 		FactID: "b-ghsa-bad", CVEID: "CVE-2026-3001", Source: "ghsa", AdvisoryID: "GHSA-3001-cccc-dddd",
 		PublishedAt: "not-an-instant",
 	}
-	ghsaWithdrawn := supplychainmodel.ImpactCVE{
+	ghsaWithdrawn := model.ImpactCVE{
 		FactID: "c-ghsa-withdrawn", CVEID: "CVE-2026-3001", Source: "ghsa", AdvisoryID: "GHSA-3001-eeee-ffff",
 		PublishedAt: otherAt, WithdrawnAt: " 2026-11-21T00:00:00Z ",
 	}
-	nvdValid := supplychainmodel.ImpactCVE{
+	nvdValid := model.ImpactCVE{
 		FactID: "z-nvd-valid", CVEID: "CVE-2026-3001", Source: "nvd", AdvisoryID: "CVE-2026-3001",
 		PublishedAt: validAt,
 	}
 	skipGroup := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-3001",
-		Observations: []supplychainmodel.ImpactCVE{ghsaNoDate, ghsaBadDate, ghsaWithdrawn, nvdValid},
+		Observations: []model.ImpactCVE{ghsaNoDate, ghsaBadDate, ghsaWithdrawn, nvdValid},
 	}
 	if rep := skipGroup.Representative(); rep.FactID != ghsaNoDate.FactID {
 		t.Fatalf("Representative() = %q, want %q", rep.FactID, ghsaNoDate.FactID)
@@ -265,22 +265,22 @@ func TestCVEGroupPublishObservationAndForScope(t *testing.T) {
 	// Fallback to Representative() when no live observation has a parseable PublishedAt.
 	fallbackGroup := SupplyChainCVEGroup{
 		CveID:        "CVE-2026-3001",
-		Observations: []supplychainmodel.ImpactCVE{ghsaNoDate, ghsaBadDate, ghsaWithdrawn},
+		Observations: []model.ImpactCVE{ghsaNoDate, ghsaBadDate, ghsaWithdrawn},
 	}
 	if got := fallbackGroup.PublishObservation(); got.FactID != ghsaNoDate.FactID {
 		t.Fatalf("fallback PublishObservation() = %q, want representative %q", got.FactID, ghsaNoDate.FactID)
 	}
 
 	// Source rank beats FactID order ("z-ghsa" beats "a-nvd") in both input orders.
-	ghsaValidLargeFact := supplychainmodel.ImpactCVE{
+	ghsaValidLargeFact := model.ImpactCVE{
 		FactID: "z-ghsa-valid", CVEID: "CVE-2026-3002", Source: "ghsa", AdvisoryID: "GHSA-3002-aaaa-bbbb",
 		ScopeID: "scope:s1", GenerationID: "gen:g1", PublishedAt: otherAt,
 	}
-	nvdValidSmallFact := supplychainmodel.ImpactCVE{
+	nvdValidSmallFact := model.ImpactCVE{
 		FactID: "a-nvd-valid", CVEID: "CVE-2026-3002", Source: "nvd", AdvisoryID: "CVE-2026-3002",
 		ScopeID: "scope:s1", GenerationID: "gen:g1", PublishedAt: validAt,
 	}
-	for _, obs := range [][]supplychainmodel.ImpactCVE{
+	for _, obs := range [][]model.ImpactCVE{
 		{ghsaValidLargeFact, nvdValidSmallFact},
 		{nvdValidSmallFact, ghsaValidLargeFact},
 	} {
@@ -295,19 +295,19 @@ func TestCVEGroupPublishObservationAndForScope(t *testing.T) {
 	}
 
 	// Same-rank FactID tie-break in both orders (with higher-ranked empty-date GHSA present).
-	nvdTieSmall := supplychainmodel.ImpactCVE{
+	nvdTieSmall := model.ImpactCVE{
 		FactID: "a-nvd-tie", CVEID: "CVE-2026-3003", Source: "nvd", AdvisoryID: "CVE-2026-3003-a",
 		ScopeID: "scope:tie", GenerationID: "gen:tie", PublishedAt: validAt,
 	}
-	nvdTieLarge := supplychainmodel.ImpactCVE{
+	nvdTieLarge := model.ImpactCVE{
 		FactID: "z-nvd-tie", CVEID: "CVE-2026-3003", Source: "nvd", AdvisoryID: "CVE-2026-3003-b",
 		ScopeID: "scope:tie", GenerationID: "gen:tie", PublishedAt: validAt,
 	}
-	ghsaScopedEmpty := supplychainmodel.ImpactCVE{
+	ghsaScopedEmpty := model.ImpactCVE{
 		FactID: "0-ghsa-empty", CVEID: "CVE-2026-3003", Source: "ghsa", AdvisoryID: "GHSA-3003-aaaa-bbbb",
 		ScopeID: "scope:tie", GenerationID: "gen:tie",
 	}
-	for _, obs := range [][]supplychainmodel.ImpactCVE{
+	for _, obs := range [][]model.ImpactCVE{
 		{ghsaScopedEmpty, nvdTieSmall, nvdTieLarge},
 		{ghsaScopedEmpty, nvdTieLarge, nvdTieSmall},
 	} {
@@ -326,7 +326,7 @@ func TestCVEGroupPublishObservationAndForScope(t *testing.T) {
 	targetScope := AdvisoryCopyScope{Scope: "scope:target", Generation: "gen:target"}
 	scopeGroup := SupplyChainCVEGroup{
 		CveID: "CVE-2026-3004",
-		Observations: []supplychainmodel.ImpactCVE{
+		Observations: []model.ImpactCVE{
 			{
 				FactID: "same-scope-wrong-gen", Source: "ghsa", AdvisoryID: "GHSA-3004-1111-2222",
 				ScopeID: "scope:target", GenerationID: "gen:other", PublishedAt: otherAt,

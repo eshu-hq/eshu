@@ -13,14 +13,16 @@ import (
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+
+	// quietDeltaSpyEdgeWriter records each edge batch with the generation the
+	// handler stamped it under, so a rebound run proves which generation's
+	// snapshot it materialized.
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
 
-// quietDeltaSpyEdgeWriter records each edge batch with the generation the
-// handler stamped it under, so a rebound run proves which generation's
-// snapshot it materialized.
 type quietDeltaSpyEdgeWriter struct {
 	mu      sync.Mutex
 	written []map[string]any
@@ -54,17 +56,17 @@ func (s *quietDeltaSpyEdgeWriter) snapshot() ([]map[string]any, []string) {
 // quietDeltaRuntime builds the reducer runtime the way cmd/reducer does:
 // NewDefaultRuntime over DefaultHandlers with the Postgres generation
 // freshness check (see cmd/reducer/main.go).
-func quietDeltaRuntime(t *testing.T, db *sql.DB, spy *quietDeltaSpyEdgeWriter) *reducer.Runtime {
+func quietDeltaRuntime(t *testing.T, db *sql.DB, spy *quietDeltaSpyEdgeWriter) *engine.Runtime {
 	t.Helper()
 	database := postgres.SQLDB{DB: db}
-	handlers := reducer.DefaultHandlers{
+	handlers := registry.DefaultHandlers{
 		FactLoader:           postgres.NewFactStore(database),
 		GenerationCheck:      postgres.NewGenerationFreshnessCheck(database),
 		ActiveGeneration:     postgres.NewActiveGenerationID(database),
 		PriorGenerationCheck: postgres.NewPriorGenerationCheck(database),
 	}
 	handlers.CrossplaneSatisfiedByEdgeWriter = spy
-	rt, err := reducer.NewDefaultRuntime(handlers)
+	rt, err := engine.NewDefaultRuntime(handlers)
 	if err != nil {
 		t.Fatalf("NewDefaultRuntime: %v", err)
 	}
@@ -237,7 +239,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 // drainQuietDeltaQueue claims, executes, and acks through the real queue
 // and runtime until no claimable work remains, failing on any superseded
 // result: a dropped replay is the #10106 bug, not a drain outcome.
-func drainQuietDeltaQueue(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue, rt *reducer.Runtime) {
+func drainQuietDeltaQueue(ctx context.Context, t *testing.T, queue reducerqueue.ReducerQueue, rt *engine.Runtime) {
 	t.Helper()
 	for range 8 {
 		intent, claimed, err := queue.Claim(ctx)

@@ -35,7 +35,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -82,7 +82,7 @@ func TestReducerCodeCallEdgeRetractGraphTruth(t *testing.T) {
 
 	// Production write path: typed endpoints route to exact-label MATCH Cyphers
 	// (NornicDB matches single labels), so these edges are actually created.
-	writeRows := []sharedintent.Row{
+	writeRows := []model.Row{
 		{IntentID: "calls-in", RepositoryID: reducerEdgeInScopeRepoID, Payload: map[string]any{
 			"caller_entity_id": reFnCaller, "caller_entity_type": "Function",
 			"callee_entity_id": reFnCallee, "callee_entity_type": "Function",
@@ -123,7 +123,7 @@ func TestReducerCodeCallEdgeRetractGraphTruth(t *testing.T) {
 	// Production retract path: repo-scoped rows route to
 	// BuildRetractCodeCallEdgeStatements -> one per-source-label DELETE, run
 	// sequentially (the #5116 fix).
-	retractRows := []sharedintent.Row{
+	retractRows := []model.Row{
 		{IntentID: "retract", RepositoryID: reducerEdgeInScopeRepoID},
 	}
 	if err := writer.RetractEdges(ctx, reducercontract.DomainCodeCalls, retractRows, reducerEdgeEvidenceSource); err != nil {

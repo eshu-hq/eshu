@@ -43,8 +43,8 @@ closed connection, and that releases the advisory lock.
 
 ### Shared maintenance gate
 
-`run` constructs one shared `*maintgate.Gate`
-(`go/internal/reducer/maintgate`) with the reducer instruments and
+`run` constructs one shared `*gate.Gate`
+(`go/internal/reducer/maintenance/gate`) with the reducer instruments and
 passes that one instance to every heavy PostgreSQL scan or backfill loop.
 Before each pass, a gated loop calls `Gate.Acquire(ctx, loopName)` and
 releases the slot when the pass ends (never deferred across loop iterations):

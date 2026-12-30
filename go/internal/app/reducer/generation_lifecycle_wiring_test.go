@@ -21,10 +21,11 @@ import (
 	nooptrace "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
@@ -293,10 +294,10 @@ func TestLoadCrossRepoBackwardEvidenceMaxWait(t *testing.T) {
 		raw  string
 		want time.Duration
 	}{
-		{name: "unset defaults to 2h", raw: "", want: crossrepo.DefaultBackwardEvidenceMaxWait},
+		{name: "unset defaults to 2h", raw: "", want: repo.DefaultBackwardEvidenceMaxWait},
 		{name: "valid override", raw: "45m", want: 45 * time.Minute},
-		{name: "invalid falls back to default", raw: "not-a-duration", want: crossrepo.DefaultBackwardEvidenceMaxWait},
-		{name: "non-positive falls back to default", raw: "0s", want: crossrepo.DefaultBackwardEvidenceMaxWait},
+		{name: "invalid falls back to default", raw: "not-a-duration", want: repo.DefaultBackwardEvidenceMaxWait},
+		{name: "non-positive falls back to default", raw: "0s", want: repo.DefaultBackwardEvidenceMaxWait},
 	}
 	for _, tc := range cases {
 		got := maintenance.LoadCrossRepoBackwardEvidenceMaxWait(activationEnv(map[string]string{
@@ -341,7 +342,7 @@ func TestBuildReducerServiceWiresActiveGenerationRebind(t *testing.T) {
 			executor = unwrapped
 			continue
 		}
-		wrapped, ok := executor.(*reducer.Runtime)
+		wrapped, ok := executor.(*engine.Runtime)
 		if !ok {
 			t.Fatalf("service.Executor chain reaches %T, want *reducer.Runtime", executor)
 		}

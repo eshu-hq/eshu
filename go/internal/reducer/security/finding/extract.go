@@ -11,9 +11,9 @@ import (
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
@@ -49,7 +49,7 @@ func ComputeUID(scopeID, accountID, region, dedupKey string) string {
 	normRegion := strings.ToLower(strings.TrimSpace(region))
 	normDedup := strings.TrimSpace(dedupKey)
 	var partition string
-	if acct, _, _, ok := cloudjoin.ParseAWSScopeID(scopeID); ok && acct != "" {
+	if acct, _, _, ok := join.ParseAWSScopeID(scopeID); ok && acct != "" {
 		partition = "aws:" + normAcct + ":" + normRegion
 	} else {
 		partition = "scope:" + strings.TrimSpace(scopeID) + ":" + normAcct + ":" + normRegion
@@ -65,17 +65,17 @@ func decodeFindingEnvelopes(
 	scopeID string,
 	delegatedAdminAccounts map[string]struct{},
 	envelopes []facts.Envelope,
-) ([]decodedFinding, []factdecode.QuarantinedFact, error) {
-	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
+) ([]decodedFinding, []decode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := join.ParseAWSScopeID(scopeID)
 	var decoded []decodedFinding
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.SecurityFindingFactKind {
 			continue
 		}
-		payload, err := schemadecode.DecodeCloudSecurityFinding(env)
+		payload, err := schema.DecodeCloudSecurityFinding(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -89,7 +89,7 @@ func decodeFindingEnvelopes(
 			if acct != scopeAcct {
 				_, allowed := delegatedAdminAccounts[scopeAcct]
 				if !allowed || !strings.EqualFold(strings.TrimSpace(payload.Provider), "aws") || formatDecimalAccountID(acct) != acct {
-					quarantined = append(quarantined, factdecode.QuarantinedFact{
+					quarantined = append(quarantined, decode.QuarantinedFact{
 						FactID:         env.FactID,
 						FactKind:       env.FactKind,
 						Field:          "account_id",

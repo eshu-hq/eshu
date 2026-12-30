@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - finding/finding_handle_aws
+    - finding/handle_aws
 declaration: go/internal/facts/cloud/aws.go:160

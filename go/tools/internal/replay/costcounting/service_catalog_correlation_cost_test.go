@@ -11,7 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 )
 
 // serviceCatalogCorrelationBudgetRelPath is the committed cost budget for the
@@ -29,27 +29,27 @@ const serviceCatalogCorrelationCostIntentID = "intent-service-catalog-correlatio
 // serviceCatalogCorrelationFixtureDecisions is the deterministic input for
 // this scenario: two correlated decisions for distinct provider entity
 // references in one scope. WriteServiceCatalogCorrelations
-// (go/internal/reducer/servicecatalog/service_catalog_correlation_writer.go)
+// (go/internal/reducer/catalog/service/correlation_writer.go)
 // now calls the shared factwrite.BatchInsertFacts bounded chunked bulk insert
 // (issue #5317), the same batching container_image_identity/
 // ci_cd_run_correlation/sbom_attestation_attachment already use, so two
 // decisions fit in one 1000-row chunk and cost exactly one ExecContext
 // round-trip.
-func serviceCatalogCorrelationFixtureDecisions() []servicecatalog.ServiceCatalogCorrelationDecision {
-	row := func(id string) servicecatalog.ServiceCatalogCorrelationDecision {
-		return servicecatalog.ServiceCatalogCorrelationDecision{
+func serviceCatalogCorrelationFixtureDecisions() []service.ServiceCatalogCorrelationDecision {
+	row := func(id string) service.ServiceCatalogCorrelationDecision {
+		return service.ServiceCatalogCorrelationDecision{
 			Provider:     "backstage",
 			EntityRef:    "component:default/api-" + id,
 			EntityType:   "component",
 			DisplayName:  "api-" + id,
 			RepositoryID: "repo:team-api-" + id,
 			ServiceID:    "service:api-" + id,
-			Outcome:      servicecatalog.ServiceCatalogCorrelationExact,
+			Outcome:      service.ServiceCatalogCorrelationExact,
 			Lifecycle:    "production",
 			Tier:         "1",
 		}
 	}
-	return []servicecatalog.ServiceCatalogCorrelationDecision{row("a"), row("b")}
+	return []service.ServiceCatalogCorrelationDecision{row("a"), row("b")}
 }
 
 // TestCostBudget_ServiceCatalogCorrelation is the positive cost-counting gate
@@ -61,7 +61,7 @@ func serviceCatalogCorrelationFixtureDecisions() []servicecatalog.ServiceCatalog
 // count is within the committed budget.
 //
 // WriteServiceCatalogCorrelations now calls the shared reducerBatchInsertFacts
-// bounded chunked bulk insert (go/internal/reducer/factwrite/batch_insert.go,
+// bounded chunked bulk insert (go/internal/reducer/facts/write/batch_insert.go,
 // batch size 1000, issue #5317) instead of one ExecContext per decision, so two
 // decisions fit one chunk and this scenario asserts exactly one write
 // observation. The companion N+1 negative control below
@@ -73,12 +73,12 @@ func TestCostBudget_ServiceCatalogCorrelation(t *testing.T) {
 	budget := loadBudgetFrom(t, serviceCatalogCorrelationBudgetRelPath)
 	fake := &countingExecQueryer{}
 	db, reader := newInstrumentedReducerDB(t, fake)
-	writer := servicecatalog.PostgresServiceCatalogCorrelationWriter{
+	writer := service.PostgresServiceCatalogCorrelationWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 
-	result, err := writer.WriteServiceCatalogCorrelations(context.Background(), servicecatalog.ServiceCatalogCorrelationWrite{
+	result, err := writer.WriteServiceCatalogCorrelations(context.Background(), service.ServiceCatalogCorrelationWrite{
 		IntentID:     serviceCatalogCorrelationCostIntentID,
 		ScopeID:      "repo:team-api",
 		GenerationID: "generation-service-catalog-correlation-cost",
@@ -151,19 +151,19 @@ func TestCostBudget_ServiceCatalogCorrelation_N1_ExceedsBudget(t *testing.T) {
 
 	fake := &countingExecQueryer{}
 	db, reader := newInstrumentedReducerDB(t, fake)
-	writer := servicecatalog.PostgresServiceCatalogCorrelationWriter{
+	writer := service.PostgresServiceCatalogCorrelationWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 
 	for _, decision := range decisions {
-		if _, err := writer.WriteServiceCatalogCorrelations(context.Background(), servicecatalog.ServiceCatalogCorrelationWrite{
+		if _, err := writer.WriteServiceCatalogCorrelations(context.Background(), service.ServiceCatalogCorrelationWrite{
 			IntentID:     serviceCatalogCorrelationCostIntentID,
 			ScopeID:      "repo:team-api",
 			GenerationID: "generation-service-catalog-correlation-cost",
 			SourceSystem: "backstage",
 			Cause:        "reducer/service_catalog_correlation",
-			Decisions:    []servicecatalog.ServiceCatalogCorrelationDecision{decision},
+			Decisions:    []service.ServiceCatalogCorrelationDecision{decision},
 		}); err != nil {
 			t.Fatalf("N+1 WriteServiceCatalogCorrelations() error = %v", err)
 		}

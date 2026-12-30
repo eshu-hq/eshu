@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SupplyChainImpactWrite carries findings for durable publication.
@@ -192,7 +192,7 @@ type SupplyChainImpactWriteResult struct {
 	// CPE 2.3 affected_product rows for NVD-to-SBOM arrival-order convergence
 	// (#11743). Set by the handler through withFanOutAffectedProducts; writers
 	// never set it.
-	FanOutAffectedProducts []supplychainmodel.AffectedProduct
+	FanOutAffectedProducts []model.AffectedProduct
 	// skipVulnIntelHolders filters out redundant vuln-intel:// holder scopes
 	// during asset-owned post-write fan-out when Stage 2B-1 cutover is ready,
 	// while keeping replay/owed/full-pass state cleanup and cross-asset reopens.

@@ -11,9 +11,9 @@ See `doc.go` for the package contract.
 
 ## Dependencies
 
-- Depends on leaf reducer contracts (`contract`, `payloadcore`, `gpphase`,
-  `factload`, `factdecode`, `schemadecode`, `awscloud`, `cloudjoin`,
-  `crossscope`, `internetexposure`, `toxic/combo`, `code/value`) and canonical
+- Depends on leaf reducer contracts (`contract`, `facts/payload`, `intents/readiness`,
+  `facts/load`, `facts/decode`, `facts/schema`, `aws/cloud`, `aws/endpoint/join`,
+  `engine/cross/scope`, `aws/exposure`, `toxic/combo`, `code/value`) and canonical
   graph/telemetry contracts.
 - Never imports `go/internal/reducer` or higher-layer reducer subpackages
   (`workload`, `correlation`, `registry`).

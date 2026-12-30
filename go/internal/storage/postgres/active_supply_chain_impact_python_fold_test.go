@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 

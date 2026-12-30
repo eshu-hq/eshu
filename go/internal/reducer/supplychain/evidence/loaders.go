@@ -15,15 +15,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // EvidenceLoader defines a supply-chain domain type in the evidence package.
 type EvidenceLoader struct {
-	FactLoader                factload.FactLoader
+	FactLoader                load.FactLoader
 	Instruments               *telemetry.Instruments
 	Logger                    *slog.Logger
 	AssetDirtyTriggers        SupplyChainImpactAssetDirtyTriggerEnqueuer
@@ -55,7 +55,7 @@ func (h EvidenceLoader) LoadPythonReachabilityEvidenceFacts(
 					ScopeID:      strings.TrimSpace(intent.ScopeID),
 					GenerationID: genID,
 				}
-				repositoriesByScope[ownScope] = payloadcore.UniqueSortedStrings(append(repositoriesByScope[ownScope], repoID))
+				repositoriesByScope[ownScope] = payload.UniqueSortedStrings(append(repositoriesByScope[ownScope], repoID))
 			}
 		}
 	}
@@ -106,16 +106,16 @@ func (h EvidenceLoader) FoldPythonReachabilityRepoFiles(
 			fold,
 		)
 		if err != nil {
-			return 0, 0, factload.ClassifyFactLoadError(err)
+			return 0, 0, load.ClassifyFactLoadError(err)
 		}
 		return files, payloadBytes, nil
 	}
-	fileFacts, err := factload.LoadFactsForKindAndPayloadValue(
+	fileFacts, err := load.LoadFactsForKindAndPayloadValue(
 		ctx,
 		h.FactLoader,
 		repoScope.ScopeID,
 		repoScope.GenerationID,
-		factload.FactKindFile,
+		load.FactKindFile,
 		"repo_id",
 		repositoryIDs,
 	)
@@ -174,7 +174,7 @@ func (h EvidenceLoader) LoadSupplyChainImpactOSPackageAdvisoryFacts(
 		ctx, ecosystems, packageIDs, budget.remaining(),
 	)
 	if err != nil {
-		return nil, 0, factload.ClassifyFactLoadError(err)
+		return nil, 0, load.ClassifyFactLoadError(err)
 	}
 	budget.Charge(len(loaded))
 	// A truncated drain always spent the budget: the limit above was
@@ -198,7 +198,7 @@ func (h EvidenceLoader) LoadActiveJVMReachabilityFacts(
 	}
 	reachabilityFacts, err := loader.ListActiveJVMReachabilityFacts(ctx, filter)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return reachabilityFacts, nil
 }

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // renewalGatedIntentStore holds the cycle's first read until a heartbeat
@@ -24,7 +24,7 @@ type renewalGatedIntentStore struct {
 	once           sync.Once
 }
 
-func (s *renewalGatedIntentStore) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error) {
+func (s *renewalGatedIntentStore) ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]model.Row, error) {
 	s.once.Do(func() {
 		<-s.renewalStarted
 		go func() {

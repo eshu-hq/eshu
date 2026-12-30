@@ -18,6 +18,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -138,11 +140,11 @@ func TestProofDomainCloudAssetResolutionFlowsCollectorToReducerIntent(t *testing
 		t.Fatalf("projector service Run() error = %v, want nil", err)
 	}
 
-	reducerRegistry := reducer.NewRegistry()
-	if err := reducerRegistry.Register(reducer.DomainDefinition{
+	reducerRegistry := registry.NewRegistry()
+	if err := reducerRegistry.Register(registry.DomainDefinition{
 		Domain:  reducer.DomainCloudAssetResolution,
 		Summary: "resolve canonical cloud asset identity across sources",
-		Ownership: reducer.OwnershipShape{
+		Ownership: registry.OwnershipShape{
 			CrossSource:    true,
 			CrossScope:     true,
 			CanonicalWrite: true,
@@ -155,7 +157,7 @@ func TestProofDomainCloudAssetResolutionFlowsCollectorToReducerIntent(t *testing
 				truth.LayerObservedResource,
 			},
 		},
-		Handler: reducer.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
+		Handler: registry.HandlerFunc(func(context.Context, reducercontract.Intent) (reducercontract.Result, error) {
 			return reducercontract.Result{
 				Status:          reducer.ResultStatusSucceeded,
 				EvidenceSummary: "cloud asset canonicalized",
@@ -167,11 +169,11 @@ func TestProofDomainCloudAssetResolutionFlowsCollectorToReducerIntent(t *testing
 		t.Fatalf("Register() error = %v, want nil", err)
 	}
 	registerManifestMarkerStandIn(t, &reducerRegistry, now)
-	reducerRuntime, err := reducer.NewRuntime(reducerRegistry)
+	reducerRuntime, err := engine.NewRuntime(reducerRegistry)
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v, want nil", err)
 	}
-	reducerService := reducer.Service{
+	reducerService := engine.Service{
 		PollInterval: time.Millisecond,
 		WorkSource:   reducerQueue,
 		Executor:     reducerRuntime,

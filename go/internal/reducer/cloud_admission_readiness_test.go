@@ -11,8 +11,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestClassifyCloudRetractErrorMarksUndrainedAdmissionRetryable pins the
@@ -24,7 +25,7 @@ func TestClassifyCloudRetractErrorMarksUndrainedAdmissionRetryable(t *testing.T)
 	t.Parallel()
 
 	cause := fmt.Errorf("%w: scope-b/gen-2=pending", reducercontract.ErrCloudAdmissionUndrained)
-	got := ClassifyCloudRetractError(fmt.Errorf("retract dead cloud resource nodes: %w", cause))
+	got := cloud.ClassifyCloudRetractError(fmt.Errorf("retract dead cloud resource nodes: %w", cause))
 	if !errors.Is(got, reducercontract.ErrCloudAdmissionUndrained) {
 		t.Fatalf("classified error %v does not unwrap to the sentinel", got)
 	}
@@ -32,15 +33,15 @@ func TestClassifyCloudRetractErrorMarksUndrainedAdmissionRetryable(t *testing.T)
 		t.Fatalf("classified error %v is not Retryable", got)
 	}
 	var classed interface{ FailureClass() string }
-	if !errors.As(got, &classed) || classed.FailureClass() != CloudAdmissionNotReadyFailureClass {
-		t.Fatalf("classified error %v does not report %q", got, CloudAdmissionNotReadyFailureClass)
+	if !errors.As(got, &classed) || classed.FailureClass() != cloud.CloudAdmissionNotReadyFailureClass {
+		t.Fatalf("classified error %v does not report %q", got, cloud.CloudAdmissionNotReadyFailureClass)
 	}
 
 	other := errors.New("graph delete failed")
-	if got := ClassifyCloudRetractError(other); got != other {
+	if got := cloud.ClassifyCloudRetractError(other); got != other {
 		t.Fatalf("unrelated error was rewritten: %v", got)
 	}
-	if ClassifyCloudRetractError(nil) != nil {
+	if cloud.ClassifyCloudRetractError(nil) != nil {
 		t.Fatal("nil must stay nil")
 	}
 }
@@ -139,7 +140,7 @@ func TestCloudAdmissionFenceScopeAndRetractFlow(t *testing.T) {
 			"aws": {"aws:111122223333:us-east-1:ecr", "aws:222233334444:us-east-1:core"},
 		},
 	}
-	n, err := factload.RetractDeadCloudResourceNodes(
+	n, err := load.RetractDeadCloudResourceNodes(
 		context.Background(),
 		stubScopedRetractFactLoader{},
 		priorGen,
@@ -164,7 +165,7 @@ func TestCloudAdmissionFenceScopeAndRetractFlow(t *testing.T) {
 			"cloudflare": {"cloudflare:acct-1:global:sibling"},
 		},
 	}
-	n, err = factload.RetractDeadCloudResourceNodes(
+	n, err = load.RetractDeadCloudResourceNodes(
 		context.Background(),
 		stubScopedRetractFactLoader{},
 		priorGen,
@@ -183,7 +184,7 @@ func TestCloudAdmissionFenceScopeAndRetractFlow(t *testing.T) {
 		t.Fatalf("classified cloudflare deferral %v must be retryable", err)
 	}
 	var classed interface{ FailureClass() string }
-	if !errors.As(err, &classed) || classed.FailureClass() != CloudAdmissionNotReadyFailureClass {
-		t.Fatalf("classified cloudflare deferral %v does not report %q", err, CloudAdmissionNotReadyFailureClass)
+	if !errors.As(err, &classed) || classed.FailureClass() != cloud.CloudAdmissionNotReadyFailureClass {
+		t.Fatalf("classified cloudflare deferral %v does not report %q", err, cloud.CloudAdmissionNotReadyFailureClass)
 	}
 }

@@ -7,10 +7,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision"
+	admissiondecision "github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/admission"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 type postgresAdmissionDecisionWriter struct {

@@ -16,9 +16,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // impactNotReadyCause self-classifies as the #8827 reconciliation impact

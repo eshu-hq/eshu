@@ -6,7 +6,7 @@ package version
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // osUnlistedOutcome is what one ReleaseUnlisted fact says about the host.
@@ -28,7 +28,7 @@ const (
 // answer: the fact carries no release evidence for the host.
 func osUnlistedFactOutcome(
 	observed string,
-	pkg supplychainmodel.AffectedPackage,
+	pkg model.AffectedPackage,
 	compare VersionCompareFunc,
 ) osUnlistedOutcome {
 	contains, _, malformed := OsPackageRangeSignals(observed, pkg, compare)
@@ -51,7 +51,7 @@ func osUnlistedFactOutcome(
 // line, or with no readable line, is marked unverified and never matches here. An
 // unreadable entry never counts as a match; osVersionListBlocksKnownFixed keeps
 // it from being dropped silently.
-func OsReleaseEvidenceListNamesObserved(observed string, pkgs []supplychainmodel.AffectedPackage, compare VersionCompareFunc) bool {
+func OsReleaseEvidenceListNamesObserved(observed string, pkgs []model.AffectedPackage, compare VersionCompareFunc) bool {
 	for _, pkg := range pkgs {
 		if !OsAffectedFactCarriesReleaseEvidence(pkg) {
 			continue
@@ -84,7 +84,7 @@ func OsReleaseEvidenceListNamesObserved(observed string, pkgs []supplychainmodel
 //     malformed_advisory_range. An unreadable entry on a fact without release
 //     evidence keeps the earlier rule and is left to the later scan, which a
 //     shortcut can still skip.
-func osVersionListBlocksKnownFixed(observed string, pkgs []supplychainmodel.AffectedPackage, compare VersionCompareFunc) bool {
+func osVersionListBlocksKnownFixed(observed string, pkgs []model.AffectedPackage, compare VersionCompareFunc) bool {
 	for _, pkg := range pkgs {
 		evidence := OsAffectedFactCarriesReleaseEvidence(pkg)
 		for _, candidate := range pkg.AffectedVersions {

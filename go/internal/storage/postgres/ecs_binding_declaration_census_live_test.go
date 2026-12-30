@@ -17,7 +17,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -428,7 +429,7 @@ func TestECSBindingVetoThroughRealStoreLive(t *testing.T) {
 			if !census.Complete {
 				t.Fatalf("veto fixture census complete=false, want complete")
 			}
-			rows, _, _, err := reducer.ExtractWorkloadECSBindingRows(
+			rows, _, _, err := workload.ExtractWorkloadECSBindingRows(
 				ecsBindingLiveServiceEnvelopes("fact-svc-api", "fact-task-api", "api", "prod"),
 				census,
 				map[string][]string{"api": {"prod"}},
@@ -457,5 +458,5 @@ func TestECSBindingCensusEntityTypesMatchSQL(t *testing.T) {
 	if !strings.Contains(ecsBindingCensusSQL, "->>'resource_type' = 'aws_ecs_service'") {
 		t.Errorf("census SQL lacks the ECS service predicate on entity_metadata")
 	}
-	_ = reducer.ECSBindingCensusCap()
+	_ = workload.ECSBindingCensusCap()
 }

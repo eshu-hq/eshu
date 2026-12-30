@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant"
 )
 
 // stubS3ExternalPrincipalGrantWriter is a minimal root-side fake satisfying
@@ -64,7 +64,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesS3ExternalPrincipalGrantWhen
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(s3grant.S3ExternalPrincipalGrantMaterializationHandler)
+		handler, ok := def.Handler.(grant.S3ExternalPrincipalGrantMaterializationHandler)
 		if !ok {
 			t.Fatalf("s3_external_principal_grant_materialization handler type = %T, want s3grant.S3ExternalPrincipalGrantMaterializationHandler", def.Handler)
 		}

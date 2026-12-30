@@ -12,7 +12,7 @@ import (
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerSelectsPartitionCandidatesWithoutDomainScan(t *testing.T) {
@@ -23,7 +23,7 @@ func TestCodeCallProjectionRunnerSelectsPartitionCandidatesWithoutDomainScan(t *
 	partitionID := mustPartitionForKey(t, partitionKey, 8)
 	reader := &fakePartitionCandidateIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByAcceptance: map[string][]sharedintent.Row{
+			pendingByAcceptance: map[string][]model.Row{
 				"scope-a|repo-a|run-1": {
 					{
 						IntentID:         "candidate-1",
@@ -39,7 +39,7 @@ func TestCodeCallProjectionRunnerSelectsPartitionCandidatesWithoutDomainScan(t *
 				},
 			},
 		},
-		partitionRows: []sharedintent.Row{
+		partitionRows: []model.Row{
 			{
 				IntentID:         "candidate-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -93,7 +93,7 @@ func TestCodeCallProjectionRunnerReadsUnhashedPendingRowsWithoutDomainScan(t *te
 	partitionID := mustPartitionForKey(t, partitionKey, 8)
 	reader := &fakePartitionCandidateIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByAcceptance: map[string][]sharedintent.Row{
+			pendingByAcceptance: map[string][]model.Row{
 				"scope-a|repo-a|run-1": {
 					{
 						IntentID:         "legacy-unhashed",
@@ -109,7 +109,7 @@ func TestCodeCallProjectionRunnerReadsUnhashedPendingRowsWithoutDomainScan(t *te
 				},
 			},
 		},
-		legacyRows: []sharedintent.Row{
+		legacyRows: []model.Row{
 			{
 				IntentID:         "legacy-unhashed",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -161,7 +161,7 @@ func TestCodeCallProjectionRunnerEmptyPartitionDoesNotFallbackToDomainScan(t *te
 	now := time.Date(2026, time.June, 16, 8, 45, 0, 0, time.UTC)
 	reader := &fakePartitionCandidateIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByDomain: []sharedintent.Row{
+			pendingByDomain: []model.Row{
 				{
 					IntentID:         "other-partition",
 					ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -194,7 +194,7 @@ func TestCodeCallProjectionRunnerEmptyPartitionDoesNotFallbackToDomainScan(t *te
 	if err != nil {
 		t.Fatalf("selectAcceptanceUnitPartitionWorkWithStats() error = %v", err)
 	}
-	if result.Key != (sharedintent.AcceptanceKey{}) {
+	if result.Key != (model.AcceptanceKey{}) {
 		t.Fatalf("Key = %#v, want empty miss", result.Key)
 	}
 	if got, want := len(reader.partitionRequests), 1; got != want {
@@ -226,12 +226,12 @@ func TestCodeCallProjectionRunnerIndexedCandidateFenceSpansAcceptanceUnit(t *tes
 	)
 	reader := &fakePartitionCandidateIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByAcceptance: map[string][]sharedintent.Row{
+			pendingByAcceptance: map[string][]model.Row{
 				"scope-a|repo-a|run-1": {wholeRow, fileRow},
 			},
 			leaseGranted: true,
 		},
-		partitionRows: []sharedintent.Row{wholeRow, fileRow},
+		partitionRows: []model.Row{wholeRow, fileRow},
 	}
 	runner := Runner{
 		IntentReader: reader,
@@ -276,8 +276,8 @@ type legacyCandidateRequest struct {
 
 type fakePartitionCandidateIntentStore struct {
 	*fakeCodeCallIntentStore
-	partitionRows     []sharedintent.Row
-	legacyRows        []sharedintent.Row
+	partitionRows     []model.Row
+	legacyRows        []model.Row
 	partitionRequests []partitionCandidateRequest
 	legacyRequests    []legacyCandidateRequest
 }
@@ -288,7 +288,7 @@ func (f *fakePartitionCandidateIntentStore) ListPendingDomainPartitionIntents(
 	partitionID int,
 	partitionCount int,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	f.partitionRequests = append(f.partitionRequests, partitionCandidateRequest{
 		domain:         domain,
 		partitionID:    partitionID,
@@ -296,7 +296,7 @@ func (f *fakePartitionCandidateIntentStore) ListPendingDomainPartitionIntents(
 		limit:          limit,
 	})
 
-	rows := make([]sharedintent.Row, 0, len(f.partitionRows))
+	rows := make([]model.Row, 0, len(f.partitionRows))
 	for _, row := range f.partitionRows {
 		if row.CompletedAt != nil || row.ProjectionDomain != domain {
 			continue
@@ -322,13 +322,13 @@ func (f *fakePartitionCandidateIntentStore) ListPendingDomainUnhashedIntents(
 	_ context.Context,
 	domain string,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	f.legacyRequests = append(f.legacyRequests, legacyCandidateRequest{
 		domain: domain,
 		limit:  limit,
 	})
 
-	rows := make([]sharedintent.Row, 0, len(f.legacyRows))
+	rows := make([]model.Row, 0, len(f.legacyRows))
 	for _, row := range f.legacyRows {
 		if row.CompletedAt != nil || row.ProjectionDomain != domain {
 			continue

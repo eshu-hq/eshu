@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -43,7 +43,7 @@ const (
 func AWSDriftEvidenceCacheMaxBytes(getenv func(string) string, logger *slog.Logger) int64 {
 	raw := strings.TrimSpace(getenv(awsDriftEvidenceCacheMaxBytesEnv))
 	if raw == "" {
-		return awscloud.DefaultAWSDriftEvidenceCacheMaxBytes
+		return cloud.DefaultAWSDriftEvidenceCacheMaxBytes
 	}
 	n, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || n <= 0 {
@@ -55,7 +55,7 @@ func AWSDriftEvidenceCacheMaxBytes(getenv func(string) string, logger *slog.Logg
 				slog.String(telemetry.LogKeyFailureClass, "env_parse"),
 			)
 		}
-		return awscloud.DefaultAWSDriftEvidenceCacheMaxBytes
+		return cloud.DefaultAWSDriftEvidenceCacheMaxBytes
 	}
 	return n
 }

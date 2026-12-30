@@ -394,7 +394,7 @@ linters:
       # GraphResultMetadata moved out of internal/query/language_query_entities.go
       # into querycontract for #6060, then into querycontract/taxonomy's
       # result_metadata.go for #6597. Same pre-existing function, new path.
-      - path: 'internal/reducer/crossrepo/cross_repo_resolution\.go'
+      - path: 'internal/reducer/workload/cross/repo/resolution\.go'
         linters:
           - funlen
       - path: 'internal/reducer/workload/projection\.go'
@@ -403,13 +403,13 @@ linters:
       - path: 'internal/reducer/registry/registry\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/service_batch\.go'
+      - path: 'internal/reducer/engine/service_batch\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/sqlrelationship/sql_relationship_materialization\.go'
+      - path: 'internal/reducer/code/sql/relationship/materialization\.go'
         linters:
           - funlen
-      - path: 'internal/reducer/correlation/workload_materialization_handler\.go'
+      - path: 'internal/reducer/workload/correlation/workload_materialization_handler\.go'
         linters:
           - funlen
       - path: 'internal/reducer/workload/materializer\.go'

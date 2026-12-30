@@ -14,7 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // Real-Postgres proofs for #7116: an all-scopes disaster-recovery rebuild used

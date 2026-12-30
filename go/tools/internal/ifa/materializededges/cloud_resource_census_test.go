@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 )
 
 // Sole-creator census for the cloud_resource predicate (#8358).
@@ -54,9 +54,9 @@ import (
 // foreign edges into (or retract edges out of) this family.
 func cloudResourceCensusStamps() map[string]string {
 	return map[string]string{
-		reducer.AWSRelationshipEvidenceSource():   "go/internal/contract/evidence/evidence.go",
-		reducer.GCPRelationshipEvidenceSource():   "go/internal/contract/evidence/evidence.go",
-		reducer.AzureRelationshipEvidenceSource(): "go/internal/contract/evidence/evidence.go",
+		cloud.AWSRelationshipEvidenceSource():   "go/internal/contract/evidence/evidence.go",
+		cloud.GCPRelationshipEvidenceSource():   "go/internal/contract/evidence/evidence.go",
+		cloud.AzureRelationshipEvidenceSource(): "go/internal/contract/evidence/evidence.go",
 	}
 }
 
@@ -117,7 +117,7 @@ func TestCloudResourcePredicateSoleCreatorCensus(t *testing.T) {
 	// integrity check asserts (never writes) that GCP_ edges carry the
 	// handler's stamp. A new file naming a stamp still reds here.
 	stampLiteralReaders := map[string]map[string]struct{}{
-		reducer.GCPRelationshipEvidenceSource(): {
+		cloud.GCPRelationshipEvidenceSource(): {
 			"go/tools/internal/ifa/graphdump/gcp_project_scope_integrity.go": {},
 		},
 	}
@@ -134,7 +134,7 @@ func TestCloudResourcePredicateSoleCreatorCensus(t *testing.T) {
 	prefixLiteralReaders := map[string]map[string]struct{}{
 		"GCP_": {
 			"go/tools/internal/ifa/graphdump/gcp_project_scope_integrity.go": {},
-			"go/internal/reducer/crossrepo/cross_repo_evidence_type.go":      {},
+			"go/internal/reducer/workload/cross/repo/evidence_type.go":       {},
 		},
 	}
 	// Files allowed to CALL an evidence accessor: the defining handler, the

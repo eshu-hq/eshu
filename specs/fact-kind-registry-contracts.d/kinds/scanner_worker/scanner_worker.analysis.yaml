@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - scanner-worker
 reducer_bindings:
-    - core/core_handle_scanner_worker
+    - core/handle_scanner_worker
 declaration: go/internal/facts/scanner_worker.go:67

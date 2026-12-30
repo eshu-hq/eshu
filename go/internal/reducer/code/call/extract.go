@@ -9,10 +9,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/python"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -41,7 +41,7 @@ type RelationshipExtraction struct {
 	MetaclassRepoIDs []string
 	MetaclassRows    []map[string]any
 	EntityIndex      shared.EntityIndex
-	Quarantined      []factdecode.QuarantinedFact
+	Quarantined      []decode.QuarantinedFact
 	// UnresolvedCallerCount counts calls whose callee resolved but whose
 	// caller did not: no function or type in the call file's own repository
 	// and path contains the call line, and no file-root fallback applied.
@@ -78,7 +78,7 @@ func ExtractAllRelationshipRowsWithIndex(envelopes []facts.Envelope) (
 	metaclassRepoIDs []string,
 	metaclassRows []map[string]any,
 	entityIndex shared.EntityIndex,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 ) {
 	result := ExtractRelationships(envelopes)
 	return result.CodeCallRepoIDs, result.CodeCallRows, result.MetaclassRepoIDs, result.MetaclassRows,
@@ -160,17 +160,17 @@ func ExtractRows(envelopes []facts.Envelope) ([]string, []map[string]any) {
 // before this conversion (issue #4750 defers typing them). A non-"file" fact
 // is never decoded here (repository/content_entity facts have their own index
 // builders); it passes through unchanged.
-func partitionCodegraphFileFacts(envelopes []facts.Envelope) ([]facts.Envelope, []factdecode.QuarantinedFact) {
+func partitionCodegraphFileFacts(envelopes []facts.Envelope) ([]facts.Envelope, []decode.QuarantinedFact) {
 	valid := make([]facts.Envelope, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			valid = append(valid, env)
 			continue
 		}
 
-		if _, err := schemadecode.DecodeCodegraphFile(env); err != nil {
+		if _, err := schema.DecodeCodegraphFile(env); err != nil {
 			// Every decode failure is recorded as a visible quarantine, never
 			// silently dropped. factdecode.PartitionDecodeFailures classifies a
 			// missing/null required field (repo_id, relative_path,
@@ -184,10 +184,10 @@ func partitionCodegraphFileFacts(envelopes []facts.Envelope) ([]facts.Envelope, 
 			// loaded "file" fact decodes and an unsupported major does not occur
 			// on the production path for this unregistered kind (registry +
 			// schema-version admission deferred to #4752).
-			if q, ok, _ := factdecode.PartitionDecodeFailures(env, err); ok {
+			if q, ok, _ := decode.PartitionDecodeFailures(env, err); ok {
 				quarantined = append(quarantined, q)
 			} else {
-				quarantined = append(quarantined, schemadecode.CodegraphDecodeQuarantine(env, err))
+				quarantined = append(quarantined, schema.CodegraphDecodeQuarantine(env, err))
 			}
 			continue
 		}
@@ -224,11 +224,11 @@ func extractCodeCallRowsWithIndex(
 	unresolvedCallees := 0
 
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindFile {
+		if env.FactKind != load.FactKindFile {
 			continue
 		}
 
-		file, err := schemadecode.DecodeCodegraphFile(env)
+		file, err := schema.DecodeCodegraphFile(env)
 		if err != nil {
 			// Unreachable for envelopes from partitionCodegraphFileFacts (every
 			// "file" fact there already decoded); skip defensively so a future
@@ -245,7 +245,7 @@ func extractCodeCallRowsWithIndex(
 		genericRows, fileUnresolvedCallers, fileUnresolvedCallees := extractGenericCodeCallRows(
 			repositoryID,
 			relativePath,
-			payloadcore.AnyToString(fileData["path"]),
+			payload.AnyToString(fileData["path"]),
 			entityIndex,
 			repositoryImports[repositoryID],
 			reexportIndex,
@@ -258,10 +258,10 @@ func extractCodeCallRowsWithIndex(
 	}
 
 	sort.Slice(rows, func(i, j int) bool {
-		left := payloadcore.AnyToString(rows[i]["caller_entity_id"]) + "->" + payloadcore.AnyToString(rows[i]["callee_entity_id"])
-		right := payloadcore.AnyToString(rows[j]["caller_entity_id"]) + "->" + payloadcore.AnyToString(rows[j]["callee_entity_id"])
+		left := payload.AnyToString(rows[i]["caller_entity_id"]) + "->" + payload.AnyToString(rows[i]["callee_entity_id"])
+		right := payload.AnyToString(rows[j]["caller_entity_id"]) + "->" + payload.AnyToString(rows[j]["callee_entity_id"])
 		if left == right {
-			return payloadcore.AnyToString(rows[i]["repo_id"]) < payloadcore.AnyToString(rows[j]["repo_id"])
+			return payload.AnyToString(rows[i]["repo_id"]) < payload.AnyToString(rows[j]["repo_id"])
 		}
 		return left < right
 	})
@@ -290,12 +290,12 @@ func recordCodeCallSelfLoopWritten(rows []map[string]any) {
 	tally := make(map[string]int)
 	total := 0
 	for _, row := range rows {
-		callerID := payloadcore.AnyToString(row["caller_entity_id"])
-		calleeID := payloadcore.AnyToString(row["callee_entity_id"])
+		callerID := payload.AnyToString(row["caller_entity_id"])
+		calleeID := payload.AnyToString(row["callee_entity_id"])
 		if callerID == "" || callerID != calleeID {
 			continue
 		}
-		lang := payloadcore.AnyToString(row["lang"])
+		lang := payload.AnyToString(row["lang"])
 		if lang == "" {
 			lang = "unknown"
 		}

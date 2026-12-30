@@ -103,3 +103,31 @@ func TestDirectMaterializedEdgeFamiliesIncludesLateralAndUnifiedLogs(t *testing.
 		t.Errorf("directMaterializedEdgeFamilyByPort[WriteUnifiedLogsToEdges] = %q, want unified_logs_to", got)
 	}
 }
+
+func TestDirectMaterializedEdgeFamilyExports(t *testing.T) {
+	t.Parallel()
+
+	if got := SharedProjectionEdgeWritePort(); got != "WriteEdges" {
+		t.Fatalf("SharedProjectionEdgeWritePort() = %q, want WriteEdges", got)
+	}
+	families := DirectMaterializedEdgeFamilies()
+	if len(families) == 0 {
+		t.Fatal("DirectMaterializedEdgeFamilies() returned empty slice")
+	}
+	ports := DirectMaterializedEdgeWritePorts()
+	if len(ports) == 0 {
+		t.Fatal("DirectMaterializedEdgeWritePorts() returned empty slice")
+	}
+	for _, port := range ports {
+		family, ok := DirectMaterializedEdgeFamilyForPort(port)
+		if !ok || family == "" {
+			t.Fatalf("DirectMaterializedEdgeFamilyForPort(%q) = (%q, %v), want non-empty true", port, family, ok)
+		}
+	}
+	if _, ok := DirectMaterializedEdgeFamilyForPort("UnclassifiedPort"); ok {
+		t.Fatal("DirectMaterializedEdgeFamilyForPort(UnclassifiedPort) = true, want false")
+	}
+	if nodeOnly := DirectMaterializedEdgeNodeOnlyWritePorts(); len(nodeOnly) == 0 {
+		t.Fatal("DirectMaterializedEdgeNodeOnlyWritePorts() returned empty slice")
+	}
+}

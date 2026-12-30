@@ -6,13 +6,13 @@ package evidence
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // ApplyWildcardAffectedProductFilter gates wildcard vulnerability.affected_product
@@ -43,15 +43,15 @@ func ApplyWildcardAffectedProductFilter(
 	}
 	ownDocs := OwnedDocuments(envelopes, ownScopeID)
 	hostMavenMatcher := evaluate.NewOwnedHostMavenWildcardMatcher(envelopes, ownScopeID, boundEnabled)
-	byIdentity := map[string][]supplychainmodel.SBOMComponent{}
-	var nonCPE23Components []supplychainmodel.SBOMComponent
+	byIdentity := map[string][]model.SBOMComponent{}
+	var nonCPE23Components []model.SBOMComponent
 	componentCount := 0
 	for _, env := range envelopes {
 		if env.FactKind != chain.SBOMComponentFactKind {
 			continue
 		}
 		if ownScopeID != "" && boundEnabled {
-			if _, ok := ownDocs[payloadcore.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
+			if _, ok := ownDocs[payload.PayloadStr(env.Payload, "document_id")]; env.ScopeID != ownScopeID && !ok {
 				continue
 			}
 		}
@@ -69,8 +69,8 @@ func ApplyWildcardAffectedProductFilter(
 	}
 	for _, env := range wildcardProducts {
 		cveID := suppress.SupplyChainCVEID(env.Payload)
-		advID := payloadcore.PayloadStr(env.Payload, "advisory_id")
-		criteria := payloadcore.PayloadStr(env.Payload, "criteria")
+		advID := payload.PayloadStr(env.Payload, "advisory_id")
+		criteria := payload.PayloadStr(env.Payload, "criteria")
 		_, isInitial := initialIDs[env.FactID]
 		isOwn := (ownScopeID != "" && env.ScopeID == ownScopeID) ||
 			(env.FactID != "" && isInitial) ||
@@ -89,7 +89,7 @@ func ApplyWildcardAffectedProductFilter(
 		matched := false
 		sawUnbounded := false
 		if err == nil && !product.Negated() && product.Vulnerable {
-			var candidates []supplychainmodel.SBOMComponent
+			var candidates []model.SBOMComponent
 			if parsed, ok := version.ParseCPE23(product.Criteria); ok {
 				candidates = byIdentity[parsed.IdentityKey()]
 			} else {
@@ -118,11 +118,11 @@ func ApplyWildcardAffectedProductFilter(
 			continue
 		}
 		if stats != nil {
-			if key := payloadcore.FirstNonBlank(cveID, advID, env.FactID); key != "" {
+			if key := payload.FirstNonBlank(cveID, advID, env.FactID); key != "" {
 				stats.filtered[key] = struct{}{}
 			}
 			if sawUnbounded {
-				if key := payloadcore.FirstNonBlank(env.FactID, cveID, advID); key != "" {
+				if key := payload.FirstNonBlank(env.FactID, cveID, advID); key != "" {
 					stats.unbounded[key] = struct{}{}
 				}
 			}

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 var pypiVersionPattern = regexp.MustCompile(`^(?:(\d+)!)?(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?(?:\.dev(\d+))?$`)
@@ -24,7 +24,7 @@ type pypiVersion struct {
 func evaluatePyPIPep440Match(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validPyPIVersion(observed) {
 		return malformedInstalledVersionDecision()
@@ -46,7 +46,7 @@ func evaluatePyPIPep440Match(
 	return PossiblyAffectedDecision(SupplyChainVersionReasonNoAffectedMatch, nil)
 }
 
-func pypiAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func pypiAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := pypiAffectedByPackage(observed, pkg); affected {
@@ -58,7 +58,7 @@ func pypiAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedP
 	return false, malformed
 }
 
-func pypiAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func pypiAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)
@@ -93,7 +93,7 @@ func pypiAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage
 }
 
 func pypiRangeContainsDecision(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 ) (bool, bool) {
 	if ok, valid := pypiBeforeLimitsDecision(observed, affectedRange.Events); !valid {
@@ -104,7 +104,7 @@ func pypiRangeContainsDecision(
 	return rangeEventsVulnerable(affectedRange.Events, observed, comparePyPIVersion, nil)
 }
 
-func pypiBeforeLimitsDecision(observed string, events []supplychainmodel.AffectedRangeEvent) (bool, bool) {
+func pypiBeforeLimitsDecision(observed string, events []model.AffectedRangeEvent) (bool, bool) {
 	hasLimit := false
 	for _, event := range events {
 		limit := strings.TrimSpace(event.Limit)

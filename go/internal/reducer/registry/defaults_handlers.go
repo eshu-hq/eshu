@@ -6,29 +6,29 @@ package registry
 import (
 	"log/slog"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/divergence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/function/summary"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/refresh"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
@@ -63,34 +63,34 @@ type DriftHandlers struct {
 	// reducercontract.DomainCodeDrifted: a missing loader would leave the handler with no
 	// observable input, and a missing writer would admit pairs with no
 	// durable truth surface. DriftedLogger is optional (nil drops logs).
-	DriftedCandidateLoader codedivergence.CandidateLoader
-	DriftedFindingWriter   codedivergence.FindingWriter
+	DriftedCandidateLoader divergence.CandidateLoader
+	DriftedFindingWriter   divergence.FindingWriter
 	DriftedLogger          *slog.Logger
 
 	// AWS cloud-runtime drift adapters (issue #39). Both must be non-nil for
 	// the registry to register reducercontract.DomainAWSCloudRuntimeDrift; missing either one
 	// would either drop evidence before publication or admit findings with no
 	// durable truth surface.
-	AWSCloudRuntimeDriftEvidenceLoader awscloud.AWSCloudRuntimeDriftEvidenceLoader
-	AWSCloudRuntimeDriftWriter         awscloud.AWSCloudRuntimeDriftFindingWriter
+	AWSCloudRuntimeDriftEvidenceLoader cloud.AWSCloudRuntimeDriftEvidenceLoader
+	AWSCloudRuntimeDriftWriter         cloud.AWSCloudRuntimeDriftFindingWriter
 	AWSCloudRuntimeDriftLogger         *slog.Logger
 	// AWSCloudRuntimeDriftReadinessChecker gates the readiness defer (#5848).
 	// Optional: nil disables the gate and the handler always writes its
 	// best-available classification, matching pre-#5848 behavior. Not part of
 	// the required-adapter set above.
-	AWSCloudRuntimeDriftReadinessChecker awscloud.AWSCloudRuntimeDriftReadinessChecker
+	AWSCloudRuntimeDriftReadinessChecker cloud.AWSCloudRuntimeDriftReadinessChecker
 	// AWSCloudRuntimeDriftFencingTokenIssuer supplies the database-issued
 	// cross-worker fencing token (#5875 P1). Required alongside the writer
 	// above -- unlike ReadinessChecker, this is NOT optional: a nil issuer
 	// makes AWSCloudRuntimeDriftHandler.Handle hard-error rather than
 	// silently falling back to the host clock, so the registry must not
 	// register the domain with a writer wired but no issuer.
-	AWSCloudRuntimeDriftFencingTokenIssuer awscloud.AWSCloudRuntimeDriftFencingTokenIssuer
+	AWSCloudRuntimeDriftFencingTokenIssuer cloud.AWSCloudRuntimeDriftFencingTokenIssuer
 	// AWSCloudRuntimeDriftSnapshotLoader reads the ARN snapshot of the
 	// generation the run just classified, for the reopen fingerprint record
 	// (#10878). Optional: nil disables recording, and the next maintenance
 	// pass re-opens the item.
-	AWSCloudRuntimeDriftSnapshotLoader awscloud.AWSDriftSnapshotLoader
+	AWSCloudRuntimeDriftSnapshotLoader cloud.AWSDriftSnapshotLoader
 	// AWSCloudRuntimeDriftReopenRecorder stores the ARN snapshot after the
 	// durable write, fenced on the run's exact claim (#10878). Optional,
 	// with the same reopen-on-next-pass consequence.
@@ -101,12 +101,12 @@ type DriftHandlers struct {
 	// nil keeps the full-generation behavior. Production wires
 	// AWSDriftIncrementalPlanner here; the registration below copies it
 	// onto the handler alongside the snapshot loader.
-	AWSCloudRuntimeDriftIncrementalPlanSource awscloud.AWSDriftIncrementalPlanSource
+	AWSCloudRuntimeDriftIncrementalPlanSource cloud.AWSDriftIncrementalPlanSource
 	// AWSCloudRuntimeDriftEvidenceCache shares one evidence load per input
 	// version across concurrent workers. Optional: nil loads directly.
 	// Production wires one shared cache; the registration below copies it
 	// onto the handler.
-	AWSCloudRuntimeDriftEvidenceCache *awscloud.AWSDriftEvidenceCache
+	AWSCloudRuntimeDriftEvidenceCache *cloud.AWSDriftEvidenceCache
 
 	// Multi-cloud runtime drift adapters (issues #1997, #1998). Both must be
 	// non-nil for the registry to register reducercontract.DomainMultiCloudRuntimeDrift; missing
@@ -114,8 +114,8 @@ type DriftHandlers struct {
 	// publication or admit findings with no durable truth surface. The path
 	// mirrors the AWS drift adapters but joins on canonical cloud_resource_uid so
 	// AWS, GCP, and Azure share one drift domain.
-	MultiCloudRuntimeDriftEvidenceLoader multicloudruntimedrift.MultiCloudRuntimeDriftEvidenceLoader
-	MultiCloudRuntimeDriftWriter         multicloudruntimedrift.MultiCloudRuntimeDriftFindingWriter
+	MultiCloudRuntimeDriftEvidenceLoader drift.MultiCloudRuntimeDriftEvidenceLoader
+	MultiCloudRuntimeDriftWriter         drift.MultiCloudRuntimeDriftFindingWriter
 	MultiCloudRuntimeDriftLogger         *slog.Logger
 }
 
@@ -129,24 +129,24 @@ type CloudInventoryHandlers struct {
 	// admission or admit canonical identities with no durable truth surface.
 	// CloudInventoryGenerationCheck is optional and supersedes stale generations
 	// before any load or write.
-	CloudInventoryEvidenceLoader  cloudinventory.CloudInventoryEvidenceLoader
-	CloudInventoryAdmissionWriter cloudinventory.CloudInventoryAdmissionWriter
+	CloudInventoryEvidenceLoader  inventory.CloudInventoryEvidenceLoader
+	CloudInventoryAdmissionWriter inventory.CloudInventoryAdmissionWriter
 	CloudInventoryGenerationCheck reducercontract.GenerationFreshnessCheck
 	// CloudInventoryTagEvidenceLoader is optional; when set, tag-evidence
 	// fingerprints (e.g. azure_tag_observation) attach to the canonical resource
 	// sharing their cloud_resource_uid. A nil loader leaves the AWS/GCP resource
 	// admission path unchanged.
-	CloudInventoryTagEvidenceLoader cloudinventory.CloudTagEvidenceLoader
+	CloudInventoryTagEvidenceLoader inventory.CloudTagEvidenceLoader
 	// CloudInventoryIdentityPolicyEvidenceLoader is optional; when set,
 	// identity-policy evidence (e.g. azure_identity_observation) attaches to the
 	// canonical resource sharing its cloud_resource_uid. A nil loader leaves the
 	// resource admission path unchanged.
-	CloudInventoryIdentityPolicyEvidenceLoader cloudinventory.CloudIdentityPolicyEvidenceLoader
+	CloudInventoryIdentityPolicyEvidenceLoader inventory.CloudIdentityPolicyEvidenceLoader
 	// CloudInventoryResourceChangeEvidenceLoader is optional; when set,
 	// provider resource-change facts attach sanitized freshness evidence onto
 	// admitted canonical resources. Change evidence never admits resources or
 	// finalizes tombstones on its own.
-	CloudInventoryResourceChangeEvidenceLoader cloudinventory.CloudResourceChangeEvidenceLoader
+	CloudInventoryResourceChangeEvidenceLoader inventory.CloudResourceChangeEvidenceLoader
 }
 
 // SearchDocumentHandlers groups the curated search-document projection adapters
@@ -156,8 +156,8 @@ type SearchDocumentHandlers struct {
 	// Curated search-document projection (design 430). Both must be non-nil for
 	// the registry to register reducercontract.DomainEshuSearchDocument; it loads the scope's
 	// indexed content and writes derived EshuSearchDocument facts.
-	EshuSearchDocumentSourceLoader eshusearch.SearchDocumentSourceLoader
-	EshuSearchDocumentWriter       eshusearch.SearchDocumentWriter
+	EshuSearchDocumentSourceLoader documents.SearchDocumentSourceLoader
+	EshuSearchDocumentWriter       documents.SearchDocumentWriter
 	EshuSearchDocumentLogger       *slog.Logger
 	// EshuSearchDocumentGenerationCheck is the freshness check the search
 	// document handler runs before every page and before Finalize so a
@@ -172,7 +172,7 @@ type KubernetesHandlers struct {
 	// KubernetesCorrelationWriter persists live Kubernetes correlation decisions
 	// (exact, derived, ambiguous, unresolved, stale, rejected) plus a drift kind
 	// for kubernetes_live.* facts joined to deployment-source image evidence.
-	KubernetesCorrelationWriter kubernetescorrelation.KubernetesCorrelationWriter
+	KubernetesCorrelationWriter correlation.KubernetesCorrelationWriter
 
 	// reducercorr.KubernetesWorkloadNodeWriter materializes kubernetes_live.pod_template facts
 	// into canonical KubernetesWorkload graph nodes (issue #388). It must be
@@ -219,7 +219,7 @@ type KubernetesHandlers struct {
 	// every correlation materialization intent before it reaches the graph. The
 	// handler also gates on ReadinessLookup so edges never resolve against
 	// uncommitted KubernetesWorkload nodes.
-	KubernetesCorrelationEdgeWriter kubernetescorrelation.KubernetesCorrelationEdgeWriter
+	KubernetesCorrelationEdgeWriter correlation.KubernetesCorrelationEdgeWriter
 	// KubernetesCorrelationReopenRecorder stores the OCI epoch a claimed
 	// correlation materialization run read, so the deferred-maintenance
 	// reopen skips the item while no OCI evidence moved (#12231). Nil records
@@ -266,7 +266,7 @@ type CrossplaneHandlers struct {
 type SupplyChainSecurityHandlers struct {
 	// SBOMAttestationAttachmentWriter persists SBOM and attestation document
 	// attachment decisions for digest-keyed image evidence.
-	SBOMAttestationAttachmentWriter sbomattest.SBOMAttestationAttachmentWriter
+	SBOMAttestationAttachmentWriter sbom.SBOMAttestationAttachmentWriter
 
 	// supplychaincore.SupplyChainImpactWriter persists vulnerability impact findings with
 	// explicit package, SBOM, image, and repository evidence paths.
@@ -302,29 +302,29 @@ type SupplyChainSecurityHandlers struct {
 
 	// SecurityAlertReconciliationWriter persists provider alert comparison
 	// state without promoting provider alerts into impact truth.
-	SecurityAlertReconciliationWriter securityalert.SecurityAlertReconciliationWriter
+	SecurityAlertReconciliationWriter alert.SecurityAlertReconciliationWriter
 
 	// SecurityAlertImpactProducerReadiness reports whether the
 	// supply_chain_impact work of a reconciliation's own scope generation is
 	// still in flight (#8827), so the reconciliation waits without spending an
 	// attempt. Nil disables the fence and keeps only the counting wait.
-	SecurityAlertImpactProducerReadiness securityalert.ImpactProducerReadiness
+	SecurityAlertImpactProducerReadiness alert.ImpactProducerReadiness
 
 	// SecretsIAMTrustChainEvidenceLoader loads the bounded AWS IAM,
 	// Kubernetes, and Vault source-fact packet used by the secrets/IAM reducer
 	// read-model domain.
-	SecretsIAMTrustChainEvidenceLoader secretsiam.SecretsIAMTrustChainEvidenceLoader
+	SecretsIAMTrustChainEvidenceLoader access.SecretsIAMTrustChainEvidenceLoader
 
 	// SecretsIAMTrustChainWriter persists identity-trust-chain,
 	// privilege-posture, secret-access-path, and posture-gap reducer facts.
-	SecretsIAMTrustChainWriter secretsiam.SecretsIAMTrustChainWriter
+	SecretsIAMTrustChainWriter access.SecretsIAMTrustChainWriter
 
 	// SecretsIAMGraphProjectionFollowUp enqueues the graph-projection
 	// follow-up intent after trust-chain read models commit. Nil skips the
 	// enqueue, which is the flag-off posture: without a registered
 	// projection domain the row would sit unclaimed. Wire it exactly when
 	// SecretsIAMGraphWriter is wired.
-	SecretsIAMGraphProjectionFollowUp secretsiam.GraphProjectionFollowUpWriter
+	SecretsIAMGraphProjectionFollowUp access.GraphProjectionFollowUpWriter
 
 	// SecretsIAMGraphWriter projects exact reducer-owned secrets/IAM
 	// read-model rows (identity_trust_chain, secret_access_path) into the four
@@ -335,19 +335,19 @@ type SupplyChainSecurityHandlers struct {
 	// It defaults to nil: live graph writes stay OFF until the target-bound
 	// activation record binds approval to one deployment and captures flag-on
 	// proof before cmd/reducer's opt-in flag is set.
-	SecretsIAMGraphWriter secretsiam.SecretsIAMGraphWriter
+	SecretsIAMGraphWriter access.SecretsIAMGraphWriter
 
 	// EndpointPresenceWriter records uid-exact presence for committed
 	// CloudResource and KubernetesWorkload nodes so the cross-scope secrets/IAM
 	// projection gate can prove an endpoint committed (issue #1380). It is nil
 	// unless the secrets/IAM graph projection feature is enabled, so the default
 	// hot materializer paths carry no extra write.
-	EndpointPresenceWriter gpphase.EndpointPresenceWriter
+	EndpointPresenceWriter readiness.EndpointPresenceWriter
 
 	// EndpointPresenceLookup answers uid-exact cross-scope endpoint readiness for
 	// the secrets/IAM projection gate (issue #1380). Nil disables gating; it is
 	// wired only when the projection feature is enabled.
-	EndpointPresenceLookup gpphase.EndpointPresenceLookup
+	EndpointPresenceLookup readiness.EndpointPresenceLookup
 
 	// APIEndpointRepoPathPresenceWriter records property-keyed (repo_id, path)
 	// :Endpoint presence after workload materialization commits, so the
@@ -357,14 +357,14 @@ type SupplyChainSecurityHandlers struct {
 	// materialization handler — the cloud/Kubernetes materializers must never
 	// receive it, so they emit no uid presence unless secrets/IAM is enabled. Nil
 	// (the default when the gate is off) makes presence publication a no-op.
-	APIEndpointRepoPathPresenceWriter gpphase.EndpointPresenceWriter
+	APIEndpointRepoPathPresenceWriter readiness.EndpointPresenceWriter
 
 	// APIEndpointRepoPathPresenceLookup answers property-keyed (repo_id, path)
 	// :Endpoint presence for the handles_route readiness gate (#2809). It is
 	// independent of EndpointPresenceLookup so the handles_route gate is toggled
 	// solely by its own kill switch, never by the secrets/IAM flag. Nil disables
 	// the gate, leaving handles_route byte-identical to its pre-#2809 behavior.
-	APIEndpointRepoPathPresenceLookup gpphase.EndpointPresenceLookup
+	APIEndpointRepoPathPresenceLookup readiness.EndpointPresenceLookup
 }
 
 // IncidentRoutingHandlers groups the PagerDuty incident-routing materialization

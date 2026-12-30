@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - internetexposure/internetexposure_handle_aws
-    - secgroup/secgroup_handle
+    - exposure/internetexposure_handle_aws
+    - group/secgroup_handle
 declaration: go/internal/facts/cloud/aws.go:159

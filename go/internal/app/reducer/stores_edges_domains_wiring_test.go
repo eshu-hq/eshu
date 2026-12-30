@@ -29,9 +29,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
@@ -603,7 +604,7 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 		t.Fatal("appgraph.NewCanonicalWritersWithGates().unifiedLogsTo = nil, want non-nil")
 	}
 
-	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
+	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
 		FactLoader:                      postgres.NewFactStore(nil),
 		SecurityGroupReachabilityWriter: writers.SecurityGroupReachability,
 		VPCLateralReachabilityWriter:    writers.VPCLateralReachability,
@@ -618,7 +619,7 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing domain %s", reducer.DomainSecurityGroupReachabilityMaterialization)
 	}
-	sgHandler, ok := sgDef.Handler.(secgroup.SecurityGroupReachabilityMaterializationHandler)
+	sgHandler, ok := sgDef.Handler.(group.SecurityGroupReachabilityMaterializationHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want secgroup.SecurityGroupReachabilityMaterializationHandler", sgDef.Handler)
 	}
@@ -630,7 +631,7 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing domain %s", reducer.DomainS3LogsToMaterialization)
 	}
-	logsHandler, ok := logsDef.Handler.(s3logsto.S3LogsToMaterializationHandler)
+	logsHandler, ok := logsDef.Handler.(logging.S3LogsToMaterializationHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want s3logsto.S3LogsToMaterializationHandler", logsDef.Handler)
 	}
@@ -685,7 +686,7 @@ func TestBuildReducerServiceWiresLateralAndUnifiedLogsToWriters(t *testing.T) {
 	if !recorder.hasStatement(awslateral.RetractVPCLateralReachabilityEdgesCypher, "reducer/vpc-lateral-reachability") {
 		t.Fatal("production buildReducerService wiring did not invoke LateralWriter retract on SecurityGroupReachabilityMaterializationHandler")
 	}
-	if !recorder.hasStatement(awslogs.RetractUnifiedLogsToEdgesCypher, s3logsto.UnifiedLogsToEvidenceSource()) {
+	if !recorder.hasStatement(awslogs.RetractUnifiedLogsToEdgesCypher, logging.UnifiedLogsToEvidenceSource()) {
 		t.Fatal("production buildReducerService wiring did not invoke UnifiedWriter retract on S3LogsToMaterializationHandler")
 	}
 }

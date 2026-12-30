@@ -16,8 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgkubernetes "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -66,7 +66,7 @@ type Result struct {
 	// BlockingWarnings counts warnings that made the snapshot partial.
 	BlockingWarnings int
 	// Quarantined lists input_invalid facts; the caller records them.
-	Quarantined []factdecode.QuarantinedFact
+	Quarantined []decode.QuarantinedFact
 }
 
 // Projector projects kubernetes_live object facts into
@@ -166,14 +166,14 @@ type trackedDeletion struct {
 	factKind     string
 }
 
-func clusterQuarantine(factID, factKind string) factdecode.QuarantinedFact {
-	return factdecode.QuarantinedFact{FactID: factID, FactKind: factKind, Field: "cluster_id", Classification: factschema.ClassificationInputInvalid}
+func clusterQuarantine(factID, factKind string) decode.QuarantinedFact {
+	return decode.QuarantinedFact{FactID: factID, FactKind: factKind, Field: "cluster_id", Classification: factschema.ClassificationInputInvalid}
 }
 
 type collected struct {
 	objects     []trackedObject
 	deletions   []trackedDeletion
-	quarantined []factdecode.QuarantinedFact
+	quarantined []decode.QuarantinedFact
 	blocking    int
 	maxToken    int64
 	// hasToken reports that at least one fenced fact was loaded, so
@@ -195,7 +195,7 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 			out.minObserved = env.ObservedAt
 		}
 		if !isObject {
-			warning, err := schemadecode.DecodeKubernetesLiveWarning(env)
+			warning, err := schema.DecodeKubernetesLiveWarning(env)
 			if err != nil {
 				if err := out.quarantine(env, err); err != nil {
 					return collected{}, err
@@ -215,7 +215,7 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 				if objectID != "" {
 					field = "observed_at"
 				}
-				out.quarantined = append(out.quarantined, factdecode.QuarantinedFact{
+				out.quarantined = append(out.quarantined, decode.QuarantinedFact{
 					FactID: env.FactID, FactKind: env.FactKind, Field: field, Classification: factschema.ClassificationInputInvalid,
 				})
 				continue
@@ -249,7 +249,7 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 			if b.object.ObjectID != "" {
 				field = "observed_at"
 			}
-			out.quarantined = append(out.quarantined, factdecode.QuarantinedFact{
+			out.quarantined = append(out.quarantined, decode.QuarantinedFact{
 				FactID: env.FactID, FactKind: env.FactKind, Field: field, Classification: factschema.ClassificationInputInvalid,
 			})
 			continue
@@ -262,7 +262,7 @@ func collect(envelopes []facts.Envelope) (collected, error) {
 // quarantine records an input_invalid decode failure and returns any other
 // decode failure as fatal, matching every reducer batch extractor.
 func (c *collected) quarantine(env facts.Envelope, err error) error {
-	q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+	q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 	if fatal != nil {
 		return fatal
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -76,7 +76,7 @@ func QualifiedImportTargetExists(ctx shared.ResolveContext) bool {
 }
 
 func haskellQualifiedCall(call map[string]any) (string, string, bool) {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
 	dot := strings.LastIndex(fullName, ".")
 	if dot <= 0 || dot >= len(fullName)-1 {
 		return "", "", false
@@ -93,15 +93,15 @@ func haskellImportedModuleNames(fileData map[string]any, receiver string) []stri
 	}
 	seen := map[string]struct{}{}
 	var moduleNames []string
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		if lang := strings.TrimSpace(payloadcore.AnyToString(entry["lang"])); lang != "" && lang != "haskell" {
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		if lang := strings.TrimSpace(payload.AnyToString(entry["lang"])); lang != "" && lang != "haskell" {
 			continue
 		}
-		moduleName := strings.TrimSpace(payloadcore.AnyToString(entry["name"]))
+		moduleName := strings.TrimSpace(payload.AnyToString(entry["name"]))
 		if moduleName == "" {
 			continue
 		}
-		alias := strings.TrimSpace(payloadcore.AnyToString(entry["alias"]))
+		alias := strings.TrimSpace(payload.AnyToString(entry["alias"]))
 		if alias == "" {
 			alias = moduleName
 		}

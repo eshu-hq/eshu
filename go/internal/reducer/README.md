@@ -5,16 +5,20 @@ shared projection that runs after source-local facts have been committed by
 the projector. It is the authoritative owner of canonical graph truth for
 cross-source and cross-scope domains.
 Dependency-neutral domain, intent, result, and handler vocabulary lives in
-[`contract`](contract/README.md); root aliases preserve existing imports while
-family packages move below the parent without an import cycle. Root domain
-constants re-export the contract catalog, including shared-projection names.
-`ParseDomain` admits the known reducer validation identifiers, including the
-three reserved non-registrable identifiers; shared-projection names remain a
-separate catalog. The engine, runtime, service loop, and compatibility aliases
-remain in root while domain materializers and catalog wiring live in acyclic
-subpackages [`cloud`](cloud/README.md), [`codedep`](codedep/README.md),
-[`workload`](workload/README.md), [`correlation`](correlation/README.md), and
-[`registry`](registry/README.md).
+[`contract`](contract/README.md); this root package stays minimal (re-exporting
+the `Domain` and `Intent` contract catalog, worker-lane definitions, and
+direct materialized-edge family catalogs; legacy `aliases_*.go` shims are
+retired). Execution runtime and worker-service loops live in
+[`engine`](engine/README.md), domain registration in
+[`registry`](registry/README.md), fact plumbing in `facts/`, shared projection
+and readiness in `intents/`, and domain materializers under clear domain trees:
+`aws/`, `cloud/`, `cloudflare/`, `gcp/`, `kubernetes/`, `terraform/`, `code/`,
+`supplychain/`, `security/`, `container/`, `packages/`, `workload/`,
+`observability/`, `incident/`, `catalog/`, `cicd/`, `search/`, `maintenance/`,
+`retirement/`, `status/`, `freshness/`, `documentation/`, `vault/`, and
+`workitem/`. `ParseDomain` admits the known reducer validation identifiers,
+including the three reserved non-registrable identifiers; shared-projection
+names remain a separate catalog.
 
 Reducer changes carry the highest correctness risk in the codebase. Wrong
 graph truth, query truth, or deployment truth is a product failure. Track the
@@ -78,36 +82,36 @@ and the load-bearing invariants. The reducer accretes one domain per issue, so
 the domain-by-domain detail lives in focused sibling docs to keep this file
 under the repository's 500-line cap:
 
-- [`domain-catalog.md`](domain-catalog.md) — the full `Domain` constant table
+- [`contract/domain-catalog.md`](contract/domain-catalog.md) — the full `Domain` constant table
   and the workload signal confidence registry.
-- [`recovery-runners.md`](recovery-runners.md) — generation liveness
+- [`maintenance/recovery-runners.md`](maintenance/recovery-runners.md) — generation liveness
   recovery, poison dead-letter liveness recovery, the graph orphan sweep, and
   cross-scope node ownership.
-- [`cloud-projections.md`](cloud-projections.md) — GCP cloud resource and
+- [`cloud/projections.md`](cloud/projections.md) — GCP cloud resource and
   relationship materialization, the secrets/IAM trust-chain read model, and
   the S3/RDS/EC2/PagerDuty projections.
-- [`multi-cloud-runtime-drift.md`](multi-cloud-runtime-drift.md) — GCP/Azure
+- [`cloud/drift/multi-cloud-runtime.md`](cloud/drift/multi-cloud-runtime.md) — GCP/Azure
   runtime drift provider partitioning and the read-side AWS aggregation.
-- [`search-and-runtime-projections.md`](search-and-runtime-projections.md) —
+- [`search/documents/projections.md`](search/documents/projections.md) —
   the live-workload `RUNS_IMAGE` edge projection and the curated
   `EshuSearchDocument` search read model.
-- [`queue-and-runners.md`](queue-and-runners.md) — intent lifecycle, the
+- [`engine/queue-and-runners.md`](engine/queue-and-runners.md) — intent lifecycle, the
   queue claim/execute/ack loop, repo-dependency and graph-projection-phase
   concurrency, the 20s lease shutdown bound, and facts-first bootstrap order.
-- [`telemetry.md`](telemetry.md) — the full span and metric contract.
-- [`gotchas-supply-chain-and-vulnerabilities.md`](gotchas-supply-chain-and-vulnerabilities.md) —
+- [`engine/telemetry.md`](engine/telemetry.md) — the full span and metric contract.
+- [`supplychain/gotchas-vulnerabilities.md`](supplychain/gotchas-vulnerabilities.md) —
   domain-shape, drift, SBOM, supply-chain-impact, suppression, and
   ecosystem-parity invariants.
-- [`container-image-identity.md`](container-image-identity.md) — digest-first
+- [`container/image/identity/notes.md`](container/image/identity/notes.md) — digest-first
   identity admission, logical-key retirement, rolling-upgrade cutover fencing,
   and the `EvidenceAsOf` stale-writer guard.
-- [`gotchas-correlation-queue-and-graph-security.md`](gotchas-correlation-queue-and-graph-security.md) —
+- [`workload/correlation/gotchas-queue-and-security.md`](workload/correlation/gotchas-queue-and-security.md) —
   service-catalog and observability correlation, Kubernetes correlation,
   queue/generation invariants, code-call edge rules, and the
   security-sensitive SecurityGroup/IAM graph projections.
-- [`code-call-materialization.md`](code-call-materialization.md) — the
+- [`code/call/materialization/contract.md`](code/call/materialization/contract.md) — the
   `code_call_materialization` resolver contract.
-- [`shared-projection.md`](shared-projection.md) — the shared projection
+- [`intents/shared/projection.md`](intents/shared/projection.md) — the shared projection
   runner's intent identity and partition config.
 
 Per-issue performance, benchmark, and observability evidence that used to
@@ -185,35 +189,28 @@ parses it, so it must resolve at this path.
 
 ## Exported surface
 
-Core interfaces:
+Core interfaces (moved to [`engine`](engine/README.md), [`registry`](registry/README.md), and `intents/`):
 
-- `WorkSource`, `Executor`, `WorkSink`, `WorkHeartbeater` — `service.go:22–40`
-- `BatchWorkSource`, `BatchWorkSink` — `service.go:43–51`
-- `Handler`, `HandlerFunc` — `registry.go:70–78`
-- `PhasePublisher` — `gpphase/phasestate.go:25`
-- `gpphase.PhaseRepairQueue` — `gpphase/repair.go`
-- `StateLookup` (`internal/reducer/intents/phase/repair`, no root alias) —
-  `intents/phase/repair/runner.go`
+- `engine.WorkSource`, `engine.Executor`, `engine.WorkSink`, `engine.WorkHeartbeater`, `engine.BatchWorkSource`, `engine.BatchWorkSink` — `engine/service.go`
+- `contract.Handler`, `contract.HandlerFunc` — `contract/` and `registry/registry.go`
+- `readiness.PhasePublisher`, `readiness.PhaseRepairQueue` — `intents/readiness/`
+- `repair.StateLookup` — `intents/phase/repair/runner.go`
 
 Exported constants:
 
-- `DefaultSharedProjectionLeaseOwnerPrefix` — root spelling of
-  `worker.DefaultLeaseOwnerPrefix`, and `projection.DefaultLeaseOwnerPrefix`
-  (`code/call/projection`), the code-call lane's equivalent named directly
-  (value-flow lane retired the `DefaultCodeCallProjectionLeaseOwnerPrefix`
-  root spelling) — the semantic fallback labels shared by zero-value runner
+- `worker.DefaultLeaseOwnerPrefix` (`intents/shared/worker`) and `projection.DefaultLeaseOwnerPrefix`
+  (`code/call/projection`) — the semantic fallback labels shared by zero-value runner
   configs and the production process-unique owner loader. Each label is defined
   once, in its runner's package, so the two paths cannot drift.
-- `RepoRefreshIntentType` — `sharedintent/refresh.go:25`, with a root alias — the
+- `model.RepoRefreshIntentType` — `intents/shared/model/refresh.go:12` — the
   `intent_type` payload value a repo-wide refresh intent carries. Exported
   because the graph-write side reads it back rather than keeping its own copy:
   `storage/cypher`'s rationale retract selects whole-scope repositories by
   matching it, and a drifted copy there would match nothing, silently stop the
   whole-scope retract, and leave stale EXPLAINS edges with no error and no dead
   letter.
-- `RepoWideRetractDomains()` — `sharedintent/refresh.go:195`, with a root
-  forwarder — the sorted set of domains whose retract the per-repo refresh
-  intent owns, read from the same map `sharedintent.DomainHasRepoWideRetract`
+- `model.RepoWideRetractDomains()` — `intents/shared/model/refresh.go:120` — the sorted set of domains whose retract the per-repo refresh
+  intent owns, read from the same map `model.DomainHasRepoWideRetract`
   uses. Exported for the same
   reason as the constant above: `storage/cypher` keeps its own table splitting
   these domains into the narrowed and un-narrowed halves of the whole-scope
@@ -223,42 +220,35 @@ Exported constants:
 
 Key construction functions:
 
-- `NewDefaultRuntime(DefaultHandlers)` — `defaults.go:137` — one-call wiring
+- `engine.NewDefaultRuntime(registry.DefaultHandlers)` — `engine/runtime.go` — one-call wiring
   for the standard domain catalog.
-- `NewDefaultRegistry(DefaultHandlers)` — `defaults.go:121` — registry only.
-- `NewRuntime(Registry)` — `runtime.go:63` — bare runtime over a custom registry.
-- `LoadSharedProjectionConfig(getenv)` — `shared_projection_runner.go:476`.
-- `BuildSharedProjectionIntent(input)` — `shared_projection.go:53` — stable
-  SHA256 intent ID matching the Python implementation.
-- `BuildProjectionRows`, `BuildProjectionRowsWithInfrastructurePlatforms` —
-  `projection.go:233, 243`.
+- `registry.NewDefaultRegistry(registry.DefaultHandlers)` — `registry/defaults.go` — registry only.
+- `engine.NewRuntime(registry.Registry)` — `engine/runtime.go` — bare runtime over a custom registry.
+- `worker.LoadConfig(getenv)` — `intents/shared/worker/`.
+- `model.Build(input)` — `intents/shared/model/` — stable SHA256 intent ID.
+- `workload.BuildProjectionRows`, `workload.BuildProjectionRowsWithInfrastructurePlatforms` — `workload/projection.go`.
 
-In-memory runtime types used by focused reducer tests:
+In-memory runtime types (`engine/runtime.go`):
 
-- `Runtime` — `runtime.go:55` — bounded in-memory reducer queue over a
-  `Registry`.
-- `Result`, `RunReport`, `Stats`, and `DomainStats` — `runtime.go:10`,
-  `runtime.go:20`, `runtime.go:29`, `runtime.go:40` — terminal execution
-  outcome, one-run drain summary, and queue/domain snapshots returned by
-  `Runtime.RunOnce` and `Runtime.Stats`.
+- `engine.Runtime`, `contract.Result`, `engine.RunReport`, `engine.Stats`, and `engine.DomainStats`.
 
 Domain and intent helpers:
 
-- `ParseDomain(raw)` — `domain.go:24`.
-- `IsRetryable(err)` — `intent.go:127`.
-- `gpphase.PhaseRepairsFromStates` — `gpphase/repair.go`.
-- `ExtractOverlayEnvironments` — `projection.go:207` — the four directory-pattern
+- `ParseDomain(raw)` — `domain.go:47`.
+- `IsRetryable(err)` — `intent.go:433`.
+- `readiness.PhaseRepairsFromStates` — aliased in `intents/readiness/contract_alias.go:90`, forwarding to `go/internal/contract/phase/repair.go:48`.
+- `ExtractOverlayEnvironments` — `workload/projection.go:221` — the four directory-pattern
   regexes (`overlays/<env>/`, `env|environments/<env>/`, `inventory/<env>`,
   `group_vars/<env>`).
 - `helmValuesFilenameEnvironment`, `namespaceEnvironment`,
-  `collectNamespaceEnvironmentsFromFileData` — `environment_signals.go` —
+  `collectNamespaceEnvironmentsFromFileData` — `workload/environment_signals.go` —
   broaden `deploymentEnvironments` detection beyond
   `ExtractOverlayEnvironments`'s directory patterns: the Helm
   `values-<env>.yaml`/`values.<env>.yaml` filename convention, and the
   destination namespace ArgoCD Applications/ApplicationSets
   (`argocd_applications`/`argocd_applicationsets[].dest_namespace`) and
   Kustomize overlays (`kustomize_overlays[].namespace`) already parse but
-  `extractOverlayEnvs` (`candidate_loader.go`) never read. Every candidate is
+  `extractOverlayEnvs` (`workload/candidate_loader.go`) never read. Every candidate is
   alias-gated through `environment.IsKnownToken`/`environment.Canonical`
   (`internal/env/model`) so an unrecognized namespace or filename suffix
   never invents an environment.
@@ -275,13 +265,13 @@ Domain and intent helpers:
   `INSTANCE_OF` and `DEPLOYMENT_SOURCE` graph writes. This direction correction
   adds no query or loop, and existing workload materialization logs and stats
   remain the operator-facing diagnostic surface.
-- `InferWorkloadKind`, `InferWorkloadClassification` (`projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility`.
+- `InferWorkloadKind`, `InferWorkloadClassification` (`workload/projection.go`); a repo with 2+ non-library Helm charts and no runtime signal is `utility`.
 
 ## Dependencies
 
 - `internal/storage/cypher` — all canonical graph writes; no direct driver calls.
 - `internal/relationships` — evidence kinds consumed by cross-repo resolution
-  and provisioning evidence classification (`projection.go:544`).
+  and provisioning evidence classification (`workload/`).
 - `internal/telemetry` — spans, metrics, log attributes.
 - `internal/truth` — `truth.Contract`, `truth.Layer` for domain registration.
 - `internal/storage/postgres` — Postgres-backed implementations of all
@@ -292,9 +282,9 @@ Domain and intent helpers:
 Spans emitted:
 
 - `SpanReducerRun` — wraps each `executeWithTelemetry` call
-  (`service.go:308`).
+  (`engine/service.go`).
 - `SpanCanonicalWrite` — wraps each `processPartitionWithTelemetry`
-  call in `SharedProjectionRunner` (`shared_projection_runner.go:284`).
+  call in `SharedProjectionRunner` (`intents/shared/worker/runner.go`).
 
 Metrics are prefixed `eshu_dp_` and span every domain: per-intent duration and
 status (`reducer_run_duration_seconds`, `reducer_executions_total`), queue
@@ -309,14 +299,14 @@ Kubernetes node materialization, AWS/multi-cloud runtime drift).
 Log phase attributes: `telemetry.PhaseReduction` (main loop),
 `telemetry.PhaseShared` (shared projection and repair runner).
 
-See [`telemetry.md`](telemetry.md) for the full per-metric contract,
+See [`engine/telemetry.md`](engine/telemetry.md) for the full per-metric contract,
 including which domains are fact-only versus graph-gated and the dimension
 values each counter carries.
 
 ## Gotchas / invariants
 
 - **This package's tests read shell files outside `go/`** —
-  `ifa_family_registry_parse_test.go` resolves
+  `ifa_family_registry_test.go` resolves
   `scripts/lib/ifa_family_registry/rows/` through `runtime.Caller` and parses
   the committed shell rows, binding each family's declared `blocker_kind` and
   `wait_key` to the real handler's write shape. Renaming or moving that
@@ -358,7 +348,7 @@ values each counter carries.
   the active generation and re-checks instead of dropping it; churn past
   the rebind budget returns the retryable `GenerationRebindExhaustedError`.
 - **CI/CD generation, git-workflow-evidence and `deployment_mapping` invariants
-  live in [`gotchas-cicd-and-deployment.md`](gotchas-cicd-and-deployment.md)**
+  live in [`cicd/run/gotchas-deployment.md`](cicd/run/gotchas-deployment.md)**
   — split out for the 500-line Markdown cap (the restructure
   grew it past the cap again).
 - **The corpus fence and the foreign resolved read share one snapshot** —
@@ -384,7 +374,7 @@ values each counter carries.
   absent edge fails the run (non-counting while an endpoint is absent,
   counting `deployable_unit_edge_write_unverified` when both exist).
 - **The own gate is bounded by its producer** — when the own relationship
-  generation is inactive, `crossrepo.EvaluateOwnGate` reads the newest
+  generation is inactive, `repo.EvaluateOwnGate` (`workload/cross/repo`) reads the newest
   `deployment_mapping` row of the same scope generation
   (`ResolutionProducerLookup`) and its `relationship_generations` status. A
   live, superseded, or succeeded producer, a scope that moved on, or a
@@ -393,7 +383,7 @@ values each counter carries.
   bound, now naming the producer. A dead-lettered producer returns the
   counting `*_producer_dead_lettered` class, so the retry budget dead-letters
   the consumer. Only when neither the producer row nor the generation row
-  exists does it defer for `crossscope.ProducerReadinessMaxWait`, then count in
+  exists does it defer for `scope.ProducerReadinessMaxWait` (`engine/cross/scope`), then count in
   `*_producer_missing`. When the producer later activates the generation, the
   activation transaction reopens those dead letters (storage/postgres
   `RelationshipStore`); one still dead-lettered while the generation is active
@@ -413,24 +403,24 @@ values each counter carries.
   waiting at attempt 3 on its own and writes, so that attempt succeeds. At the default budget
   of 3 the wait never fails; it fails only when the budget is 1 or 2.
 - **Phase publications and graph writes are not atomic** — if a graph write
-  commits but the phase publication fails, `gpphase.PhaseRepairQueue`
-  captures the retry.
+  commits but the phase publication fails, `readiness.PhaseRepairQueue`
+  (`intents/readiness`) captures the retry.
 - **Container image identity is digest-first and active-set authoritative** —
   only explicit digests or single-tag-to-digest matches enter a complete,
   immutable digest-v3 support set. Publication atomically moves the scope's
   `active_set_id` after checking the exact claim and activation epoch.
   Reclassification selects a replacement set, demotion selects an explicit
   empty set, and completeness warnings carry only affected prior supports; see
-  `container-image-identity.md`.
+  `container/image/identity/notes.md`.
 - **SecurityGroup/IAM graph projections are conservative and security-sensitive**
   — `CAN_ESCALATE_TO` and `CAN_PERFORM` edges are written only for exact,
   unambiguous, non-conditioned grants; see
-  `gotchas-correlation-queue-and-graph-security.md`.
+  `workload/correlation/gotchas-queue-and-security.md`.
 
-See [`gotchas-supply-chain-and-vulnerabilities.md`](gotchas-supply-chain-and-vulnerabilities.md)
+See [`supplychain/gotchas-vulnerabilities.md`](supplychain/gotchas-vulnerabilities.md)
 for the full domain-shape, drift, container-image, SBOM, supply-chain-impact,
 suppression, and ecosystem-parity invariants, and
-[`gotchas-correlation-queue-and-graph-security.md`](gotchas-correlation-queue-and-graph-security.md)
+[`workload/correlation/gotchas-queue-and-security.md`](workload/correlation/gotchas-queue-and-security.md)
 for service-catalog/observability correlation, Kubernetes correlation,
 queue/generation invariants, code-call edge rules, and the security-sensitive
 SecurityGroup/IAM graph projections.
@@ -438,10 +428,10 @@ SecurityGroup/IAM graph projections.
 ## Where a new helper goes
 
 A generic helper — a payload accessor, a string normalizer, a scope or identity
-derivation — belongs in `payloadcore`, not in this directory. "Generic" means it
+derivation — belongs in `facts/payload`, not in this directory. "Generic" means it
 would still be meaningful with the family whose file it sits in deleted. Adding
 one here is how this root regrew: `firstNonBlank`, `boolPayload` and
-`ociRepositoryID` spent their lives inside `container_image_identity_registry.go`
+`ociRepositoryID` spent their lives inside the container-image registry code
 while a dozen unrelated families called them, and a filename-based survey could
 not see it.
 
@@ -450,16 +440,16 @@ with the family even when several families read it.
 
 The exception is a symbol with real consumers on BOTH sides of a family
 boundary. A family may never import this root, so a shape the root and a family
-both need has to live below both: `iampolicy` holds the IAM permission-statement
-and grant vocabulary the `iamescalation` and `iamcan` families share, and
-`cloudjoin` holds the CloudResource join index and node uid the AWS
-relationship, security-group, `iamescalation` and `iamcan` families all resolve
+both need has to live below both: `aws/iam/policy` holds the IAM permission-statement
+and grant vocabulary the `aws/iam/escalation` and `aws/iam/permissions` families share, and
+`aws/endpoint/join` holds the CloudResource join index and node uid the AWS
+relationship, security-group, `aws/iam/escalation` and `aws/iam/permissions` families all resolve
 against. Neither is a dumping ground: a helper only one side uses
 belongs on that side.
 
-Decode-failure classification and per-fact quarantine belong in `factdecode`.
-The per-fact-kind `decode*` seams belong in `schemadecode`: they import the
-per-domain `factschema` packages, which `factdecode`'s import budget excludes.
+Decode-failure classification and per-fact quarantine belong in `facts/decode`.
+The per-fact-kind `decode*` seams belong in `facts/schema`: they import the
+per-domain `factschema` packages, which `facts/decode`'s import budget excludes.
 An earlier rule sent each to "the family that owns that kind", but measured, most
 have no single owner — the ci.run seams are called from both ci_cd_run
 correlation and container-image identity, the codegraph seams from five families
@@ -467,11 +457,11 @@ correlation and container-image identity, the codegraph seams from five families
 shell_exec). A seam is named for the fact kind it decodes, not for an owner.
 
 Reading the facts for one scope generation, and classifying whether a failed
-read should retry, belong in `factload`. Per-domain fact-kind filtering on top
+read should retry, belong in `facts/load`. Per-domain fact-kind filtering on top
 of that read stays with the calling family. A batched fact write — the row
 shape, the statement fragments, chunking, and last-write-wins deduplication by
-fact ID — belongs in `factwrite`; a domain's own admission or classification
-logic stays with the family even when it calls into `factwrite` to publish.
+fact ID — belongs in `facts/write`; a domain's own admission or classification
+logic stays with the family even when it calls into `facts/write` to publish.
 
 ## Related docs
 
@@ -481,20 +471,20 @@ logic stays with the family even when it calls into `factwrite` to publish.
 - `docs/public/reference/local-testing.md`
 - `go/cmd/reducer/README.md`
 - `go/internal/projector/README.md` (upstream handoff)
-- `go/internal/reducer/code-call-materialization.md`
-- `go/internal/reducer/shared-projection.md`
-- `go/internal/reducer/payloadcore/README.md`
-- `go/internal/reducer/factdecode/README.md`
-- `go/internal/reducer/factload/README.md`
-- `go/internal/reducer/factwrite/README.md`
-- `go/internal/reducer/schemadecode/README.md`
+- `go/internal/reducer/code/call/materialization/contract.md`
+- `go/internal/reducer/intents/shared/projection.md`
+- `go/internal/reducer/facts/payload/README.md`
+- `go/internal/reducer/facts/decode/README.md`
+- `go/internal/reducer/facts/load/README.md`
+- `go/internal/reducer/facts/write/README.md`
+- `go/internal/reducer/facts/schema/README.md`
 - `go/internal/reducer/packages/source/README.md`
-- `go/internal/reducer/cloudjoin/README.md`
-- `go/internal/reducer/iampolicy/README.md`
-- `go/internal/reducer/iamcan/README.md`
-- `go/internal/reducer/iamescalation/README.md`
-- `go/internal/reducer/codeintel/README.md`
-- `go/internal/reducer/secretsiam/README.md`
-- `go/internal/reducer/tags/README.md`
+- `go/internal/reducer/aws/endpoint/join/README.md`
+- `go/internal/reducer/aws/iam/policy/README.md`
+- `go/internal/reducer/aws/iam/permissions/README.md`
+- `go/internal/reducer/aws/iam/escalation/README.md`
+- `go/internal/reducer/code/reachability/README.md`
+- `go/internal/reducer/security/secret/access/README.md`
+- `go/internal/reducer/cloud/tags/README.md`
 - `docs/internal/evidence/` — per-issue performance, benchmark, and
   observability evidence records relocated from this README.

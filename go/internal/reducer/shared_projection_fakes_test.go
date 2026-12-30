@@ -5,101 +5,145 @@ package reducer
 
 import (
 	"context"
-	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
-// fakeSharedIntentReader, fakeLeaseManager, and fakeEdgeWriter mirror the
-// test doubles [worker]'s own tests define (issue #6061: their subject moved
-// there, but service_test.go and the remaining shared_projection_runner_*
-// tests here still need local doubles of their own, since a test double is
-// not part of either package's exported surface).
-
-type fakeSharedIntentReader struct {
-	mu      sync.Mutex
-	intents []sharedintent.Row
-	marked  []string
+type stubSharedIntentReader struct {
+	pending        []model.Row
+	completedIDs   []string
+	limitRequests  []int
+	limitResponder func(limit int) []model.Row
 }
 
-func (f *fakeSharedIntentReader) ListPendingDomainIntents(_ context.Context, domain string, limit int) ([]sharedintent.Row, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (s *stubSharedIntentReader) ListPendingDomainIntents(_ context.Context, _ string, limit int) ([]model.Row, error) {
+	s.limitRequests = append(s.limitRequests, limit)
+	if s.limitResponder != nil {
+		return s.limitResponder(limit), nil
+	}
+	if limit > 0 && len(s.pending) > limit {
+		return append([]model.Row(nil), s.pending[:limit]...), nil
+	}
+	return append([]model.Row(nil), s.pending...), nil
+}
 
-	var result []sharedintent.Row
-	for _, row := range f.intents {
-		if row.ProjectionDomain == domain && row.CompletedAt == nil {
-			result = append(result, row)
-			if len(result) >= limit {
-				break
-			}
+func (s *stubSharedIntentReader) MarkIntentsCompleted(_ context.Context, intentIDs []string, _ time.Time) (int64, error) {
+	s.completedIDs = append(s.completedIDs, intentIDs...)
+	return int64(len(intentIDs)), nil
+}
+
+type stubLeaseManager struct {
+	claimResult bool
+	released    bool
+}
+
+func (s *stubLeaseManager) ClaimPartitionLease(_ context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
+	return s.claimResult, nil
+}
+
+func (s *stubLeaseManager) ReleasePartitionLease(_ context.Context, _ string, _, _ int, _ string) error {
+	s.released = true
+	return nil
+}
+
+type stubEdgeWriter struct {
+	retractCalls [][]model.Row
+	writeCalls   [][]model.Row
+}
+
+func (s *stubEdgeWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, _ string) error {
+	s.retractCalls = append(s.retractCalls, rows)
+	return nil
+}
+
+func (s *stubEdgeWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, _ string) (model.WriteReport, error) {
+	s.writeCalls = append(s.writeCalls, rows)
+	return model.WriteReport{}, nil
+}
+
+type fenceTrackingIntentStore struct {
+	pending   []model.Row
+	byID      map[string]model.Row
+	completed map[string]struct{}
+	fenceKeys map[string]struct{}
+}
+
+func newFenceTrackingIntentStore(intents []model.Row) *fenceTrackingIntentStore {
+	byID := make(map[string]model.Row, len(intents))
+	for _, intent := range intents {
+		byID[intent.IntentID] = intent
+	}
+	return &fenceTrackingIntentStore{
+		pending:   intents,
+		byID:      byID,
+		completed: make(map[string]struct{}),
+		fenceKeys: make(map[string]struct{}),
+	}
+}
+
+func (s *fenceTrackingIntentStore) ListPendingDomainIntents(_ context.Context, domain string, limit int) ([]model.Row, error) {
+	out := make([]model.Row, 0, len(s.pending))
+	for _, intent := range s.pending {
+		if intent.ProjectionDomain != domain {
+			continue
+		}
+		if _, done := s.completed[intent.IntentID]; done {
+			continue
+		}
+		out = append(out, intent)
+		if limit > 0 && len(out) >= limit {
+			break
 		}
 	}
-	return result, nil
+	return out, nil
 }
 
-func (f *fakeSharedIntentReader) MarkIntentsCompleted(_ context.Context, intentIDs []string, completedAt time.Time) (int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.marked = append(f.marked, intentIDs...)
-	idSet := make(map[string]struct{}, len(intentIDs))
+func (s *fenceTrackingIntentStore) MarkIntentsCompleted(_ context.Context, intentIDs []string, _ time.Time) (int64, error) {
 	for _, id := range intentIDs {
-		idSet[id] = struct{}{}
-	}
-	for i := range f.intents {
-		if _, ok := idSet[f.intents[i].IntentID]; ok {
-			t := completedAt
-			f.intents[i].CompletedAt = &t
+		s.completed[id] = struct{}{}
+		intent, ok := s.byID[id]
+		if !ok {
+			continue
 		}
+		s.fenceKeys[fenceTupleKey(intent.ScopeID, intent.AcceptanceUnitID, intent.SourceRunID, intent.PartitionKey, intent.ProjectionDomain)] = struct{}{}
 	}
 	return int64(len(intentIDs)), nil
 }
 
-type fakeLeaseManager struct {
-	mu      sync.Mutex
-	claims  int
-	granted bool
+func (s *fenceTrackingIntentStore) HasCompletedAcceptanceUnitSourceRunPartitionDomainIntents(
+	_ context.Context,
+	key model.AcceptanceKey,
+	partitionKey string,
+	domain string,
+) (bool, error) {
+	_, ok := s.fenceKeys[fenceTupleKey(key.ScopeID, key.AcceptanceUnitID, key.SourceRunID, partitionKey, domain)]
+	return ok, nil
 }
 
-func (f *fakeLeaseManager) ClaimPartitionLease(_ context.Context, _ string, _, _ int, _ string, _ time.Duration) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.claims++
-	return f.granted, nil
-}
-
-func (f *fakeLeaseManager) ReleasePartitionLease(_ context.Context, _ string, _, _ int, _ string) error {
-	return nil
-}
-
-type fakeEdgeWriter struct {
-	mu        sync.Mutex
-	writes    int
-	retracts  int
-	writeRows []sharedintent.Row
-	// writeErr, when non-nil, is returned by WriteEdges instead of a
-	// successful write -- used to simulate a graph-executor-seam failure
-	// (e.g. the ifafaultinjection fail-graph-write-once-then-succeed fault)
-	// for TestSharedProjectionRunnerLogsPartitionProcessingError.
-	writeErr error
-}
-
-func (f *fakeEdgeWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) (sharedintent.WriteReport, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.writes++
-	if f.writeErr != nil {
-		return sharedintent.WriteReport{}, f.writeErr
+func (s *fenceTrackingIntentStore) HasCompletedAcceptanceUnitSourceRunGenerationPartitionDomainIntents(
+	_ context.Context,
+	key model.AcceptanceKey,
+	generationID string,
+	partitionKey string,
+	domain string,
+) (bool, error) {
+	for intentID, intent := range s.byID {
+		if intent.ScopeID != key.ScopeID ||
+			intent.AcceptanceUnitID != key.AcceptanceUnitID ||
+			intent.SourceRunID != key.SourceRunID ||
+			intent.GenerationID != generationID ||
+			intent.PartitionKey != partitionKey ||
+			intent.ProjectionDomain != domain {
+			continue
+		}
+		if _, done := s.completed[intentID]; done {
+			return true, nil
+		}
 	}
-	f.writeRows = append(f.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return false, nil
 }
 
-func (f *fakeEdgeWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.retracts++
-	return nil
+func fenceTupleKey(scope, au, run, partitionKey, domain string) string {
+	return scope + "\x00" + au + "\x00" + run + "\x00" + partitionKey + "\x00" + domain
 }

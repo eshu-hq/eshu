@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestProcessPartitionOnceHandlesRouteDrainsAbsentEndpoint proves the terminal
@@ -29,7 +29,7 @@ func TestProcessPartitionOnceHandlesRouteDrainsAbsentEndpoint(t *testing.T) {
 
 	now := time.Date(2026, time.June, 17, 14, 0, 0, 0, time.UTC)
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{
+		pending: []model.Row{
 			handlesRouteIntentRow("present", "repo-1", "/present"),
 			handlesRouteIntentRow("absent", "repo-1", "/absent"),
 		},
@@ -37,7 +37,7 @@ func TestProcessPartitionOnceHandlesRouteDrainsAbsentEndpoint(t *testing.T) {
 	lease := &stubLeaseManager{claimResult: true}
 	edges := &stubEdgeWriter{}
 	presence := &fakeRepoPathPresenceLookup{present: map[string]struct{}{
-		gpphase.APIEndpointRepoPathPresenceKey("repo-1", "/present"): {},
+		readiness.APIEndpointRepoPathPresenceKey("repo-1", "/present"): {},
 	}}
 
 	cfg := worker.PartitionProcessorConfig{
@@ -117,7 +117,7 @@ func TestProcessPartitionOnceHandlesRouteAllTerminalRepoDrainsAndRetracts(t *tes
 
 	now := time.Date(2026, time.June, 17, 14, 0, 0, 0, time.UTC)
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{
+		pending: []model.Row{
 			handlesRouteIntentRow("route-a", "repo-1", "/a"),
 			handlesRouteIntentRow("route-b", "repo-1", "/b"),
 		},
@@ -183,7 +183,7 @@ func TestProcessPartitionOnceHandlesRouteNilPresenceProjectsAll(t *testing.T) {
 
 	now := time.Date(2026, time.June, 17, 14, 0, 0, 0, time.UTC)
 	reader := &stubSharedIntentReader{
-		pending: []sharedintent.Row{
+		pending: []model.Row{
 			handlesRouteIntentRow("a", "repo-1", "/a"),
 			handlesRouteIntentRow("b", "repo-1", "/b"),
 		},

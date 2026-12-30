@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // TestReducerBatchInsertFactsChunksByBatchSize proves the insert is bounded:
@@ -20,11 +20,11 @@ import (
 func TestReducerBatchInsertFactsChunksByBatchSize(t *testing.T) {
 	t.Parallel()
 
-	const rowCount = factwrite.BatchSize*2 + 7
-	rows := make([]factwrite.Row, rowCount)
+	const rowCount = write.BatchSize*2 + 7
+	rows := make([]write.Row, rowCount)
 	now := time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC)
 	for i := range rows {
-		rows[i] = factwrite.Row{
+		rows[i] = write.Row{
 			FactID:           fmt.Sprintf("fact-%d", i),
 			ScopeID:          "scope",
 			GenerationID:     "gen",
@@ -41,7 +41,7 @@ func TestReducerBatchInsertFactsChunksByBatchSize(t *testing.T) {
 	}
 
 	db := &fakeWorkloadIdentityExecer{}
-	if err := factwrite.BatchInsertFacts(context.Background(), db, rows); err != nil {
+	if err := write.BatchInsertFacts(context.Background(), db, rows); err != nil {
 		t.Fatalf("factwrite.BatchInsertFacts() error = %v", err)
 	}
 
@@ -53,8 +53,8 @@ func TestReducerBatchInsertFactsChunksByBatchSize(t *testing.T) {
 		if !ok {
 			t.Fatalf("exec %d fact_id arg type = %T, want []string", i, call.args[0])
 		}
-		if len(factIDs) > factwrite.BatchSize {
-			t.Fatalf("exec %d carried %d rows, want <= %d", i, len(factIDs), factwrite.BatchSize)
+		if len(factIDs) > write.BatchSize {
+			t.Fatalf("exec %d carried %d rows, want <= %d", i, len(factIDs), write.BatchSize)
 		}
 	}
 
@@ -76,7 +76,7 @@ func TestReducerBatchInsertFactsEmptyIssuesNoStatements(t *testing.T) {
 	t.Parallel()
 
 	db := &fakeWorkloadIdentityExecer{}
-	if err := factwrite.BatchInsertFacts(context.Background(), db, nil); err != nil {
+	if err := write.BatchInsertFacts(context.Background(), db, nil); err != nil {
 		t.Fatalf("factwrite.BatchInsertFacts() error = %v", err)
 	}
 	if got := len(db.execs); got != 0 {

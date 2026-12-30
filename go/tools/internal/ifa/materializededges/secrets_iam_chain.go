@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -30,16 +30,16 @@ import (
 // fact fails closed with the reason: a fixture that stopped decoding
 // against its contracts cannot prove the set it names, and the surviving
 // facts would understate their own claim.
-func runSecretsIAMFamilyChain(odu ifa.Odu) (secretsiam.SecretsIAMGraphRows, string) {
+func runSecretsIAMFamilyChain(odu ifa.Odu) (access.SecretsIAMGraphRows, string) {
 	if len(odu.Facts) == 0 {
-		return secretsiam.SecretsIAMGraphRows{}, fmt.Sprintf("odù %q: carries no facts", odu.Name)
+		return access.SecretsIAMGraphRows{}, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
 	scopeID := odu.Facts[0].ScopeID
 	generationID := odu.Facts[0].GenerationID
 	envelopes := make([]facts.Envelope, 0, len(odu.Facts))
 	for _, env := range odu.Facts {
 		if env.ScopeID != scopeID || env.GenerationID != generationID {
-			return secretsiam.SecretsIAMGraphRows{}, fmt.Sprintf(
+			return access.SecretsIAMGraphRows{}, fmt.Sprintf(
 				"odù %q: facts span scopes/generations %q/%q and %q/%q; one reducer intent loads one scope generation",
 				odu.Name, scopeID, generationID, env.ScopeID, env.GenerationID,
 			)
@@ -49,12 +49,12 @@ func runSecretsIAMFamilyChain(odu ifa.Odu) (secretsiam.SecretsIAMGraphRows, stri
 		}
 		envelopes = append(envelopes, env)
 	}
-	rows, quarantined, err := secretsiam.ProjectSecretsIAMGraphRows(envelopes, scopeID, generationID)
+	rows, quarantined, err := access.ProjectSecretsIAMGraphRows(envelopes, scopeID, generationID)
 	if err != nil {
-		return secretsiam.SecretsIAMGraphRows{}, fmt.Sprintf("odù %q: ProjectSecretsIAMGraphRows failed: %v", odu.Name, err)
+		return access.SecretsIAMGraphRows{}, fmt.Sprintf("odù %q: ProjectSecretsIAMGraphRows failed: %v", odu.Name, err)
 	}
 	if len(quarantined) > 0 {
-		return secretsiam.SecretsIAMGraphRows{}, fmt.Sprintf("odù %q: %d fact(s) quarantined by the decoder; the fixture no longer validates against its contracts, so any edge set derived from the survivors understates what it claims to prove", odu.Name, len(quarantined))
+		return access.SecretsIAMGraphRows{}, fmt.Sprintf("odù %q: %d fact(s) quarantined by the decoder; the fixture no longer validates against its contracts, so any edge set derived from the survivors understates what it claims to prove", odu.Name, len(quarantined))
 	}
 	return rows, ""
 }

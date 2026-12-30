@@ -7,11 +7,11 @@
 # HAND-TYPED, derived from the citations inline, never read back out of the
 # registry row.
 
-# go/internal/reducer/s3grant/s3_external_principal_grant_materialization.go
+# go/internal/reducer/aws/s3/grant/materialization.go
 # declares `FactLoader factload.FactLoader` as a struct field, Handle
 # rejects a nil one before passing it to factload.LoadFactsForKinds at
 # :119. The loader is factload.LoadFactsForKinds
-# (go/internal/reducer/factload/loader.go:55-67), which pages over
+# (go/internal/reducer/facts/load/loader.go:55-67), which pages over
 # FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:49,75,103,130). An ACCESS
 # EXCLUSIVE lock on fact_records therefore blocks a read this handler

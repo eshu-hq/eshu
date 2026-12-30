@@ -12,8 +12,8 @@ import (
 	gcpv1 "github.com/eshu-hq/eshu-sdk/factschema/gcp/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
@@ -124,7 +124,7 @@ func buildOriginIndex(factsList pgcloudflare.OriginCandidateFacts) (*originIndex
 		}
 		switch item.FactKind {
 		case cloud.AWSResourceFactKind:
-			res, err := schemadecode.DecodeAWSResource(env)
+			res, err := schema.DecodeAWSResource(env)
 			if err != nil {
 				continue
 			}
@@ -138,13 +138,13 @@ func buildOriginIndex(factsList pgcloudflare.OriginCandidateFacts) (*originIndex
 				CorrelationAnchors: res.CorrelationAnchors,
 			})
 		case cloud.AWSSecurityGroupRuleFactKind:
-			rule, err := schemadecode.DecodeAWSSecurityGroupRule(env)
+			rule, err := schema.DecodeAWSSecurityGroupRule(env)
 			if err != nil {
 				continue
 			}
 			idx.addAWSSecurityGroupRule(rule)
 		case cloud.GCPCloudResourceFactKind:
-			res, err := schemadecode.DecodeGCPCloudResource(env)
+			res, err := schema.DecodeGCPCloudResource(env)
 			if err != nil {
 				continue
 			}

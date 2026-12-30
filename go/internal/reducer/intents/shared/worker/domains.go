@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // ReadinessPhase is the root spelling of the shared
@@ -16,7 +16,7 @@ import (
 // root's sharedProjectionReadinessPhase, issue #6061). The code-call
 // projection runner and selection files (still at the reducer root) also
 // call it.
-func ReadinessPhase(domain string) (gpphase.Phase, bool) {
+func ReadinessPhase(domain string) (readiness.Phase, bool) {
 	switch domain {
 	case reducercontract.DomainCodeCalls, reducercontract.DomainInvokesCloudAction, reducercontract.DomainInheritanceEdges, reducercontract.DomainSQLRelationships, reducercontract.DomainShellExec, reducercontract.DomainRationaleEdges:
 		// Functions commit at canonical-nodes. The CloudAction target is created
@@ -52,15 +52,15 @@ func ReadinessPhase(domain string) (gpphase.Phase, bool) {
 		// semantic-entity reducer runs, so a repo with rationale comments but no
 		// semantic entities would defer its EXPLAINS edges forever even though the
 		// canonical code-entity nodes already exist (#2869).
-		return gpphase.PhaseCanonicalNodesCommitted, true
+		return readiness.PhaseCanonicalNodesCommitted, true
 	case reducercontract.DomainDocumentationEdges:
-		return gpphase.PhaseSemanticNodesCommitted, true
+		return readiness.PhaseSemanticNodesCommitted, true
 	case reducercontract.DomainHandlesRoute, reducercontract.DomainRunsIn:
 		// Endpoints (handles_route) and Workloads (runs_in) both commit at
 		// workload-materialization; Functions commit earlier at canonical-nodes.
 		// Gating on workload-materialization guarantees both MATCH targets exist
 		// before the MERGE runs (#2721, #2722).
-		return gpphase.PhaseWorkloadMaterialization, true
+		return readiness.PhaseWorkloadMaterialization, true
 	default:
 		return "", false
 	}
@@ -75,11 +75,11 @@ func ReadinessPhase(domain string) (gpphase.Phase, bool) {
 // commits Endpoint and Workload nodes is published under the service identity
 // keyspace (#2721, #2722). A wrong keyspace here would make the readiness lookup
 // miss forever and silently drop every edge.
-func ReadinessKeyspace(domain string) gpphase.Keyspace {
+func ReadinessKeyspace(domain string) readiness.Keyspace {
 	if domain == reducercontract.DomainHandlesRoute || domain == reducercontract.DomainRunsIn {
-		return gpphase.KeyspaceServiceUID
+		return readiness.KeyspaceServiceUID
 	}
-	return gpphase.KeyspaceCodeEntitiesUID
+	return readiness.KeyspaceCodeEntitiesUID
 }
 
 // GraphProjectionPhaseKeyForAcceptance is the root spelling of the
@@ -87,11 +87,11 @@ func ReadinessKeyspace(domain string) gpphase.Keyspace {
 // graphProjectionPhaseKeyForAcceptance, issue #6061). The code-call
 // projection selection file (still at the reducer root) also calls it.
 func GraphProjectionPhaseKeyForAcceptance(
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	generationID string,
-	keyspace gpphase.Keyspace,
-) (gpphase.PhaseKey, bool) {
-	phaseKey := gpphase.PhaseKey{
+	keyspace readiness.Keyspace,
+) (readiness.PhaseKey, bool) {
+	phaseKey := readiness.PhaseKey{
 		ScopeID:          strings.TrimSpace(key.ScopeID),
 		AcceptanceUnitID: strings.TrimSpace(key.AcceptanceUnitID),
 		SourceRunID:      strings.TrimSpace(key.SourceRunID),
@@ -99,7 +99,7 @@ func GraphProjectionPhaseKeyForAcceptance(
 		Keyspace:         keyspace,
 	}
 	if err := phaseKey.Validate(); err != nil {
-		return gpphase.PhaseKey{}, false
+		return readiness.PhaseKey{}, false
 	}
 	return phaseKey, true
 }
@@ -109,13 +109,13 @@ func GraphProjectionPhaseKeyForAcceptance(
 // key, so a caller holding only the intent row (not its parsed acceptance
 // key) can still resolve the phase key.
 func GraphProjectionPhaseKeyForRow(
-	row sharedintent.Row,
+	row model.Row,
 	generationID string,
-	keyspace gpphase.Keyspace,
-) (gpphase.PhaseKey, bool) {
+	keyspace readiness.Keyspace,
+) (readiness.PhaseKey, bool) {
 	acceptanceKey, ok := row.AcceptanceKey()
 	if !ok {
-		return gpphase.PhaseKey{}, false
+		return readiness.PhaseKey{}, false
 	}
 	return GraphProjectionPhaseKeyForAcceptance(acceptanceKey, generationID, keyspace)
 }

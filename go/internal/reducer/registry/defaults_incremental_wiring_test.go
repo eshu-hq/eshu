@@ -8,7 +8,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 )
 
 // TestImplementedDefaultDomainDefinitionsCarriesIncrementalWiring pins the
@@ -19,8 +19,8 @@ import (
 func TestImplementedDefaultDomainDefinitionsCarriesIncrementalWiring(t *testing.T) {
 	t.Parallel()
 
-	source := &awscloud.AWSDriftIncrementalPlanner{}
-	cache := awscloud.NewAWSDriftEvidenceCache(1024)
+	source := &cloud.AWSDriftIncrementalPlanner{}
+	cache := cloud.NewAWSDriftEvidenceCache(1024)
 	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
 		DriftHandlers: DriftHandlers{
 			AWSCloudRuntimeDriftEvidenceLoader:        &stubAWSCloudRuntimeDriftEvidenceLoader{},
@@ -34,7 +34,7 @@ func TestImplementedDefaultDomainDefinitionsCarriesIncrementalWiring(t *testing.
 		if def.Domain != reducercontract.DomainAWSCloudRuntimeDrift {
 			continue
 		}
-		handler, ok := def.Handler.(awscloud.AWSCloudRuntimeDriftHandler)
+		handler, ok := def.Handler.(cloud.AWSCloudRuntimeDriftHandler)
 		if !ok {
 			t.Fatalf("aws_cloud_runtime_drift handler type = %T, want awscloud.AWSCloudRuntimeDriftHandler", def.Handler)
 		}

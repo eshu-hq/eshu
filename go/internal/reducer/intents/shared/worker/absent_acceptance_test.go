@@ -11,7 +11,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // stubAbsentGenerationReader is a stubSharedIntentReader that opts into the
@@ -44,8 +44,8 @@ func (s *stubAbsentGenerationReader) AbsentGenerationIDs(
 // absent-acceptance set instead of active or stale.
 func absentAcceptanceLookup(
 	healthyScope, healthyUnit, healthyRun, healthyGen string,
-) sharedintent.AcceptedGenerationLookup {
-	return func(key sharedintent.AcceptanceKey) (string, bool) {
+) model.AcceptedGenerationLookup {
+	return func(key model.AcceptanceKey) (string, bool) {
 		if key.ScopeID == healthyScope && key.AcceptanceUnitID == healthyUnit && key.SourceRunID == healthyRun {
 			return healthyGen, true
 		}
@@ -59,10 +59,10 @@ func TestAbsentAcceptanceRowsRecoversDroppedRows(t *testing.T) {
 	active := selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-active", "unit-active", "gen-active", 1)
 	stale := selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-stale", "unit-stale", "gen-stale", 2)
 	orphan := selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-orphan", "unit-orphan", "gen-orphan", 3)
-	keyless := sharedintent.Row{IntentID: "intent-keyless", ProjectionDomain: reducercontract.DomainWorkloadDependency}
-	all := []sharedintent.Row{active, stale, orphan, keyless}
+	keyless := model.Row{IntentID: "intent-keyless", ProjectionDomain: reducercontract.DomainWorkloadDependency}
+	all := []model.Row{active, stale, orphan, keyless}
 
-	got := AbsentAcceptanceRows(all, []sharedintent.Row{active}, []string{stale.IntentID})
+	got := AbsentAcceptanceRows(all, []model.Row{active}, []string{stale.IntentID})
 	if len(got) != 1 || got[0].IntentID != orphan.IntentID {
 		t.Fatalf("AbsentAcceptanceRows() = %v, want only the orphan row", got)
 	}
@@ -75,7 +75,7 @@ func TestSplitAbsentAcceptanceRowsDrainsOnlyGenerationGone(t *testing.T) {
 	gone := selectionTestRow(domain, "scope-gone", "unit-gone", "gen-gone", 1)
 	present := selectionTestRow(domain, "scope-present", "unit-present", "gen-present", 2)
 	emptyGen := selectionTestRow(domain, "scope-empty", "unit-empty", "", 3)
-	absent := []sharedintent.Row{gone, present, emptyGen}
+	absent := []model.Row{gone, present, emptyGen}
 
 	reader := &stubAbsentGenerationReader{gone: map[string]struct{}{"gen-gone": {}}}
 	drainable, kept, err := SplitAbsentAcceptanceRows(context.Background(), reader, absent)
@@ -100,7 +100,7 @@ func TestSplitAbsentAcceptanceRowsWithoutPortKeepsEverything(t *testing.T) {
 	orphan := selectionTestRow(domain, "scope-orphan", "unit-orphan", "gen-orphan", 1)
 	reader := &stubSharedIntentReader{}
 
-	drainable, kept, err := SplitAbsentAcceptanceRows(context.Background(), reader, []sharedintent.Row{orphan})
+	drainable, kept, err := SplitAbsentAcceptanceRows(context.Background(), reader, []model.Row{orphan})
 	if err != nil {
 		t.Fatalf("SplitAbsentAcceptanceRows() error = %v", err)
 	}
@@ -135,7 +135,7 @@ func TestSplitAbsentAcceptanceRowsLookupErrorFailsClosed(t *testing.T) {
 	orphan := selectionTestRow(domain, "scope-orphan", "unit-orphan", "gen-orphan", 1)
 	reader := &stubAbsentGenerationReader{probeErr: errors.New("generation probe failed")}
 
-	if _, _, err := SplitAbsentAcceptanceRows(context.Background(), reader, []sharedintent.Row{orphan}); err == nil {
+	if _, _, err := SplitAbsentAcceptanceRows(context.Background(), reader, []model.Row{orphan}); err == nil {
 		t.Fatal("SplitAbsentAcceptanceRows() error = nil, want fail-closed lookup error")
 	}
 }
@@ -150,7 +150,7 @@ func TestDrainAbsentAcceptanceMarksDrainableAndClearsMap(t *testing.T) {
 		stubSharedIntentReader: stubSharedIntentReader{},
 		gone:                   map[string]struct{}{"gen-gone": {}},
 	}
-	absent := map[string]sharedintent.Row{gone.IntentID: gone, present.IntentID: present}
+	absent := map[string]model.Row{gone.IntentID: gone, present.IntentID: present}
 
 	drained, keptIDs, err := DrainAbsentAcceptance(
 		context.Background(), time.Now().UTC(), AcceptanceTelemetry{},
@@ -182,7 +182,7 @@ func TestDrainAbsentAcceptanceEmptyMapCostsNoMark(t *testing.T) {
 	reader := &stubAbsentGenerationReader{gone: map[string]struct{}{"gen-gone": {}}}
 	drained, keptIDs, err := DrainAbsentAcceptance(
 		context.Background(), time.Now().UTC(), AcceptanceTelemetry{},
-		"test_runner", reducercontract.DomainWorkloadDependency, reader, map[string]sharedintent.Row{}, nil,
+		"test_runner", reducercontract.DomainWorkloadDependency, reader, map[string]model.Row{}, nil,
 	)
 	if err != nil {
 		t.Fatalf("DrainAbsentAcceptance() error = %v", err)
@@ -246,7 +246,7 @@ func TestDrainAbsentAcceptanceReportsTornWriteOnceAcrossDrains(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	window := map[string]sharedintent.Row{gone.IntentID: gone, torn.IntentID: torn}
+	window := map[string]model.Row{gone.IntentID: gone, torn.IntentID: torn}
 	drained, keptIDs, err := DrainAbsentAcceptance(
 		ctx, now, tel, "test_runner", domain, reader, window, nil,
 	)
@@ -267,7 +267,7 @@ func TestDrainAbsentAcceptanceReportsTornWriteOnceAcrossDrains(t *testing.T) {
 	for _, id := range keptIDs {
 		reported[id] = struct{}{}
 	}
-	unit := map[string]sharedintent.Row{torn.IntentID: torn}
+	unit := map[string]model.Row{torn.IntentID: torn}
 	unitDrained, unitKeptIDs, err := DrainAbsentAcceptance(
 		ctx, now, tel, "test_runner", domain, reader, unit, reported,
 	)
@@ -284,7 +284,7 @@ func TestDrainAbsentAcceptanceReportsTornWriteOnceAcrossDrains(t *testing.T) {
 		t.Fatalf("warns = %d, want still 1: the unit drain must not re-WARN the same row", warns)
 	}
 
-	unitWithFresh := map[string]sharedintent.Row{torn.IntentID: torn, freshTorn.IntentID: freshTorn}
+	unitWithFresh := map[string]model.Row{torn.IntentID: torn, freshTorn.IntentID: freshTorn}
 	_, freshKeptIDs, err := DrainAbsentAcceptance(
 		ctx, now, tel, "test_runner", domain, reader, unitWithFresh, reported,
 	)
@@ -309,7 +309,7 @@ func TestSelectPartitionBatchDrainsGenerationGoneOrphans(t *testing.T) {
 	healthy := selectionTestRow(domain, "scope-healthy", "unit-healthy", "gen-healthy", 1)
 	orphan := selectionTestRow(domain, "scope-orphan", "unit-orphan", "gen-gone", 2)
 	reader := &stubAbsentGenerationReader{
-		stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{healthy, orphan}},
+		stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{healthy, orphan}},
 		gone:                   map[string]struct{}{"gen-gone": {}},
 	}
 
@@ -339,7 +339,7 @@ func TestSelectPartitionBatchKeepsTornWritesPending(t *testing.T) {
 	healthy := selectionTestRow(domain, "scope-healthy", "unit-healthy", "gen-healthy", 1)
 	torn := selectionTestRow(domain, "scope-torn", "unit-torn", "gen-present", 2)
 	reader := &stubAbsentGenerationReader{
-		stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{healthy, torn}},
+		stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{healthy, torn}},
 		gone:                   map[string]struct{}{},
 	}
 

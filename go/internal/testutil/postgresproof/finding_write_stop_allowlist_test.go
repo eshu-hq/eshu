@@ -44,7 +44,7 @@ var findingWriteStopCallers = map[string]string{
 	"internal/storage/postgres/supply/evidence/manifest_trigger_live_test.go":                          "the manifest seed plants frozen finding facts in a scoped window (the manifest reads run armed)",
 	"internal/storage/postgres/supply/evidence/out_of_stamp_linked_live_test.go":                       "the linked-row seed plants one frozen finding fact in a scoped window (the probe reads run armed)",
 	"internal/storage/postgres/supply/evidence/scoped_packages_live_test.go":                           "the scoped-row seed plants one frozen finding fact in a scoped window (the seed read runs armed)",
-	"internal/reducer/advisory/group/parity_live_test.go":                                              "the parity base plants one frozen finding fact in a scoped window (the parity reads run armed)",
+	"internal/reducer/supplychain/advisory/group/parity_live_test.go":                                  "the parity base plants one frozen finding fact in a scoped window (the parity reads run armed)",
 	"internal/storage/postgres/supply_chain_impact_fencing_live_test.go":                               "RetractsLegacyZeroRows plants one frozen legacy finding fact scoped (SeedFindingFacts); the pass under test runs armed",
 	"internal/storage/postgres/supply_chain_impact_replace_set_live_test.go":                           "the boundary proof plants two frozen finding facts in a scoped window (the other-kind row rides along; the writer pass runs armed)",
 	"internal/storage/postgres/supply_chain_impact_winners_write_on_change_live_test.go":               "winnersLiveExec, the raw-SQL seed of the winners and audit family: each raw write of a finding fact is a scoped plant, the writer and maintainer run armed",

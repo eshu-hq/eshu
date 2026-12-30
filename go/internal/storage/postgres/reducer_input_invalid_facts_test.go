@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 )
 
 func TestReducerInputInvalidFactSchemaSQL(t *testing.T) {

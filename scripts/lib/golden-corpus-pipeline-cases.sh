@@ -66,7 +66,7 @@ rm -f "${demotion_command_fixture}"
 . "${demotion_lib}"
 demotion_event_fixture="$(mktemp -t golden-corpus-demotion-events.XXXXXX)"
 demotion_test_name="TestContainerImageIdentitySupportWriterRetiresPromotedDecisionOnDemotionLive"
-demotion_package="github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+demotion_package="github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 printf '%s\n' \
     "{\"Action\":\"run\",\"Package\":\"${demotion_package}\",\"Test\":\"${demotion_test_name}\"}" \
     "{\"Action\":\"pass\",\"Package\":\"${demotion_package}\",\"Test\":\"${demotion_test_name}\"}" \

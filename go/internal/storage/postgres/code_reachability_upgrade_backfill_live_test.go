@@ -15,10 +15,9 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	codeintel "github.com/eshu-hq/eshu/go/internal/reducer/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // upgradeBackfillLargeBatchLimit is used both for the loader observation and the

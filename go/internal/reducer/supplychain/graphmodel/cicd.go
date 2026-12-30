@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // RunImage is one exact ci_cd_run_correlation decision: the run attempt
@@ -83,11 +83,11 @@ func BuildCICDGraph(in CICDInput) (Write, BuildStats) {
 		}
 	}
 	for _, env := range runFacts {
-		run, err := schemadecode.DecodeCICDRun(env)
+		run, err := schema.DecodeCICDRun(env)
 		if err != nil && env.IsTombstone {
-			run.Provider = payloadcore.PayloadStr(env.Payload, "provider")
-			run.RunID = payloadcore.PayloadStr(env.Payload, "run_id")
-			attempt := payloadcore.PayloadStr(env.Payload, "run_attempt")
+			run.Provider = payload.PayloadStr(env.Payload, "provider")
+			run.RunID = payload.PayloadStr(env.Payload, "run_id")
+			attempt := payload.PayloadStr(env.Payload, "run_attempt")
 			run.RunAttempt, err = &attempt, nil
 		}
 		if err != nil || strings.TrimSpace(run.Provider) == "" || strings.TrimSpace(run.RunID) == "" {
@@ -105,9 +105,9 @@ func BuildCICDGraph(in CICDInput) (Write, BuildStats) {
 		}}, map[string]string{AnchorRepository: trimmed(run.RepositoryID)}, nil)
 	}
 	for _, env := range ownEnvelopes(in.Envelopes, in.ScopeID, in.GenerationID, facts.CICDDeploymentEventFactKind) {
-		event, err := schemadecode.DecodeCICDDeploymentEvent(env)
-		provider := payloadcore.FirstNonBlank(event.Provider, payloadcore.PayloadStr(env.Payload, "provider"))
-		deploymentID := payloadcore.FirstNonBlank(event.DeploymentID, payloadcore.PayloadStr(env.Payload, "deployment_id"))
+		event, err := schema.DecodeCICDDeploymentEvent(env)
+		provider := payload.FirstNonBlank(event.Provider, payload.PayloadStr(env.Payload, "provider"))
+		deploymentID := payload.FirstNonBlank(event.DeploymentID, payload.PayloadStr(env.Payload, "deployment_id"))
 		if (err != nil && !env.IsTombstone) || provider == "" || deploymentID == "" {
 			stats.UndecodableSkipped++
 			continue

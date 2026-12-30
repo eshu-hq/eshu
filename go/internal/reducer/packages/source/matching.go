@@ -10,8 +10,8 @@ import (
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -42,13 +42,13 @@ type Repository struct {
 func ExtractRepositories(envelopes []facts.Envelope) []Repository {
 	repositories := make([]Repository, 0)
 	for _, envelope := range envelopes {
-		if envelope.FactKind != factload.FactKindRepository {
+		if envelope.FactKind != load.FactKindRepository {
 			continue
 		}
-		repositoryID := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(envelope.Payload, "graph_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-			payloadcore.PayloadStr(envelope.Payload, "repository_id"),
+		repositoryID := payload.FirstNonBlank(
+			payload.PayloadStr(envelope.Payload, "graph_id"),
+			payload.PayloadStr(envelope.Payload, "repo_id"),
+			payload.PayloadStr(envelope.Payload, "repository_id"),
 			RepositoryIDFromScope(envelope.ScopeID),
 		)
 		if repositoryID == "" {
@@ -56,8 +56,8 @@ func ExtractRepositories(envelopes []facts.Envelope) []Repository {
 		}
 		repositories = append(repositories, Repository{
 			RepositoryID:   repositoryID,
-			RepositoryName: payloadcore.PayloadStr(envelope.Payload, "name"),
-			RemoteURL:      payloadcore.PayloadStr(envelope.Payload, "remote_url"),
+			RepositoryName: payload.PayloadStr(envelope.Payload, "name"),
+			RemoteURL:      payload.PayloadStr(envelope.Payload, "remote_url"),
 			Tombstone:      envelope.IsTombstone,
 		})
 	}

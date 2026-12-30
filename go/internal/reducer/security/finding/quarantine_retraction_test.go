@@ -17,16 +17,16 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 type recordingQuarantineWriter struct {
-	records []factdecode.QuarantinedFactRecord
+	records []decode.QuarantinedFactRecord
 }
 
-func (w *recordingQuarantineWriter) WriteQuarantinedFacts(_ context.Context, records []factdecode.QuarantinedFactRecord) error {
+func (w *recordingQuarantineWriter) WriteQuarantinedFacts(_ context.Context, records []decode.QuarantinedFactRecord) error {
 	w.records = append(w.records, records...)
 	return nil
 }
@@ -184,7 +184,7 @@ func TestUndecodableAWSResourceIsQuarantinedThroughInputInvalidPath(t *testing.T
 	}
 
 	qWriter := &recordingQuarantineWriter{}
-	ctx := factdecode.WithQuarantineWriter(context.Background(), qWriter)
+	ctx := decode.WithQuarantineWriter(context.Background(), qWriter)
 
 	missingType := malformedAWSResourceEnvelope("res-missing-type", map[string]any{
 		"account_id":  "123456789012",

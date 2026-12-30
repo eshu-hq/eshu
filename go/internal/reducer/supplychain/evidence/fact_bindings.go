@@ -10,7 +10,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // observation facts for active-evidence filter derivation and provenance bounds
 // (issue #6629). Build-time metadata only.
 var OCIRegistrySupplyChainImpactFilterBinding = contract.Bind(contract.Binding{
-	ID:         "evidence/evidence_supply_chain_impact_filter_oci_registry",
+	ID:         "evidence/supply_chain_impact_filter_oci_registry",
 	FamilyID:   "oci_registry",
 	ReducerDir: "go/internal/reducer/supplychain/evidence",
 	Symbol:     "SupplyChainImpactFilter",

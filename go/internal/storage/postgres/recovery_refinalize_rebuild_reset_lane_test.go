@@ -7,14 +7,13 @@ import (
 	"testing"
 	"time"
 
-	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // Lane-level proofs for #7673: a refinalize must clear the acceptance rows

@@ -4,7 +4,7 @@
 package finding
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // The supply-chain impact writer persists explicit empty collections rather
@@ -21,10 +21,10 @@ import (
 
 // NonNilStrings forwards to [payloadcore.NonNilStrings].
 func NonNilStrings(values []string) []string {
-	return payloadcore.NonNilStrings(values)
+	return payload.NonNilStrings(values)
 }
 
 // NonNilMapSlice forwards to [payloadcore.NonNilMapSlice].
 func NonNilMapSlice(values []map[string]any) []map[string]any {
-	return payloadcore.NonNilMapSlice(values)
+	return payload.NonNilMapSlice(values)
 }

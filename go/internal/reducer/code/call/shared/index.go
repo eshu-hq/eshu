@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -83,14 +83,14 @@ func BuildEntityIndex(envelopes []facts.Envelope) EntityIndex {
 			continue
 		}
 
-		relativePath := payloadcore.PayloadStr(env.Payload, "relative_path")
-		rawPath := payloadcore.AnyToString(fileData["path"])
-		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+		relativePath := payload.PayloadStr(env.Payload, "relative_path")
+		rawPath := payload.AnyToString(fileData["path"])
+		repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 		preferredPath := PreferredPath(rawPath, relativePath)
 		// JavaScript alias parsing is cached once per function source because
 		// generated bundles can carry thousands of dynamic call records.
 		shouldCacheJavaScriptAliases := codeCallJavaScriptSourceFile(fileData, rawPath, relativePath)
-		if nodePackageName := strings.TrimSpace(payloadcore.AnyToString(fileData["node_package_name"])); nodePackageName != "" {
+		if nodePackageName := strings.TrimSpace(payload.AnyToString(fileData["node_package_name"])); nodePackageName != "" {
 			names := index.nodePackageNamesByRepo[repositoryID]
 			if names == nil {
 				names = make(map[string]struct{})
@@ -122,8 +122,8 @@ func addFunctionEntityCandidates(
 	preferredPath string,
 	shouldCacheJavaScriptAliases bool,
 ) {
-	for _, item := range payloadcore.MapSlice(fileData["functions"]) {
-		entityID := payloadcore.AnyToString(item["uid"])
+	for _, item := range payload.MapSlice(fileData["functions"]) {
+		entityID := payload.AnyToString(item["uid"])
 		startLine := PayloadInt(item["line_number"], item["start_line"])
 		endLine := PayloadInt(item["end_line"])
 		if startLine <= 0 {
@@ -141,7 +141,7 @@ func addFunctionEntityCandidates(
 				relativeKey,
 				startLine,
 				endLine,
-				payloadcore.AnyToString(item["source"]),
+				payload.AnyToString(item["source"]),
 			)
 		}
 		if entityID == "" {
@@ -196,8 +196,8 @@ func addTypeEntityCandidates(
 	preferredPath string,
 ) {
 	for _, bucket := range []string{"classes", "structs", "interfaces", "type_aliases"} {
-		for _, item := range payloadcore.MapSlice(fileData[bucket]) {
-			entityID := payloadcore.AnyToString(item["uid"])
+		for _, item := range payload.MapSlice(fileData[bucket]) {
+			entityID := payload.AnyToString(item["uid"])
 			if entityID == "" {
 				continue
 			}
@@ -287,8 +287,8 @@ func addRepoPathEntityCandidates(
 			index.entitiesByRepoPathLine[repositoryID] = make(map[string]string)
 		}
 		index.entitiesByRepoPathLine[repositoryID][codeCallPathLineKey(fileKey, startLine)] = entityID
-		if name := payloadcore.AnyToString(item["name"]); name == "constructor" || name == "__init__" {
-			if classContext := strings.TrimSpace(payloadcore.AnyToString(item["class_context"])); classContext != "" {
+		if name := payload.AnyToString(item["name"]); name == "constructor" || name == "__init__" {
+			if classContext := strings.TrimSpace(payload.AnyToString(item["class_context"])); classContext != "" {
 				if _, ok := index.constructorByRepoPath[repositoryID]; !ok {
 					index.constructorByRepoPath[repositoryID] = make(map[string]map[string]string)
 				}
@@ -464,7 +464,7 @@ func ResolveEntityID(index EntityIndex, repositoryID string, pathValue any, line
 		return ""
 	}
 
-	fullKey, _ := FileKeys(payloadcore.AnyToString(pathValue), "")
+	fullKey, _ := FileKeys(payload.AnyToString(pathValue), "")
 	if fullKey == "" {
 		return ""
 	}

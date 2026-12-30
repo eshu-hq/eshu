@@ -10,9 +10,9 @@ import (
 
 	codegraphv1 "github.com/eshu-hq/eshu-sdk/factschema/codegraph/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // DeltaScopeUnusableReason names why a delta-generation repository's changed
@@ -121,10 +121,10 @@ func collectCodeCallDeltaScopes(envelopes []facts.Envelope) codeCallDeltaScopes 
 		}
 	}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !PayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !PayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
-		repository, err := schemadecode.DecodeCodegraphRepository(env)
+		repository, err := schema.DecodeCodegraphRepository(env)
 		if err != nil {
 			continue
 		}
@@ -140,7 +140,7 @@ func collectCodeCallDeltaScopes(envelopes []facts.Envelope) codeCallDeltaScopes 
 		}
 		result.repositoryIDs[repositoryID] = struct{}{}
 
-		repoPath := payloadcore.SemanticPayloadString(env.Payload, "path")
+		repoPath := payload.SemanticPayloadString(env.Payload, "path")
 		if repoPath == "" && repository.LocalPath != nil {
 			repoPath = *repository.LocalPath
 		}

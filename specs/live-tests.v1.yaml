@@ -16,7 +16,7 @@ legacy_scheduled_exemptions:
   steward: linuxdynasty
   tracking_issue: 7533
   count: 216
-  sha256: c013ff166b3bb941fd27dad04f27e2257690b5b966d9d99b9c62c6b288b3011a
+  sha256: 9616a8a93e7e47508825fdf1eefc5a9c588460323960a5ef33ac47198dcc53a7
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -122,15 +122,15 @@ non_dsn_proofs:
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend
   - file: go/internal/content/dependency_identity_sbt_proof_test.go
     reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend
-  - file: go/internal/reducer/containerimage/unmapped_config_proof_test.go
+  - file: go/internal/reducer/container/image/identity/unmapped_config_proof_test.go
     reason: defines no Test func; it holds RunUnmappedConfigWarningRepositoryProof, which only container_image_identity_unmapped_config_postgres_live_test.go calls, so the PostgreSQL run and its DSN gate belong to that file's verified_scheduled row
-  - file: go/internal/reducer/iamcan/retirement_retract_proof_test.go
+  - file: go/internal/reducer/aws/iam/permissions/retirement_retract_proof_test.go
     reason: runs the IAM can-perform reducer handler with a stub fact loader and an ordered recording writer to prove retract-before-rewrite; no env read, no backend
   - file: go/internal/reducer/incident/readmodel/projector_proof_test.go
     reason: runs the incident read-model projector against an in-memory locked recording writer for redelivery, empty-generation, routing-kind, quarantine-count, and race checks; no env read, no backend
-  - file: go/internal/reducer/obscoverage/assets/projector_proof_test.go
+  - file: go/internal/reducer/observability/coverage/assets/projector_proof_test.go
     reason: runs the observability coverage asset projector against an in-memory locked recording writer for redelivery, empty-generation, and race checks; no env read, no backend
-  - file: go/internal/reducer/codedep/repo_dependency_projection_concurrency_proof_test.go
+  - file: go/internal/reducer/code/dependency/repo_projection_concurrency_proof_test.go
     reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
   - file: go/internal/status/collector_promotion_proof_test.go
     reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend

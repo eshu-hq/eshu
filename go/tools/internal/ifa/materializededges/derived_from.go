@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -90,7 +90,7 @@ func resolveDerivedFromMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) 
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	decisions, quarantined, err := containerimage.BuildContainerImageIdentityDecisionsWithQuarantine(odu.Facts, "")
+	decisions, quarantined, err := identity.BuildContainerImageIdentityDecisionsWithQuarantine(odu.Facts, "")
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: BuildContainerImageIdentityDecisionsWithQuarantine failed: %v", odu.Name, err)
 	}
@@ -101,7 +101,7 @@ func resolveDerivedFromMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) 
 	if problem != "" {
 		return false, problem
 	}
-	rows := containerimage.ContainerImageDerivedFromRows(decisions, owner)
+	rows := identity.ContainerImageDerivedFromRows(decisions, owner)
 	if len(rows) == 0 {
 		return false, fmt.Sprintf("odù %q: ContainerImageDerivedFromRows produced zero DERIVED_FROM rows across %d decisions for owner %q; this fixture cannot prove anything", odu.Name, len(decisions), owner)
 	}
@@ -136,7 +136,7 @@ func resolveDerivedFromMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) 
 func directFamilyOwningRepository(odu ifa.Odu, family string) (string, string) {
 	var owners []string
 	for _, env := range odu.Facts {
-		if env.FactKind != factload.FactKindRepository || env.IsTombstone {
+		if env.FactKind != load.FactKindRepository || env.IsTombstone {
 			continue
 		}
 		owner := payloadcore.FirstNonBlank(
@@ -224,7 +224,7 @@ func derivedFromRowsToExpectedEdges(rows []map[string]any, scopeID string, odu i
 			TargetEntityID:   target,
 			Identity: map[string]string{
 				"scope_id":        scopeID,
-				"evidence_source": containerimage.ContainerImageDerivedFromProvenanceEvidenceSource,
+				"evidence_source": identity.ContainerImageDerivedFromProvenanceEvidenceSource,
 			},
 			Properties: map[string]string{
 				"attribution_basis": anyToStringValue(row["attribution_basis"]),

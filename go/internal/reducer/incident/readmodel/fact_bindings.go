@@ -9,7 +9,7 @@ import "github.com/eshu-hq/eshu/go/internal/facts/contract"
 // consumption of incident_routing kinds projected into
 // pagerduty_entities_current (#12235). Build-time metadata only.
 var IncidentRoutingReadModelBinding = contract.Bind(contract.Binding{
-	ID:         "readmodel/readmodel_project_routing",
+	ID:         "readmodel/project_routing",
 	FamilyID:   "incident_routing",
 	ReducerDir: "go/internal/reducer/incident/readmodel",
 	Symbol:     "Projector",
@@ -28,7 +28,7 @@ var IncidentRoutingReadModelBinding = contract.Bind(contract.Binding{
 // consumption of incident_context kinds projected into incidents_current
 // (#12235). Build-time metadata only.
 var IncidentContextReadModelBinding = contract.Bind(contract.Binding{
-	ID:         "readmodel/readmodel_project_context",
+	ID:         "readmodel/project_context",
 	FamilyID:   "incident_context",
 	ReducerDir: "go/internal/reducer/incident/readmodel",
 	Symbol:     "Projector",

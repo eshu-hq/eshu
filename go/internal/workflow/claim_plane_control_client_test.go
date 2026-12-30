@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -133,7 +133,7 @@ func testControlCompleteness() CompletenessState {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	return CompletenessState{
 		RunID: "run-1", CollectorKind: scope.CollectorKind("jira"),
-		Keyspace: gpphase.Keyspace("facts"), PhaseName: "collect",
+		Keyspace: readiness.Keyspace("facts"), PhaseName: "collect",
 		Status: "complete", ObservedAt: now, UpdatedAt: now,
 	}
 }

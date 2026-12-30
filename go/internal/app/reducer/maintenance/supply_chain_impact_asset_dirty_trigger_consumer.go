@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -150,7 +150,7 @@ func loadSupplyChainImpactStage2BConfig(getenv func(string) string) supplyChainI
 
 // WithSupplyChainImpactStage2BFlags applies stage 2B asset-index and
 // vulnerability-intelligence cutover flags from getenv onto handlers.
-func WithSupplyChainImpactStage2BFlags(handlers reducer.SupplyChainSecurityHandlers, getenv func(string) string) reducer.SupplyChainSecurityHandlers {
+func WithSupplyChainImpactStage2BFlags(handlers registry.SupplyChainSecurityHandlers, getenv func(string) string) registry.SupplyChainSecurityHandlers {
 	cfg := loadSupplyChainImpactStage2BConfig(getenv)
 	handlers.SupplyChainImpactAssetIndexBackfillEnabled = cfg.AssetIndexBackfillEnabled
 	handlers.SupplyChainImpactAssetOwnedEvaluationEnabled = cfg.AssetOwnedEvaluationEnabled

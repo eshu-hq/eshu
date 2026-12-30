@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // aliasRecordOutcome is one record's grouping fate: the group id a grouped
@@ -133,7 +133,7 @@ func dropAliasDeniedRecords(
 	if len(config.Deny) == 0 {
 		return
 	}
-	kept := make([]supplychainmodel.ImpactCVE, 0, len(index.Cves))
+	kept := make([]model.ImpactCVE, 0, len(index.Cves))
 	for _, cve := range index.Cves {
 		if cve.UpstreamCopy {
 			kept = append(kept, cve)
@@ -279,7 +279,7 @@ func dropAliasDeniedEvidence(
 // package that happens to share a key with another record's component stays
 // where the decode put it.
 func moveAliasGroupedPackages(
-	packages map[string][]supplychainmodel.AffectedPackage,
+	packages map[string][]model.AffectedPackage,
 	records []aliasGroupRecord,
 	byAdvisory map[string]int,
 ) {
@@ -321,7 +321,7 @@ func moveAliasGroupedPackages(
 // agrees on one group; a key naming records bound for different groups is
 // ambiguous and stays put rather than joining the wrong one.
 func moveAliasGroupedProducts(
-	products map[string][]supplychainmodel.AffectedProduct,
+	products map[string][]model.AffectedProduct,
 	records []aliasGroupRecord,
 ) {
 	// Invert once: old key -> the one group every owning record agrees on.
@@ -352,7 +352,7 @@ func moveAliasGroupedProducts(
 		if _, isAmbiguous := ambiguous[key]; isAmbiguous {
 			continue
 		}
-		moved := make([]supplychainmodel.AffectedProduct, 0, len(prods))
+		moved := make([]model.AffectedProduct, 0, len(prods))
 		for _, product := range prods {
 			product.CVEID = group
 			moved = append(moved, product)
@@ -400,7 +400,7 @@ func mergeAliasGroupRiskSignals(
 			bestEPSValid bool
 			epssSource   string
 			kevSource    string
-			merged       supplychainmodel.RiskSignals
+			merged       model.RiskSignals
 		)
 		for _, id := range members {
 			signals, ok := index.RiskSignals[id]
@@ -430,7 +430,7 @@ func mergeAliasGroupRiskSignals(
 		}
 		// An empty merge reads identically to a missing key, so only a
 		// group with member signals pays the map insert.
-		if merged != (supplychainmodel.RiskSignals{}) {
+		if merged != (model.RiskSignals{}) {
 			index.RiskSignals[group] = merged
 		}
 		sources[root] = aliasGroupEnrichment{epssSource: epssSource, kevSource: kevSource}

@@ -16,10 +16,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -71,10 +71,10 @@ func decodeCoverageWarnings(
 	postureCuts map[string]struct{},
 	skippedBySlice map[string]int64,
 	transientTA []coverageWarning,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 	err error,
 ) {
-	scopeAcct, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+	scopeAcct, _, rawSlice, _ := join.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
 	covered = make(map[string]coverageWarning)
 	postureCuts = make(map[string]struct{})
@@ -92,9 +92,9 @@ func decodeCoverageWarnings(
 			skippedBySlice[service]++
 			continue
 		}
-		warning, err := schemadecode.DecodeAWSWarning(env)
+		warning, err := schema.DecodeAWSWarning(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, nil, nil, nil, fatal
 			}
@@ -104,7 +104,7 @@ func decodeCoverageWarnings(
 			continue
 		}
 		if !secfinding.WarningAccountMatches(warning.AccountID, scopeAcct) {
-			quarantined = append(quarantined, factdecode.QuarantinedFact{
+			quarantined = append(quarantined, decode.QuarantinedFact{
 				FactID:         env.FactID,
 				FactKind:       env.FactKind,
 				Field:          "account_id",
@@ -211,14 +211,14 @@ type serviceAttemptCoverage struct {
 func decodeServiceAttempts(
 	scopeID string,
 	envelopes []facts.Envelope,
-) (serviceAttemptCoverage, []factdecode.QuarantinedFact, error) {
-	scopeAcct, _, rawSlice, _ := cloudjoin.ParseAWSScopeID(scopeID)
+) (serviceAttemptCoverage, []decode.QuarantinedFact, error) {
+	scopeAcct, _, rawSlice, _ := join.ParseAWSScopeID(scopeID)
 	serviceSlice := normalizeScopeServiceSlice(rawSlice)
 	out := serviceAttemptCoverage{
 		succeeded:    make(map[string]struct{}),
 		nonSucceeded: make(map[string]struct{}),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSServiceAttemptFactKind || env.IsTombstone {
@@ -231,9 +231,9 @@ func decodeServiceAttempts(
 				continue
 			}
 		}
-		attempt, err := schemadecode.DecodeAWSServiceAttempt(env)
+		attempt, err := schema.DecodeAWSServiceAttempt(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return serviceAttemptCoverage{}, nil, fatal
 			}
@@ -243,7 +243,7 @@ func decodeServiceAttempts(
 			continue
 		}
 		if !secfinding.WarningAccountMatches(attempt.AccountID, scopeAcct) {
-			quarantined = append(quarantined, factdecode.QuarantinedFact{
+			quarantined = append(quarantined, decode.QuarantinedFact{
 				FactID:         env.FactID,
 				FactKind:       env.FactKind,
 				Field:          "account_id",

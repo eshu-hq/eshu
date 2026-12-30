@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-cloudflare
 reducer_bindings:
-    - cloudflare/cloudflare_handle
-    - dns/dns_handle_cloudflare
+    - cloudflare/handle
+    - dns/handle_cloudflare
 declaration: go/internal/facts/cloud/cloudflare.go:150

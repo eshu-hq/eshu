@@ -16,30 +16,30 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // acceptedGenerationFixed returns an AcceptedGenerationLookup that always
 // answers (generationID, ok) regardless of the key, for tests that don't
 // exercise acceptance-key routing.
-func acceptedGenerationFixed(generationID string, ok bool) sharedintent.AcceptedGenerationLookup {
-	return func(sharedintent.AcceptanceKey) (string, bool) {
+func acceptedGenerationFixed(generationID string, ok bool) model.AcceptedGenerationLookup {
+	return func(model.AcceptanceKey) (string, bool) {
 		return generationID, ok
 	}
 }
 
 type fakeSharedIntentReader struct {
 	mu      sync.Mutex
-	intents []sharedintent.Row
+	intents []model.Row
 	marked  []string
 }
 
-func (f *fakeSharedIntentReader) ListPendingDomainIntents(_ context.Context, domain string, limit int) ([]sharedintent.Row, error) {
+func (f *fakeSharedIntentReader) ListPendingDomainIntents(_ context.Context, domain string, limit int) ([]model.Row, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	var result []sharedintent.Row
+	var result []model.Row
 	for _, row := range f.intents {
 		if row.ProjectionDomain == domain && row.CompletedAt == nil {
 			result = append(result, row)
@@ -90,7 +90,7 @@ type fakeEdgeWriter struct {
 	mu        sync.Mutex
 	writes    int
 	retracts  int
-	writeRows []sharedintent.Row
+	writeRows []model.Row
 	// writeErr, when non-nil, is returned by WriteEdges instead of a
 	// successful write -- used to simulate a graph-executor-seam failure
 	// (e.g. the ifafaultinjection fail-graph-write-once-then-succeed fault)
@@ -98,18 +98,18 @@ type fakeEdgeWriter struct {
 	writeErr error
 }
 
-func (f *fakeEdgeWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) (sharedintent.WriteReport, error) {
+func (f *fakeEdgeWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, _ string) (model.WriteReport, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writes++
 	if f.writeErr != nil {
-		return sharedintent.WriteReport{}, f.writeErr
+		return model.WriteReport{}, f.writeErr
 	}
 	f.writeRows = append(f.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
-func (f *fakeEdgeWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) error {
+func (f *fakeEdgeWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.retracts++
@@ -163,7 +163,7 @@ func TestSharedProjectionRunnerProcessesPendingIntents(t *testing.T) {
 	t.Parallel()
 
 	reader := &fakeSharedIntentReader{
-		intents: []sharedintent.Row{
+		intents: []model.Row{
 			{
 				IntentID:         "intent-1",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,
@@ -320,7 +320,7 @@ func TestSharedProjectionRunnerProcessesNewDomainIntents(t *testing.T) {
 	t.Parallel()
 
 	reader := &fakeSharedIntentReader{
-		intents: []sharedintent.Row{
+		intents: []model.Row{
 			{
 				IntentID:         "intent-inh-1",
 				ProjectionDomain: reducercontract.DomainInheritanceEdges,
@@ -410,7 +410,7 @@ func TestSharedProjectionRunnerWithTelemetry(t *testing.T) {
 	t.Parallel()
 
 	reader := &fakeSharedIntentReader{
-		intents: []sharedintent.Row{
+		intents: []model.Row{
 			{
 				IntentID:         "intent-1",
 				ProjectionDomain: reducercontract.DomainWorkloadDependency,

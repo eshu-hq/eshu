@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/packages/manifest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 type stubCodeImportManifestFactLoader struct{}
@@ -27,20 +27,20 @@ func (stubCodeImportManifestFactLoader) ListActivePackageOwnershipFacts(context.
 	return nil, nil
 }
 
-func (stubCodeImportManifestFactLoader) ListActiveInTreeManifestOwners(context.Context) ([]manifestdep.OwnerDeclaration, error) {
+func (stubCodeImportManifestFactLoader) ListActiveInTreeManifestOwners(context.Context) ([]manifest.OwnerDeclaration, error) {
 	return nil, nil
 }
 
 type stubCodeImportIntentWriter struct{}
 
-func (stubCodeImportIntentWriter) UpsertIntents(context.Context, []sharedintent.Row) error {
+func (stubCodeImportIntentWriter) UpsertIntents(context.Context, []model.Row) error {
 	return nil
 }
 
 func (stubCodeImportIntentWriter) ReplaceRepoDependencyGenerationIntents(
-	context.Context, crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+	context.Context, repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	return repo.RepoDependencyGenerationReplaceResult{}, nil
 }
 
 type stubWorkloadIdentityWriterForRegistry struct {
@@ -67,7 +67,7 @@ func TestNewDefaultRegistryWiresCodeImportManifestOwnerLoader(t *testing.T) {
 	if !ok {
 		t.Fatal("DomainCodeImportRepoEdge not registered")
 	}
-	wired, ok := def.Handler.(codedep.CodeImportRepoEdgeHandler)
+	wired, ok := def.Handler.(dependency.CodeImportRepoEdgeHandler)
 	if !ok {
 		t.Fatalf("handler type = %T, want codedep.CodeImportRepoEdgeHandler", def.Handler)
 	}

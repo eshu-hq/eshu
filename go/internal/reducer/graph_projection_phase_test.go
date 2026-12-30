@@ -9,22 +9,22 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 )
 
 func TestGraphProjectionPhaseRepairValidate(t *testing.T) {
 	t.Parallel()
 
-	repair := gpphase.PhaseRepair{
-		Key: gpphase.PhaseKey{
+	repair := readiness.PhaseRepair{
+		Key: readiness.PhaseKey{
 			ScopeID:          "scope-a",
 			AcceptanceUnitID: "repo-a",
 			SourceRunID:      "run-1",
 			GenerationID:     "gen-1",
-			Keyspace:         gpphase.KeyspaceCodeEntitiesUID,
+			Keyspace:         readiness.KeyspaceCodeEntitiesUID,
 		},
-		Phase:         gpphase.PhaseSemanticNodesCommitted,
+		Phase:         readiness.PhaseSemanticNodesCommitted,
 		CommittedAt:   time.Date(2026, time.April, 17, 10, 0, 0, 0, time.UTC),
 		EnqueuedAt:    time.Date(2026, time.April, 17, 10, 0, 1, 0, time.UTC),
 		NextAttemptAt: time.Date(2026, time.April, 17, 10, 0, 1, 0, time.UTC),
@@ -37,13 +37,13 @@ func TestGraphProjectionPhaseRepairValidate(t *testing.T) {
 func TestGraphProjectionPhaseRepairValidateRejectsBlankPhase(t *testing.T) {
 	t.Parallel()
 
-	repair := gpphase.PhaseRepair{
-		Key: gpphase.PhaseKey{
+	repair := readiness.PhaseRepair{
+		Key: readiness.PhaseKey{
 			ScopeID:          "scope-a",
 			AcceptanceUnitID: "repo-a",
 			SourceRunID:      "run-1",
 			GenerationID:     "gen-1",
-			Keyspace:         gpphase.KeyspaceCodeEntitiesUID,
+			Keyspace:         readiness.KeyspaceCodeEntitiesUID,
 		},
 		CommittedAt:   time.Date(2026, time.April, 17, 10, 0, 0, 0, time.UTC),
 		EnqueuedAt:    time.Date(2026, time.April, 17, 10, 0, 1, 0, time.UTC),
@@ -73,7 +73,7 @@ func TestSharedProjectionReadinessPhaseUsesCanonicalNodesForCodeCalls(t *testing
 			if !gated {
 				t.Fatal("gated = false, want true")
 			}
-			if got, want := phase, gpphase.PhaseCanonicalNodesCommitted; got != want {
+			if got, want := phase, readiness.PhaseCanonicalNodesCommitted; got != want {
 				t.Fatalf("phase = %q, want %q", got, want)
 			}
 		})
@@ -93,7 +93,7 @@ func TestSharedProjectionReadinessPhaseUsesSemanticNodesForSemanticEdgeDomains(t
 			if !gated {
 				t.Fatal("gated = false, want true")
 			}
-			if got, want := phase, gpphase.PhaseSemanticNodesCommitted; got != want {
+			if got, want := phase, readiness.PhaseSemanticNodesCommitted; got != want {
 				t.Fatalf("phase = %q, want %q", got, want)
 			}
 		})

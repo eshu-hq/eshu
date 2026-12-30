@@ -4,7 +4,7 @@
 package advisory
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // ReconcileSupplyChainScannerIdentityDigest cross-checks the scanner's image
@@ -41,5 +41,5 @@ func ReconcileSupplyChainScannerIdentityDigest(
 			"scanner_identity_digest_mismatch: scanner="+scannerDigest+
 				", identity="+digest)
 	}
-	return payloadcore.UniqueSortedStrings(mismatches)
+	return payload.UniqueSortedStrings(mismatches)
 }

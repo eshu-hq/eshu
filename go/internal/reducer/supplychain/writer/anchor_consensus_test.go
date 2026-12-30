@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
@@ -179,7 +179,7 @@ func TestBuildSupplyChainImageIdentityConsensusCollapsesLegacyAndV2Duplicate(t *
 			"digest":                digest,
 			"repository_id":         decoyRepositoryID,
 			"image_ref":             sharedImageRef,
-			"identity_format":       containerimage.ContainerImageIdentityFormatImageRef,
+			"identity_format":       identity.ContainerImageIdentityFormatImageRef,
 			"source_repository_ids": []string{repoLegacyV2Dup},
 			"canonical_writes":      1,
 		},

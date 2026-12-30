@@ -10,6 +10,7 @@ import (
 
 	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // TestProductionWorkloadMaterializerWiresDeploymentSourceProber pins the
@@ -31,15 +32,15 @@ func TestProductionWorkloadMaterializerWiresDeploymentSourceProber(t *testing.T)
 			t.Parallel()
 
 			getenv := func(key string) string { return env[key] }
-			build := func(probeFound bool) (*reducer.WorkloadMaterializer, *fakeNeo4jSession) {
+			build := func(probeFound bool) (*workload.WorkloadMaterializer, *fakeNeo4jSession) {
 				session := &fakeNeo4jSession{probeFound: probeFound}
 				cypherExec := NewWriteGate(getenv, nil).BoundCypherExecutor(
 					NewReducerCypherExecutor(session, nil),
 				)
 				return NewProbedWorkloadMaterializer(cypherExec, nil, nil, nil), session
 			}
-			projection := &reducer.ProjectionResult{
-				DeploymentSourceRows: []reducer.DeploymentSourceRow{{
+			projection := &workload.ProjectionResult{
+				DeploymentSourceRows: []workload.DeploymentSourceRow{{
 					DeploymentRepoID: "deploy-repo-1",
 					Environment:      "production",
 					InstanceID:       "workload-instance:my-api:production",

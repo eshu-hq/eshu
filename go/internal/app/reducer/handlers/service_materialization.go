@@ -4,9 +4,9 @@
 package handlers
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
@@ -15,7 +15,7 @@ import (
 // platformGraphLockerForReducer builds the Postgres-backed platform graph lock
 // the deployment-mapping handler uses, or nil when the database does not expose a
 // transaction beginner.
-func PlatformGraphLockerForReducer(database db.ExecQueryer) platformfam.PlatformGraphLocker {
+func PlatformGraphLockerForReducer(database db.ExecQueryer) family.PlatformGraphLocker {
 	beginner := ReducerBeginner(database)
 	if beginner == nil {
 		return nil
@@ -37,12 +37,12 @@ func ReducerBeginner(database db.ExecQueryer) db.Beginner {
 // generation lineage writer (#1943) over the shared reducer database. When the
 // database does not expose a transaction beginner the writer is nil, so the
 // service-catalog correlation handler keeps its existing behavior unchanged.
-func ServiceMaterializationWriterFor(database db.ExecQueryer) servicecatalog.ServiceMaterializationWriter {
+func ServiceMaterializationWriterFor(database db.ExecQueryer) service.ServiceMaterializationWriter {
 	beginner := ReducerBeginner(database)
 	if beginner == nil {
 		return nil
 	}
-	return servicecatalog.PostgresServiceMaterializationWriter{
+	return service.PostgresServiceMaterializationWriter{
 		DB: postgres.ServiceMaterializationBeginner{Beginner: beginner},
 	}
 }
@@ -55,12 +55,12 @@ func ServiceMaterializationWriterFor(database db.ExecQueryer) servicecatalog.Ser
 // publishing without convergence.
 func ContainerImageIdentityWriterFor(
 	database db.ExecQueryer,
-) containerimage.ContainerImageIdentityWriter {
+) identity.ContainerImageIdentityWriter {
 	beginner := ReducerBeginner(database)
 	if database == nil || beginner == nil {
 		return nil
 	}
-	return containerimage.PostgresContainerImageIdentitySupportWriter{
+	return identity.PostgresContainerImageIdentitySupportWriter{
 		ActivationLookup:  postgres.NewContainerImageIdentityScopeStateStore(database),
 		HeldSupportLoader: postgres.NewContainerImageIdentityHeldSupportStore(database),
 		ClaimedExecer:     postgres.ContainerImageIdentityClaimedExecer{DB: database},
@@ -74,7 +74,7 @@ func ContainerImageIdentityWriterFor(
 // prior service evidence families.
 func ServiceDocumentationEvidenceLoaderFor(
 	database db.ExecQueryer,
-) servicecatalog.ServiceScopedDocumentationEvidenceLoader {
+) service.ServiceScopedDocumentationEvidenceLoader {
 	if database == nil {
 		return nil
 	}
@@ -88,7 +88,7 @@ func ServiceDocumentationEvidenceLoaderFor(
 // families.
 func ServiceIncidentEvidenceLoaderFor(
 	database db.ExecQueryer,
-) servicecatalog.ServiceScopedIncidentEvidenceLoader {
+) service.ServiceScopedIncidentEvidenceLoader {
 	if database == nil {
 		return nil
 	}

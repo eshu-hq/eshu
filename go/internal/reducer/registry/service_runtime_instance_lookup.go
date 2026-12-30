@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 )
 
 // GraphServiceRuntimeInstanceLoader loads the materialized runtime instances of a
@@ -48,7 +48,7 @@ type GraphServiceRuntimeInstanceLoader struct {
 func (l GraphServiceRuntimeInstanceLoader) GetRuntimeInstancesForRepos(
 	ctx context.Context,
 	repoIDs []string,
-) (map[string][]servicecatalog.ServiceRuntimeInstance, error) {
+) (map[string][]service.ServiceRuntimeInstance, error) {
 	if len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -56,7 +56,7 @@ func (l GraphServiceRuntimeInstanceLoader) GetRuntimeInstancesForRepos(
 		return nil, fmt.Errorf("graph service runtime instance loader requires graph query runner")
 	}
 
-	result := make(map[string][]servicecatalog.ServiceRuntimeInstance, len(repoIDs))
+	result := make(map[string][]service.ServiceRuntimeInstance, len(repoIDs))
 	for _, repoID := range repoIDs {
 		repoID = strings.TrimSpace(repoID)
 		if repoID == "" {
@@ -78,7 +78,7 @@ func (l GraphServiceRuntimeInstanceLoader) GetRuntimeInstancesForRepos(
 func (l GraphServiceRuntimeInstanceLoader) loadRepoRuntimeInstances(
 	ctx context.Context,
 	repoID string,
-) ([]servicecatalog.ServiceRuntimeInstance, error) {
+) ([]service.ServiceRuntimeInstance, error) {
 	instanceRows, err := l.Graph.Run(ctx, serviceRuntimeWorkloadInstancesByRepoCypher, map[string]any{
 		"repo_id": repoID,
 	})
@@ -94,7 +94,7 @@ func (l GraphServiceRuntimeInstanceLoader) loadRepoRuntimeInstances(
 	byID := make(map[string]instanceFields, len(instanceRows))
 	instanceIDs := make([]string, 0, len(instanceRows))
 	for _, row := range instanceRows {
-		instanceID := payloadcore.AnyToString(row["instance_id"])
+		instanceID := payload.AnyToString(row["instance_id"])
 		if instanceID == "" {
 			continue
 		}
@@ -102,8 +102,8 @@ func (l GraphServiceRuntimeInstanceLoader) loadRepoRuntimeInstances(
 			continue
 		}
 		byID[instanceID] = instanceFields{
-			workloadName: payloadcore.AnyToString(row["workload_name"]),
-			environment:  payloadcore.AnyToString(row["environment"]),
+			workloadName: payload.AnyToString(row["workload_name"]),
+			environment:  payload.AnyToString(row["environment"]),
 			confidence:   anyToFloat(row["materialization_confidence"]),
 		}
 		instanceIDs = append(instanceIDs, instanceID)
@@ -117,14 +117,14 @@ func (l GraphServiceRuntimeInstanceLoader) loadRepoRuntimeInstances(
 		return nil, err
 	}
 
-	instances := make([]servicecatalog.ServiceRuntimeInstance, 0, len(instanceIDs))
+	instances := make([]service.ServiceRuntimeInstance, 0, len(instanceIDs))
 	for _, instanceID := range instanceIDs {
 		fields := byID[instanceID]
 		platforms := platformsByInstance[instanceID]
 		if len(platforms) == 0 {
 			// No inferred runtime platform: the instance still carries a durable
 			// environment identity, so surface it with empty platform fields.
-			instances = append(instances, servicecatalog.ServiceRuntimeInstance{
+			instances = append(instances, service.ServiceRuntimeInstance{
 				Environment:  fields.environment,
 				WorkloadRef:  instanceID,
 				WorkloadName: fields.workloadName,
@@ -133,7 +133,7 @@ func (l GraphServiceRuntimeInstanceLoader) loadRepoRuntimeInstances(
 			continue
 		}
 		for _, platform := range platforms {
-			instances = append(instances, servicecatalog.ServiceRuntimeInstance{
+			instances = append(instances, service.ServiceRuntimeInstance{
 				PlatformKind: platform.kind,
 				Environment:  fields.environment,
 				WorkloadRef:  instanceID,
@@ -169,9 +169,9 @@ func (l GraphServiceRuntimeInstanceLoader) loadRuntimePlatforms(
 	}
 	platformsByInstance := make(map[string][]runtimePlatform, len(instanceIDs))
 	for _, row := range rows {
-		instanceID := payloadcore.AnyToString(row["instance_id"])
-		kind := payloadcore.AnyToString(row["platform_kind"])
-		name := payloadcore.AnyToString(row["platform_name"])
+		instanceID := payload.AnyToString(row["instance_id"])
+		kind := payload.AnyToString(row["platform_kind"])
+		name := payload.AnyToString(row["platform_name"])
 		if instanceID == "" || (kind == "" && name == "") {
 			continue
 		}

@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestAddManifestDependencySupplyChainConsumptionBoundsFanout is the
@@ -73,9 +73,9 @@ func TestAddManifestDependencySupplyChainConsumptionBoundsFanout(t *testing.T) {
 		))
 	}
 
-	affected := make([]supplychainmodel.AffectedPackage, 0, 200)
+	affected := make([]model.AffectedPackage, 0, 200)
 	for i := range 200 {
-		affected = append(affected, supplychainmodel.AffectedPackage{
+		affected = append(affected, model.AffectedPackage{
 			FactID:     fmt.Sprintf("affected-libfoo-%d", i),
 			AdvisoryID: fmt.Sprintf("GHSA-test-libfoo-%d", i),
 			PackageID:  packageID,
@@ -85,8 +85,8 @@ func TestAddManifestDependencySupplyChainConsumptionBoundsFanout(t *testing.T) {
 	}
 
 	index := &evaluate.SupplyChainImpactIndex{
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{"ghsa-libfoo": affected},
-		Consumption:      map[string][]supplychainmodel.PackageConsumption{},
+		AffectedPackages: map[string][]model.AffectedPackage{"ghsa-libfoo": affected},
+		Consumption:      map[string][]model.PackageConsumption{},
 	}
 	evaluate.AddManifestDependencySupplyChainConsumption(index, envelopes)
 
@@ -98,7 +98,7 @@ func TestAddManifestDependencySupplyChainConsumptionBoundsFanout(t *testing.T) {
 	if len(rows) != wantRows {
 		t.Fatalf("consumption rows for one package = %d, want %d bounded representatives", len(rows), wantRows)
 	}
-	byGroup := map[string]supplychainmodel.PackageConsumption{}
+	byGroup := map[string]model.PackageConsumption{}
 	for _, row := range rows {
 		if row.PackageID != packageID {
 			t.Errorf("consumption row PackageID = %q, want %q", row.PackageID, packageID)

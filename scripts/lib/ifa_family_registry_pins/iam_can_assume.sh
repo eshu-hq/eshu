@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/iamcan/iam_can_assume_materialization.go
+# go/internal/reducer/aws/iam/permissions/assume_materialization.go
 # declares `FactLoader factload.FactLoader` as a struct field at :83, Handle
 # rejects a nil one at :115, and passes it into the extraction path at :148. An ACCESS EXCLUSIVE lock
 # on fact_records would therefore block a read this handler really performs --
@@ -20,7 +20,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming `iam_can_assume_materialization`, and corroborated by
 # AssumeMaterializationDomainDefinition
-# (go/internal/reducer/iamcan/iam_can_assume_materialization.go:34).
+# (go/internal/reducer/aws/iam/permissions/assume_materialization.go:34).
 IFA_FAMILY_PIN_WAIT_KEY="iam_can_assume_materialization"
 
 # go/internal/storage/cypher/cloud/aws/iam/can_assume_edge_writer.go:45 reads

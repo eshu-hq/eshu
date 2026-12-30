@@ -14,7 +14,7 @@ import (
 
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/schedule"
 )
 
@@ -80,7 +80,7 @@ func (e *queueRetryFailure) Error() string {
 // ordinal/match/lane) are never mutated after NewFaultingExecutor returns, so
 // concurrent reads of them need no lock.
 type FaultingExecutor struct {
-	inner       reducer.Executor
+	inner       engine.Executor
 	redeliverer redeliverer
 
 	// midHandlerIntentID is the resolved (ordinal-or-ID, always resolved to an
@@ -106,7 +106,7 @@ type FaultingExecutor struct {
 // trigger to a concrete intent ID up front, so Execute only ever needs a
 // string comparison. script MUST already be Script.Validate'd (RunFault does
 // this).
-func NewFaultingExecutor(inner reducer.Executor, script Script, items []schedulereplay.WorkItem, redeliv redeliverer) (*FaultingExecutor, error) {
+func NewFaultingExecutor(inner engine.Executor, script Script, items []schedulereplay.WorkItem, redeliv redeliverer) (*FaultingExecutor, error) {
 	e := &FaultingExecutor{
 		inner:       inner,
 		redeliverer: redeliv,

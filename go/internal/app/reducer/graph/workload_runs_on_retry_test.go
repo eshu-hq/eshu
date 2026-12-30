@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -83,8 +84,8 @@ func TestWorkloadRunsOnAtomicGroupReplaysTransientConflicts(t *testing.T) {
 	for _, test := range conflicts {
 		t.Run(test.name, func(t *testing.T) {
 			runner := &runsOnConflictRunner{conflict: test.err, legacyPresent: true}
-			materializer := reducer.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
-			projection := &reducer.ProjectionResult{RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+			materializer := workload.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
+			projection := &workload.ProjectionResult{RuntimePlatformRows: []workload.RuntimePlatformRow{{
 				Environment:  "production",
 				Confidence:   0.9,
 				InstanceID:   "workload-instance:my-api:production",
@@ -106,7 +107,7 @@ func TestWorkloadRunsOnAtomicGroupReplaysTransientConflicts(t *testing.T) {
 				t.Fatalf("final RUNS_ON state = legacy %t, canonical %v", runner.legacyPresent, runner.canonical)
 			}
 			if runner.canonical["identity_key"] != "canonical" ||
-				runner.canonical["evidence_source"] != reducer.EvidenceSourceWorkloads ||
+				runner.canonical["evidence_source"] != workload.EvidenceSourceWorkloads ||
 				runner.canonical["confidence"] != 0.9 ||
 				runner.canonical["source_tool"] != nil {
 				t.Fatalf("final canonical RUNS_ON tuple = %v", runner.canonical)
@@ -123,8 +124,8 @@ func TestWorkloadRunsOnAtomicGroupDefersTransactionTimeoutToDurableRetry(t *test
 		},
 		legacyPresent: true,
 	}
-	materializer := reducer.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
-	projection := &reducer.ProjectionResult{RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+	materializer := workload.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
+	projection := &workload.ProjectionResult{RuntimePlatformRows: []workload.RuntimePlatformRow{{
 		Environment:  "production",
 		Confidence:   0.9,
 		InstanceID:   "workload-instance:my-api:production",
@@ -206,8 +207,8 @@ func TestWorkloadRunsOnAtomicGroupDoesNotDeferTimeoutNestedInUnknownOutcome(t *t
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			runner := &runsOnConflictRunner{conflict: tt.err, legacyPresent: true}
-			materializer := reducer.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
-			projection := &reducer.ProjectionResult{RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+			materializer := workload.NewWorkloadMaterializer(NewReducerCypherExecutor(runner, nil))
+			projection := &workload.ProjectionResult{RuntimePlatformRows: []workload.RuntimePlatformRow{{
 				Environment:  "production",
 				Confidence:   0.9,
 				InstanceID:   "workload-instance:my-api:production",

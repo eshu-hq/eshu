@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 )
 
 // sequencedGraphQueryRunner returns one canned result per call, in call order,
@@ -52,7 +52,7 @@ func TestProjectedSourceEdgeBackfillReaderScansBothSourceLabels(t *testing.T) {
 					"source_uid":      "sg-uid-a",
 					"scope_id":        "scope-1",
 					"generation_id":   "gen-1",
-					"evidence_source": secgroup.SecurityGroupReachabilityEvidenceSource(),
+					"evidence_source": group.SecurityGroupReachabilityEvidenceSource(),
 				},
 			},
 			{
@@ -60,14 +60,14 @@ func TestProjectedSourceEdgeBackfillReaderScansBothSourceLabels(t *testing.T) {
 					"source_uid":      "rule-uid-a",
 					"scope_id":        "scope-1",
 					"generation_id":   "gen-1",
-					"evidence_source": secgroup.SecurityGroupReachabilityEvidenceSource(),
+					"evidence_source": group.SecurityGroupReachabilityEvidenceSource(),
 				},
 			},
 		},
 	}
 	reader := ProjectedSourceEdgeBackfillReader{Graph: graph}
 
-	rows, err := reader.EnumerateProjectedSourceEdges(context.Background(), []string{secgroup.SecurityGroupReachabilityEvidenceSource()})
+	rows, err := reader.EnumerateProjectedSourceEdges(context.Background(), []string{group.SecurityGroupReachabilityEvidenceSource()})
 	if err != nil {
 		t.Fatalf("EnumerateProjectedSourceEdges returned error: %v", err)
 	}

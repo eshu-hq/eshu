@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/s3logsto/s3_logs_to_materialization.go
+# go/internal/reducer/aws/s3/logging/materialization.go
 # declares `FactLoader factload.FactLoader` as a struct field at :82, Handle
 # rejects a nil one at :114, and passes it to factload.LoadFactsForKinds at
 # :145. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a read
@@ -21,7 +21,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming `s3_logs_to_materialization` (:241), and corroborated
 # by MaterializationDomainDefinition
-# (go/internal/reducer/s3logsto/s3_logs_to_materialization.go:34).
+# (go/internal/reducer/aws/s3/logging/materialization.go:34).
 IFA_FAMILY_PIN_WAIT_KEY="s3_logs_to_materialization"
 
 # go/internal/storage/cypher/cloud/aws/s3/logs_to_edge_writer.go:45 reads

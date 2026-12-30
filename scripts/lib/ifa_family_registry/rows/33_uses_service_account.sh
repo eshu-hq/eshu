@@ -43,7 +43,7 @@
 # trust-chain stage first (trust-chain-scoped reducer, flag on), then the
 # projection stage (projection-scoped reducer, flag on). The projection
 # handler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/secretsiam/secrets_iam_graph_projection.go:81) and
+# (go/internal/reducer/security/secret/access/graph_projection.go:81) and
 # Handle refuses to run without it (:101) before passing it to
 # factload.LoadFactsForKinds (:121). The handler reads fact_records AFTER
 # claiming its work item, so the projection stage MUST wait for the
@@ -126,6 +126,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[uses_service_account]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[uses_service_account]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[uses_service_account]="go/internal/reducer/secretsiam/secrets_iam_graph_projection.go"
+IFA_FAMILY_HANDLER_GO_FILE[uses_service_account]="go/internal/reducer/security/secret/access/graph_projection.go"
 
 IFA_FAMILY_NAMES+=(uses_service_account)

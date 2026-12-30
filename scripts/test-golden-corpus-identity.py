@@ -16,7 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts/lib/golden-corpus-container-image-demotion.sh"
 PROOFS = (
-    ("github.com/eshu-hq/eshu/go/internal/reducer/containerimage",
+    ("github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity",
      "TestContainerImageIdentitySupportWriterRetiresPromotedDecisionOnDemotionLive"),
     ("github.com/eshu-hq/eshu/go/internal/storage/postgres",
      "TestContainerImageIdentityCloudReferenceReopenOrderingPostgresLive"),
@@ -160,8 +160,8 @@ class LedgerGuardTest(unittest.TestCase):
     def test_closed_mapping_and_legacy_demotion(self) -> None:
         text = flatten()
         paths = [
-            "go/internal/reducer/containerimage/"
-            "container_image_identity_support_writer_demotion_postgres_live_test.go",
+            "go/internal/reducer/container/image/identity/"
+            "support_writer_demotion_postgres_live_test.go",
             "go/internal/storage/postgres/"
             "container_image_identity_cloud_reopen_ordering_postgres_live_test.go",
         ]

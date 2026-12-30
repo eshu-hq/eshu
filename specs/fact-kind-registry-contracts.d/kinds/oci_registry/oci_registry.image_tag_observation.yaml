@@ -8,7 +8,7 @@ payload_schema_registered: true
 producers:
     - collector-oci-registry
 reducer_bindings:
-    - containerimage/containerimage_handle_oci_registry
-    - evidence/evidence_supply_chain_impact_filter_oci_registry
-    - kubernetescorrelation/kubernetescorrelation_build_source_image_digest_join_index
+    - correlation/kubernetescorrelation_build_source_image_digest_join_index
+    - evidence/supply_chain_impact_filter_oci_registry
+    - identity/containerimage_handle_oci_registry
 declaration: go/internal/facts/supply/chain/oci_registry.go:100

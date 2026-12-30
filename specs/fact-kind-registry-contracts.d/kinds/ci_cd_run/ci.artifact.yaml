@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-cicd-run
 reducer_bindings:
-    - cicdrun/cicdrun_handle
-    - containerimage/containerimage_handle_ci_cd_run
+    - identity/containerimage_handle_ci_cd_run
+    - run/cicdrun_handle
 declaration: go/internal/facts/ci_cd_run.go:100

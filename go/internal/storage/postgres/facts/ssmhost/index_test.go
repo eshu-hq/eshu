@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 )
 
 func testSSMAppEnvelope(factID, accountID, region, instanceID, captureTime, name, version, pkgID string) facts.Envelope {

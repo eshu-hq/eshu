@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/tags"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/tags"
 )
 
 func phase1MatchedEndpointSets(phase1Rows []map[string]any) (map[string]struct{}, map[string]struct{}) {

@@ -23,7 +23,7 @@
 # Both writeDeployableUnitAdmissionDecisions (go/internal/reducer/
 # deployable_unit_admission_decisions.go) and the shared
 # admissiondecision.WriteAdmissionDecisions it calls
-# (go/internal/reducer/admissiondecision, issue #6061) return nil without
+# (go/internal/reducer/engine/admission/decision, issue #6061) return nil without
 # writing anything when their input is empty or their writer is nil -- the
 # same "returns early, the
 # check downstream never sees anything happen" shape as

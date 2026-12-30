@@ -10,8 +10,8 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // FileReachabilityDigestFactKind is the in-memory kind of the one envelope a
@@ -72,7 +72,7 @@ func NewFileReachabilityFold(existing []facts.Envelope) *FileReachabilityFold {
 			}
 			continue
 		}
-		if envelope.FactKind == factload.FactKindFile && envelope.FactID != "" {
+		if envelope.FactKind == load.FactKindFile && envelope.FactID != "" {
 			fold.Seen[envelope.FactID] = struct{}{}
 		}
 	}
@@ -84,7 +84,7 @@ func NewFileReachabilityFold(existing []facts.Envelope) *FileReachabilityFold {
 // pass already holds is not folded again. A file with an empty fact ID is
 // always folded, matching appendUniqueSupplyChainImpactFacts.
 func (f *FileReachabilityFold) Add(envelope facts.Envelope) bool {
-	if f == nil || envelope.FactKind != factload.FactKindFile {
+	if f == nil || envelope.FactKind != load.FactKindFile {
 		return false
 	}
 	if envelope.FactID != "" {
@@ -259,14 +259,14 @@ func ExtractPythonReachabilityEvidence(envelopes []facts.Envelope) map[string]Py
 // addPythonReachabilityFile folds one parser file envelope into out. It is the
 // one body extractPythonReachabilityEvidence and FileReachabilityFold.Add run.
 func addPythonReachabilityFile(out map[string]PythonReachabilityRepositoryEvidence, envelope facts.Envelope) {
-	if envelope.FactKind != factload.FactKindFile || envelope.IsTombstone {
+	if envelope.FactKind != load.FactKindFile || envelope.IsTombstone {
 		return
 	}
-	repositoryID := payloadcore.PayloadStr(envelope.Payload, "repo_id")
+	repositoryID := payload.PayloadStr(envelope.Payload, "repo_id")
 	if repositoryID == "" {
 		return
 	}
-	fileData := payloadcore.PayloadMap(envelope.Payload, "parsed_file_data")
+	fileData := payload.PayloadMap(envelope.Payload, "parsed_file_data")
 	if fileData == nil {
 		return
 	}
@@ -275,8 +275,8 @@ func addPythonReachabilityFile(out map[string]PythonReachabilityRepositoryEviden
 	aliases := collectPythonImportEvidence(&evidence, envelope.FactID, fileData)
 	collectPythonCallEvidence(&evidence, envelope.FactID, fileData, aliases)
 	collectPythonDecoratorEvidence(&evidence, envelope.FactID, fileData, aliases)
-	for _, edge := range payloadcore.MapSlice(fileData["function_calls_scip"]) {
-		if symbol := strings.TrimSpace(payloadcore.PayloadStr(edge, "callee_symbol")); symbol != "" {
+	for _, edge := range payload.MapSlice(fileData["function_calls_scip"]) {
+		if symbol := strings.TrimSpace(payload.PayloadStr(edge, "callee_symbol")); symbol != "" {
 			evidence.scipSymbols[symbol] = append(evidence.scipSymbols[symbol], envelope.FactID)
 		}
 	}

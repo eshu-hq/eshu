@@ -10,7 +10,7 @@
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # IAMCanAssumeMaterializationHandler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/iamcan/iam_can_assume_materialization.go:83)
+# (go/internal/reducer/aws/iam/permissions/assume_materialization.go:83)
 # and Handle refuses to run without it (:115) before passing it to the
 # extraction path (:148). The handler reads fact_records AFTER claiming its work item, so
 # an ACCESS EXCLUSIVE lock on that table would hold it genuinely in flight --
@@ -23,7 +23,7 @@ IFA_FAMILY_WAIT_STAGE[iam_can_assume]="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain, and corroborated by the domain definition
 # (AssumeMaterializationDomainDefinition in
-# go/internal/reducer/iamcan/iam_can_assume_materialization.go:34). Proven on
+# go/internal/reducer/aws/iam/permissions/assume_materialization.go:34). Proven on
 # a live stack by this row's own determinism drive, which leaves exactly one
 # `iam_can_assume_materialization | succeeded` row per cell.
 IFA_FAMILY_WAIT_KEY[iam_can_assume]="iam_can_assume_materialization"
@@ -63,6 +63,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[iam_can_assume]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[iam_can_assume]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[iam_can_assume]="go/internal/reducer/iamcan/iam_can_assume_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[iam_can_assume]="go/internal/reducer/aws/iam/permissions/assume_materialization.go"
 
 IFA_FAMILY_NAMES+=(iam_can_assume)

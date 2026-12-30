@@ -64,18 +64,18 @@ GO
 test_green_grandfathered_live_test_maintenance_edit() {
   local dir="${tmp_root}/green-grandfathered" out="${tmp_root}/green-grandfathered.out"
   init_fixture_repo "${dir}"
-  mkdir -p "${dir}/go/internal/reducer/advisory/group"
-  cat >"${dir}/go/internal/reducer/advisory/group/parity_live_test.go" <<'GO'
+  mkdir -p "${dir}/go/internal/reducer/supplychain/advisory/group"
+  cat >"${dir}/go/internal/reducer/supplychain/advisory/group/parity_live_test.go" <<'GO'
 package group
 import ("os"; "testing")
 func TestParityLive(t *testing.T) {
   if os.Getenv("ESHU_POSTGRES_TEST_DSN") == "" { t.Skip("dsn") }
 }
 GO
-  git_in "${dir}" add go/internal/reducer/advisory/group/parity_live_test.go
+  git_in "${dir}" add go/internal/reducer/supplychain/advisory/group/parity_live_test.go
   git_in "${dir}" commit -q -m "seed grandfathered dual-backend live test"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
-  printf '\n// maintenance edit\n' >>"${dir}/go/internal/reducer/advisory/group/parity_live_test.go"
+  printf '\n// maintenance edit\n' >>"${dir}/go/internal/reducer/supplychain/advisory/group/parity_live_test.go"
   commit_all "${dir}" "touch grandfathered live test"
   if ! (cd "${dir}" && bash scripts/dev/prepush-proof-gate.sh >"${out}" 2>&1); then
     echo "test-prepush-proof-gate: expected grandfathered maintenance edit to pass" >&2

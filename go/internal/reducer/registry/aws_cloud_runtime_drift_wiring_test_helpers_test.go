@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 )
 
 // Minimal local stubs for the AWS cloud-runtime-drift adapter interfaces, used
@@ -34,9 +34,9 @@ type stubAWSCloudRuntimeDriftFindingWriter struct{}
 
 func (stubAWSCloudRuntimeDriftFindingWriter) WriteAWSCloudRuntimeDriftFindings(
 	context.Context,
-	awscloud.AWSCloudRuntimeDriftWrite,
-) (awscloud.AWSCloudRuntimeDriftWriteResult, error) {
-	return awscloud.AWSCloudRuntimeDriftWriteResult{}, nil
+	cloud.AWSCloudRuntimeDriftWrite,
+) (cloud.AWSCloudRuntimeDriftWriteResult, error) {
+	return cloud.AWSCloudRuntimeDriftWriteResult{}, nil
 }
 
 type stubAWSCloudRuntimeDriftFencingTokenIssuer struct {

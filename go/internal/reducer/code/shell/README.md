@@ -8,13 +8,13 @@ command-construction presence only — never raw command text or arguments.
 
 `Handler.Handle` loads `repository`/`file` facts, extracts
 canonical edge rows through `ExtractExecRows`, and reuses the SQL-relationship
-family's delta scope and repo-ID merge (`sqlrelationship.BuildDeltaScope`,
-`sqlrelationship.MergeRepositoryIDs`) rather than duplicating them: both
+family's delta scope and repo-ID merge (`relationship.BuildDeltaScope`,
+`relationship.MergeRepositoryIDs`) rather than duplicating them: both
 families derive the same per-repository `delta_generation`/
 `delta_relative_paths` shape from the same `repository` facts.
 
 `BuildSharedIntentRows` and `BuildRefreshIntents` build the durable per-edge
-and per-repo-refresh intent rows, matching the `sqlrelationship` and
+and per-repo-refresh intent rows, matching the `code/sql/relationship` and
 `inheritance` sibling emitter shape.
 
 ## Ownership boundary
@@ -24,7 +24,7 @@ and per-repo-refresh intent rows, matching the `sqlrelationship` and
 (`BuildSharedIntentRows`, `BuildRefreshIntents`).
 
 **Does not own:** the SQL-relationship delta scope this package reuses
-(`sqlrelationship`), the code-call `PayloadInt` numeric-coercion helper
+(`code/sql/relationship`), the code-call `PayloadInt` numeric-coercion helper
 (`code/call`), or the shared-projection worker/runner machinery that consumes
 the intents this package emits (reducer root).
 
@@ -44,18 +44,18 @@ compat surface. The reducer root's cross-domain sibling
 proofs (`sibling_edge_intent_delta_gate_test.go`,
 `sibling_edge_intent_retract_reachability_test.go`) drive
 `shell.BuildRefreshIntents`/`shell.BuildSharedIntentRows` directly, alongside
-`inheritance` and `sqlrelationship`'s equivalents.
+`inheritance` and `code/sql/relationship`'s equivalents.
 
 ## Dependencies
 
 `internal/facts` (`Envelope`), `internal/reducer/contract` (`Intent`,
 `Result`, `DomainShellExec`, `DomainShellExecMaterialization`),
-`internal/reducer/factload` (`FactLoader`, `LoadFactsForKinds`,
-`FactKindRepository`, `FactKindFile`), `internal/reducer/schemadecode`
+`internal/reducer/facts/load` (`FactLoader`, `LoadFactsForKinds`,
+`FactKindRepository`, `FactKindFile`), `internal/reducer/facts/schema`
 (`DecodeCodegraphRepository`, `DecodeCodegraphFile`,
-`BuildProjectionContexts`), `internal/reducer/sharedintent` (`Row`, `Input`,
+`BuildProjectionContexts`), `internal/reducer/intents/shared/model` (`Row`, `Input`,
 `Build`, `ProjectionContext`, the repo-refresh/retract-fence vocabulary),
-`internal/reducer/payloadcore` (payload accessors), `internal/reducer/
+`internal/reducer/facts/payload` (payload accessors), `internal/reducer/
 sqlrelationship` (the shared delta-scope builder and the embedded-SQL
 function-id index the parser also populates for embedded shell commands), and
 `internal/reducer/code/call` (`PayloadInt`). No dependency on the reducer
@@ -76,15 +76,15 @@ wires, which is unchanged by this move.
   hashes `(repoID, sourcePath, functionEntityID, lineNumber, api)` into the
   `shell-command:` target id; do not add raw command arguments to that
   identity or the row payload.
-- **Delta scoping is shared with `sqlrelationship`, not reimplemented.** A
+- **Delta scoping is shared with `code/sql/relationship`, not reimplemented.** A
   divergent shell-exec delta scope would silently disagree with the
   SQL-relationship family's over the same `repository` facts.
 - **`ProjectionDomain` is `contract.DomainShellExec`, a plain string
-  constant, not `contract.Domain`.** `sharedintent.Input.ProjectionDomain` is
+  constant, not `contract.Domain`.** `model.Input.ProjectionDomain` is
   typed `string`, matching every other family's emitter.
 
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/sqlrelationship/README.md` — the delta-scope/repo-ID-merge sibling this package reuses
+- `go/internal/reducer/code/sql/relationship/README.md` — the delta-scope/repo-ID-merge sibling this package reuses
 - `go/internal/reducer/code/README.md` — the `code/` namespace parent

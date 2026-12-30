@@ -10,10 +10,10 @@ import (
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
 )
 
 // stubEC2InternetExposureNodeWriter is a minimal root-side fake satisfying
@@ -68,7 +68,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesEC2InternetExposureWhenWired
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(internetexposure.EC2InternetExposureMaterializationHandler)
+		handler, ok := def.Handler.(exposure.EC2InternetExposureMaterializationHandler)
 		if !ok {
 			t.Fatalf("ec2_internet_exposure_materialization handler type = %T, want internetexposure.EC2InternetExposureMaterializationHandler", def.Handler)
 		}
@@ -156,14 +156,14 @@ func (stubIAMCanPerformWriter) RetractIAMCanPerformEdges(context.Context, []stri
 
 type stubGlobalExposureTargetLoader struct{ id int }
 
-func (stubGlobalExposureTargetLoader) LoadGlobalExposureTargets(context.Context, string, string) (cloudjoin.GlobalExposureTargetResult, error) {
-	return cloudjoin.GlobalExposureTargetResult{}, nil
+func (stubGlobalExposureTargetLoader) LoadGlobalExposureTargets(context.Context, string, string) (join.GlobalExposureTargetResult, error) {
+	return join.GlobalExposureTargetResult{}, nil
 }
 
 type stubCloudflareWAFLoader struct{ id int }
 
-func (stubCloudflareWAFLoader) LoadCloudflareWAFRulesets(context.Context) (cloudjoin.CloudflareWAFRulesetResult, error) {
-	return cloudjoin.CloudflareWAFRulesetResult{}, nil
+func (stubCloudflareWAFLoader) LoadCloudflareWAFRulesets(context.Context) (join.CloudflareWAFRulesetResult, error) {
+	return join.CloudflareWAFRulesetResult{}, nil
 }
 
 type stubToxicCombinationWriter struct{ id int }
@@ -223,7 +223,7 @@ func TestImplementedDefaultDomainDefinitionsWiresIndirectExposureAndIAMBroadGran
 		t.Fatal("reducercloud.AWSRelationshipMaterializationHandler CloudflareWAF was not wired")
 	}
 
-	iamPerform, ok := byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler.(iamcan.IAMCanPerformMaterializationHandler)
+	iamPerform, ok := byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler.(permissions.IAMCanPerformMaterializationHandler)
 	if !ok {
 		t.Fatalf("reducercontract.DomainIAMCanPerformMaterialization handler type = %T, want iamcan.IAMCanPerformMaterializationHandler", byDomain[reducercontract.DomainIAMCanPerformMaterialization].Handler)
 	}

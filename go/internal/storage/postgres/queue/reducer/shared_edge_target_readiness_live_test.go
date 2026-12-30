@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // Real-queue proof for the #7268 shared-edge target deferral on
@@ -115,16 +116,16 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 		intent := claim("defer", cycle)
 		if intent.AttemptCount != 1 {
 			t.Fatalf("defer cycle %d: claimed AttemptCount = %d, want 1 frozen: %s is non-counting",
-				cycle, intent.AttemptCount, reducer.SharedEdgeTargetNotReadyFailureClass)
+				cycle, intent.AttemptCount, workload.SharedEdgeTargetNotReadyFailureClass)
 		}
 		if err := queue.Fail(ctx, intent, sharedEdgeTargetMissCause(t)); err != nil {
 			t.Fatalf("defer cycle %d: Fail() error = %v", cycle, err)
 		}
 		requireParkedWait(t, ctx, db, scopeID, "gen-fair", WaitingKindTargetCommitted, 1)
 		status, failureClass, attemptCount := readSharedEdgeTargetProofWorkItem(t, ctx, db)
-		if status != "retrying" || failureClass != reducer.SharedEdgeTargetNotReadyFailureClass || attemptCount != 1 {
+		if status != "retrying" || failureClass != workload.SharedEdgeTargetNotReadyFailureClass || attemptCount != 1 {
 			t.Fatalf("defer cycle %d: status=%q failure_class=%q attempt_count=%d, want retrying/%s/1",
-				cycle, status, failureClass, attemptCount, reducer.SharedEdgeTargetNotReadyFailureClass)
+				cycle, status, failureClass, attemptCount, workload.SharedEdgeTargetNotReadyFailureClass)
 		}
 		// One second before the escalating backoff horizon, the row is still
 		// fenced out (never spins tight).
@@ -137,7 +138,7 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 	}
 	// Early escalating audit-site re-claims (2s..32s, well below the 10m
 	// backstop) must never emit outcome="backstop" on the fallback counter.
-	if got := backstopCountFor(t, metricReader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 0 {
+	if got := backstopCountFor(t, metricReader, workload.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 0 {
 		t.Fatalf("early audit backoff re-claims emitted outcome=backstop count = %d, want 0", got)
 	}
 
@@ -161,7 +162,7 @@ func TestReducerContentionGateSharedEdgeTargetDeferralKeepsItsAttemptBudget(t *t
 		t.Fatalf("terminal status=%q failure_class=%q attempt_count=%d, want dead_letter at 3: a target that never appears must fail loudly",
 			status, failureClass, attemptCount)
 	}
-	if failureClass == reducer.SharedEdgeTargetNotReadyFailureClass {
+	if failureClass == workload.SharedEdgeTargetNotReadyFailureClass {
 		t.Fatalf("dead letter kept failure_class %q, want the counting triage class", failureClass)
 	}
 }

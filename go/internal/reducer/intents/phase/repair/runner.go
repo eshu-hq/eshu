@@ -12,8 +12,8 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -28,7 +28,7 @@ const (
 // StateLookup resolves whether one exact readiness phase is already
 // published.
 type StateLookup interface {
-	Lookup(context.Context, gpphase.PhaseKey, gpphase.Phase) (bool, bool, error)
+	Lookup(context.Context, readiness.PhaseKey, readiness.Phase) (bool, bool, error)
 }
 
 // Config controls the reducer-side readiness repair loop.
@@ -62,10 +62,10 @@ func (c Config) retryDelay() time.Duration {
 // Repairer drains the exact repair queue and republishes missing readiness
 // rows when the bounded generation is still authoritative.
 type Repairer struct {
-	Queue       gpphase.PhaseRepairQueue
-	AcceptedGen sharedintent.AcceptedGenerationLookup
+	Queue       readiness.PhaseRepairQueue
+	AcceptedGen model.AcceptedGenerationLookup
 	StateLookup StateLookup
-	Publisher   gpphase.PhasePublisher
+	Publisher   readiness.PhasePublisher
 	Config      Config
 	Wait        func(context.Context, time.Duration) error
 
@@ -167,34 +167,34 @@ func (r *Repairer) RunOnce(ctx context.Context, now time.Time) (int, error) {
 			return repairedCount, fmt.Errorf("lookup graph projection phase state: %w", err)
 		}
 		if found && ready {
-			if err := r.Queue.Delete(ctx, []gpphase.PhaseRepair{repairRow}); err != nil {
+			if err := r.Queue.Delete(ctx, []readiness.PhaseRepair{repairRow}); err != nil {
 				return repairedCount, fmt.Errorf("delete already-repaired graph projection row: %w", err)
 			}
 			continue
 		}
 
 		if repairNeedsAcceptedGeneration(repairRow) {
-			acceptanceKey := sharedintent.AcceptanceKey{
+			acceptanceKey := model.AcceptanceKey{
 				ScopeID:          repairRow.Key.ScopeID,
 				AcceptanceUnitID: repairRow.Key.AcceptanceUnitID,
 				SourceRunID:      repairRow.Key.SourceRunID,
 			}
 			acceptedGeneration, ok := r.AcceptedGen(acceptanceKey)
 			if !ok || acceptedGeneration != repairRow.Key.GenerationID {
-				if err := r.Queue.Delete(ctx, []gpphase.PhaseRepair{repairRow}); err != nil {
+				if err := r.Queue.Delete(ctx, []readiness.PhaseRepair{repairRow}); err != nil {
 					return repairedCount, fmt.Errorf("delete stale graph projection repair row: %w", err)
 				}
 				continue
 			}
 		}
 
-		state := gpphase.PhaseState{
+		state := readiness.PhaseState{
 			Key:         repairRow.Key,
 			Phase:       repairRow.Phase,
 			CommittedAt: repairRow.CommittedAt,
 			UpdatedAt:   now.UTC(),
 		}
-		if err := r.Publisher.PublishGraphProjectionPhases(ctx, []gpphase.PhaseState{state}); err != nil {
+		if err := r.Publisher.PublishGraphProjectionPhases(ctx, []readiness.PhaseState{state}); err != nil {
 			nextAttemptAt := now.Add(r.Config.retryDelay()).UTC()
 			if markErr := r.Queue.MarkFailed(ctx, repairRow, nextAttemptAt, err.Error()); markErr != nil {
 				return repairedCount, fmt.Errorf("mark graph projection repair failed: %w", markErr)
@@ -213,7 +213,7 @@ func (r *Repairer) RunOnce(ctx context.Context, now time.Time) (int, error) {
 			continue
 		}
 
-		if err := r.Queue.Delete(ctx, []gpphase.PhaseRepair{repairRow}); err != nil {
+		if err := r.Queue.Delete(ctx, []readiness.PhaseRepair{repairRow}); err != nil {
 			return repairedCount, fmt.Errorf("delete repaired graph projection row: %w", err)
 		}
 		repairedCount++
@@ -248,14 +248,14 @@ func (r *Repairer) RunOnce(ctx context.Context, now time.Time) (int, error) {
 	return repairedCount, nil
 }
 
-func repairNeedsAcceptedGeneration(repairRow gpphase.PhaseRepair) bool {
+func repairNeedsAcceptedGeneration(repairRow readiness.PhaseRepair) bool {
 	// Workload-materialization service readiness rows deliberately use
 	// generation_id as source_run_id so code-stage symbol-runtime rows can find
 	// them across the workload/code source-run boundary. They may not have a
 	// matching shared_projection_acceptance row, and the generation-scoped phase
 	// key is still safe to replay.
-	return repairRow.Phase != gpphase.PhaseWorkloadMaterialization ||
-		repairRow.Key.Keyspace != gpphase.KeyspaceServiceUID
+	return repairRow.Phase != readiness.PhaseWorkloadMaterialization ||
+		repairRow.Key.Keyspace != readiness.KeyspaceServiceUID
 }
 
 func (r *Repairer) validate() error {
@@ -301,7 +301,7 @@ func repairBackoff(base time.Duration, consecutiveEmpty int) time.Duration {
 	return backoff
 }
 
-func repairLogAttrs(repairRow gpphase.PhaseRepair) []any {
+func repairLogAttrs(repairRow readiness.PhaseRepair) []any {
 	logAttrs := make([]any, 0, 8)
 	for _, attr := range telemetry.AcceptanceAttrs(
 		repairRow.Key.ScopeID,

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestGateAcceptedGenerationOnActiveDefersUntilActive proves the decorator
@@ -31,7 +31,7 @@ func TestGateAcceptedGenerationOnActiveDefersUntilActive(t *testing.T) {
 
 	// Use a cross-repo source-run ID — only this variant triggers the
 	// relationship_generations activation check.
-	key := sharedintent.AcceptanceKey{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:scope-1"}
+	key := model.AcceptanceKey{ScopeID: "scope-1", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:scope-1"}
 
 	// Acceptance committed, generation NOT active yet -> defer (not authoritative).
 	if gen, ok := gated(key); ok {
@@ -62,7 +62,7 @@ func TestGateAcceptedGenerationOnActivePassesThroughMissingAcceptance(t *testing
 		nil,
 	)
 
-	if gen, ok := gated(sharedintent.AcceptanceKey{AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:scope-1"}); ok {
+	if gen, ok := gated(model.AcceptanceKey{AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:scope-1"}); ok {
 		t.Fatalf("gated lookup = (%q, true), want (\"\", false) for missing acceptance", gen)
 	}
 	if called {
@@ -85,7 +85,7 @@ func TestGateAcceptedGenerationOnActiveDefersOnError(t *testing.T) {
 		nil,
 	)
 
-	if gen, ok := gated(sharedintent.AcceptanceKey{ScopeID: "s", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:scope-a"}); ok {
+	if gen, ok := gated(model.AcceptanceKey{ScopeID: "s", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:scope-a"}); ok {
 		t.Fatalf("gated lookup = (%q, true) on error, want deferred (\"\", false)", gen)
 	}
 }
@@ -95,7 +95,7 @@ func TestGateAcceptedGenerationOnActiveDefersOnError(t *testing.T) {
 func TestGateAcceptedGenerationPrefetchOnActiveDefersUntilActive(t *testing.T) {
 	t.Parallel()
 
-	basePrefetch := func(_ context.Context, _ []sharedintent.Row) (Lookup, error) {
+	basePrefetch := func(_ context.Context, _ []model.Row) (Lookup, error) {
 		return acceptedGenerationFixed("gen-2", true), nil
 	}
 	active := false
@@ -108,7 +108,7 @@ func TestGateAcceptedGenerationPrefetchOnActiveDefersUntilActive(t *testing.T) {
 		t.Fatalf("gated prefetch error = %v", err)
 	}
 	// Use a cross-repo source-run ID so the prefetch gate is exercised.
-	key := sharedintent.AcceptanceKey{ScopeID: "s", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:s"}
+	key := model.AcceptanceKey{ScopeID: "s", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:s"}
 	if gen, ok := lookup(key); ok {
 		t.Fatalf("prefetched lookup = (%q, true) before activation, want deferred", gen)
 	}
@@ -130,7 +130,7 @@ func TestGateAcceptedGenerationPrefetchOnActiveDefersUntilActive(t *testing.T) {
 func TestGateAcceptedGenerationPrefetchMemoizesActiveCheck(t *testing.T) {
 	t.Parallel()
 
-	basePrefetch := func(_ context.Context, _ []sharedintent.Row) (Lookup, error) {
+	basePrefetch := func(_ context.Context, _ []model.Row) (Lookup, error) {
 		return acceptedGenerationFixed("gen-2", true), nil
 	}
 	checks := 0
@@ -145,7 +145,7 @@ func TestGateAcceptedGenerationPrefetchMemoizesActiveCheck(t *testing.T) {
 	}
 	for i := 0; i < 5; i++ {
 		// Cross-repo source run so the active check is actually invoked.
-		key := sharedintent.AcceptanceKey{ScopeID: "s", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:s"}
+		key := model.AcceptanceKey{ScopeID: "s", AcceptanceUnitID: "repo-a", SourceRunID: "repo_dependency:s"}
 		if gen, ok := lookup(key); !ok || gen != "gen-2" {
 			t.Fatalf("lookup #%d = (%q, %v), want (gen-2, true)", i, gen, ok)
 		}
@@ -175,7 +175,7 @@ func TestGateAcceptedGenerationOnActivePassesThroughCodeImportSourceRun(t *testi
 
 	// "code_import_repo_dependency:<scope>" is the source-run form for
 	// code-import intents. The gate must NOT apply the activation check.
-	key := sharedintent.AcceptanceKey{
+	key := model.AcceptanceKey{
 		ScopeID:          "git-repository-scope:repository:r_app",
 		AcceptanceUnitID: "repository:r_app",
 		SourceRunID:      "code_import_repo_dependency:git-repository-scope:repository:r_app",
@@ -197,7 +197,7 @@ func TestGateAcceptedGenerationOnActivePassesThroughCodeImportBareSourceRun(t *t
 		func(string) (bool, error) { return false, nil },
 		nil,
 	)
-	key := sharedintent.AcceptanceKey{
+	key := model.AcceptanceKey{
 		ScopeID:          "s",
 		AcceptanceUnitID: "repository:r_app",
 		SourceRunID:      "code_import_repo_dependency",
@@ -220,7 +220,7 @@ func TestGateAcceptedGenerationOnActivePassesThroughPackageConsumptionSourceRun(
 		func(string) (bool, error) { return false, nil },
 		nil,
 	)
-	key := sharedintent.AcceptanceKey{
+	key := model.AcceptanceKey{
 		ScopeID:          "package-registry-scope:pkg-scope",
 		AcceptanceUnitID: "repository:r_consumer",
 		SourceRunID:      "package_consumption_repo_dependency:package-registry-scope:pkg-scope",
@@ -240,7 +240,7 @@ func TestGateAcceptedGenerationOnActivePassesThroughPackageConsumptionSourceRun(
 func TestGateAcceptedGenerationPrefetchPassesThroughCodeImportSourceRun(t *testing.T) {
 	t.Parallel()
 
-	basePrefetch := func(_ context.Context, _ []sharedintent.Row) (Lookup, error) {
+	basePrefetch := func(_ context.Context, _ []model.Row) (Lookup, error) {
 		return acceptedGenerationFixed("scope-gen-ci", true), nil
 	}
 	// isActive always returns false — simulates a scope generation ID that is
@@ -253,7 +253,7 @@ func TestGateAcceptedGenerationPrefetchPassesThroughCodeImportSourceRun(t *testi
 	if err != nil {
 		t.Fatalf("gated prefetch error = %v", err)
 	}
-	key := sharedintent.AcceptanceKey{
+	key := model.AcceptanceKey{
 		ScopeID:          "git-repository-scope:repository:r_lib",
 		AcceptanceUnitID: "repository:r_lib",
 		SourceRunID:      "code_import_repo_dependency:git-repository-scope:repository:r_lib",
@@ -270,7 +270,7 @@ func TestGateAcceptedGenerationPrefetchPassesThroughCodeImportSourceRun(t *testi
 func TestGateAcceptedGenerationPrefetchPassesThroughPackageConsumptionSourceRun(t *testing.T) {
 	t.Parallel()
 
-	basePrefetch := func(_ context.Context, _ []sharedintent.Row) (Lookup, error) {
+	basePrefetch := func(_ context.Context, _ []model.Row) (Lookup, error) {
 		return acceptedGenerationFixed("scope-gen-pc", true), nil
 	}
 	gatedPrefetch := GatePrefetchOnActive(basePrefetch, func(string) (bool, error) {
@@ -281,7 +281,7 @@ func TestGateAcceptedGenerationPrefetchPassesThroughPackageConsumptionSourceRun(
 	if err != nil {
 		t.Fatalf("gated prefetch error = %v", err)
 	}
-	key := sharedintent.AcceptanceKey{
+	key := model.AcceptanceKey{
 		ScopeID:          "package-registry-scope:pkg-scope",
 		AcceptanceUnitID: "repository:r_consumer",
 		SourceRunID:      "package_consumption_repo_dependency:package-registry-scope:pkg-scope",

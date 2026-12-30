@@ -15,7 +15,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -44,7 +44,7 @@ func TestProcessPartitionDrainsSupersededGenerationWithReasonTelemetry(t *testin
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	orphan := runsInRow("repo-a", "run-old", "gen-old", now)
 	reader := supersededFakeReader{
-		fakeSharedIntentReader: &fakeSharedIntentReader{intents: []sharedintent.Row{orphan}},
+		fakeSharedIntentReader: &fakeSharedIntentReader{intents: []model.Row{orphan}},
 		superseded:             map[string]struct{}{"gen-old": {}},
 	}
 

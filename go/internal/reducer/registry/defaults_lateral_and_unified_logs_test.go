@@ -9,8 +9,8 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 )
 
 type stubS3LogsToEdgeWriter struct{ id int }
@@ -88,7 +88,7 @@ func TestImplementedDefaultDomainDefinitionsWiresLateralAndUnifiedLogsWriters(t 
 		switch def.Domain {
 		case reducercontract.DomainS3LogsToMaterialization:
 			foundS3 = true
-			h, ok := def.Handler.(s3logsto.S3LogsToMaterializationHandler)
+			h, ok := def.Handler.(logging.S3LogsToMaterializationHandler)
 			if !ok {
 				t.Fatalf("s3_logs_to handler type = %T, want s3logsto.S3LogsToMaterializationHandler", def.Handler)
 			}
@@ -100,7 +100,7 @@ func TestImplementedDefaultDomainDefinitionsWiresLateralAndUnifiedLogsWriters(t 
 			}
 		case reducercontract.DomainSecurityGroupReachabilityMaterialization:
 			foundSG = true
-			h, ok := def.Handler.(secgroup.SecurityGroupReachabilityMaterializationHandler)
+			h, ok := def.Handler.(group.SecurityGroupReachabilityMaterializationHandler)
 			if !ok {
 				t.Fatalf("security_group_reachability handler type = %T, want secgroup.SecurityGroupReachabilityMaterializationHandler", def.Handler)
 			}
@@ -134,13 +134,13 @@ func TestImplementedDefaultDomainDefinitionsAllowsNilPhase2Writers(t *testing.T)
 		switch def.Domain {
 		case reducercontract.DomainS3LogsToMaterialization:
 			foundS3 = true
-			h := def.Handler.(s3logsto.S3LogsToMaterializationHandler)
+			h := def.Handler.(logging.S3LogsToMaterializationHandler)
 			if h.UnifiedWriter != nil {
 				t.Fatalf("expected nil UnifiedWriter when omitted, got %T", h.UnifiedWriter)
 			}
 		case reducercontract.DomainSecurityGroupReachabilityMaterialization:
 			foundSG = true
-			h := def.Handler.(secgroup.SecurityGroupReachabilityMaterializationHandler)
+			h := def.Handler.(group.SecurityGroupReachabilityMaterializationHandler)
 			if h.LateralWriter != nil {
 				t.Fatalf("expected nil LateralWriter when omitted, got %T", h.LateralWriter)
 			}

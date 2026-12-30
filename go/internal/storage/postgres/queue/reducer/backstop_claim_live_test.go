@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -229,7 +230,7 @@ FROM reducer_waiting_items WHERE work_item_id = $1`,
 				}
 				f.clock = f.clock.Add(delay + time.Second)
 				intent = claimIntent("early-reclaim")
-				if got := backstopCountFor(t, reader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 0 {
+				if got := backstopCountFor(t, reader, workload.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 0 {
 					t.Fatalf("after early deferral %d (%v): backstop count = %d, want 0", i+1, delay, got)
 				}
 			}
@@ -240,7 +241,7 @@ FROM reducer_waiting_items WHERE work_item_id = $1`,
 			}
 			f.clock = f.clock.Add(WaitingBackstopDelay + time.Second)
 			_ = claimIntent("capped-reclaim")
-			if got := backstopCountFor(t, reader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 1 {
+			if got := backstopCountFor(t, reader, workload.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 1 {
 				t.Fatalf("after 10m-capped deferral: backstop count = %d, want 1", got)
 			}
 		})
@@ -267,7 +268,7 @@ WHERE work_item_id = $1`, f.id, f.clock.Add(WaitingBackstopDelay)); err != nil {
 			if ids := f.claimWith(t, ctx, batch, instruments); len(ids) != 1 || ids[0] != f.id {
 				t.Fatalf("claimed %v for legacy audit waiter, want [%s]", ids, f.id)
 			}
-			if got := backstopCountFor(t, reader, reducer.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 1 {
+			if got := backstopCountFor(t, reader, workload.SharedEdgeTargetNotReadyFailureClass, WaitingWakeSiteAudit); got != 1 {
 				t.Fatalf("legacy markerless audit backstop count = %d, want 1", got)
 			}
 		})

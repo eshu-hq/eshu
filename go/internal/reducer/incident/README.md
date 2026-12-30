@@ -12,10 +12,10 @@ It exists as its own package so the reducer root's
 file count keeps shrinking toward the repo's dirgate cap. Every symbol the
 family needed from outside was already a leaf-package forwarder before this
 move: `derefString`/`anyToString`/`uniqueSortedStrings` resolve to
-`payloadcore`, `PriorGenerationCheck`/`Intent`/`Result`/the `Domain*`
+`facts/payload`, `PriorGenerationCheck`/`Intent`/`Result`/the `Domain*`
 constants resolve to `contract`, the quarantine/decode helpers resolve to
-`factdecode` and `schemadecode`, and the batch-insert writer primitives
-resolve to `factwrite`. The two `DomainDefinition` builders
+`facts/decode` and `facts/schema`, and the batch-insert writer primitives
+resolve to `facts/write`. The two `DomainDefinition` builders
 (`incidentRoutingMaterializationDomainDefinition`,
 `incidentRepositoryCorrelationDomainDefinition`) stayed in the reducer root's
 `registry_additive_domains.go`, matching every other additive family
@@ -53,7 +53,7 @@ ports this package calls through, not logic it duplicates.
 | zero-refresh gate | `routing_zero_refresh.go`: gate for projector zero-refresh intents (`zero_refresh: true` payload); probes `pagerduty_entities_current`, `incidents_current`, and the scope's active generation before any fact load; a superseded generation acks `superseded` with no graph or read-model call on any attempt, no prior rows on the first attempt (`AttemptCount <= 1`) acks with zero canonical writes; otherwise the fenced read-model prune runs first and the routing retract plus topology second, a `Superseded` prune makes no graph call, and a retry (`AttemptCount > 1`) after a graph failure skips the no-rows fast exit and reruns the idempotent prune and graph phase |
 | `ExtractPagerDutyTopologyRows`, `PagerDutyTopologyWriter` | the PagerDuty graph topology: PagerDutyService/EscalationPolicy/OnCallSchedule/Incident nodes and exact bridges (ESCALATES_VIA, ROUTES_TO_SCHEDULE, DEPENDS_ON_SERVICE, AFFECTS_SERVICE, TRIGGERED_BY_RULE, PAGES_SERVICE, OWNED_BY_REPO, SUPPORTS_WORKLOAD); the handler drives it when its Writer implements the port, as the production cypher writer does |
 | `WorkItemTracking` | port the handler calls after the graph phase of every non-superseded generation to re-resolve `(Incident)-[:TRACKED_BY]->(WorkItem)`; an error fails the intent; `*graphmodel.Projector` in `reducer/workitem/graphmodel` implements it |
-| `FindingCorrelation` | port the handler calls after the graph phase with incident evidence joined from records and alerts to re-resolve `(Incident)-[:TRIGGERED_BY_FINDING]->(CloudSecurityFinding)`; an error fails the intent; `*incidentfinding.Projector` in `reducer/incidentfinding` implements it |
+| `FindingCorrelation` | port the handler calls after the graph phase with incident evidence joined from records and alerts to re-resolve `(Incident)-[:TRIGGERED_BY_FINDING]->(CloudSecurityFinding)`; an error fails the intent; `*incidentfinding.Projector` in `reducer/incident/finding` implements it |
 | `IncidentRoutingEvidenceLoader` / `IncidentRoutingEvidenceWriter` | ports: raw evidence load, graph write/retract |
 | `IncidentRoutingRawEvidence` / `IncidentRoutingEvidenceInput` | the raw and decoded evidence shapes |
 | `ExtractIncidentRoutingEvidenceRows` | pure projector: decoded evidence -> graph rows |
@@ -75,10 +75,10 @@ constructs the concrete `PostgresIncidentRepositoryCorrelationWriter`
 packages (fact-kind identity and typed payload decode),
 `internal/reducer/contract` (the `Intent`/`Result`/`Domain` shapes and the
 `PriorGenerationCheck` callback, aliased `reducercontract`),
-`internal/reducer/factdecode` (per-fact quarantine classification and the
-visible dead-letter emitter), `internal/reducer/schemadecode` (the four
-incident/incident_routing typed fact decoders), `internal/reducer/factwrite`
-(the batch-insert primitives), `internal/reducer/payloadcore` (pointer-deref
+`internal/reducer/facts/decode` (per-fact quarantine classification and the
+visible dead-letter emitter), `internal/reducer/facts/schema` (the four
+incident/incident_routing typed fact decoders), `internal/reducer/facts/write`
+(the batch-insert primitives), `internal/reducer/facts/payload` (pointer-deref
 and dedup/sort helpers), `internal/telemetry` (the `Instruments` counters
 below), and `internal/truth` (the source-layer vocabulary). No dependency on
 the reducer root, and none of the root's other family subpackages.
@@ -100,7 +100,7 @@ after both the read-model prune and the graph phase land) and log
 `read model zero-refresh evaluated`. Writer execution is covered by the
 reducer's standard `eshu_dp_reducer_executions_total` /
 `eshu_dp_reducer_run_duration_seconds`. Quarantined per-fact dead-letters
-route through `factdecode.RecordQuarantinedFacts`
+route through `decode.RecordQuarantinedFacts`
 (`eshu_dp_reducer_input_invalid_facts_total`), unchanged by this move. Same
 metric names, same emission sites, same instrument struct — only the package
 that owns the handler code moved.
@@ -136,7 +136,7 @@ that owns the handler code moved.
   root helpers are still shared by other families that have not moved out of
   the root yet; duplicating rather than sharing avoided touching a file
   several other in-flight moves also depend on. Keep the two shapes
-  structurally identical if the wire shape (`factwrite.BatchInsertQuery`'s
+  structurally identical if the wire shape (`write.BatchInsertQuery`'s
   argument order/count) changes.
 - **No import of the reducer root, ever.** This package is a leaf below
   `internal/reducer`: the root imports it for `IncidentRoutingHandlers`

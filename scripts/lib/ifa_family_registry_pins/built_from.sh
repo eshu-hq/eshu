@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/containerimage/container_image_identity.go
+# go/internal/reducer/container/image/identity/identity.go
 # declares `FactLoader factload.FactLoader` as a struct field at :73, Handle
 # rejects a nil one at :105-107, and passes it to factload.LoadFactsForKinds at
 # :127. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a read

@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

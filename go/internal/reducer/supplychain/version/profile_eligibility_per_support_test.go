@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // TestDetectionProfileIsAPerSupportOutputOfOneCanonicalKey records, from the
@@ -31,32 +31,32 @@ func TestDetectionProfileIsAPerSupportOutputOfOneCanonicalKey(t *testing.T) {
 		observed = "2.0-1"
 		line     = "ubuntu:22.04"
 	)
-	exactFixed := []supplychainmodel.AffectedPackage{{
+	exactFixed := []model.AffectedPackage{{
 		Source: "ubuntu", AdvisoryID: "USN-1", Ecosystem: "ubuntu",
 		FixedVersions: []string{observed}, ReleaseLine: line,
-		AffectedRanges: []supplychainmodel.AffectedRange{{
+		AffectedRanges: []model.AffectedRange{{
 			Kind:     "ECOSYSTEM",
 			Releases: []string{line},
-			Events: []supplychainmodel.AffectedRangeEvent{
+			Events: []model.AffectedRangeEvent{
 				{Introduced: "0"},
 				{Fixed: observed},
 			},
 		}},
 	}}
-	earlierFixed := []supplychainmodel.AffectedPackage{{
+	earlierFixed := []model.AffectedPackage{{
 		Source: "osv", AdvisoryID: "OSV-1", Ecosystem: "ubuntu",
 		FixedVersions: []string{"1.5-1"}, ReleaseLine: line,
-		AffectedRanges: []supplychainmodel.AffectedRange{{
+		AffectedRanges: []model.AffectedRange{{
 			Kind:     "ECOSYSTEM",
 			Releases: []string{line},
-			Events: []supplychainmodel.AffectedRangeEvent{
+			Events: []model.AffectedRangeEvent{
 				{Introduced: "0"},
 				{Fixed: "1.5-1"},
 			},
 		}},
 	}}
 
-	finding := func(fixedVersion string, pkgs []supplychainmodel.AffectedPackage) scfinding.SupplyChainImpactFinding {
+	finding := func(fixedVersion string, pkgs []model.AffectedPackage) scfinding.SupplyChainImpactFinding {
 		decision := EvaluateSupplyChainVersionMatch("ubuntu", observed, "", fixedVersion, pkgs)
 		out := scfinding.SupplyChainImpactFinding{
 			Status: decision.Status, ObservedVersion: observed, MatchReason: decision.Reason,

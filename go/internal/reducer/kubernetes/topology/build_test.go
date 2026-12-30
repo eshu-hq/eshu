@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 var testObserved = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
@@ -320,7 +320,7 @@ func TestBuildGitOpsApplicationFromFactschemaRoundTrip(t *testing.T) {
 		t.Fatalf("EncodeKubernetesLiveGitOpsApplication: %v", err)
 	}
 	env := envelope(t, cloud.KubernetesGitOpsApplicationFactKind, "f-app-rt", payload)
-	decoded, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+	decoded, err := schema.DecodeKubernetesLiveGitOpsApplication(env)
 	if err != nil {
 		t.Fatalf("DecodeKubernetesLiveGitOpsApplication: %v", err)
 	}

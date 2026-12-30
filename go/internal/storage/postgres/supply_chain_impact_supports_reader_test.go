@@ -9,12 +9,11 @@ import (
 	"fmt"
 	"testing"
 
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 func supportsReaderMetrics(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader) {

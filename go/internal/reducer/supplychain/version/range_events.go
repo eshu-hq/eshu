@@ -4,7 +4,7 @@
 package version
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // rangeEventsVulnerable reports whether observed falls inside one OSV range,
@@ -28,7 +28,7 @@ import (
 // here; callers gate on them first. The second value is false when any event
 // version cannot be compared, with observed or with the event it replaces.
 func rangeEventsVulnerable(
-	events []supplychainmodel.AffectedRangeEvent,
+	events []model.AffectedRangeEvent,
 	observed string,
 	compare VersionCompareFunc,
 	floor func(string) bool,

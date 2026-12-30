@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // ociRegistryRepositoryPrefix marks a container_image_identity repository_id
@@ -87,24 +87,24 @@ func matchingKubernetesRuntime(
 			continue
 		}
 		switch runtime.Outcome {
-		case string(kubernetescorrelation.KubernetesCorrelationExact):
+		case string(correlation.KubernetesCorrelationExact):
 			switch {
 			case runtime.ProvenanceOnly:
 				rejected = append(rejected, "kubernetes runtime evidence provenance-only")
-			case runtime.SourceDigest != digest || !kubernetescorrelation.IsPromotableImageJoinMode(runtime.JoinMode):
+			case runtime.SourceDigest != digest || !correlation.IsPromotableImageJoinMode(runtime.JoinMode):
 				rejected = append(rejected, "kubernetes runtime evidence unsupported")
 			default:
 				matches = append(matches, runtime)
 			}
-		case string(kubernetescorrelation.KubernetesCorrelationDerived):
+		case string(correlation.KubernetesCorrelationDerived):
 			rejected = append(rejected, "kubernetes runtime evidence derived")
-		case string(kubernetescorrelation.KubernetesCorrelationAmbiguous):
+		case string(correlation.KubernetesCorrelationAmbiguous):
 			rejected = append(rejected, "kubernetes runtime evidence ambiguous")
-		case string(kubernetescorrelation.KubernetesCorrelationStale):
+		case string(correlation.KubernetesCorrelationStale):
 			rejected = append(rejected, "kubernetes runtime evidence stale")
-		case string(kubernetescorrelation.KubernetesCorrelationRejected):
+		case string(correlation.KubernetesCorrelationRejected):
 			rejected = append(rejected, "kubernetes runtime evidence rejected")
-		case string(kubernetescorrelation.KubernetesCorrelationUnresolved):
+		case string(correlation.KubernetesCorrelationUnresolved):
 			rejected = append(rejected, "kubernetes runtime evidence unresolved")
 		default:
 			rejected = append(rejected, "kubernetes runtime evidence unsupported")
@@ -115,8 +115,8 @@ func matchingKubernetesRuntime(
 
 func applyPackageSupplyChainReachability(
 	finding *scfinding.SupplyChainImpactFinding,
-	consumption supplychainmodel.PackageConsumption,
-	pkgs []supplychainmodel.AffectedPackage,
+	consumption model.PackageConsumption,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) []string {
 	missing := applyGoSupplyChainReachability(finding, pkgs, index)
@@ -141,7 +141,7 @@ func applySupplyChainVersionDecision(
 	finding.MissingEvidence = combinedMissingImpactEvidence(*finding, decision.MissingEvidence)
 }
 
-func supplyChainConsumptionMissingEvidence(consumption supplychainmodel.PackageConsumption) []string {
+func supplyChainConsumptionMissingEvidence(consumption model.PackageConsumption) []string {
 	if consumption.FactID == "" || !consumption.PartialEvidence {
 		return nil
 	}

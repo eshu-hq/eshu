@@ -9,14 +9,14 @@ import (
 	"unicode"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // EvaluateRPMVersionMatch executes supply-chain reducer logic in the version package.
 func EvaluateRPMVersionMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validRPMEVR(observed) {
 		return malformedInstalledVersionDecision()

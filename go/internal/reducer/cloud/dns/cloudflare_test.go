@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -154,7 +154,7 @@ func TestHandlerDefersWhenCloudflareResourceNodesNotReady(t *testing.T) {
 		}}},
 		Store:           store,
 		GraphWriter:     graph,
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return false, false },
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return false, false },
 	}
 	_, err := handler.Handle(context.Background(), reducercontract.Intent{
 		Domain:       reducercontract.DomainDNSRecordMaterialization,

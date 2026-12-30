@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // drainHistoryCodeCallIntentStore combines the drain port with controllable
@@ -53,7 +53,7 @@ func (f *failOnceMarkCodeCallIntentStore) MarkIntentsCompleted(
 	return f.drainHistoryCodeCallIntentStore.MarkIntentsCompleted(ctx, intentIDs, completedAt)
 }
 
-func acceptedGenOldOnly(key sharedintent.AcceptanceKey) (string, bool) {
+func acceptedGenOldOnly(key model.AcceptanceKey) (string, bool) {
 	return "gen-old", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 }
 
@@ -71,8 +71,8 @@ func TestCodeCallPureDrainForcesRetract(t *testing.T) {
 	row := coveredCodeCallRow("intent-1", "gen-old", now)
 	history := &historyAwareCodeCallIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByDomain:     []sharedintent.Row{row},
-			pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {row}},
+			pendingByDomain:     []model.Row{row},
+			pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": {row}},
 			leaseGranted:        true,
 		},
 		// Fresh unit: the history predicate would skip retract if it were
@@ -123,8 +123,8 @@ func TestCodeCallPureStaleWithoutDrainSkipsRetract(t *testing.T) {
 	row := coveredCodeCallRow("intent-1", "gen-old", now)
 	// Plain fake: no drain port, so nothing is drainable.
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain:     []sharedintent.Row{row},
-		pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {row}},
+		pendingByDomain:     []model.Row{row},
+		pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": {row}},
 		leaseGranted:        true,
 	}
 	writer := &recordingCodeCallProjectionEdgeWriter{}
@@ -132,7 +132,7 @@ func TestCodeCallPureStaleWithoutDrainSkipsRetract(t *testing.T) {
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-new", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{PollInterval: 10 * time.Millisecond},
@@ -163,8 +163,8 @@ func TestCodeCallDrainRetryAfterMarkFailureRetracts(t *testing.T) {
 	row := coveredCodeCallRow("intent-1", "gen-old", now)
 	history := &historyAwareCodeCallIntentStore{
 		fakeCodeCallIntentStore: &fakeCodeCallIntentStore{
-			pendingByDomain:     []sharedintent.Row{row},
-			pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {row}},
+			pendingByDomain:     []model.Row{row},
+			pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": {row}},
 			leaseGranted:        true,
 		},
 		hasCompleted: false,

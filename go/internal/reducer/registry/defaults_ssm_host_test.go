@@ -11,7 +11,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 )
 
 // stubSSMHostGraphWriter is a minimal root-side fake satisfying
@@ -22,20 +22,20 @@ import (
 // comparison sound rather than lucky.
 type stubSSMHostGraphWriter struct{ id int }
 
-func (stubSSMHostGraphWriter) ReadCommittedHosts(context.Context, string, []cloud.SSMHostTuple) (map[string]ssmhost.CommittedHost, error) {
-	return map[string]ssmhost.CommittedHost{}, nil
+func (stubSSMHostGraphWriter) ReadCommittedHosts(context.Context, string, []cloud.SSMHostTuple) (map[string]host.CommittedHost, error) {
+	return map[string]host.CommittedHost{}, nil
 }
 
-func (stubSSMHostGraphWriter) WriteHostNodes(context.Context, ssmhost.HostGraphWrite) error {
+func (stubSSMHostGraphWriter) WriteHostNodes(context.Context, host.HostGraphWrite) error {
 	return nil
 }
 
-func (stubSSMHostGraphWriter) RetractStaleHostNodes(context.Context, ssmhost.HostGraphRetract) (int, error) {
+func (stubSSMHostGraphWriter) RetractStaleHostNodes(context.Context, host.HostGraphRetract) (int, error) {
 	return 0, nil
 }
 
-func ssmTestBounds() ssmhost.Bounds {
-	return ssmhost.Bounds{
+func ssmTestBounds() host.Bounds {
+	return host.Bounds{
 		MaxCaptureAge:             2 * time.Hour,
 		MaxCrossTypeSkew:          10 * time.Minute,
 		MaxPlatformObservationAge: 24 * time.Hour,
@@ -86,7 +86,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesSSMHostWhenWired(t *testing.
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(ssmhost.MaterializationHandler)
+		handler, ok := def.Handler.(host.MaterializationHandler)
 		if !ok {
 			t.Fatalf("ssm_host_inventory_materialization handler type = %T, want ssmhost.MaterializationHandler", def.Handler)
 		}

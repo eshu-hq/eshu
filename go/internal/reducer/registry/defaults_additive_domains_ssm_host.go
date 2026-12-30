@@ -4,7 +4,7 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 )
 
 // appendSSMHostAdditiveDomains registers the SSM host inventory observation
@@ -20,8 +20,8 @@ func appendSSMHostAdditiveDomains(definitions []DomainDefinition, handlers Defau
 	if err := handlers.SSMHostBounds.Validate(); err != nil {
 		return definitions
 	}
-	definition := ssmhost.MaterializationDomainDefinition()
-	definition.Handler = ssmhost.MaterializationHandler{
+	definition := host.MaterializationDomainDefinition()
+	definition.Handler = host.MaterializationHandler{
 		FactLoader:  handlers.FactLoader,
 		GraphWriter: handlers.SSMHostGraphWriter,
 		Bounds:      handlers.SSMHostBounds,

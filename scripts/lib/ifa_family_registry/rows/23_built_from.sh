@@ -24,7 +24,7 @@
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # ContainerImageIdentityHandler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/containerimage/container_image_identity.go:73)
+# (go/internal/reducer/container/image/identity/identity.go:73)
 # and Handle refuses to run without it (:105-107) before passing it to
 # factload.LoadFactsForKinds (:127). The handler reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table holds
@@ -81,6 +81,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[built_from]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[built_from]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[built_from]="go/internal/reducer/containerimage/container_image_identity.go"
+IFA_FAMILY_HANDLER_GO_FILE[built_from]="go/internal/reducer/container/image/identity/identity.go"
 
 IFA_FAMILY_NAMES+=(built_from)

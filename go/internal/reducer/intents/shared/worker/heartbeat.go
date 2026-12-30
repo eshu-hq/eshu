@@ -13,7 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -38,7 +38,7 @@ const (
 // shutdown-surviving context bounded by sharedProjectionLeaseClaimTimeout.
 func claimSharedPartitionLease(
 	ctx context.Context,
-	leaseManager sharedintent.PartitionLeaseManager,
+	leaseManager model.PartitionLeaseManager,
 	cfg PartitionProcessorConfig,
 ) (bool, error) {
 	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sharedProjectionLeaseClaimTimeout)
@@ -58,7 +58,7 @@ func claimSharedPartitionLease(
 // on this context, its COMMIT is bounded by the same 10s.
 func releaseSharedPartitionLease(
 	ctx context.Context,
-	leaseManager sharedintent.PartitionLeaseManager,
+	leaseManager model.PartitionLeaseManager,
 	cfg PartitionProcessorConfig,
 	claimErr error,
 ) {
@@ -115,7 +115,7 @@ func sharedProjectionLeaseHeartbeatInterval(leaseTTL time.Duration) time.Duratio
 func startSharedProjectionLeaseHeartbeat(
 	ctx context.Context,
 	cfg PartitionProcessorConfig,
-	leaseManager sharedintent.PartitionLeaseManager,
+	leaseManager model.PartitionLeaseManager,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (context.Context, sharedProjectionLeaseHeartbeatStop) {

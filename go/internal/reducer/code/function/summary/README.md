@@ -37,7 +37,7 @@ finished materializing.
 **Does not own:** the value-flow fixpoint solver and its cache (`code/value`),
 the refresh singleton this package's ACK feeds
 (`code/value/refresh`), or the fence that gates when that singleton actually
-solves (`storage/postgres`, `reducer/crossscope`).
+solves (`storage/postgres`, `reducer/engine/cross/scope`).
 
 ## Exported surface
 
@@ -49,7 +49,7 @@ solves (`storage/postgres`, `reducer/crossscope`).
 | `SourceLoader` / `SourceWriter` | the optional param-level taint-source ports |
 | `GraphIDLoader` / `GraphIDWriter` | the optional `FunctionID`->graph-uid ports |
 | `ValueFlowFixpointProjector` | the fixpoint-projector interface type, retained only because the reducer root's compat alias and `cmd/reducer` wiring for `code/value/refresh.Handler.Fixpoint` still depend on it; `Handler` no longer holds a field of this type |
-| `ExtractEffects` / `ExtractGraphIDs` / `ExtractSources` | the typed-decode extraction seams, each returning its per-fact `factdecode.QuarantinedFact` batch |
+| `ExtractEffects` / `ExtractGraphIDs` / `ExtractSources` | the typed-decode extraction seams, each returning its per-fact `decode.QuarantinedFact` batch |
 
 The reducer root wires `Definition()` and `Handler` in
 `defaults_additive_domains_incident_code.go`, and keeps the
@@ -68,10 +68,10 @@ because this package's own name is also `summary`),
 `internal/reducer/code/value` (unaliased —
 `FixpointProjectionResult`, the fixpoint projector's result type),
 `internal/reducer/contract` (`Intent`, `Result`, `DomainDefinition`,
-`OwnershipShape`, `DomainCodeFunctionSummary`), `internal/reducer/factdecode`
+`OwnershipShape`, `DomainCodeFunctionSummary`), `internal/reducer/facts/decode`
 (`QuarantinedFact`, `PartitionDecodeFailures`, `RecordQuarantinedFacts`,
-`InputInvalidSubSignals`), `internal/reducer/payloadcore`
-(`DerefStringTrimmed`, `DerefInt`), `internal/reducer/schemadecode`
+`InputInvalidSubSignals`), `internal/reducer/facts/payload`
+(`DerefStringTrimmed`, `DerefInt`), `internal/reducer/facts/schema`
 (`DecodeCodeFunctionSummary`, `DecodeCodeFunctionSource`), and
 `internal/telemetry` (`Instruments`). No dependency on the reducer root.
 
@@ -82,7 +82,7 @@ No dedicated metric instrument. `Handle` emits one structured log,
 `generation_id`, `repo_id`, `full_snapshot`, `function_count`,
 `removed_function_count`, `source_count`, `graph_id_count`, and
 `input_invalid_facts`. Per-fact quarantines go through
-`factdecode.RecordQuarantinedFacts`, which records the
+`decode.RecordQuarantinedFacts`, which records the
 `ReducerInputInvalidFacts` counter when `Instruments` is wired. The
 `refresh_affected_repos` sub-signal this handler always sets is consumed by
 `storage/postgres`'s value-flow refresh ACK emit gate

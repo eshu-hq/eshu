@@ -9,7 +9,7 @@
 # reading the citations inline; it is never sourced, generated, or read back
 # out of the registry.
 
-# go/internal/reducer/sqlrelationship/sql_relationship_materialization.go:52
+# go/internal/reducer/code/sql/relationship/materialization.go:52
 # declares SQLRelationshipIntentWriter; :64 embeds it as the handler's
 # IntentWriter field; :117 calls h.IntentWriter.UpsertIntents(...) inside
 # Handle() (relocated from the reducer root to this subpackage, issue #6061;

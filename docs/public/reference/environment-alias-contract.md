@@ -65,7 +65,7 @@ vocabulary for a workload with no resolved environment. The constant's
 runtime wiring is landing incrementally with the consumers that emit the new
 evidence classes, which surface unbindable evidence as `environment-unbound`
 instead of dropping it silently: (namespace labels) has landed --
-`go/internal/reducer/correlation/kubernetes_namespace_materialization.go`'s
+`go/internal/reducer/workload/correlation/kubernetes_namespace_materialization.go`'s
 `KubernetesNamespaceMaterializationHandler` classifies every
 `kubernetes_live.namespace` fact whose labels carry no alias-recognized
 environment value as `StateEnvironmentUnbound` and writes NO `Environment`
@@ -146,7 +146,7 @@ prefix-aware, so `platform-qa` does not match a request or a tag that says `qa`:
   which keep a graph node when it has no environment or the same one as the
   request;
 - the reducer's applied-state provenance lookup
-  (`go/internal/reducer/workloadinstance/cloud_provenance.go`), which reads
+  (`go/internal/reducer/workload/instance/cloud_provenance.go`), which reads
   `TerraformResource.environment` as the config environment and treats a
   different environment tag on the cloud resource as a conflict.
 

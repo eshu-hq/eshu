@@ -7,14 +7,14 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // representativePickBothOrders runs representativeAffectedPackage in both fact
 // orders and fails when the orders disagree. Every case below names the
 // regression: the pick used to rank under the first fact's ecosystem, so a
 // mixed-ecosystem group named a different fact per order (#10034 item 1).
-func representativePickBothOrders(t *testing.T, group []supplychainmodel.AffectedPackage) supplychainmodel.AffectedPackage {
+func representativePickBothOrders(t *testing.T, group []model.AffectedPackage) model.AffectedPackage {
 	t.Helper()
 	forward := RepresentativeAffectedPackage(group)
 	reversed := slices.Clone(group)
@@ -36,8 +36,8 @@ func representativePickBothOrders(t *testing.T, group []supplychainmodel.Affecte
 // provenance_selection.go. Every case runs in both fact orders.
 func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 	t.Parallel()
-	fact := func(factID, source, advisoryID, ecosystem, packageID, purl string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{
+	fact := func(factID, source, advisoryID, ecosystem, packageID, purl string) model.AffectedPackage {
+		return model.AffectedPackage{
 			FactID: factID, Source: source, AdvisoryID: advisoryID,
 			Ecosystem: ecosystem, PackageID: packageID, PURL: purl, Name: "curl",
 		}
@@ -46,13 +46,13 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 	ubuntuPURL := ubuntuID + "?distro=ubuntu-22.04"
 	for _, tc := range []struct {
 		name  string
-		group []supplychainmodel.AffectedPackage
+		group []model.AffectedPackage
 		want  string
 	}{
 		{
 			// Rejected rule wanted "other-osv": "deb" < "os" ranks ubuntu 999.
 			name: "ubuntu vendor fact beats OSV across deb and os",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "USN-1", "deb", ubuntuID, ubuntuPURL),
 				fact("other-osv", "osv", "OSV-1", "os", ubuntuID, ubuntuPURL),
 			},
@@ -63,7 +63,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 			// the language table. The identity names ubuntu, so the vendor
 			// table applies once the fact carries the group's purl.
 			name: "ubuntu vendor fact beats blank NVD fact with the group purl",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "USN-1", "ubuntu", ubuntuID, ubuntuPURL),
 				fact("other-nvd", "nvd", "CVE-1", "", ubuntuID, ubuntuPURL),
 			},
@@ -71,7 +71,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 		},
 		{
 			name: "debian vendor fact beats OSV across deb and os",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "debian", "DSA-1", "deb", "pkg:deb/debian/curl", "pkg:deb/debian/curl?distro=debian-12"),
 				fact("other-osv", "osv", "OSV-1", "os", "pkg:deb/debian/curl", "pkg:deb/debian/curl?distro=debian-12"),
 			},
@@ -82,7 +82,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 			// ecosystem name would put OSV ahead of the vendor fact, so the
 			// rank must read the vendor directly.
 			name: "alma vendor fact beats OSV across rpm and os",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "alma", "ALSA-1", "rpm", "pkg:rpm/alma/curl", "pkg:rpm/alma/curl"),
 				fact("other-osv", "osv", "OSV-1", "os", "pkg:rpm/alma/curl", "pkg:rpm/alma/curl"),
 			},
@@ -90,7 +90,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 		},
 		{
 			name: "rocky vendor fact beats OSV across rpm and os",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "rocky", "RLSA-1", "rpm", "pkg:rpm/rocky/curl", "pkg:rpm/rocky/curl"),
 				fact("other-osv", "osv", "OSV-1", "os", "pkg:rpm/rocky/curl", "pkg:rpm/rocky/curl"),
 			},
@@ -102,7 +102,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 			// it. The ranking still reads the rpm namespace itself: the
 			// vendor's own fact must outrank every generic source there too.
 			name: "redhat namespace identity ranks the redhat fact first",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "redhat", "RHSA-1", "rpm", "pkg:rpm/redhat/curl", "pkg:rpm/redhat/curl"),
 				fact("other-osv", "osv", "OSV-1", "os", "pkg:rpm/redhat/curl", "pkg:rpm/redhat/curl"),
 			},
@@ -110,7 +110,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 		},
 		{
 			name: "os package id identity names the vendor",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "USN-1", "deb", "os://ubuntu/curl", ""),
 				fact("other-osv", "osv", "OSV-1", "os", "os://ubuntu/curl", ""),
 			},
@@ -120,7 +120,7 @@ func TestRepresentativePickRanksUnderTheIdentityVendor(t *testing.T) {
 			// The package id names no vendor, but the facts' purls do: the
 			// group still ranks under the vendor they agree on.
 			name: "purls name the vendor when the package id is bare",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "USN-1", "deb", "curl", ubuntuPURL),
 				fact("other-osv", "osv", "OSV-1", "os", "curl", ubuntuPURL),
 			},
@@ -145,22 +145,22 @@ func TestRepresentativePickKeepsTheAgreedTable(t *testing.T) {
 	t.Parallel()
 	ubuntuID := "pkg:deb/ubuntu/curl"
 	ubuntuPURL := ubuntuID + "?distro=ubuntu-22.04"
-	fact := func(factID, source, advisoryID, ecosystem, purl string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{
+	fact := func(factID, source, advisoryID, ecosystem, purl string) model.AffectedPackage {
+		return model.AffectedPackage{
 			FactID: factID, Source: source, AdvisoryID: advisoryID,
 			Ecosystem: ecosystem, PackageID: ubuntuID, PURL: purl, Name: "curl",
 		}
 	}
 	for _, tc := range []struct {
 		name  string
-		group []supplychainmodel.AffectedPackage
+		group []model.AffectedPackage
 		want  string
 	}{
 		{
 			// The deb table ranks debian first and the vendor's ubuntu fact
 			// 999th: the base pick, kept in both orders.
 			name: "agreed deb keeps the debian table over the vendor fact",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "USN-1", "deb", ubuntuPURL),
 				fact("other", "debian", "DSA-1", "deb", ubuntuPURL),
 			},
@@ -170,7 +170,7 @@ func TestRepresentativePickKeepsTheAgreedTable(t *testing.T) {
 			// Under "os" the ghsa and ubuntu sources tie at rank 1 and the
 			// source string breaks the tie: the base pick, kept in both orders.
 			name: "agreed os keeps the source-string tiebreak",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "USN-1", "os", ubuntuPURL),
 				fact("other", "ghsa", "GHSA-1", "os", ubuntuPURL),
 			},
@@ -192,17 +192,17 @@ func TestRepresentativePickKeepsTheAgreedTable(t *testing.T) {
 // No fact below carries a package id or purl, so no vendor is named anywhere.
 func TestRepresentativePickFallsBackWithoutAVendor(t *testing.T) {
 	t.Parallel()
-	fact := func(factID, source, ecosystem string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{FactID: factID, Source: source, Ecosystem: ecosystem}
+	fact := func(factID, source, ecosystem string) model.AffectedPackage {
+		return model.AffectedPackage{FactID: factID, Source: source, Ecosystem: ecosystem}
 	}
 	for _, tc := range []struct {
 		name  string
-		group []supplychainmodel.AffectedPackage
+		group []model.AffectedPackage
 		want  string
 	}{
 		{
 			name: "an agreed ecosystem keeps its table",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "deb"),
 				fact("other", "debian", "deb"),
 			},
@@ -210,7 +210,7 @@ func TestRepresentativePickFallsBackWithoutAVendor(t *testing.T) {
 		},
 		{
 			name: "a blank-only group keeps the language table",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", ""),
 				fact("other", "nvd", ""),
 			},
@@ -218,7 +218,7 @@ func TestRepresentativePickFallsBackWithoutAVendor(t *testing.T) {
 		},
 		{
 			name: "disagreeing OS-shaped facts rank under os",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "deb"),
 				fact("other", "osv", "os"),
 			},
@@ -230,7 +230,7 @@ func TestRepresentativePickFallsBackWithoutAVendor(t *testing.T) {
 			// always has. Production facts carry a package id at minimum, so
 			// this arm documents the degenerate input rather than a live path.
 			name: "disagreeing non-OS facts rank under the language table",
-			group: []supplychainmodel.AffectedPackage{
+			group: []model.AffectedPackage{
 				fact("own", "ubuntu", "ubuntu"),
 				fact("other", "nvd", ""),
 			},
@@ -266,16 +266,16 @@ func TestRepresentativePickIgnoresFactOrderAcrossTheGridAxes(t *testing.T) {
 		for _, ownEco := range ecos {
 			for _, otherEco := range ecos {
 				for _, src := range sources {
-					own := supplychainmodel.AffectedPackage{
+					own := model.AffectedPackage{
 						FactID: "own", Source: h.vendor, AdvisoryID: "ADV-own",
 						Ecosystem: ownEco, PackageID: h.packageID, PURL: h.packageID + h.query, Name: "curl",
 					}
-					other := supplychainmodel.AffectedPackage{
+					other := model.AffectedPackage{
 						FactID: "other", Source: src, AdvisoryID: "ADV-other",
 						Ecosystem: otherEco, PackageID: h.packageID, PURL: h.packageID + h.query, Name: "curl",
 					}
-					group := []supplychainmodel.AffectedPackage{own, other}
-					if got := RepresentativeAffectedPackage(group); got.FactID != RepresentativeAffectedPackage([]supplychainmodel.AffectedPackage{other, own}).FactID {
+					group := []model.AffectedPackage{own, other}
+					if got := RepresentativeAffectedPackage(group); got.FactID != RepresentativeAffectedPackage([]model.AffectedPackage{other, own}).FactID {
 						t.Fatalf("host %s own=%q other=%q src=%q: orders disagree", h.vendor, ownEco, otherEco, src)
 					}
 				}
@@ -295,9 +295,9 @@ func TestRepresentativePickIgnoresFactOrderWithoutIdentities(t *testing.T) {
 		for _, ecoB := range ecos {
 			for _, srcA := range sources {
 				for _, srcB := range sources {
-					a := supplychainmodel.AffectedPackage{FactID: "a", Source: srcA, Ecosystem: ecoA}
-					b := supplychainmodel.AffectedPackage{FactID: "b", Source: srcB, Ecosystem: ecoB}
-					if got := RepresentativeAffectedPackage([]supplychainmodel.AffectedPackage{a, b}); got.FactID != RepresentativeAffectedPackage([]supplychainmodel.AffectedPackage{b, a}).FactID {
+					a := model.AffectedPackage{FactID: "a", Source: srcA, Ecosystem: ecoA}
+					b := model.AffectedPackage{FactID: "b", Source: srcB, Ecosystem: ecoB}
+					if got := RepresentativeAffectedPackage([]model.AffectedPackage{a, b}); got.FactID != RepresentativeAffectedPackage([]model.AffectedPackage{b, a}).FactID {
 						t.Fatalf("eco %q/%q src %q/%q: orders disagree", ecoA, ecoB, srcA, srcB)
 					}
 				}

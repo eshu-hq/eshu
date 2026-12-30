@@ -8,7 +8,7 @@ payload_schema_registered: true
 producers:
     - collector-package-registry
 reducer_bindings:
-    - core/core_handle_package_registry
-    - correlation/correlation_handle
-    - securityalert/securityalert_handle_package_registry
+    - alert/securityalert_handle_package_registry
+    - core/handle_package_registry
+    - correlation/handle
 declaration: go/internal/facts/supply/chain/package_registry.go:117

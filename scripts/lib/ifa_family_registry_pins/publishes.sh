@@ -11,7 +11,7 @@
 # declares `FactLoader factload.FactLoader` as a struct field at :48,
 # Handle rejects a nil one at :80, and passes it to its fact load at
 # :87. The loader is factload.LoadFactsForKinds
-# (go/internal/reducer/factload/loader.go:55-67), which pages over
+# (go/internal/reducer/facts/load/loader.go:55-67), which pages over
 # FROM fact_records
 # (go/internal/storage/postgres/facts_filtered.go:49,75,103,130). An ACCESS
 # EXCLUSIVE lock on fact_records therefore blocks a read this handler

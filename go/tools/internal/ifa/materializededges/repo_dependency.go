@@ -10,21 +10,23 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
+
+	// repoDependencyEdgesFamily is the materialized-edge family key this guard
+	// asserts. It MUST equal "repo_dependency" -- the domain key
+	// MaterializedEdgeDomainEdgeTypes switches on (assert.go)
+	// and materializedEdgeEndpointsByFamily indexes by
+	// (go/internal/storage/cypher/edge/materialized/endpoints.go) -- not
+	// "repo_dependency_edges": unlike every sibling family added under the #5543
+	// umbrella, this one's surface name has no "_edges" suffix, because it was
+	// registered before the #5543 naming convention and nothing has renamed it.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
-// repoDependencyEdgesFamily is the materialized-edge family key this guard
-// asserts. It MUST equal "repo_dependency" -- the domain key
-// MaterializedEdgeDomainEdgeTypes switches on (assert.go)
-// and materializedEdgeEndpointsByFamily indexes by
-// (go/internal/storage/cypher/edge/materialized/endpoints.go) -- not
-// "repo_dependency_edges": unlike every sibling family added under the #5543
-// umbrella, this one's surface name has no "_edges" suffix, because it was
-// registered before the #5543 naming convention and nothing has renamed it.
 const repoDependencyEdgesFamily = "repo_dependency"
 
 // repoDependencyGuardClock is the fixed, deterministic wall-clock reading
@@ -137,7 +139,7 @@ func resolveRepoDependencyMaterializedEdges(odu ifa.Odu, expectedEdgesPath strin
 	if err != nil {
 		return false, err.Error()
 	}
-	rows, _ := crossrepo.ExtractRepoDependencyIntentRows(resolved, sourceScopeID, repoDependencyGuardSourceRunID, sourceGenerationID, repoDependencyGuardClock)
+	rows, _ := repo.ExtractRepoDependencyIntentRows(resolved, sourceScopeID, repoDependencyGuardSourceRunID, sourceGenerationID, repoDependencyGuardClock)
 	if len(rows) != len(resolved) {
 		return false, fmt.Sprintf("odù %q: crossrepo.ExtractRepoDependencyIntentRows dropped %d of %d resolved relationships (a dropped row means its resolved relationship carried no target_repo_id/platform_id); every relationship this Odù resolves is expected to route to a row", odu.Name, len(resolved)-len(rows), len(resolved))
 	}
@@ -187,8 +189,8 @@ func repoDependencyEdgeIdentity(relationshipType string) map[string]string {
 // must materialize through InfrastructurePlatformMaterializer before executing
 // the repo_dependency writer.
 func repoDependencyFamilyRunsOnPrerequisites(odu ifa.Odu) (string, string, error) {
-	candidates, deploymentEnvironments := reducer.ExtractWorkloadCandidates(odu.Facts)
-	projection := reducer.BuildProjectionRows(candidates, deploymentEnvironments)
+	candidates, deploymentEnvironments := workload.ExtractWorkloadCandidates(odu.Facts)
+	projection := workload.BuildProjectionRows(candidates, deploymentEnvironments)
 
 	workloadIDs := make(map[string]struct{})
 	for _, row := range projection.WorkloadRows {
@@ -215,7 +217,7 @@ func repoDependencyFamilyRunsOnPrerequisites(odu ifa.Odu) (string, string, error
 		return "", "", fmt.Errorf("odù %q: RUNS_ON requires exactly one source WorkloadInstance prerequisite, got %d (%v); missing or ambiguous environments cannot select a deterministic endpoint", odu.Name, len(instanceIDs), instanceIDs)
 	}
 
-	platformID := reducer.CanonicalPlatformID(reducer.CanonicalPlatformInput{
+	platformID := cloud.CanonicalPlatformID(cloud.CanonicalPlatformInput{
 		Kind:    "kubernetes",
 		Locator: "cluster/" + ifa.RepoDependencyFamilyDestinationName,
 	})
@@ -232,7 +234,7 @@ func repoDependencyFamilyRunsOnPrerequisites(odu ifa.Odu) (string, string, error
 // "target_repo_id". Reading the wrong key would silently render an empty
 // TargetEntityID, so the dispatch is explicit rather than a single hard-coded
 // key.
-func repoDependencyRowTargetEntityID(row sharedintent.Row) string {
+func repoDependencyRowTargetEntityID(row model.Row) string {
 	if anyToStringValue(row.Payload["relationship_type"]) == string(relationships.RelRunsOn) {
 		return anyToStringValue(row.Payload["platform_id"])
 	}

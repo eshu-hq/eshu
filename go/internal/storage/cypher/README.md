@@ -160,7 +160,7 @@ See `doc.go` for the full godoc contract. Key exported groups:
 - `internal/projector` — `projector.CanonicalMaterialization` and row types
   consumed by `CanonicalNodeWriter`
 - `internal/reducer` / `internal/reducer/contract` — `reducercontract.Domain` constants — and
-  `internal/reducer/sharedintent` — `sharedintent.Row` consumed by `EdgeWriter`
+  `internal/reducer/intents/shared/model` — `model.Row` consumed by `EdgeWriter`
 - `internal/telemetry` — `telemetry.Instruments`, span and attribute helpers
 
 Concrete Neo4j driver adapters live in `cmd/` wiring packages, not in this

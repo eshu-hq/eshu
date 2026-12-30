@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/kubernetes_namespace_materialization.go declares
+# go/internal/reducer/workload/correlation/kubernetes_namespace_materialization.go declares
 # `FactLoader FactLoader` as a struct field at :129, Handle rejects a nil one at
 # :147, and passes it into the extraction path at :157. The handler therefore
 # reads fact_records after claiming its work item, so an ACCESS EXCLUSIVE lock
@@ -21,7 +21,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # The fact_work_items.domain the projector fans this family out under, taken
 # from a live drain of the committed cassette (one row,
 # `kubernetes_namespace_materialization | succeeded`) and corroborated by
-# go/internal/reducer/kubernetes_namespace_materialization.go's
+# go/internal/reducer/workload/correlation/kubernetes_namespace_materialization.go's
 # DomainKubernetesNamespaceMaterialization.
 IFA_FAMILY_PIN_WAIT_KEY="kubernetes_namespace_materialization"
 

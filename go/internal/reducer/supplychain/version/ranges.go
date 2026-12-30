@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"golang.org/x/mod/semver"
 )
 
@@ -26,7 +26,7 @@ import (
 // left.
 
 // SupplyChainAffectedRangeSummary executes supply-chain reducer logic in the version package.
-func SupplyChainAffectedRangeSummary(pkg supplychainmodel.AffectedPackage) string {
+func SupplyChainAffectedRangeSummary(pkg model.AffectedPackage) string {
 	if raw := strings.TrimSpace(pkg.AffectedRangeRaw); raw != "" {
 		return raw
 	}
@@ -53,7 +53,7 @@ func SupplyChainAffectedRangeSummary(pkg supplychainmodel.AffectedPackage) strin
 
 // SemverRangeContainsDecision executes supply-chain reducer logic in the version package.
 func SemverRangeContainsDecision(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 ) (bool, bool) {
 	return VersionRangeContainsDecision(affectedRange, observed, CompareOSVSemver)
@@ -105,7 +105,7 @@ func (l npmLineFix) knownFixed() bool {
 
 // npmLineFixFor scans the typed SEMVER ranges once, in O(events), and finds the
 // nearest Fixed and last_affected boundaries at or below observed.
-func npmLineFixFor(observed string, pkgs []supplychainmodel.AffectedPackage) npmLineFix {
+func npmLineFixFor(observed string, pkgs []model.AffectedPackage) npmLineFix {
 	var out npmLineFix
 	var nearestLastAffected string
 	for _, pkg := range pkgs {
@@ -167,7 +167,7 @@ func npmLineFixFor(observed string, pkgs []supplychainmodel.AffectedPackage) npm
 
 // emptyAffectedPackage reports whether the entry holds no typed range, no
 // non-blank exact version, and no raw range expression.
-func emptyAffectedPackage(pkg supplychainmodel.AffectedPackage) bool {
+func emptyAffectedPackage(pkg model.AffectedPackage) bool {
 	if len(pkg.AffectedRanges) > 0 || strings.TrimSpace(pkg.AffectedRangeRaw) != "" {
 		return false
 	}
@@ -186,7 +186,7 @@ func emptyAffectedPackage(pkg supplychainmodel.AffectedPackage) bool {
 // range version and are not ordered. Containment no longer depends on the
 // listed order (#9865); the tie rule still matters, because OSV leaves the
 // order of a tie undefined.
-func eventsAscending(events []supplychainmodel.AffectedRangeEvent) (bool, bool) {
+func eventsAscending(events []model.AffectedRangeEvent) (bool, bool) {
 	previous := ""
 	previousOpens := false
 	for _, event := range events {
@@ -220,7 +220,7 @@ func eventsAscending(events []supplychainmodel.AffectedRangeEvent) (bool, bool) 
 
 // closedLineRange reports whether the range describes a release line the
 // per-line branch may read: it names an introduced event and no limit event.
-func closedLineRange(affectedRange supplychainmodel.AffectedRange) bool {
+func closedLineRange(affectedRange model.AffectedRange) bool {
 	introduced := false
 	for _, event := range affectedRange.Events {
 		if strings.TrimSpace(event.Limit) != "" {
@@ -241,7 +241,7 @@ func fixedBoundaryNearer(candidate string, current string) bool {
 }
 
 func rubyGemsRangeContainsDecision(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 ) (bool, bool) {
 	return VersionRangeContainsDecision(affectedRange, observed, CompareRubyGemsVersion)
@@ -249,7 +249,7 @@ func rubyGemsRangeContainsDecision(
 
 // VersionRangeContainsDecision executes supply-chain reducer logic in the version package.
 func VersionRangeContainsDecision(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 	compare VersionCompareFunc,
 ) (bool, bool) {
@@ -263,7 +263,7 @@ func VersionRangeContainsDecision(
 
 func versionBeforeLimitsDecision(
 	observed string,
-	events []supplychainmodel.AffectedRangeEvent,
+	events []model.AffectedRangeEvent,
 	compare VersionCompareFunc,
 ) (bool, bool) {
 	hasLimit := false
@@ -397,13 +397,13 @@ func normalizeComposerVersion(raw string) (string, bool) {
 // ExactManifestDependencyVersion forwards to
 // [payloadcore.ExactManifestDependencyVersion].
 func ExactManifestDependencyVersion(raw string) (string, bool) {
-	return payloadcore.ExactManifestDependencyVersion(raw)
+	return payload.ExactManifestDependencyVersion(raw)
 }
 
 // ExactConsumptionDependencyVersion executes supply-chain reducer logic in the version package.
 func ExactConsumptionDependencyVersion(
 	ecosystem string,
-	consumption supplychainmodel.PackageConsumption,
+	consumption model.PackageConsumption,
 ) (string, bool) {
 	if strings.EqualFold(strings.TrimSpace(consumption.DependencyResolutionState), "unresolved") {
 		// The parser left the version text as written; it is not a version
@@ -429,5 +429,5 @@ func ExactConsumptionDependencyVersion(
 // nonVersionDependencyPrefix forwards to
 // [payloadcore.NonVersionDependencyPrefix].
 func nonVersionDependencyPrefix(lower string) bool {
-	return payloadcore.NonVersionDependencyPrefix(lower)
+	return payload.NonVersionDependencyPrefix(lower)
 }

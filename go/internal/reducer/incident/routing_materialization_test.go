@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type recordingIncidentRoutingEvidenceWriter struct {
@@ -234,20 +234,20 @@ func TestExtractIncidentRoutingEvidenceRowsProjectsExactSlots(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing materialized slot %q in rows %#v", slot, rows)
 		}
-		if payloadcore.AnyToString(row["uid"]) == "" || payloadcore.AnyToString(row["incident_uid"]) == "" {
+		if payload.AnyToString(row["uid"]) == "" || payload.AnyToString(row["incident_uid"]) == "" {
 			t.Fatalf("slot %q missing deterministic uids: %#v", slot, row)
 		}
-		if got := payloadcore.AnyToString(row["truth_label"]); got != "exact" {
+		if got := payload.AnyToString(row["truth_label"]); got != "exact" {
 			t.Fatalf("slot %q truth_label = %q, want exact", slot, got)
 		}
 	}
-	if got := payloadcore.AnyToString(indexed["intended_routing"]["source_class"]); got != "declared" {
+	if got := payload.AnyToString(indexed["intended_routing"]["source_class"]); got != "declared" {
 		t.Fatalf("intended source_class = %q, want declared", got)
 	}
-	if got := payloadcore.AnyToString(indexed["applied_routing"]["source_class"]); got != "applied" {
+	if got := payload.AnyToString(indexed["applied_routing"]["source_class"]); got != "applied" {
 		t.Fatalf("applied source_class = %q, want applied", got)
 	}
-	if got := payloadcore.AnyToString(indexed["live_routing"]["source_class"]); got != "observed" {
+	if got := payload.AnyToString(indexed["live_routing"]["source_class"]); got != "observed" {
 		t.Fatalf("live source_class = %q, want observed", got)
 	}
 	for _, row := range rows {
@@ -280,10 +280,10 @@ func TestExtractIncidentRoutingEvidenceRowsProjectsLiveOnlyNoIaC(t *testing.T) {
 		t.Fatalf("rows = %d, want one live-only PagerDuty routing evidence row", len(rows))
 	}
 	row := rows[0]
-	if got := payloadcore.AnyToString(row["slot"]); got != "live_routing" {
+	if got := payload.AnyToString(row["slot"]); got != "live_routing" {
 		t.Fatalf("slot = %q, want live_routing", got)
 	}
-	if got := payloadcore.AnyToString(row["source_class"]); got != "observed" {
+	if got := payload.AnyToString(row["source_class"]); got != "observed" {
 		t.Fatalf("source_class = %q, want observed", got)
 	}
 	if tally.skipped["missing"] != 2 {
@@ -481,7 +481,7 @@ func TestIncidentRoutingMaterializationHandlerWritesAndRetracts(t *testing.T) {
 func indexIncidentRoutingRows(rows []map[string]any) map[string]map[string]any {
 	indexed := make(map[string]map[string]any, len(rows))
 	for _, row := range rows {
-		indexed[payloadcore.AnyToString(row["slot"])] = row
+		indexed[payload.AnyToString(row["slot"])] = row
 	}
 	return indexed
 }

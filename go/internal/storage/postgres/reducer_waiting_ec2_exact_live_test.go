@@ -16,9 +16,10 @@ import (
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 // parkWaitRowDirectly seeds a retrying queue row parked on one wait key, the
@@ -68,7 +69,7 @@ func TestEC2ExactWaitStaysParkedUntilEC2PhaseCommitsLive(t *testing.T) {
 		t.Fatalf("publish aws_resource phase: %v", err)
 	}
 
-	entry, ok := reducerqueue.WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[cloud.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
 	if !ok {
 		t.Fatal("ec2 class has no deferral row")
 	}
@@ -115,7 +116,7 @@ func TestEC2CoarseLegacyWaitStillWakesOnPhaseUpsertLive(t *testing.T) {
 	seedOwnGateScope(t, ctx, base, scopeID, genID, clock.Add(-time.Hour))
 
 	legacy := reducerqueue.WaitingDeferral{
-		FailureClass: reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
+		FailureClass: cloud.AWSRelationshipEC2InstanceNodesNotReadyFailureClass,
 		WaitsForKind: reducerqueue.WaitingKindPhaseCommitted, WakeSite: reducerqueue.WaitingWakeSiteInTx,
 		ProvidingSave: "producer phase-commit upsert (graph_projection_phase_state)",
 	}

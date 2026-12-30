@@ -17,7 +17,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -214,8 +215,8 @@ func TestTargetGuardNamesTheMissingTargetRepository(t *testing.T) {
 			if !reducer.IsRetryable(err) {
 				t.Fatalf("WriteEdges() error = %v, want retryable", err)
 			}
-			if got := verifyClassOf(err); got != reducer.SharedEdgeTargetNotReadyFailureClass {
-				t.Fatalf("failure class = %q, want %q", got, reducer.SharedEdgeTargetNotReadyFailureClass)
+			if got := verifyClassOf(err); got != workload.SharedEdgeTargetNotReadyFailureClass {
+				t.Fatalf("failure class = %q, want %q", got, workload.SharedEdgeTargetNotReadyFailureClass)
 			}
 			if exec.writes != 0 {
 				t.Fatalf("executor writes = %d, want 0 when a target is absent", exec.writes)

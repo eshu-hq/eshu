@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // TestGroupConsumptionRowsByRepository10972 pins the single-pass grouping
@@ -22,7 +22,7 @@ func TestGroupConsumptionRowsByRepository10972(t *testing.T) {
 	t.Parallel()
 
 	const pkgID = "pkg:npm/lodash"
-	rows := []supplychainmodel.PackageConsumption{
+	rows := []model.PackageConsumption{
 		{FactID: "b1", PackageID: pkgID, RepositoryID: "repository:b"},
 		{FactID: "blank-empty", PackageID: pkgID, RepositoryID: ""},
 		{FactID: "a1", PackageID: pkgID, RepositoryID: "repository:a"},
@@ -65,7 +65,7 @@ func TestAppendManifestFindingsPerRepositoryIdentity10972(t *testing.T) {
 	t.Parallel()
 
 	const pkgID = "pkg:npm/lodash"
-	pkg := supplychainmodel.AffectedPackage{
+	pkg := model.AffectedPackage{
 		FactID:    "affected-10972",
 		CVEID:     "CVE-2026-0001",
 		PackageID: pkgID,
@@ -74,11 +74,11 @@ func TestAppendManifestFindingsPerRepositoryIdentity10972(t *testing.T) {
 	}
 	cves := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-0001"}
 
-	build := func(rows []supplychainmodel.PackageConsumption) []scfinding.SupplyChainImpactFinding {
+	build := func(rows []model.PackageConsumption) []scfinding.SupplyChainImpactFinding {
 		index := SupplyChainImpactIndex{
-			Consumption: map[string][]supplychainmodel.PackageConsumption{pkgID: rows},
+			Consumption: map[string][]model.PackageConsumption{pkgID: rows},
 		}
-		return appendSupplyChainImpactManifestFindings(nil, cves, []supplychainmodel.AffectedPackage{pkg}, index, false)
+		return appendSupplyChainImpactManifestFindings(nil, cves, []model.AffectedPackage{pkg}, index, false)
 	}
 	repositories := func(findings []scfinding.SupplyChainImpactFinding) []string {
 		var out []string
@@ -88,7 +88,7 @@ func TestAppendManifestFindingsPerRepositoryIdentity10972(t *testing.T) {
 		return out
 	}
 
-	rows := []supplychainmodel.PackageConsumption{
+	rows := []model.PackageConsumption{
 		{FactID: "consume-b-plain", PackageID: pkgID, RepositoryID: "repository:b"},
 		{FactID: "consume-blank", PackageID: pkgID, RepositoryID: ""},
 		{FactID: "consume-a", PackageID: pkgID, RepositoryID: "repository:a"},
@@ -115,7 +115,7 @@ func TestAppendManifestFindingsPerRepositoryIdentity10972(t *testing.T) {
 		}
 	}
 
-	single := build([]supplychainmodel.PackageConsumption{
+	single := build([]model.PackageConsumption{
 		{FactID: "consume-only", PackageID: pkgID, RepositoryID: "repository:solo"},
 	})
 	if got := repositories(single); !slices.Equal(got, []string{"repository:solo"}) {

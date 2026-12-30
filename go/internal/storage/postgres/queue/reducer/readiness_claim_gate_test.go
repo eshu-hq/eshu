@@ -10,32 +10,37 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	iamcan "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	workloadinstance "github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
+
+	// claimGatedDomainsWithoutAClaimGate lists reducer domains that return a
+	// readiness-gate miss from their handler but have NO row in
+	// reducerClaimReadinessRequirementsSQL, so nothing stops the intent being
+	// claimed before its upstream phase publishes. The handler's own
+	// ReadinessLookup is their only defense.
+	//
+	// That is strictly worse than the two-layer arrangement every other readiness
+	// domain has, and it is the shape #5047 called "the wide-open case" when GCP
+	// relationship materialization was in it. Enrolling the class in
+	// nonCountingReducerRetryFailureClasses (#5046) stops the miss dead-lettering
+	// the intent, which is an improvement on its own, but it does not add the
+	// missing claim gate.
+	//
+	// Listing the gap here rather than leaving it implicit: adding a CTE row
+	// changes claim-time behaviour for a domain and needs its own claim-path proof,
+	// which is a different change from enrolling a failure class.
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// claimGatedDomainsWithoutAClaimGate lists reducer domains that return a
-// readiness-gate miss from their handler but have NO row in
-// reducerClaimReadinessRequirementsSQL, so nothing stops the intent being
-// claimed before its upstream phase publishes. The handler's own
-// ReadinessLookup is their only defense.
-//
-// That is strictly worse than the two-layer arrangement every other readiness
-// domain has, and it is the shape #5047 called "the wide-open case" when GCP
-// relationship materialization was in it. Enrolling the class in
-// nonCountingReducerRetryFailureClasses (#5046) stops the miss dead-lettering
-// the intent, which is an improvement on its own, but it does not add the
-// missing claim gate.
-//
-// Listing the gap here rather than leaving it implicit: adding a CTE row
-// changes claim-time behaviour for a domain and needs its own claim-path proof,
-// which is a different change from enrolling a failure class.
 var claimGatedDomainsWithoutAClaimGate = map[string]string{
 	// Surfaced by the #6014 review: this domain was missing from the set while
 	// the guard passed, because secrets_iam_endpoint_not_ready does not follow
@@ -216,23 +221,23 @@ var readinessClassOwningDomain = map[string]string{
 	// #6184: deployable-unit correlation defers until the scope's own
 	// relationship generation activates. Placed on its handler's domain
 	// explicitly for the same naming reason.
-	reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass:     string(reducer.DomainDeployableUnitCorrelation),
-	reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass: string(reducer.DomainDeployableUnitCorrelation),
+	correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass:    string(reducer.DomainDeployableUnitCorrelation),
+	dependency.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass: string(reducer.DomainDeployableUnitCorrelation),
 	// #6184: workload projection inputs defer on the same fence inside the
 	// workload materialization input loader. Placed on that domain explicitly
 	// for the same naming reason.
-	reducer.WorkloadMaterializationResolutionNotReadyFailureClass: string(reducer.DomainWorkloadMaterialization),
+	correlation.WorkloadMaterializationResolutionNotReadyFailureClass: string(reducer.DomainWorkloadMaterialization),
 	// #6759: the deployment-source write guard defers the same domain when the
 	// deploy Repository node is not yet committed. The node belongs to another
 	// scope's repo_dependency write, so no claim-time row keyed on this
 	// intent's own payload can express it.
-	reducer.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass: string(reducer.DomainWorkloadMaterialization),
+	workload.WorkloadMaterializationDeploymentSourceTargetNotReadyFailureClass: string(reducer.DomainWorkloadMaterialization),
 	// #7268: the shared-edge writer's target guard defers
 	// deployable_unit_correlation, the only caller whose miss reaches a
 	// fact_work_items attempt budget. The absent endpoint Repository belongs
 	// to another scope's materialization, so no claim-time row keyed on this
 	// intent's own payload can express it.
-	reducer.SharedEdgeTargetNotReadyFailureClass: string(reducer.DomainDeployableUnitCorrelation),
+	workload.SharedEdgeTargetNotReadyFailureClass: string(reducer.DomainDeployableUnitCorrelation),
 	// #7258: service catalog correlation defers on the relationship corpus
 	// fence inside its handler, before any write. The fence spans every
 	// active scope's relationship generation, not this intent's payload
@@ -255,9 +260,9 @@ var readinessClassOwningDomain = map[string]string{
 	// scope's cloud_resource_uid claim row. The awaited endpoint lives in
 	// another scope (sibling-service targets, repository WorkloadInstance), so
 	// no claim-time row can express it; the handler defer is bounded instead.
-	iamcan.IAMCanPerformTargetNotReadyFailureClass:    string(reducer.DomainIAMCanPerformMaterialization),
-	reducer.AWSRelationshipTargetNotReadyFailureClass: string(reducer.DomainAWSRelationshipMaterialization),
-	workloadinstance.NotReadyFailureClass:             string(reducer.DomainWorkloadCloudRelationshipMaterialization),
+	iamcan.IAMCanPerformTargetNotReadyFailureClass:  string(reducer.DomainIAMCanPerformMaterialization),
+	cloud.AWSRelationshipTargetNotReadyFailureClass: string(reducer.DomainAWSRelationshipMaterialization),
+	workloadinstance.NotReadyFailureClass:           string(reducer.DomainWorkloadCloudRelationshipMaterialization),
 	// #6887: the cloud-resource retract's admission-drain fence. Returned by
 	// the aws_, gcp_ and azure_resource_materialization handlers alike, and
 	// the awaited condition is deployment-wide (no scope's active generation
@@ -265,7 +270,7 @@ var readinessClassOwningDomain = map[string]string{
 	// single-scope payload-derived CTE row cannot express. Placed nowhere,
 	// like CrossScopeProducerNotReadyFailureClass; the handler defer is the
 	// defense and is non-counting.
-	reducer.CloudAdmissionNotReadyFailureClass: "",
+	cloud.CloudAdmissionNotReadyFailureClass: "",
 	// #6923: the value-flow refresh singleton's input-liveness fence. The
 	// awaited condition spans eight domains (six fact_work_items queue
 	// domains plus two shared-projection intent domains) across every active

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // benchmarkCPEConsumptionIndex builds one pass-shaped evidence set: mostly
@@ -16,10 +16,10 @@ import (
 // list mixes exact, mapped, and no-match advisories.
 func benchmarkCPEConsumptionIndex() SupplyChainImpactIndex {
 	index := SupplyChainImpactIndex{
-		Consumption: map[string][]supplychainmodel.PackageConsumption{},
+		Consumption: map[string][]model.PackageConsumption{},
 	}
 	for i := 0; i < 1000; i++ {
-		row := supplychainmodel.PackageConsumption{
+		row := model.PackageConsumption{
 			FactID:          fmt.Sprintf("consume-bench-%d", i),
 			PackageID:       fmt.Sprintf("pkg:maven/org.example/lib-%d@1.0.%d", i%50, i%7),
 			RepositoryID:    fmt.Sprintf("repo-bench-%d", i%10),
@@ -28,7 +28,7 @@ func benchmarkCPEConsumptionIndex() SupplyChainImpactIndex {
 		}
 		index.Consumption[row.PackageID] = append(index.Consumption[row.PackageID], row)
 	}
-	index.Consumption["pkg:maven/org.apache.tomcat/tomcat@9.0.80"] = []supplychainmodel.PackageConsumption{{
+	index.Consumption["pkg:maven/org.apache.tomcat/tomcat@9.0.80"] = []model.PackageConsumption{{
 		FactID:          "consume-bench-tomcat",
 		PackageID:       "pkg:maven/org.apache.tomcat/tomcat@9.0.80",
 		RepositoryID:    "repo-bench-hit",
@@ -36,14 +36,14 @@ func benchmarkCPEConsumptionIndex() SupplyChainImpactIndex {
 		EvidenceKind:    "reducer_package_consumption_correlation",
 	}}
 	for i := 0; i < 200; i++ {
-		index.hostApps = append(index.hostApps, supplychainmodel.HostApplication{
+		index.hostApps = append(index.hostApps, model.HostApplication{
 			FactID:     fmt.Sprintf("ssm-bench-%d", i),
 			InstanceID: fmt.Sprintf("i-bench%04d", i),
 			Name:       fmt.Sprintf("Bench Service %d", i),
 			Version:    "2.3.1",
 		})
 	}
-	index.hostApps = append(index.hostApps, supplychainmodel.HostApplication{
+	index.hostApps = append(index.hostApps, model.HostApplication{
 		FactID:     "ssm-bench-tomcat",
 		InstanceID: "i-benchhit",
 		Name:       "Apache Tomcat",
@@ -55,8 +55,8 @@ func benchmarkCPEConsumptionIndex() SupplyChainImpactIndex {
 	return index
 }
 
-func benchmarkCPEProducts() []supplychainmodel.AffectedProduct {
-	products := make([]supplychainmodel.AffectedProduct, 0, 100)
+func benchmarkCPEProducts() []model.AffectedProduct {
+	products := make([]model.AffectedProduct, 0, 100)
 	for i := 0; i < 100; i++ {
 		criteria := "cpe:2.3:a:example:nomatch:*:*:*:*:*:*:*:*"
 		switch i % 10 {
@@ -65,7 +65,7 @@ func benchmarkCPEProducts() []supplychainmodel.AffectedProduct {
 		case 1:
 			criteria = "cpe:2.3:a:jboss:seam:*:*:*:*:*:*:*:*"
 		}
-		products = append(products, supplychainmodel.AffectedProduct{
+		products = append(products, model.AffectedProduct{
 			CVEID:                 fmt.Sprintf("CVE-2026-%05d", i),
 			Criteria:              criteria,
 			MatchCriteriaID:       fmt.Sprintf("bench-match-%d", i),

@@ -1,7 +1,7 @@
 # internal/reducer/cloudflare
 
 `reducer/cloudflare` implements `DomainCloudflareResourceMaterialization`, binding
-all eight `cloudflare_*` fact kinds through typed `schemadecode` wrappers,
+all eight `cloudflare_*` fact kinds through typed `facts/schema` wrappers,
 materializing `:CloudResource` nodes (`provider = "cloudflare"`), correlating
 proxied DNS targets against active-generation AWS/GCP origin candidates into
 `FRONTED_BY` / `ROUTES_TO` Neo4j edges, and evaluating origin-bypass posture.
@@ -24,11 +24,11 @@ proxied DNS targets against active-generation AWS/GCP origin candidates into
 - Every materialized `:CloudResource` row (zones, DNS records, WAF rulesets,
   Zero Trust tunnels, Access apps, Logpush jobs) emits the shared
   `cloudinventory` canonical `cloud_resource:<sha256>` UID and preserves
-  `payloadcore.SourceOrderKeyField` (`"source_order_key"`) so
+  `payload.SourceOrderKeyField` (`"source_order_key"`) so
   `graphowner.CloudResourceGatedWriter` advances `winning_row` across
   generations, `LiveAdmissionCloudUIDs` protects sibling-admitted nodes, and
   disappeared UIDs retract across generations via
-  `factload.RetractDeadCloudResourceNodes`.
+  `load.RetractDeadCloudResourceNodes`.
 - Edge-secret header extraction requires `phase = "http_request_late_transform"`
   and a header-setting `action` (`"rewrite"`, `"set"`, `"add"`), never `"remove"`,
   `"delete"`, or empty actions; ALB header matching requires `field = "http-header"`,

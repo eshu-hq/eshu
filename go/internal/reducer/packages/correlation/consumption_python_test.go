@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // TestBuildPackageConsumptionDecisionsAdmitsPyPIManifestEvidence proves that
@@ -246,7 +246,7 @@ func TestBuildPackageConsumptionDecisionsRejectsPyPIVCSEvidence(t *testing.T) {
 		packageSourceRepositoryFact("repo-service", "service", "https://github.com/acme/service", false, observedAt),
 		{
 			FactID:        "manifest-dep:repo-service:requests",
-			FactKind:      factload.FactKindContentEntity,
+			FactKind:      load.FactKindContentEntity,
 			ObservedAt:    observedAt,
 			IsTombstone:   false,
 			SourceRef:     facts.Ref{SourceSystem: "git"},

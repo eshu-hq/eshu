@@ -13,8 +13,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // #8956: the persisted reconciliation write must tell a give-up apart from a
@@ -27,52 +27,52 @@ import (
 func TestSecurityAlertReconciliationWriteCarriesTheGiveUpOutcome(t *testing.T) {
 	t.Parallel()
 
-	stale := impactFenceNow.Add(-crossscope.ProducerReadinessMaxWait - time.Minute)
+	stale := impactFenceNow.Add(-scope.ProducerReadinessMaxWait - time.Minute)
 	cases := []struct {
 		name      string
-		readiness securityalert.ImpactProducerReadiness
+		readiness alert.ImpactProducerReadiness
 		want      string
 	}{
 		{
 			name:      "producer settled is a genuine no-match",
-			readiness: &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{Succeeded: 1, Total: 1}},
+			readiness: &stubImpactProducerReadiness{state: alert.ImpactProducerState{Succeeded: 1, Total: 1}},
 			want:      "",
 		},
 		{
 			name:      "producer dead-lettered",
-			readiness: &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{Failed: 1, Total: 1}},
-			want:      securityalert.ImpactWaitGaveUpUnmatched,
+			readiness: &stubImpactProducerReadiness{state: alert.ImpactProducerState{Failed: 1, Total: 1}},
+			want:      alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name: "one producer row succeeded and one dead-lettered",
-			readiness: &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{
+			readiness: &stubImpactProducerReadiness{state: alert.ImpactProducerState{
 				Succeeded: 1, Failed: 1, Total: 2,
 			}},
-			want: securityalert.ImpactWaitGaveUpUnmatched,
+			want: alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name: "producer row in a terminal status that is neither succeeded nor failed",
-			readiness: &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{
+			readiness: &stubImpactProducerReadiness{state: alert.ImpactProducerState{
 				Succeeded: 1, Total: 2,
 			}},
-			want: securityalert.ImpactWaitGaveUpUnmatched,
+			want: alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name:      "no impact work was ever enqueued",
-			readiness: &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{}},
-			want:      securityalert.ImpactWaitGaveUpUnmatched,
+			readiness: &stubImpactProducerReadiness{state: alert.ImpactProducerState{}},
+			want:      alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name:      "fence not wired",
 			readiness: nil,
-			want:      securityalert.ImpactWaitGaveUpUnmatched,
+			want:      alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name: "in-flight producer past the bound",
-			readiness: &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{
+			readiness: &stubImpactProducerReadiness{state: alert.ImpactProducerState{
 				Retrying: 1, Total: 1, NewestInFlightWorkableAt: stale,
 			}},
-			want: securityalert.ImpactWaitGaveUpBoundExceeded,
+			want: alert.ImpactWaitGaveUpBoundExceeded,
 		},
 	}
 	for _, tc := range cases {
@@ -101,7 +101,7 @@ func TestSecurityAlertReconciliationWriteCarriesTheGiveUpOutcome(t *testing.T) {
 func TestSecurityAlertReconciliationSettledProducerIsNotAGiveUp(t *testing.T) {
 	t.Parallel()
 
-	readiness := &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{Succeeded: 1, Total: 1}}
+	readiness := &stubImpactProducerReadiness{state: alert.ImpactProducerState{Succeeded: 1, Total: 1}}
 	var logs bytes.Buffer
 	handler, writer := pendingImpactFenceHandler(readiness, &logs)
 
@@ -112,7 +112,7 @@ func TestSecurityAlertReconciliationSettledProducerIsNotAGiveUp(t *testing.T) {
 	if writer.calls != 1 || len(writer.write.Decisions) != 1 {
 		t.Fatalf("writer calls = %d decisions = %d, want one write of one decision", writer.calls, len(writer.write.Decisions))
 	}
-	if got := writer.write.Decisions[0].Status; got != securityalert.SecurityAlertReconciliationUnmatched {
+	if got := writer.write.Decisions[0].Status; got != alert.SecurityAlertReconciliationUnmatched {
 		t.Fatalf("decision status = %q, want unmatched", got)
 	}
 	if strings.Contains(result.EvidenceSummary, "impact_wait=") {
@@ -141,8 +141,8 @@ func TestSecurityAlertReconciliationSettledProducerIsNotAGiveUp(t *testing.T) {
 func TestSecurityAlertReconciliationPersistedOutcomesAreClosed(t *testing.T) {
 	t.Parallel()
 
-	got := securityalert.PersistedImpactWaitOutcomes()
-	want := []string{securityalert.ImpactWaitGaveUpBoundExceeded, securityalert.ImpactWaitGaveUpUnmatched}
+	got := alert.PersistedImpactWaitOutcomes()
+	want := []string{alert.ImpactWaitGaveUpBoundExceeded, alert.ImpactWaitGaveUpUnmatched}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("PersistedImpactWaitOutcomes() = %v, want %v", got, want)
 	}
@@ -159,7 +159,7 @@ type impactCommitsDuringLoadLoader struct {
 
 func (l *impactCommitsDuringLoadLoader) ListActiveSecurityAlertReconciliationFacts(
 	ctx context.Context,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
+	filter alert.SecurityAlertReconciliationFactFilter,
 ) ([]facts.Envelope, error) {
 	envelopes, err := l.recordingSecurityAlertReconciliationFactLoader.ListActiveSecurityAlertReconciliationFacts(ctx, filter)
 	l.loaded = true
@@ -173,12 +173,12 @@ type phasedImpactReadiness struct {
 	calls  int
 }
 
-func (r *phasedImpactReadiness) ImpactProducerState(context.Context, string, string) (securityalert.ImpactProducerState, error) {
+func (r *phasedImpactReadiness) ImpactProducerState(context.Context, string, string) (alert.ImpactProducerState, error) {
 	r.calls++
 	if r.loader.loaded {
-		return securityalert.ImpactProducerState{Succeeded: 1, Total: 1}, nil
+		return alert.ImpactProducerState{Succeeded: 1, Total: 1}, nil
 	}
-	return securityalert.ImpactProducerState{
+	return alert.ImpactProducerState{
 		Running: 1, Total: 1, NewestInFlightWorkableAt: impactFenceNow.Add(-time.Minute),
 	}, nil
 }
@@ -201,7 +201,7 @@ func TestSecurityAlertReconciliationReadsSettlementBeforeTheEvidenceLoad(t *test
 	handler.ImpactProducerReadiness = readiness
 
 	_, err := handler.Handle(context.Background(), impactFenceIntent(3))
-	if got, want := impactFenceFailureClass(err), securityalert.ImpactNotReadyFailureClass; got != want {
+	if got, want := impactFenceFailureClass(err), alert.ImpactNotReadyFailureClass; got != want {
 		t.Fatalf("cap attempt: failure class = %q (err %v), want %q: settlement read after the load claimed a stale no-match", got, err, want)
 	}
 	if writer.calls != 0 {
@@ -226,7 +226,7 @@ func TestSecurityAlertReconciliationEarlyProbeErrorStaysCounting(t *testing.T) {
 	if err == nil {
 		t.Fatal("cap attempt: Handle() error = nil, want the probe failure")
 	}
-	if got := impactFenceFailureClass(err); got == securityalert.ImpactNotReadyFailureClass {
+	if got := impactFenceFailureClass(err); got == alert.ImpactNotReadyFailureClass {
 		t.Fatalf("cap attempt probe failure classified %q: it must never read as a non-counting wait", got)
 	}
 	if reducercontract.IsExpectedWait(err) {

@@ -16,7 +16,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	reducercrossplane "github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
+	reducercrossplane "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

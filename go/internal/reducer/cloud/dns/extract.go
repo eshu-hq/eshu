@@ -17,9 +17,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
@@ -71,15 +71,15 @@ type decodedDNSEnvelope struct {
 	cfRec    *cloudflarev1.DNSRecord
 }
 
-func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope, []factdecode.QuarantinedFact, error) {
+func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope, []decode.QuarantinedFact, error) {
 	var decoded []decodedDNSEnvelope
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case cloud.AWSDNSRecordFactKind:
-			rec, err := schemadecode.DecodeAWSDNSRecord(env)
+			rec, err := schema.DecodeAWSDNSRecord(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -90,9 +90,9 @@ func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope,
 			}
 			decoded = append(decoded, decodedDNSEnvelope{env: env, provider: providerAWS, awsRec: &rec})
 		case cloud.GCPDNSRecordFactKind:
-			rec, err := schemadecode.DecodeGCPDNSRecord(env)
+			rec, err := schema.DecodeGCPDNSRecord(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -103,9 +103,9 @@ func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope,
 			}
 			decoded = append(decoded, decodedDNSEnvelope{env: env, provider: providerGCP, gcpRec: &rec})
 		case cloud.AzureDNSRecordFactKind:
-			rec, err := schemadecode.DecodeAzureDNSRecord(env)
+			rec, err := schema.DecodeAzureDNSRecord(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -116,9 +116,9 @@ func decodeDNSRecordEnvelopes(envelopes []facts.Envelope) ([]decodedDNSEnvelope,
 			}
 			decoded = append(decoded, decodedDNSEnvelope{env: env, provider: providerAzure, azureRec: &rec})
 		case cloud.CloudflareDNSRecordFactKind:
-			rec, err := schemadecode.DecodeCloudflareDNSRecord(env)
+			rec, err := schema.DecodeCloudflareDNSRecord(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, fatal
 				}
@@ -141,13 +141,13 @@ func collectDistinctProviderAccounts(items []decodedDNSEnvelope) []providerAccou
 		case providerAWS:
 			accountID = strings.TrimSpace(item.awsRec.AccountID)
 		case providerGCP:
-			accountID = strings.TrimSpace(payloadcore.FirstNonBlank(
-				payloadcore.DerefString(item.gcpRec.ManagedZoneProjectID),
+			accountID = strings.TrimSpace(payload.FirstNonBlank(
+				payload.DerefString(item.gcpRec.ManagedZoneProjectID),
 				gcpProjectIDFromFullName(item.gcpRec.ManagedZoneFullResourceName),
 			))
 		case providerAzure:
-			accountID = strings.ToLower(strings.TrimSpace(azureSubscriptionIDFromARMID(payloadcore.FirstNonBlank(
-				payloadcore.DerefString(item.azureRec.ZoneNormalizedID),
+			accountID = strings.ToLower(strings.TrimSpace(azureSubscriptionIDFromARMID(payload.FirstNonBlank(
+				payload.DerefString(item.azureRec.ZoneNormalizedID),
 				item.azureRec.ZoneARMResourceID,
 			))))
 		case providerCloudflare:
@@ -174,7 +174,7 @@ func buildMaterializedDNSRows(
 	intent reducercontract.Intent,
 	items []decodedDNSEnvelope,
 	idx *resourceJoinIndex,
-	quarantined []factdecode.QuarantinedFact,
+	quarantined []decode.QuarantinedFact,
 ) ([]clouddns.Record, []map[string]any, []map[string]any, dnsTally) {
 	tally := newDNSTally()
 	for _, q := range quarantined {
@@ -297,9 +297,9 @@ func buildAWSDNSItem(intent reducercontract.Intent, env facts.Envelope, rec awsv
 	region := strings.TrimSpace(rec.Region)
 	hostedZoneID := normalizeAWSZoneID(rec.HostedZoneID)
 	recordName := strings.TrimSpace(rec.RecordName)
-	normName := clouddns.NormalizeDNSName(payloadcore.FirstNonBlank(rec.NormalizedRecordName, recordName))
+	normName := clouddns.NormalizeDNSName(payload.FirstNonBlank(rec.NormalizedRecordName, recordName))
 	recordType := strings.ToUpper(strings.TrimSpace(rec.RecordType))
-	setID := strings.TrimSpace(payloadcore.DerefString(rec.SetIdentifier))
+	setID := strings.TrimSpace(payload.DerefString(rec.SetIdentifier))
 	if accountID == "" || hostedZoneID == "" || normName == "" || recordType == "" {
 		return extractedDNSItem{}
 	}
@@ -313,17 +313,17 @@ func buildAWSDNSItem(intent reducercontract.Intent, env facts.Envelope, rec awsv
 		"set_identifier":         setID,
 	})
 	zoneUID := idx.resolveAWSZoneUID(accountID, hostedZoneID)
-	zoneName := clouddns.NormalizeDNSName(payloadcore.FirstNonBlank(
-		payloadcore.DerefString(rec.HostedZoneName),
-		payloadcore.DerefString(rec.SourceHostedZoneName),
+	zoneName := clouddns.NormalizeDNSName(payload.FirstNonBlank(
+		payload.DerefString(rec.HostedZoneName),
+		payload.DerefString(rec.SourceHostedZoneName),
 		idx.awsZoneNames[zoneUID],
 	))
 
 	var aliasDNS, aliasZone string
 	var candidates []string
-	targets := clouddns.NormalizeUnfingerprintedTargets(recordType, payloadcore.CleanFactFilterValues(rec.Values))
+	targets := clouddns.NormalizeUnfingerprintedTargets(recordType, payload.CleanFactFilterValues(rec.Values))
 	if rec.AliasTarget != nil {
-		aliasDNS = normalizeHostOrEndpointHost(payloadcore.FirstNonBlank(rec.AliasTarget.NormalizedDNSName, rec.AliasTarget.DNSName))
+		aliasDNS = normalizeHostOrEndpointHost(payload.FirstNonBlank(rec.AliasTarget.NormalizedDNSName, rec.AliasTarget.DNSName))
 		aliasZone = normalizeAWSZoneID(rec.AliasTarget.HostedZoneID)
 		if aliasDNS != "" {
 			candidates = append(candidates, aliasDNS)
@@ -346,7 +346,7 @@ func buildAWSDNSItem(intent reducercontract.Intent, env facts.Envelope, rec awsv
 			TargetCloudResourceUID: targetUID, ZoneCloudResourceUID: zoneUID,
 			IsFingerprinted: false, OwningRepoID: owningRepoID,
 		},
-		orderKey:       payloadcore.SourceOrderKey(env),
+		orderKey:       payload.SourceOrderKey(env),
 		zoneUnresolved: zoneUID == "",
 		targetMissing:  targetUID == "" && !targetAmbig && len(candidates) > 0,
 		targetAmbig:    targetAmbig,
@@ -355,14 +355,14 @@ func buildAWSDNSItem(intent reducercontract.Intent, env facts.Envelope, rec awsv
 
 func buildAzureDNSItem(intent reducercontract.Intent, env facts.Envelope, rec azurev1.DNSRecord, idx *resourceJoinIndex) extractedDNSItem {
 	zoneARM := strings.TrimSpace(rec.ZoneARMResourceID)
-	zoneNorm := strings.TrimSpace(payloadcore.DerefString(rec.ZoneNormalizedID))
+	zoneNorm := strings.TrimSpace(payload.DerefString(rec.ZoneNormalizedID))
 	recordName := strings.TrimSpace(rec.RecordNameFingerprint)
 	recordType := strings.ToUpper(strings.TrimSpace(rec.RecordType))
-	canonicalZoneID := strings.ToLower(payloadcore.FirstNonBlank(zoneNorm, zoneARM))
+	canonicalZoneID := strings.ToLower(payload.FirstNonBlank(zoneNorm, zoneARM))
 	if canonicalZoneID == "" || recordName == "" || recordType == "" {
 		return extractedDNSItem{}
 	}
-	subID := strings.ToLower(strings.TrimSpace(azureSubscriptionIDFromARMID(payloadcore.FirstNonBlank(zoneNorm, zoneARM))))
+	subID := strings.ToLower(strings.TrimSpace(azureSubscriptionIDFromARMID(payload.FirstNonBlank(zoneNorm, zoneARM))))
 	uid := facts.StableID(dnsRecordLabel, map[string]any{
 		"account_id":             subID,
 		"hosted_zone_id":         canonicalZoneID,
@@ -371,7 +371,7 @@ func buildAzureDNSItem(intent reducercontract.Intent, env facts.Envelope, rec az
 		"record_type":            recordType,
 	})
 	zoneUID := idx.resolveAzureZoneUID(subID, zoneARM, zoneNorm)
-	zoneName := payloadcore.FirstNonBlank(idx.azureZoneNames[zoneUID], clouddns.NormalizeDNSName(azureZoneNameFromARMID(canonicalZoneID)))
+	zoneName := payload.FirstNonBlank(idx.azureZoneNames[zoneUID], clouddns.NormalizeDNSName(azureZoneNameFromARMID(canonicalZoneID)))
 	var ttlPtr *int64
 	if rec.TTLSeconds != nil {
 		v := int64(*rec.TTLSeconds)
@@ -382,10 +382,10 @@ func buildAzureDNSItem(intent reducercontract.Intent, env facts.Envelope, rec az
 			RecordUID: uid, Provider: providerAzure, ScopeID: intent.ScopeID, GenerationID: intent.GenerationID,
 			AccountID: subID, Region: "global", HostedZoneID: canonicalZoneID, HostedZoneName: zoneName,
 			RecordName: recordName, NormalizedRecordName: clouddns.NormalizeDNSName(recordName), RecordType: recordType,
-			TTL: ttlPtr, Targets: payloadcore.CleanFactFilterValues(rec.TargetFingerprints),
+			TTL: ttlPtr, Targets: payload.CleanFactFilterValues(rec.TargetFingerprints),
 			ZoneCloudResourceUID: zoneUID, IsFingerprinted: true,
 		},
-		orderKey:       payloadcore.SourceOrderKey(env),
+		orderKey:       payload.SourceOrderKey(env),
 		zoneUnresolved: zoneUID == "",
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	testlogging "github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
@@ -259,7 +259,7 @@ func TestForeignAccountPostureWarningAttemptControlPlaneAndTAStayQuarantined(t *
 	}
 
 	qWriter := &recordingQuarantineWriter{}
-	ctx := factdecode.WithQuarantineWriter(context.Background(), qWriter)
+	ctx := decode.WithQuarantineWriter(context.Background(), qWriter)
 	writer := &extendedRecordingGraphWriter{}
 	handler := Handler{
 		FactLoader:  stubFactLoader{envelopes: envelopes},
@@ -424,7 +424,7 @@ func TestForeignAccountAWSFindingFormatAndProviderNarrowing(t *testing.T) {
 			p["account_id"] = tc.accountID
 
 			qWriter := &recordingQuarantineWriter{}
-			ctx := factdecode.WithQuarantineWriter(context.Background(), qWriter)
+			ctx := decode.WithQuarantineWriter(context.Background(), qWriter)
 			writer := &recordingGraphWriter{}
 			handler := Handler{
 				FactLoader: stubFactLoader{envelopes: []facts.Envelope{
@@ -497,7 +497,7 @@ func TestDelegatedAdminDefaultDenyQuarantinesForeignAWSFinding(t *testing.T) {
 			p["account_id"] = memberAcct
 
 			qWriter := &recordingQuarantineWriter{}
-			ctx := factdecode.WithQuarantineWriter(context.Background(), qWriter)
+			ctx := decode.WithQuarantineWriter(context.Background(), qWriter)
 			writer := &recordingGraphWriter{}
 			handler := Handler{
 				FactLoader: stubFactLoader{envelopes: []facts.Envelope{

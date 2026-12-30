@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestUpstreamGroupingJoinsOnAdvisoryIDNotCVEID: a record whose alias gives it
@@ -103,11 +103,11 @@ func TestUpstreamGroupingLeavesOtherRecordsPackagesUnderASharedKey(t *testing.T)
 	t.Parallel()
 
 	index := evaluate.SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "a", CVEID: "SHARED-1", AdvisoryID: "DSA-1", Upstream: []string{"CVE-2026-1"}},
 			{FactID: "b", CVEID: "SHARED-1", AdvisoryID: "DLA-1"},
 		},
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]model.AffectedPackage{
 			"SHARED-1": {
 				{FactID: "pa", CVEID: "SHARED-1", AdvisoryID: "DSA-1"},
 				{FactID: "pb", CVEID: "SHARED-1", AdvisoryID: "DLA-1"},
@@ -190,11 +190,11 @@ func TestUpstreamGroupingCopiesOnlyArrivedFacts(t *testing.T) {
 
 	const id, b, c = "DSA-9998-1", "CVE-2026-0002", "CVE-2026-0003"
 	index := evaluate.SupplyChainImpactIndex{
-		Cves: []supplychainmodel.ImpactCVE{
+		Cves: []model.ImpactCVE{
 			{FactID: "cve-1", CVEID: id, AdvisoryID: id, Upstream: []string{b, c}},
 			{FactID: "cve-2", CVEID: b, AdvisoryID: id},
 		},
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]model.AffectedPackage{
 			id: {{FactID: "pkg-1", CVEID: id, AdvisoryID: id, PackageID: "os://debian/curl"}},
 		},
 	}
@@ -215,8 +215,8 @@ func TestUpstreamGroupingBlankAdvisoryIDFailsClosed(t *testing.T) {
 
 	build := func(upstream []string) evaluate.SupplyChainImpactIndex {
 		index := evaluate.SupplyChainImpactIndex{
-			Cves: []supplychainmodel.ImpactCVE{{FactID: "c", CVEID: "DEBIAN-CVE-2026-1", Upstream: upstream}},
-			AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+			Cves: []model.ImpactCVE{{FactID: "c", CVEID: "DEBIAN-CVE-2026-1", Upstream: upstream}},
+			AffectedPackages: map[string][]model.AffectedPackage{
 				"DEBIAN-CVE-2026-1": {{FactID: "p", CVEID: "DEBIAN-CVE-2026-1"}},
 			},
 		}

@@ -4,14 +4,14 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2usesprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamescalation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation"
+	iaminstprofile "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
 )
 
 // appendCloudPostureEdgeAdditiveDomains registers the remaining cloud posture
@@ -26,8 +26,8 @@ import (
 // not runtime-observable.
 func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	if handlers.FactLoader != nil && handlers.EC2UsesProfileEdgeWriter != nil {
-		ec2UsesProfile := ec2usesprofile.MaterializationDomainDefinition()
-		ec2UsesProfile.Handler = ec2usesprofile.EC2UsesProfileMaterializationHandler{
+		ec2UsesProfile := profile.MaterializationDomainDefinition()
+		ec2UsesProfile.Handler = profile.EC2UsesProfileMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			EdgeWriter:           handlers.EC2UsesProfileEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -50,8 +50,8 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 		definitions = append(definitions, profileRole)
 	}
 	if handlers.FactLoader != nil && handlers.EC2BlockDeviceKMSPostureNodeWriter != nil {
-		ec2BlockDeviceKMS := ec2blockkms.MaterializationDomainDefinition()
-		ec2BlockDeviceKMS.Handler = ec2blockkms.EC2BlockDeviceKMSPostureMaterializationHandler{
+		ec2BlockDeviceKMS := encryption.MaterializationDomainDefinition()
+		ec2BlockDeviceKMS.Handler = encryption.EC2BlockDeviceKMSPostureMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			NodeWriter:           handlers.EC2BlockDeviceKMSPostureNodeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -62,8 +62,8 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 		definitions = append(definitions, ec2BlockDeviceKMS)
 	}
 	if handlers.FactLoader != nil && handlers.S3InternetExposureNodeWriter != nil {
-		s3Exposure := internetexposure.S3InternetExposureMaterializationDomainDefinition()
-		s3Exposure.Handler = internetexposure.S3InternetExposureMaterializationHandler{
+		s3Exposure := exposure.S3InternetExposureMaterializationDomainDefinition()
+		s3Exposure.Handler = exposure.S3InternetExposureMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			NodeWriter:           handlers.S3InternetExposureNodeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -74,8 +74,8 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 		definitions = append(definitions, s3Exposure)
 	}
 	if handlers.FactLoader != nil && handlers.EC2InternetExposureNodeWriter != nil {
-		ec2Exposure := internetexposure.EC2InternetExposureMaterializationDomainDefinition()
-		ec2Exposure.Handler = internetexposure.EC2InternetExposureMaterializationHandler{
+		ec2Exposure := exposure.EC2InternetExposureMaterializationDomainDefinition()
+		ec2Exposure.Handler = exposure.EC2InternetExposureMaterializationHandler{
 			FactLoader:               handlers.FactLoader,
 			NodeWriter:               handlers.EC2InternetExposureNodeWriter,
 			ReadinessLookup:          handlers.ReadinessLookup,
@@ -87,8 +87,8 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 		definitions = append(definitions, ec2Exposure)
 	}
 	if handlers.FactLoader != nil && handlers.KubernetesCorrelationEdgeWriter != nil {
-		kubernetesEdges := kubernetescorrelation.KubernetesCorrelationMaterializationDomainDefinition()
-		kubernetesEdges.Handler = kubernetescorrelation.KubernetesCorrelationMaterializationHandler{
+		kubernetesEdges := correlation.KubernetesCorrelationMaterializationDomainDefinition()
+		kubernetesEdges.Handler = correlation.KubernetesCorrelationMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			EdgeWriter:           handlers.KubernetesCorrelationEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -112,8 +112,8 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 		definitions = append(definitions, kubernetesTopology)
 	}
 	if handlers.FactLoader != nil && handlers.IAMEscalationEdgeWriter != nil {
-		iamEscalation := iamescalation.MaterializationDomainDefinition()
-		iamEscalation.Handler = iamescalation.IAMEscalationMaterializationHandler{
+		iamEscalation := escalation.MaterializationDomainDefinition()
+		iamEscalation.Handler = escalation.IAMEscalationMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.IAMEscalationEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -124,8 +124,8 @@ func appendCloudPostureEdgeAdditiveDomains(definitions []DomainDefinition, handl
 		definitions = append(definitions, iamEscalation)
 	}
 	if handlers.FactLoader != nil && handlers.IAMCanPerformEdgeWriter != nil {
-		iamCanPerform := iamcan.PerformMaterializationDomainDefinition()
-		iamCanPerform.Handler = iamcan.IAMCanPerformMaterializationHandler{
+		iamCanPerform := permissions.PerformMaterializationDomainDefinition()
+		iamCanPerform.Handler = permissions.IAMCanPerformMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.IAMCanPerformEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,

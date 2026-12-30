@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 )
 
 // TestPostgresCloudInventoryEvidenceLoaderMapsProviderSourceFacts proves the

@@ -8,15 +8,15 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // SupplyChainImpactUsesSecurityAlertScope executes supply-chain reducer logic in the evidence package.
@@ -84,14 +84,14 @@ func ExtractUnambiguousRepositoryNamesByID(envelopes []facts.Envelope) (map[stri
 		if env.FactKind != "repository" || env.IsTombstone {
 			continue
 		}
-		repoID := payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(env.Payload, "repo_id"),
-			payloadcore.PayloadStr(env.Payload, "repository_id"),
+		repoID := payload.FirstNonBlank(
+			payload.PayloadStr(env.Payload, "repo_id"),
+			payload.PayloadStr(env.Payload, "repository_id"),
 		)
-		repoName := strings.ToLower(strings.TrimSpace(payloadcore.FirstNonBlank(
-			payloadcore.PayloadStr(env.Payload, "name"),
-			payloadcore.PayloadStr(env.Payload, "repository_name"),
-			payloadcore.PayloadStr(env.Payload, "repo_name"),
+		repoName := strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(
+			payload.PayloadStr(env.Payload, "name"),
+			payload.PayloadStr(env.Payload, "repository_name"),
+			payload.PayloadStr(env.Payload, "repo_name"),
 		)))
 		if repoID == "" || repoName == "" {
 			continue
@@ -212,18 +212,18 @@ func newSecurityAlertScopeIndex(
 func (idx securityAlertScopeIndex) envelopeAllowed(envelope facts.Envelope) bool {
 	switch envelope.FactKind {
 	case correlation.PackageConsumptionFactKind:
-		repoID := payloadcore.PayloadStr(envelope.Payload, "repository_id")
-		repoName := strings.ToLower(strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "repository_name")))
+		repoID := payload.PayloadStr(envelope.Payload, "repository_id")
+		repoName := strings.ToLower(strings.TrimSpace(payload.PayloadStr(envelope.Payload, "repository_name")))
 		if repoName == "" && repoID != "" {
 			repoName = idx.repoNameByID[repoID]
 		}
-		pkgID := payloadcore.PayloadStr(envelope.Payload, "package_id")
+		pkgID := payload.PayloadStr(envelope.Payload, "package_id")
 		return idx.byPkgID[pkgID].matches(repoID, repoName)
-	case factload.FactKindContentEntity:
+	case load.FactKindContentEntity:
 		_, ok := idx.allowedManifests[envelope.FactID]
 		return ok
-	case reducercontract.ContainerImageIdentityFactKind, cicdrun.CICDRunCorrelationFactKind, reducercontract.ServiceCatalogCorrelationFactKind:
-		return securityAlertRepositoryIDAllowed(payloadcore.PayloadStr(envelope.Payload, "repository_id"), idx.allowedRepoIDs)
+	case reducercontract.ContainerImageIdentityFactKind, run.CICDRunCorrelationFactKind, reducercontract.ServiceCatalogCorrelationFactKind:
+		return securityAlertRepositoryIDAllowed(payload.PayloadStr(envelope.Payload, "repository_id"), idx.allowedRepoIDs)
 	default:
 		return true
 	}
@@ -309,18 +309,18 @@ func SecurityAlertEnvelopeOwned(
 	ownRepos map[string]struct{},
 	alertRepoNames map[string]struct{},
 ) bool {
-	repoID := payloadcore.FirstNonBlank(
-		payloadcore.PayloadStr(env.Payload, "repository_id"),
-		payloadcore.PayloadStr(env.Payload, "repo_id"),
+	repoID := payload.FirstNonBlank(
+		payload.PayloadStr(env.Payload, "repository_id"),
+		payload.PayloadStr(env.Payload, "repo_id"),
 	)
 	if repoID != "" {
 		if _, ok := ownRepos[repoID]; ok {
 			return true
 		}
 	}
-	repoName := strings.ToLower(strings.TrimSpace(payloadcore.FirstNonBlank(
-		payloadcore.PayloadStr(env.Payload, "repository_name"),
-		payloadcore.PayloadStr(env.Payload, "repo_name"),
+	repoName := strings.ToLower(strings.TrimSpace(payload.FirstNonBlank(
+		payload.PayloadStr(env.Payload, "repository_name"),
+		payload.PayloadStr(env.Payload, "repo_name"),
 	)))
 	if repoName != "" {
 		if _, ok := alertRepoNames[repoName]; ok {
@@ -372,22 +372,22 @@ func supplyChainImpactPyPIRepositoryIDs(envelopes []facts.Envelope) []string {
 		}
 		switch env.FactKind {
 		case correlation.PackageConsumptionFactKind:
-			if version.NormalizedSupplyChainVersionEcosystem(payloadcore.PayloadStr(env.Payload, "ecosystem")) == "pypi" ||
-				strings.HasPrefix(packageidentity.LowerASCII(payloadcore.PayloadStr(env.Payload, "package_id")), "pkg:pypi/") {
-				if id := payloadcore.PayloadStr(env.Payload, "repository_id"); id != "" {
+			if version.NormalizedSupplyChainVersionEcosystem(payload.PayloadStr(env.Payload, "ecosystem")) == "pypi" ||
+				strings.HasPrefix(packageidentity.LowerASCII(payload.PayloadStr(env.Payload, "package_id")), "pkg:pypi/") {
+				if id := payload.PayloadStr(env.Payload, "repository_id"); id != "" {
 					repoIDs = append(repoIDs, id)
 				}
 			}
 		case facts.SecurityAlertRepositoryAlertFactKind:
-			if evaluate.SecurityAlertIsClosedProviderState(payloadcore.PayloadStr(env.Payload, "provider_state")) {
+			if evaluate.SecurityAlertIsClosedProviderState(payload.PayloadStr(env.Payload, "provider_state")) {
 				continue
 			}
-			if version.NormalizedSupplyChainVersionEcosystem(payloadcore.PayloadStr(env.Payload, "ecosystem")) == "pypi" ||
-				strings.HasPrefix(packageidentity.LowerASCII(payloadcore.PayloadStr(env.Payload, "package_id")), "pkg:pypi/") {
-				if id := payloadcore.PayloadStr(env.Payload, "repository_id"); securityAlertRepositoryIDIsCanonical(id) {
+			if version.NormalizedSupplyChainVersionEcosystem(payload.PayloadStr(env.Payload, "ecosystem")) == "pypi" ||
+				strings.HasPrefix(packageidentity.LowerASCII(payload.PayloadStr(env.Payload, "package_id")), "pkg:pypi/") {
+				if id := payload.PayloadStr(env.Payload, "repository_id"); securityAlertRepositoryIDIsCanonical(id) {
 					repoIDs = append(repoIDs, id)
 				}
-				if name := strings.ToLower(strings.TrimSpace(payloadcore.PayloadStr(env.Payload, "repository_name"))); name != "" {
+				if name := strings.ToLower(strings.TrimSpace(payload.PayloadStr(env.Payload, "repository_name"))); name != "" {
 					alertPyPIRepoNames[name] = struct{}{}
 				}
 			}
@@ -408,5 +408,5 @@ func supplyChainImpactPyPIRepositoryIDs(envelopes []facts.Envelope) []string {
 			}
 		}
 	}
-	return payloadcore.UniqueSortedStrings(repoIDs)
+	return payload.UniqueSortedStrings(repoIDs)
 }

@@ -16,15 +16,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -90,12 +90,12 @@ type CloudResourceEdgeWriter interface {
 // resolved batch to the edge writer. Unresolved endpoints are counted and
 // logged, never written and never dropped silently (issue #805).
 type AWSRelationshipMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	EdgeWriter CloudResourceEdgeWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has
 	// been published for the intent's scope generation. A nil lookup keeps the
 	// gate open (test wiring); production wires the durable Postgres lookup.
-	ReadinessLookup gpphase.ReadinessLookup
+	ReadinessLookup readiness.ReadinessLookup
 	// reducercontract.PriorGenerationCheck reports whether the scope has a generation strictly older than the given generation.
 	// Nil keeps retract behavior conservative (always retract before write).
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
@@ -109,21 +109,21 @@ type AWSRelationshipMaterializationHandler struct {
 	// CrossScopeTargets loads matching target aws_resource facts from active
 	// sibling AWS scopes sharing the same (account_id, region). Nil keeps
 	// resolution within intent.ScopeID.
-	CrossScopeTargets cloudjoin.SiblingTargetLoader
+	CrossScopeTargets join.SiblingTargetLoader
 	// GlobalExposureTargets loads committed aws-global CloudFront and WAFv2
 	// targets for Phase 2 indirect exposure evaluation (#12305).
-	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	GlobalExposureTargets join.GlobalExposureTargetLoader
 	// CloudflareWAF loads active cloudflare_waf_ruleset facts for Phase 2
 	// CloudFront edge WAF evaluation (#12305).
-	CloudflareWAF cloudjoin.CloudflareWAFLoader
+	CloudflareWAF join.CloudflareWAFLoader
 	// ReadinessWaits persists the bounded commit-first deferral state when a
 	// registered sibling scope in the same (account_id, region) has a pending
 	// generation or has not yet committed canonical CloudResource nodes.
-	ReadinessWaits         crossscope.ReadinessWaitLedger
+	ReadinessWaits         scope.ReadinessWaitLedger
 	ReadinessMaxWait       time.Duration
 	Now                    func() time.Time
 	Logger                 *slog.Logger
-	IndirectExposureWriter internetexposure.IndirectExposureWriter
+	IndirectExposureWriter exposure.IndirectExposureWriter
 	ToxicCombinationWriter toxiccombo.Writer
 }
 
@@ -169,7 +169,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 		}
 	}
 
-	var existingWait crossscope.ReadinessWait
+	var existingWait scope.ReadinessWait
 	var waitFound bool
 	if h.ReadinessWaits != nil {
 		var waitErr error
@@ -187,7 +187,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	if h.IndirectExposureWriter != nil || h.ToxicCombinationWriter != nil {
 		factKinds = append(factKinds, cloud.EC2InstancePostureFactKind)
 	}
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -199,7 +199,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	}
 	loadDuration := time.Since(loadStart)
 
-	resourceEnvelopes, relationshipEnvelopes := cloudjoin.SplitAWSFactEnvelopes(envelopes)
+	resourceEnvelopes, relationshipEnvelopes := join.SplitAWSFactEnvelopes(envelopes)
 
 	// Second readiness gate, conditional on the batch. canonicalNodesReady above
 	// covers this domain's own acceptance unit, which materializes ordinary
@@ -227,7 +227,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainAWSRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	if splitSliceCrossEC2 && h.ReadinessWaits == nil {
@@ -285,7 +285,7 @@ func (h AWSRelationshipMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: commitOut.canonicalWrites,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -298,16 +298,16 @@ func (h AWSRelationshipMaterializationHandler) canonicalNodesReady(intent reduce
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	state, ok := gpphase.StateForIntentValue(
+	state, ok := readiness.StateForIntentValue(
 		intent,
-		gpphase.KeyspaceCloudResourceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCloudResourceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(state.Key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -440,7 +440,7 @@ func logAWSRelationshipMaterializationCompleted(
 			log.GenerationID(timing.intent.GenerationID),
 			log.Domain(string(timing.intent.Domain)),
 			slog.Int("cross_scope_endpoint_count", count),
-			slog.String("cross_scope_endpoint_by_type", payloadcore.FormatTally(timing.crossScopeTally)),
+			slog.String("cross_scope_endpoint_by_type", payload.FormatTally(timing.crossScopeTally)),
 		)
 	}
 	slog.InfoContext(
@@ -451,10 +451,10 @@ func logAWSRelationshipMaterializationCompleted(
 		slog.Int("resource_fact_count", timing.resourceFactCount),
 		slog.Int("relationship_fact_count", timing.relationshipCount),
 		slog.Int("edge_count", timing.edgeCount),
-		slog.String("resolved_by_mode", payloadcore.FormatTally(timing.resolvedTally)),
-		slog.String("unresolved_target_by_type", payloadcore.FormatTally(timing.unresolvedTally)),
-		slog.String("ambiguous_target_by_type", payloadcore.FormatTally(timing.ambiguousTally)),
-		slog.String("unresolved_source_by_type", payloadcore.FormatTally(timing.unresolvedSrcTally)),
+		slog.String("resolved_by_mode", payload.FormatTally(timing.resolvedTally)),
+		slog.String("unresolved_target_by_type", payload.FormatTally(timing.unresolvedTally)),
+		slog.String("ambiguous_target_by_type", payload.FormatTally(timing.ambiguousTally)),
+		slog.String("unresolved_source_by_type", payload.FormatTally(timing.unresolvedSrcTally)),
 		slog.Int("cross_scope_endpoint_count", crossScopeTotal(timing.crossScopeTally)),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),

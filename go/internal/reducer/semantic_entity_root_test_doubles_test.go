@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // This file is a local copy of test doubles the semantic_entity family's own
@@ -45,12 +45,12 @@ func (w *recordingSemanticEntityWriter) WriteSemanticEntities(
 // is gpphase.PhasePublisher directly (not a distinct named type), so this
 // double satisfies it without any adapter.
 type recordingSemanticEntityPhasePublisher struct {
-	calls [][]gpphase.PhaseState
+	calls [][]readiness.PhaseState
 	err   error
 }
 
-func (p *recordingSemanticEntityPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []gpphase.PhaseState) error {
-	cloned := make([]gpphase.PhaseState, len(rows))
+func (p *recordingSemanticEntityPhasePublisher) PublishGraphProjectionPhases(_ context.Context, rows []readiness.PhaseState) error {
+	cloned := make([]readiness.PhaseState, len(rows))
 	copy(cloned, rows)
 	p.calls = append(p.calls, cloned)
 	return p.err

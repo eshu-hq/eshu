@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -282,7 +282,7 @@ func resolveRationaleEdgeMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 		return false, err.Error()
 	}
 
-	repoIDs, rows := reducer.ExtractRationaleEdgeRows(odu.Facts)
+	repoIDs, rows := dependency.ExtractRationaleEdgeRows(odu.Facts)
 	actual := rationaleRowsToExpectedEdges(rows)
 	if mismatch := compareRationaleExpectedSets(odu.Name, expected, actual); mismatch != "" {
 		return false, mismatch

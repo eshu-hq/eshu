@@ -11,19 +11,21 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+
+	// TestRecordBackstopClaimsProbesOnlyRowsPastTheirReopen pins the #11228
+	// candidate filter on a recording database: a parked-class row whose
+	// visible_at equals its reopened_at (every wake that stamps both columns with
+	// the wake time) sends no probe, and a row whose visible_at is past its
+	// reopened_at (a backstop release, or the winners wake, which stamps
+	// reopened_at with the covering watermark) sends exactly one primary-key
+	// probe on reducer_waiting_items.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
-// TestRecordBackstopClaimsProbesOnlyRowsPastTheirReopen pins the #11228
-// candidate filter on a recording database: a parked-class row whose
-// visible_at equals its reopened_at (every wake that stamps both columns with
-// the wake time) sends no probe, and a row whose visible_at is past its
-// reopened_at (a backstop release, or the winners wake, which stamps
-// reopened_at with the covering watermark) sends exactly one primary-key
-// probe on reducer_waiting_items.
 func TestRecordBackstopClaimsProbesOnlyRowsPastTheirReopen(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +125,7 @@ func TestRecordBackstopClaimsAuditBackoffFilter(t *testing.T) {
 				AvailableAt:    cycleStart.Add(delay),
 				CycleStartedAt: cycleStart,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      marker(deferrals),
 				},
 			},
@@ -141,7 +143,7 @@ func TestRecordBackstopClaimsAuditBackoffFilter(t *testing.T) {
 				AvailableAt:    cycleStart.Add(WaitingBackstopDelay),
 				CycleStartedAt: cycleStart,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      marker(deferrals),
 				},
 			},
@@ -159,7 +161,7 @@ func TestRecordBackstopClaimsAuditBackoffFilter(t *testing.T) {
 				AvailableAt:    cycleStart.Add(WaitingBackstopDelay),
 				CycleStartedAt: cycleStart,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      "legacy pre-upgrade failure details without marker",
 				},
 			},
@@ -174,7 +176,7 @@ func TestRecordBackstopClaimsAuditBackoffFilter(t *testing.T) {
 				AvailableAt:    cycleStart,
 				CycleStartedAt: cycleStart,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      marker(10),
 				},
 			},
@@ -205,7 +207,7 @@ func TestRecordBackstopClaimsAuditBackoffFilter(t *testing.T) {
 				AvailableAt:    cycleStart.Add(WaitingBackstopDelay),
 				CycleStartedAt: cycleStart,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.CloudAdmissionNotReadyFailureClass,
+					FailureClass: cloud.CloudAdmissionNotReadyFailureClass,
 					Details:      marker(1),
 				},
 			},
@@ -220,7 +222,7 @@ func TestRecordBackstopClaimsAuditBackoffFilter(t *testing.T) {
 				AvailableAt:    cycleStart,
 				CycleStartedAt: cycleStart,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.CloudAdmissionNotReadyFailureClass,
+					FailureClass: cloud.CloudAdmissionNotReadyFailureClass,
 				},
 			},
 			wantWakeSite: WaitingWakeSiteCompletion,

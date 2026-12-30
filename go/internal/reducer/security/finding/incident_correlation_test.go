@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
+	bridge "github.com/eshu-hq/eshu/go/internal/reducer/incident/finding"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 

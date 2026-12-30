@@ -32,8 +32,8 @@ var repositoryCatalogOmittedFields = map[string]string{
 // catalog consumers read repository payloads through. The guard parses them
 // along with each consumer's domain directory; it parses no other package.
 var repositoryCatalogSharedHelperDirs = []string{
-	"internal/reducer/payloadcore",
-	"internal/reducer/factload",
+	"internal/reducer/facts/payload",
+	"internal/reducer/facts/load",
 }
 
 // TestRepositoryCatalogConsumersReadNoProjectedKey is the #9567 guard. It
@@ -59,10 +59,10 @@ func TestRepositoryCatalogConsumersReadNoProjectedKey(t *testing.T) {
 	}
 	callers := repositoryCatalogCallerDirs(t, goRoot)
 	for _, want := range []string{
-		"internal/reducer/containerimage",
+		"internal/reducer/container/image/identity",
 		"internal/reducer/packages/correlation",
-		"internal/reducer/securityalert",
-		"internal/reducer/servicecatalog",
+		"internal/reducer/security/alert",
+		"internal/reducer/catalog/service",
 		"internal/reducer/supplychain/evidence",
 	} {
 		if _, ok := callers[want]; !ok {

@@ -36,7 +36,7 @@ flowchart LR
 | Supply-chain impact | [Supply-chain impact](pipeline.md#supply-chain-impact) | Deepest reducer path from advisory to running workload. |
 
 Package-level code internals stay in their owning package README or companion
-file (for example `go/internal/reducer/queue-and-runners.md`).
+file (for example `go/internal/reducer/engine/queue-and-runners.md`).
 
 ## Repo collector
 

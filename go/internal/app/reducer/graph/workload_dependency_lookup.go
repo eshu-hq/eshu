@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // Neo4jWorkloadDependencyLookup queries Neo4j for repository dependency edges
@@ -21,7 +21,7 @@ type Neo4jWorkloadDependencyLookup struct {
 func (l Neo4jWorkloadDependencyLookup) ListRepoDependencyEdges(
 	ctx context.Context,
 	repoIDs []string,
-) ([]reducer.RepoDependencyEdge, error) {
+) ([]workload.RepoDependencyEdge, error) {
 	if l.Reader == nil || len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -45,14 +45,14 @@ func (l Neo4jWorkloadDependencyLookup) ListRepoDependencyEdges(
 		return nil, err
 	}
 
-	edges := make([]reducer.RepoDependencyEdge, 0, len(rows))
+	edges := make([]workload.RepoDependencyEdge, 0, len(rows))
 	for _, row := range rows {
 		sourceRepoID := readport.StringVal(row, "source_repo_id")
 		targetRepoID := readport.StringVal(row, "target_repo_id")
 		if sourceRepoID == "" || targetRepoID == "" {
 			continue
 		}
-		edges = append(edges, reducer.RepoDependencyEdge{
+		edges = append(edges, workload.RepoDependencyEdge{
 			SourceRepoID: sourceRepoID,
 			TargetRepoID: targetRepoID,
 		})
@@ -65,7 +65,7 @@ func (l Neo4jWorkloadDependencyLookup) ListRepoDependencyEdges(
 func (l Neo4jWorkloadDependencyLookup) ListRepoWorkloads(
 	ctx context.Context,
 	repoIDs []string,
-) ([]reducer.RepoWorkload, error) {
+) ([]workload.RepoWorkload, error) {
 	if l.Reader == nil || len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -79,14 +79,14 @@ func (l Neo4jWorkloadDependencyLookup) ListRepoWorkloads(
 		return nil, err
 	}
 
-	workloads := make([]reducer.RepoWorkload, 0, len(rows))
+	workloads := make([]workload.RepoWorkload, 0, len(rows))
 	for _, row := range rows {
 		repoID := readport.StringVal(row, "repo_id")
 		workloadID := readport.StringVal(row, "workload_id")
 		if repoID == "" || workloadID == "" {
 			continue
 		}
-		workloads = append(workloads, reducer.RepoWorkload{
+		workloads = append(workloads, workload.RepoWorkload{
 			RepoID:     repoID,
 			WorkloadID: workloadID,
 		})
@@ -100,7 +100,7 @@ func (l Neo4jWorkloadDependencyLookup) ListWorkloadDependencyEdges(
 	ctx context.Context,
 	repoIDs []string,
 	evidenceSource string,
-) ([]reducer.ExistingWorkloadDependencyEdge, error) {
+) ([]workload.ExistingWorkloadDependencyEdge, error) {
 	if l.Reader == nil || len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -118,13 +118,13 @@ func (l Neo4jWorkloadDependencyLookup) ListWorkloadDependencyEdges(
 		return nil, err
 	}
 
-	edges := make([]reducer.ExistingWorkloadDependencyEdge, 0, len(rows))
+	edges := make([]workload.ExistingWorkloadDependencyEdge, 0, len(rows))
 	for _, row := range rows {
 		repoID := readport.StringVal(row, "repo_id")
 		if repoID == "" {
 			continue
 		}
-		edges = append(edges, reducer.ExistingWorkloadDependencyEdge{
+		edges = append(edges, workload.ExistingWorkloadDependencyEdge{
 			RepoID: repoID,
 		})
 	}

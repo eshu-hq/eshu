@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // PackagePublicationDecision records one package-version publication
@@ -63,12 +63,12 @@ func BuildPackagePublicationDecisions(envelopes []facts.Envelope) []PackagePubli
 				SourceHintVersionID:    hint.VersionID,
 				RepositoryID:           sourceDecision.RepositoryID,
 				RepositoryName:         sourceDecision.RepositoryName,
-				CandidateRepositoryIDs: payloadcore.UniqueSortedStrings(sourceDecision.CandidateRepositoryIDs),
+				CandidateRepositoryIDs: payload.UniqueSortedStrings(sourceDecision.CandidateRepositoryIDs),
 				Outcome:                sourceDecision.Outcome,
 				Reason:                 sourceDecision.Reason,
 				ProvenanceOnly:         true,
 				CanonicalWrites:        0,
-				EvidenceFactIDs:        payloadcore.UniqueSortedStrings(append(sourceDecision.EvidenceFactIDs, version.FactID)),
+				EvidenceFactIDs:        payload.UniqueSortedStrings(append(sourceDecision.EvidenceFactIDs, version.FactID)),
 			})
 		}
 	}
@@ -135,10 +135,10 @@ func extractPackageRegistryVersions(envelopes []facts.Envelope) []packageRegistr
 		}
 		version := packageRegistryVersionIdentity{
 			FactID:      envelope.FactID,
-			PackageID:   payloadcore.PayloadStr(envelope.Payload, "package_id"),
-			VersionID:   payloadcore.PayloadStr(envelope.Payload, "version_id"),
-			Version:     payloadcore.PayloadStr(envelope.Payload, "version"),
-			PublishedAt: payloadcore.PayloadStr(envelope.Payload, "published_at"),
+			PackageID:   payload.PayloadStr(envelope.Payload, "package_id"),
+			VersionID:   payload.PayloadStr(envelope.Payload, "version_id"),
+			Version:     payload.PayloadStr(envelope.Payload, "version"),
+			PublishedAt: payload.PayloadStr(envelope.Payload, "published_at"),
 		}
 		if version.PackageID == "" || version.VersionID == "" || version.Version == "" {
 			continue

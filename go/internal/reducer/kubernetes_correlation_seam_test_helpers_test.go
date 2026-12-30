@@ -15,7 +15,7 @@ import (
 
 // This file holds the reducer root's own minimal copy of the fixtures the
 // moved kubernetescorrelation package's own tests also define
-// (go/internal/reducer/kubernetescorrelation/kubernetes_correlation_helpers_test.go
+// (go/internal/reducer/kubernetes/correlation/helpers_test.go
 // and kubernetes_correlation_materialization_test.go), scoped to exactly what
 // kubernetes_correlation_readiness_seam_test.go needs to drive the REAL
 // kubernetescorrelation.KubernetesCorrelationMaterializationHandler from a

@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	graphowner "github.com/eshu-hq/eshu/go/internal/graph/owner"
-	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"

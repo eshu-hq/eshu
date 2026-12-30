@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - iamcan/iamcan_handle_aws
+    - permissions/iamcan_handle_aws
 declaration: go/internal/facts/cloud/aws.go:158

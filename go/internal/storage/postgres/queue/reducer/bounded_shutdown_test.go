@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
 
@@ -50,10 +50,10 @@ func boundedShutdownMarker(releases int, cycle time.Time) string {
 func TestBoundedShutdownReleaseClassesMatchOwningConstants(t *testing.T) {
 	t.Parallel()
 
-	if got := reducer.HandlerAbandonedAtShutdownBoundedFailureClass; got != boundedShutdownTestBoundedClass {
+	if got := engine.HandlerAbandonedAtShutdownBoundedFailureClass; got != boundedShutdownTestBoundedClass {
 		t.Fatalf("bounded constant = %q, want %q", got, boundedShutdownTestBoundedClass)
 	}
-	if got := reducer.HandlerAbandonedAtShutdownFailureClass; got != boundedShutdownTestOriginalClass {
+	if got := engine.HandlerAbandonedAtShutdownFailureClass; got != boundedShutdownTestOriginalClass {
 		t.Fatalf("original constant = %q, want %q", got, boundedShutdownTestOriginalClass)
 	}
 }

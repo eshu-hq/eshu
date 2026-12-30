@@ -8,8 +8,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func consumptionDecision(packageID, consumerRepoID string) PackageConsumptionDecision {
@@ -54,7 +54,7 @@ func repoEdgeInput(consumption []PackageConsumptionDecision, ownership []Package
 
 // findUpsertIntent returns the first DEPENDS_ON upsert intent matching the
 // consumer/owner pair, or nil.
-func findUpsertIntent(rows []sharedintent.Row, consumer, owner string) *sharedintent.Row {
+func findUpsertIntent(rows []model.Row, consumer, owner string) *model.Row {
 	for i := range rows {
 		row := rows[i]
 		if payloadcore.AnyToString(row.Payload["repo_id"]) == consumer &&
@@ -252,7 +252,7 @@ func TestBuildPackageConsumptionRepoDependencyIntentsStableAcceptanceKeyAcrossGe
 	// because generation_id is part of the intent identity and is how the lane
 	// selects the newest generation per acceptance unit (issue #3579, review
 	// comment 3455350029).
-	build := func(generationID string) []sharedintent.Row {
+	build := func(generationID string) []model.Row {
 		return BuildPackageConsumptionRepoDependencyIntents(PackageConsumptionRepoDependencyInput{
 			ScopeID:      "scope-pkg",
 			GenerationID: generationID,

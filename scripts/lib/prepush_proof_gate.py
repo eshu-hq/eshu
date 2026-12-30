@@ -328,42 +328,32 @@ def _go_import_to_rel_dir(path, prefix):
     return "go/" + suffix if prefix == GO_REPO_IMPORT_PREFIX else suffix
 
 
-def _vacated_go_pkg_dirs(repo_dir, rel_dirs):
-    # Go packages are strictly single-directory: ls-tree without -r checks direct .go files.
-    if not rel_dirs:
-        return set()
-    res = subprocess.run(
-        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "ls-tree", "--name-only", "HEAD", "--", *[f"{d}/" for d in sorted(rel_dirs)]],
-        capture_output=True, text=True, errors="replace", check=False, env=_git_env(),
-    )
-    if res.returncode != 0:
-        return set()
-    return set(rel_dirs) - {posixpath.dirname(p) for p in res.stdout.splitlines() if p.endswith(".go") and "/" in p}
-
-
-def _touched_go_pkg_dirs(repo_dir, merge_base, rel_dirs):
-    if not rel_dirs:
-        return set()
-    res = subprocess.run(
-        ["git", "-C", repo_dir, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=AMCR", merge_base, "HEAD", "--", *[f"{d}/" for d in sorted(rel_dirs)]],
-        capture_output=True, text=True, errors="replace", check=False, env=_git_env(),
-    )
-    if res.returncode != 0:
-        return set()
-    return {posixpath.dirname(p) for p in res.stdout.splitlines() if p.endswith(".go") and not p.endswith("_test.go") and "/" in p}
-
-
-def _go_vacated_import_candidates(old_text, new_text):
+def _go_vacated_import_candidates(old_text, new_text, norm_pkg=False):
+    from prepush_proof_gate_grandfather import go_selector_rename_equiv
     t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
     s1 = _go_split_imports(t1) if t1 is not None else None
     s2 = _go_split_imports(t2) if t2 is not None else None
-    if s1 is None or s2 is None or s1[0] != s2[0] or s1[2] != s2[2]:
+    if s1 is None or s2 is None:
         return None
-    removed, added = set(s1[1]) - set(s2[1]), set(s2[1]) - set(s1[1])
-    if not removed or len(removed) != len(added) or any(a in ("_", ".") for a, _ in removed | added):
+    norm = (lambda h: [("ID", "_") if i and h[i - 1] == ("KW", "package") else t for i, t in enumerate(h)]) if norm_pkg else (lambda h: h)
+    if norm(s1[0]) != norm(s2[0]):
         return None
-    if sorted((a if a is not None else p.rsplit("/", 1)[-1]) for a, p in removed) != sorted((a if a is not None else p.rsplit("/", 1)[-1]) for a, p in added):
+    removed, added, unchanged = set(s1[1]) - set(s2[1]), set(s2[1]) - set(s1[1]), set(s1[1]) & set(s2[1])
+    if not removed and not added:
+        return (set(), set()) if norm_pkg and s1[2] == s2[2] else None
+    if len(removed) != len(added) or any(a in ("_", ".") for a, _ in removed | added):
         return None
+    lname = lambda ap: ap[0] if ap[0] is not None else ap[1].rsplit("/", 1)[-1]
+    rem_l, add_l = [lname(x) for x in removed], [lname(x) for x in added]
+    if len(set(rem_l)) != len(rem_l) or len(set(add_l)) != len(add_l):
+        return None
+    same_body = sorted(rem_l) == sorted(add_l) and s1[2] == s2[2]
+    if not same_body:
+        unch_l = {lname(x) for x in unchanged}
+        if not set(rem_l).isdisjoint(unch_l) or not set(add_l).isdisjoint(unch_l):
+            return None
+        if not go_selector_rename_equiv(s1[2], s2[2], set(rem_l), set(add_l)):
+            return None
     vacated_req, touched_req, removed_bases = set(), set(), set()
     for _, path in removed:
         if (rel := _go_import_to_rel_dir(path, GO_REPO_IMPORT_PREFIX)) is None:
@@ -373,7 +363,7 @@ def _go_vacated_import_candidates(old_text, new_text):
     for _, path in added:
         if (rel := _go_import_to_rel_dir(path, GO_REPO_IMPORT_PREFIX)) is not None:
             touched_req.add(rel)
-        elif _go_import_to_rel_dir(path, GO_SDK_IMPORT_PREFIX) is None or path.rsplit("/", 1)[-1] not in removed_bases:
+        elif not same_body or _go_import_to_rel_dir(path, GO_SDK_IMPORT_PREFIX) is None or path.rsplit("/", 1)[-1] not in removed_bases:
             return None
     return vacated_req, touched_req
 
@@ -448,8 +438,9 @@ def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_sa
         elif ext in JS_EQUIV_EXTS and js_lexical_equivalent(rel, old_txt, new_txt):
             equiv_ok.add(rel)
     if pending:
-        vacated = _vacated_go_pkg_dirs(repo_dir, set().union(*(v for v, _ in pending.values())))
-        touched = _touched_go_pkg_dirs(repo_dir, merge_base, set().union(*(t for _, t in pending.values())))
+        from prepush_proof_gate_grandfather import touched_go_pkg_dirs, vacated_go_pkg_dirs
+        vacated = vacated_go_pkg_dirs(repo_dir, set().union(*(v for v, _ in pending.values())), _git_env)
+        touched = touched_go_pkg_dirs(repo_dir, merge_base, set().union(*(t for _, t in pending.values())), _git_env)
         equiv_ok.update(rel for rel, (v, t) in pending.items() if v <= vacated and t <= touched)
     for rel in doc_candidates:
         new_txt = blobs.get(f"HEAD:{rel}")
@@ -458,13 +449,25 @@ def filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_sa
     return [p for p in uncovered if p not in equiv_ok]
 
 
-def _renamed_live_equiv(old_text, new_text):
-    if old_text is None or new_text is None: return False
-    t1, t2 = go_tokenize(old_text), go_tokenize(new_text)
-    s1, s2 = (_go_split_imports(t) if t is not None else None for t in (t1, t2))
-    if s1 is None or s2 is None or s1[1] != s2[1] or s1[2] != s2[2]: return False
-    norm = lambda h: [("ID", "_") if i and h[i - 1] == ("KW", "package") else t for i, t in enumerate(h)]
-    return norm(s1[0]) == norm(s2[0])
+def _filter_renamed_live_equiv(repo_dir, merge_base, renamed, base_blobs, heads):
+    keep, pending = set(), {}
+    for rel, orig in renamed.items():
+        old_t, new_t = base_blobs.get(f"{merge_base}:{orig}"), heads.get(f"HEAD:{rel}")
+        if old_t is None or new_t is None:
+            continue
+        req = _go_vacated_import_candidates(old_t, new_t, norm_pkg=True)
+        if req is None:
+            continue
+        if not req[0] and not req[1]:
+            keep.add(rel)
+        else:
+            pending[rel] = req
+    if pending:
+        from prepush_proof_gate_grandfather import touched_go_pkg_dirs, vacated_go_pkg_dirs
+        vacated = vacated_go_pkg_dirs(repo_dir, set().union(*(v for v, _ in pending.values())), _git_env)
+        touched = touched_go_pkg_dirs(repo_dir, merge_base, set().union(*(t for _, t in pending.values())), _git_env)
+        keep.update(r for r, (v, t) in pending.items() if v <= vacated and t <= touched)
+    return keep
 
 
 def grandfathered_live_tests(repo_dir, merge_base, gated_rels, is_live_fn, re_env_read,
@@ -472,7 +475,7 @@ def grandfathered_live_tests(repo_dir, merge_base, gated_rels, is_live_fn, re_en
                              contention_inventory, live_tests_dir):
     """Return modified/renamed files already live-gated and unenrolled at merge_base."""
     from prepush_proof_gate_grandfather import grandfathered_live_tests as _grandfathered
-    return _grandfathered(batch_cat_file, _renamed_live_equiv, _git_env, repo_dir, merge_base,
+    return _grandfathered(batch_cat_file, _filter_renamed_live_equiv, _git_env, repo_dir, merge_base,
                           gated_rels, is_live_fn, re_env_read, parse_workflow_fn, inventory_dir,
                           pr_workflow_spec, contention_inventory, live_tests_dir)
 

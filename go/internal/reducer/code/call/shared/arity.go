@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // AppendArityNames adds overload-sensitive candidate names after the
@@ -110,7 +110,7 @@ func MetadataStringSlice(item map[string]any, key string) []string {
 	case []any:
 		values := make([]string, 0, len(typed))
 		for _, value := range typed {
-			text := strings.TrimSpace(payloadcore.AnyToString(value))
+			text := strings.TrimSpace(payload.AnyToString(value))
 			if text != "" {
 				values = append(values, text)
 			}

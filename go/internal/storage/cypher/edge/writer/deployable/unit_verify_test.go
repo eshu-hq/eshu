@@ -19,7 +19,9 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -202,8 +204,8 @@ func TestVerifyDeployableUnitEdgesMissingTargetIsNonCountingTimingState(t *testi
 	w, reader, logs := verifyWriter(t, exec)
 
 	err := verifyOne(w)
-	if got := verifyClassOf(err); got != reducer.SharedEdgeTargetNotReadyFailureClass {
-		t.Fatalf("missing-target error = %v (class %q), want class %q", err, got, reducer.SharedEdgeTargetNotReadyFailureClass)
+	if got := verifyClassOf(err); got != workload.SharedEdgeTargetNotReadyFailureClass {
+		t.Fatalf("missing-target error = %v (class %q), want class %q", err, got, workload.SharedEdgeTargetNotReadyFailureClass)
 	}
 	if !reducer.IsRetryable(err) {
 		t.Fatalf("missing-target error = %v, want retryable", err)
@@ -230,8 +232,8 @@ func TestVerifyDeployableUnitEdgesMissingSourceIsTimingStateToo(t *testing.T) {
 
 	exec := &graphStateProbeExecutor{repos: map[string]bool{"repo-deploy": true}}
 	w, _, _ := verifyWriter(t, exec)
-	if got := verifyClassOf(verifyOne(w)); got != reducer.SharedEdgeTargetNotReadyFailureClass {
-		t.Fatalf("missing-source error class = %q, want %q", got, reducer.SharedEdgeTargetNotReadyFailureClass)
+	if got := verifyClassOf(verifyOne(w)); got != workload.SharedEdgeTargetNotReadyFailureClass {
+		t.Fatalf("missing-source error class = %q, want %q", got, workload.SharedEdgeTargetNotReadyFailureClass)
 	}
 }
 
@@ -242,8 +244,8 @@ func TestVerifyDeployableUnitEdgesMissingEdgeWithBothNodesCounts(t *testing.T) {
 	w, reader, logs := verifyWriter(t, exec)
 
 	err := verifyOne(w)
-	if got := verifyClassOf(err); got != reducer.DeployableUnitEdgeWriteUnverifiedFailureClass {
-		t.Fatalf("missing-edge error = %v (class %q), want class %q", err, got, reducer.DeployableUnitEdgeWriteUnverifiedFailureClass)
+	if got := verifyClassOf(err); got != correlation.DeployableUnitEdgeWriteUnverifiedFailureClass {
+		t.Fatalf("missing-edge error = %v (class %q), want class %q", err, got, correlation.DeployableUnitEdgeWriteUnverifiedFailureClass)
 	}
 	if !reducer.IsRetryable(err) {
 		t.Fatalf("missing-edge error = %v, want retryable", err)
@@ -295,7 +297,7 @@ func TestVerifyDeployableUnitEdgesWithoutProbeCapabilityIsUnavailable(t *testing
 	t.Parallel()
 
 	w, _, _ := verifyWriter(t, plainExecutor{})
-	if err := verifyOne(w); !errors.Is(err, reducer.ErrDeployableUnitEdgeVerificationUnavailable) {
+	if err := verifyOne(w); !errors.Is(err, correlation.ErrDeployableUnitEdgeVerificationUnavailable) {
 		t.Fatalf("no-probe error = %v, want ErrDeployableUnitEdgeVerificationUnavailable", err)
 	}
 }

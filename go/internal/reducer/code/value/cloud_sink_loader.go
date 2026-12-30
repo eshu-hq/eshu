@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/correlation/exposure"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // GraphCloudSinkTargetLoader reads graph-backed cloud sink edges for
@@ -126,7 +126,7 @@ func valueFlowCloudSinkTargetsFromRows(
 	targets := make([]CloudSinkTarget, 0, len(rows))
 	seen := map[string]struct{}{}
 	for _, row := range rows {
-		functionID := functionByUID[strings.TrimSpace(payloadcore.AnyToString(row["function_uid"]))]
+		functionID := functionByUID[strings.TrimSpace(payload.AnyToString(row["function_uid"]))]
 		if functionID == "" {
 			continue
 		}
@@ -158,7 +158,7 @@ func valueFlowCloudSinkTargetsFromRows(
 }
 
 func valueFlowCloudSinkSpecFromRow(row map[string]any) (exposure.SinkSpec, bool) {
-	rel := strings.TrimSpace(payloadcore.AnyToString(row["sink_rel"]))
+	rel := strings.TrimSpace(payload.AnyToString(row["sink_rel"]))
 	labels := valueFlowStringSlice(row["sink_labels"])
 	props := map[string]string{}
 	if value, ok := valueFlowScalarString(row["sink_is_internet"]); ok {
@@ -179,13 +179,13 @@ func valueFlowStringSlice(raw any) []string {
 	case []any:
 		out := make([]string, 0, len(values))
 		for _, value := range values {
-			if s := strings.TrimSpace(payloadcore.AnyToString(value)); s != "" {
+			if s := strings.TrimSpace(payload.AnyToString(value)); s != "" {
 				out = append(out, s)
 			}
 		}
 		return out
 	default:
-		if s := strings.TrimSpace(payloadcore.AnyToString(raw)); s != "" {
+		if s := strings.TrimSpace(payload.AnyToString(raw)); s != "" {
 			return []string{s}
 		}
 		return nil

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // EmittedFullSuccessorReader is the optional bounded lookup port that lets the
@@ -54,8 +54,8 @@ func SplitCoveredByFullSuccessorRows(
 	ctx context.Context,
 	reader IntentReader,
 	domain string,
-	rows []sharedintent.Row,
-) (kept, drainable []sharedintent.Row, err error) {
+	rows []model.Row,
+) (kept, drainable []model.Row, err error) {
 	lookup, ok := reader.(EmittedFullSuccessorReader)
 	if !ok || len(rows) == 0 {
 		return rows, nil, nil
@@ -86,7 +86,7 @@ func SplitCoveredByFullSuccessorRows(
 		return rows, nil, nil
 	}
 
-	kept = make([]sharedintent.Row, 0, len(rows))
+	kept = make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if _, isCovered := covered[row.GenerationID]; isCovered {
 			drainable = append(drainable, row)

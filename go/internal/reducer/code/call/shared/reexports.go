@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -33,7 +33,7 @@ func BuildReexportIndex(envelopes []facts.Envelope) ReexportIndex {
 		if env.FactKind != "file" {
 			continue
 		}
-		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+		repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 		if repositoryID == "" {
 			continue
 		}
@@ -41,16 +41,16 @@ func BuildReexportIndex(envelopes []facts.Envelope) ReexportIndex {
 		if !ok {
 			continue
 		}
-		relativePath := payloadcore.PayloadStr(env.Payload, "relative_path")
-		rawPath := payloadcore.AnyToString(fileData["path"])
-		for _, item := range payloadcore.MapSlice(fileData["imports"]) {
-			if strings.TrimSpace(payloadcore.AnyToString(item["import_type"])) != "reexport" {
+		relativePath := payload.PayloadStr(env.Payload, "relative_path")
+		rawPath := payload.AnyToString(fileData["path"])
+		for _, item := range payload.MapSlice(fileData["imports"]) {
+			if strings.TrimSpace(payload.AnyToString(item["import_type"])) != "reexport" {
 				continue
 			}
 			entry := codeCallReexportEntry{
-				exportedName: strings.TrimSpace(payloadcore.AnyToString(item["name"])),
-				originalName: strings.TrimSpace(payloadcore.AnyToString(item["original_name"])),
-				source:       strings.TrimSpace(payloadcore.AnyToString(item["source"])),
+				exportedName: strings.TrimSpace(payload.AnyToString(item["name"])),
+				originalName: strings.TrimSpace(payload.AnyToString(item["original_name"])),
+				source:       strings.TrimSpace(payload.AnyToString(item["source"])),
 			}
 			if entry.originalName == "" {
 				entry.originalName = entry.exportedName

@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -121,7 +122,7 @@ func TestWideVerdictWaitersConvergeUnderContentionLive(t *testing.T) {
 			queue := newOwnGateQueue(db, &clock, reducer.DomainWorkloadMaterialization)
 			queue.Now = time.Now
 			queue.MaxAttempts = 3
-			service := reducer.Service{
+			service := engine.Service{
 				PollInterval: 5 * time.Millisecond, Workers: 4, WorkSource: queue, WorkSink: queue, Executor: exec,
 			}
 			runCtx, cancel := context.WithTimeout(ctx, 90*time.Second)

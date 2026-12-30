@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -73,7 +73,7 @@ func resolveUsesServiceAccountMaterializedEdges(odu ifa.Odu, expectedEdgesPath s
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows := secretsiam.ExtractSecretsIAMGraphRows(odu.Facts)
+	rows := access.ExtractSecretsIAMGraphRows(odu.Facts)
 	if len(rows.UsesServiceAccountEdges) == 0 {
 		return false, fmt.Sprintf("odù %q: ExtractSecretsIAMGraphRows produced zero SECRETS_IAM_USES_SERVICE_ACCOUNT rows; this fixture cannot prove anything", odu.Name)
 	}

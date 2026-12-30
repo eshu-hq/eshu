@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // inMemoryHeartbeatLeaseStore implements the exact lease claim/expiry semantics

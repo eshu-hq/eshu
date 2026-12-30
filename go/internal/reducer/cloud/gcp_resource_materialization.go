@@ -11,17 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -72,16 +72,16 @@ const gcpResourceEvidenceSource = "reducer/gcp-resources"
 // readiness phase for the GCP acceptance unit, so the edge stage never resolves
 // against a generation whose nodes have not committed (issue #2358).
 type GCPResourceMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	NodeWriter CloudResourceNodeWriter
 	// PhasePublisher records the canonical-nodes-committed readiness phase that
 	// gates the GCP relationship edge projection. A nil publisher is a no-op so
 	// the additive domain stays safe to register before the edge stage is wired.
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 	// PresenceWriter records uid-exact endpoint presence for committed
 	// CloudResource nodes so a cross-scope projection gate can prove a specific
 	// node committed. It is nil on the default hot path, making presence a no-op.
-	PresenceWriter gpphase.EndpointPresenceWriter
+	PresenceWriter readiness.EndpointPresenceWriter
 	// Instruments records bounded Prometheus counters and histograms for GCP
 	// resource materialization. Nil preserves existing no-metric behavior.
 	Instruments *telemetry.Instruments
@@ -114,7 +114,7 @@ func (h GCPResourceMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -139,7 +139,7 @@ func (h GCPResourceMaterializationHandler) Handle(
 	// counter + structured error log — while every valid fact still materializes
 	// its node below and the canonical-nodes-committed phase still publishes, so
 	// one bad fact never stalls the scope generation's node substrate.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainGCPResourceMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainGCPResourceMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	var writeDuration time.Duration
@@ -153,9 +153,9 @@ func (h GCPResourceMaterializationHandler) Handle(
 		// Record uid-exact presence for the committed CloudResource nodes so a
 		// cross-scope projection gate can prove these endpoints exist. Flag-gated:
 		// a nil PresenceWriter (the default) makes this a no-op.
-		if err := gpphase.PublishEndpointPresence(
+		if err := readiness.PublishEndpointPresence(
 			ctx, h.PresenceWriter,
-			gpphase.KeyspaceCloudResourceUID, intent.ScopeID, rows, time.Now().UTC(),
+			readiness.KeyspaceCloudResourceUID, intent.ScopeID, rows, time.Now().UTC(),
 		); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("record cloud resource endpoint presence: %w", err)
 		}
@@ -194,12 +194,12 @@ func (h GCPResourceMaterializationHandler) Handle(
 	retractDuration := time.Since(retractStart)
 
 	phasePublishStart := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceCloudResourceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCloudResourceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("publish canonical cloud resource nodes phase: %w", err)
@@ -221,7 +221,7 @@ func (h GCPResourceMaterializationHandler) Handle(
 	logGCPResourceMaterializationCompleted(ctx, timing)
 	h.recordMetrics(ctx, timing)
 
-	subSignals := factdecode.InputInvalidSubSignals(inputInvalidCount)
+	subSignals := decode.InputInvalidSubSignals(inputInvalidCount)
 	if retractedNodes > 0 {
 		if subSignals == nil {
 			subSignals = make(map[string]float64, 1)
@@ -272,12 +272,12 @@ func (h GCPResourceMaterializationHandler) recordMetrics(
 // facts (retries, overlapping scans) converge on a single node. The returned
 // rows are sorted by uid for deterministic batch output. Mirrors
 // ExtractCloudResourceNodeRows (aws_resource_materialization.go).
-func ExtractGCPCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractGCPCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	if len(envelopes) == 0 {
 		return nil, nil, nil
 	}
 
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	byUID := make(map[string]map[string]any, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactKind != cloud.GCPCloudResourceFactKind {
@@ -285,7 +285,7 @@ func ExtractGCPCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]a
 		}
 		row, uid, ok, err := gcpCloudResourceNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, fatal
 			}
@@ -301,7 +301,7 @@ func ExtractGCPCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]a
 		// observation, source_fact_id tie-break), not the last fact by slice
 		// order, so within-scope duplicate-uid resolution uses the identical
 		// rule the owner ledger applies across scopes.
-		if payloadcore.PreferMaxSourceOrderKey(byUID[uid], row) {
+		if payload.PreferMaxSourceOrderKey(byUID[uid], row) {
 			byUID[uid] = row
 		}
 	}
@@ -342,15 +342,15 @@ func ExtractGCPCloudResourceNodeRows(envelopes []facts.Envelope) ([]map[string]a
 // endpoints by full_resource_name (stored as resource_id), so a resource that
 // does not materialize here is also not a join target — never a fabricated node.
 func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, error) {
-	resource, err := schemadecode.DecodeGCPCloudResource(env)
+	resource, err := schema.DecodeGCPCloudResource(env)
 	if err != nil {
 		return nil, "", false, err
 	}
 
 	fullResourceName := resource.FullResourceName
 	assetType := resource.AssetType
-	projectID := payloadcore.DerefString(resource.ProjectID)
-	location := payloadcore.DerefString(resource.Location)
+	projectID := payload.DerefString(resource.ProjectID)
+	location := payload.DerefString(resource.Location)
 
 	if fullResourceName == "" || assetType == "" {
 		// Present-but-empty identity is a valid decode, distinct from an absent
@@ -358,30 +358,30 @@ func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, 
 		return nil, "", false, nil
 	}
 
-	uid := cloudjoin.CloudResourceUID(projectID, location, assetType, fullResourceName)
+	uid := join.CloudResourceUID(projectID, location, assetType, fullResourceName)
 	row := map[string]any{
 		"uid":           uid,
 		"arn":           "",
 		"resource_id":   fullResourceName,
 		"resource_type": assetType,
-		"name":          payloadcore.DerefString(resource.DisplayName),
-		"state":         payloadcore.DerefString(resource.State),
+		"name":          payload.DerefString(resource.DisplayName),
+		"state":         payload.DerefString(resource.State),
 		"account_id":    projectID,
 		"region":        normalizeToken(location),
-		"service_kind":  payloadcore.DerefString(resource.AssetTypeFamily),
+		"service_kind":  payload.DerefString(resource.AssetTypeFamily),
 		// Present for parity with the AWS node row and the shared writer's SET
 		// clause; GCP carries no correlation anchors today (relationship edges
 		// resolve on full_resource_name), so this is an empty slice until a GCP
 		// anchor source exists.
-		"correlation_anchors":           payloadcore.UniqueSortedStrings(resource.CorrelationAnchors),
-		"source_fact_id":                env.FactID,
-		"stable_fact_key":               env.StableFactKey,
-		"source_system":                 env.SourceRef.SourceSystem,
-		"source_record_id":              env.SourceRef.SourceRecordID,
-		"source_confidence":             string(env.SourceConfidence),
-		"collector_kind":                env.CollectorKind,
-		"scope_id":                      strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
-		payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
+		"correlation_anchors":       payload.UniqueSortedStrings(resource.CorrelationAnchors),
+		"source_fact_id":            env.FactID,
+		"stable_fact_key":           env.StableFactKey,
+		"source_system":             env.SourceRef.SourceSystem,
+		"source_record_id":          env.SourceRef.SourceRecordID,
+		"source_confidence":         string(env.SourceConfidence),
+		"collector_kind":            env.CollectorKind,
+		"scope_id":                  strings.TrimSpace(env.ScopeID), // source collector scope the scoped grant admits by (#12427)
+		payload.SourceOrderKeyField: payload.SourceOrderKey(env),
 		// The 7 keys below are explicit empty-value parity fields for
 		// canonicalCloudResourceUpsertCypher's unconditional SET clause
 		// (go/internal/storage/cypher/cloud/resource/node_writer.go), which reads
@@ -425,8 +425,8 @@ func gcpCloudResourceNodeRow(env facts.Envelope) (map[string]any, string, bool, 
 	// See gcp_resource_materialization_teeth.go's doc for the full picture.
 	ifaTeethStampCloudResourceRow(row)
 	// #12438 shape A': stamp the winning fact's scope/generation and verdicts.
-	payloadcore.StampOwnerLiveness(row, env)
-	payloadcore.StampOwnerAttributes(row, resource.AssetType, resource.Attributes["attributes"])
+	payload.StampOwnerLiveness(row, env)
+	payload.StampOwnerAttributes(row, resource.AssetType, resource.Attributes["attributes"])
 	return row, uid, true, nil
 }
 

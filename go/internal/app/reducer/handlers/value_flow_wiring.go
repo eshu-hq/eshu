@@ -6,9 +6,9 @@ package handlers
 import (
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 func newValueFlowFixpointProjector(
@@ -16,7 +16,7 @@ func newValueFlowFixpointProjector(
 	sourceLoader value.FunctionSourceSnapshotLoader,
 	graphIDLoader value.FunctionGraphIDSnapshotLoader,
 	componentStore value.FixpointComponentStore,
-	graphReader reducer.GraphQueryRunner,
+	graphReader reducercontract.GraphQueryRunner,
 	writer taint.InterprocEvidenceWriter,
 	logger *slog.Logger,
 ) value.FixpointEvidenceProjector {

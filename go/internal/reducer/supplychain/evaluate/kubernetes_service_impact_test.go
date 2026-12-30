@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -34,7 +34,7 @@ func kubernetesCorrelationImpactFact(
 ) facts.Envelope {
 	return facts.Envelope{
 		FactID:   factID,
-		FactKind: kubernetescorrelation.KubernetesCorrelationFactKind,
+		FactKind: correlation.KubernetesCorrelationFactKind,
 		ScopeID:  "kubernetes-cluster:prod-east",
 		Payload: map[string]any{
 			"reducer_domain":     "kubernetes_correlation",
@@ -69,7 +69,7 @@ func kubernetesRuntimeBaseFacts(sourceRepositoryIDs ...string) []facts.Envelope 
 		testutil.WorkloadIdentityImpactFact("workload-1", testutil.RepositoryID, testutil.ImpactWorkloadID),
 		testutil.ServiceCatalogCorrelationImpactFact(
 			"catalog-1", testutil.RepositoryID, testutil.ImpactServiceID, testutil.ImpactWorkloadID,
-			string(servicecatalog.ServiceCatalogCorrelationExact), "matches", false,
+			string(service.ServiceCatalogCorrelationExact), "matches", false,
 		),
 	}
 }
@@ -114,7 +114,7 @@ func TestKubernetesRuntimeExactDigestBridgesServiceImpact(t *testing.T) {
 
 			envelopes := append(kubernetesRuntimeBaseFacts(),
 				kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-					string(kubernetescorrelation.KubernetesCorrelationExact), joinMode, false))
+					string(correlation.KubernetesCorrelationExact), joinMode, false))
 			got := buildKubernetesRuntimeFinding(t, envelopes)
 
 			if got.RepositoryID != testK8sOCIRepositoryID {
@@ -126,7 +126,7 @@ func TestKubernetesRuntimeExactDigestBridgesServiceImpact(t *testing.T) {
 			testutil.AssertContainsString(t, got.ServiceIDs, testutil.ImpactServiceID)
 			testutil.AssertContainsString(t, got.WorkloadIDs, testutil.ImpactWorkloadID)
 			testutil.AssertContainsString(t, got.CatalogOwnerRefs, "team:default/platform")
-			testutil.AssertContainsString(t, got.EvidencePath, kubernetescorrelation.KubernetesCorrelationFactKind)
+			testutil.AssertContainsString(t, got.EvidencePath, correlation.KubernetesCorrelationFactKind)
 			testutil.AssertContainsString(t, got.EvidenceFactIDs, testK8sFactID)
 			testutil.AssertNotContainsString(t, got.MissingEvidence, "service evidence missing")
 			testutil.AssertNotContainsString(t, got.MissingEvidence, "workload evidence missing")
@@ -147,20 +147,20 @@ func TestKubernetesRuntimeNonExactDecisionsAreWithheld(t *testing.T) {
 		{
 			name: "stale",
 			envelope: kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-				string(kubernetescorrelation.KubernetesCorrelationStale), "", true),
+				string(correlation.KubernetesCorrelationStale), "", true),
 			wantMissing: "kubernetes runtime evidence stale",
 		},
 		{
 			name: "derived_tag",
 			envelope: kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-				string(kubernetescorrelation.KubernetesCorrelationDerived), "repository_tag", true),
+				string(correlation.KubernetesCorrelationDerived), "repository_tag", true),
 			wantMissing: "kubernetes runtime evidence derived",
 		},
 		{
 			name: "ambiguous_candidates",
 			envelope: func() facts.Envelope {
 				env := kubernetesCorrelationImpactFact(testK8sFactID, "",
-					string(kubernetescorrelation.KubernetesCorrelationAmbiguous), "", true)
+					string(correlation.KubernetesCorrelationAmbiguous), "", true)
 				env.Payload["candidate_source_digests"] = []any{testutil.ImpactSubjectDigest, testK8sOtherDigest}
 				return env
 			}(),
@@ -169,13 +169,13 @@ func TestKubernetesRuntimeNonExactDecisionsAreWithheld(t *testing.T) {
 		{
 			name: "exact_provenance_only",
 			envelope: kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-				string(kubernetescorrelation.KubernetesCorrelationExact), "digest", true),
+				string(correlation.KubernetesCorrelationExact), "digest", true),
 			wantMissing: "kubernetes runtime evidence provenance-only",
 		},
 		{
 			name: "exact_tag_join_mode",
 			envelope: kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-				string(kubernetescorrelation.KubernetesCorrelationExact), "repository_tag", false),
+				string(correlation.KubernetesCorrelationExact), "repository_tag", false),
 			wantMissing: "kubernetes runtime evidence unsupported",
 		},
 	}
@@ -191,7 +191,7 @@ func TestKubernetesRuntimeNonExactDecisionsAreWithheld(t *testing.T) {
 			if got.RuntimeReachability == "deployed_image" {
 				t.Fatalf("RuntimeReachability = deployed_image, want no promotion from a non-promotable decision")
 			}
-			testutil.AssertNotContainsString(t, got.EvidencePath, kubernetescorrelation.KubernetesCorrelationFactKind)
+			testutil.AssertNotContainsString(t, got.EvidencePath, correlation.KubernetesCorrelationFactKind)
 			testutil.AssertNotContainsString(t, got.EvidenceFactIDs, testK8sFactID)
 			testutil.AssertContainsString(t, got.MissingEvidence, tc.wantMissing)
 		})
@@ -205,16 +205,16 @@ func TestKubernetesRuntimeUnrelatedDecisionsLeaveNoTrace(t *testing.T) {
 	t.Parallel()
 
 	tombstoned := kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-		string(kubernetescorrelation.KubernetesCorrelationExact), "digest", false)
+		string(correlation.KubernetesCorrelationExact), "digest", false)
 	tombstoned.IsTombstone = true
 	identityEdge := kubernetesCorrelationImpactFact(testK8sFactID, "",
-		string(kubernetescorrelation.KubernetesCorrelationExact), "", false)
+		string(correlation.KubernetesCorrelationExact), "", false)
 	identityEdge.Payload["image_ref"] = ""
 	identityEdge.Payload["identity_edge_key"] = "k8s://a->k8s://b"
 
 	cases := map[string]facts.Envelope{
 		"mismatched_digest": kubernetesCorrelationImpactFact(testK8sFactID, testK8sOtherDigest,
-			string(kubernetescorrelation.KubernetesCorrelationExact), "digest", false),
+			string(correlation.KubernetesCorrelationExact), "digest", false),
 		"tombstoned":    tombstoned,
 		"identity_edge": identityEdge,
 	}
@@ -245,7 +245,7 @@ func TestKubernetesRuntimeAmbiguousSourceRepositoryWithholdsServices(t *testing.
 
 	envelopes := append(kubernetesRuntimeBaseFacts(testutil.RepositoryID, "repo://example/other"),
 		kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-			string(kubernetescorrelation.KubernetesCorrelationExact), "digest", false))
+			string(correlation.KubernetesCorrelationExact), "digest", false))
 	got := buildKubernetesRuntimeFinding(t, envelopes)
 
 	if got.RuntimeReachability != "deployed_image" {
@@ -265,9 +265,9 @@ func TestKubernetesRuntimeExactWinsOverStaleSibling(t *testing.T) {
 
 	envelopes := append(kubernetesRuntimeBaseFacts(),
 		kubernetesCorrelationImpactFact("k8s-stale", testutil.ImpactSubjectDigest,
-			string(kubernetescorrelation.KubernetesCorrelationStale), "", true),
+			string(correlation.KubernetesCorrelationStale), "", true),
 		kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-			string(kubernetescorrelation.KubernetesCorrelationExact), "digest", false))
+			string(correlation.KubernetesCorrelationExact), "digest", false))
 	got := buildKubernetesRuntimeFinding(t, envelopes)
 
 	testutil.AssertContainsString(t, got.ServiceIDs, testutil.ImpactServiceID)
@@ -289,7 +289,7 @@ func TestKubernetesRuntimeDuplicateReingestionQuiesces(t *testing.T) {
 	t.Parallel()
 
 	exact := kubernetesCorrelationImpactFact(testK8sFactID, testutil.ImpactSubjectDigest,
-		string(kubernetescorrelation.KubernetesCorrelationExact), "digest", false)
+		string(correlation.KubernetesCorrelationExact), "digest", false)
 	singleRun := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), exact))
 	duplicateDelivery := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), exact, exact))
 
@@ -308,7 +308,7 @@ func TestKubernetesRuntimeDuplicateReingestionQuiesces(t *testing.T) {
 	}
 
 	reingested := kubernetesCorrelationImpactFact("k8s-corr-reingested", testutil.ImpactSubjectDigest,
-		string(kubernetescorrelation.KubernetesCorrelationExact), "owned_pod_cri_digest", false)
+		string(correlation.KubernetesCorrelationExact), "owned_pod_cri_digest", false)
 	firstReplay := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), exact, reingested))
 	secondReplay := buildKubernetesRuntimeFinding(t, append(kubernetesRuntimeBaseFacts(), reingested, exact))
 
@@ -320,7 +320,7 @@ func TestKubernetesRuntimeDuplicateReingestionQuiesces(t *testing.T) {
 	}
 	hopCount := 0
 	for _, hop := range firstReplay.EvidencePath {
-		if hop == kubernetescorrelation.KubernetesCorrelationFactKind {
+		if hop == correlation.KubernetesCorrelationFactKind {
 			hopCount++
 		}
 	}

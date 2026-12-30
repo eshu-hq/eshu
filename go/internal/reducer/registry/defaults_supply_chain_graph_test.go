@@ -7,11 +7,11 @@ import (
 	"context"
 	"testing"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 )
 
 // TestDefaultDomainsWireSupplyChainGraphProjector proves the one graph
@@ -39,11 +39,11 @@ func TestDefaultDomainsWireSupplyChainGraphProjector(t *testing.T) {
 		for _, def := range implementedDefaultDomainDefinitions(handlers) {
 			var hook any
 			switch h := def.Handler.(type) {
-			case sbomattest.SBOMAttestationAttachmentHandler:
+			case sbom.SBOMAttestationAttachmentHandler:
 				hook = h.GraphProjector
-			case securityalert.SecurityAlertReconciliationHandler:
+			case alert.SecurityAlertReconciliationHandler:
 				hook = h.GraphProjector
-			case cicdrun.CICDRunCorrelationHandler:
+			case run.CICDRunCorrelationHandler:
 				hook = h.GraphProjector
 			default:
 				continue

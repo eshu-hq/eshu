@@ -13,13 +13,13 @@ classes of truth because those edges are absent from the graph schema.
 
 Domain-by-domain file:line evidence:
 
-- **ci_cd_run_correlation** (`go/internal/reducer/cicdrun/ci_cd_run_correlation.go`):
+- **ci_cd_run_correlation** (`go/internal/reducer/cicd/run/correlation.go`):
   exact outcomes name `canonical_target: "container_image"` and carry
   `SourceLayerKinds` plus an `ImageRef`, but nothing materializes a graph
   edge. The `ContainerImage`/`OciImageManifest` node exists in the graph; the
   CI-run-produced-an-image relationship does not.
 
-- **container_image_identity** (`go/internal/reducer/containerimage/container_image_identity_writer.go`):
+- **container_image_identity** (`go/internal/reducer/container/image/identity/writer.go`):
   canonical-only writer of image identity facts. `source_repository_ids`,
   `workload_ids`, and `service_ids` are stored but never projected as graph
   edges. The image node stands alone with no link to the repository that built
@@ -82,7 +82,7 @@ The spine domains get a graph-projection policy in this order:
 
 4. **All non-exact outcomes** (derived/ambiguous/unresolved/stale/rejected)
    stay provenance-only Postgres everywhere. Exact-only promotion is the rule,
-   mirroring `kubernetes_correlation_edge_rows.go`'s exact-only extraction.
+   mirroring `go/internal/reducer/kubernetes/correlation/edge_rows.go`'s exact-only extraction.
 
 ### Per-domain disposition
 

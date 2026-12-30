@@ -33,7 +33,7 @@ current-state descriptions.
    with chronological order and ties break on the stable fact id. (Open
    Question 1 → recommended option.)
 2. **Scope = all resource families in Stage 1.** CloudResource (AWS/GCP/Azure),
-   the EC2-instance node writer (`go/internal/reducer/ec2instance/ec2_instance_node_rows.go`), and the
+   the EC2-instance node writer (`go/internal/reducer/aws/ec2/instance/node_rows.go`), and the
    Kubernetes-workload node writer (`kubernetes_workload_materialization.go:312`)
    all adopt the same rule. (Open Question 3 → all families.)
 3. **Stage 2 (per-scope provenance satellites) trails this change.** It is a
@@ -77,8 +77,8 @@ scope-derived single-value properties are last-writer-wins by commit order:
 - Azure, EC2-instance, and Kubernetes-workload materializers repeat the
   pattern (`go/internal/reducer/cloud/azure_resource_materialization.go:203-224`,
   `source_fact_id` at `:218`;
-  `go/internal/reducer/ec2instance/ec2_instance_node_rows.go`;
-  `go/internal/reducer/correlation/kubernetes_workload_materialization.go:312`).
+  `go/internal/reducer/aws/ec2/instance/node_rows.go`;
+  `go/internal/reducer/workload/correlation/kubernetes_workload_materialization.go:312`).
 
 Cross-scope concurrency is by design, not an accident. The reducer's claim
 fence is scoped per scope: the AWS resource domain is classified `safe` with
@@ -137,10 +137,10 @@ Nothing on this node is a cross-scope union today.
 How the rest of Eshu models multi-source evidence: reducer-side sorted-set
 unions written as whole values —
 `evidence_fact_ids: uniqueSortedStrings(...)`
-(`go/internal/reducer/servicecatalog/service_catalog_correlation_writer.go`,
-`go/internal/reducer/secretsiam/secrets_iam_trust_chain_writer.go`,
+(`go/internal/reducer/catalog/service/correlation_writer.go`,
+`go/internal/reducer/security/secret/access/trust_chain_writer.go`,
 `go/internal/reducer/incident/repository_correlation_writer.go`,
-`go/internal/reducer/cicdrun/ci_cd_run_correlation_writer.go`) and
+`go/internal/reducer/cicd/run/correlation_writer.go`) and
 `related_scope_ids`/`entity_keys` unions
 (`go/internal/reducer/workload/identity_writer.go:164-165`, `:200-201`).
 The critical structural difference: every one of those unions is computed
@@ -857,10 +857,10 @@ shape returns. B-7/B-12 gates still run as proof (expected no-diff), and
    `go/internal/storage/cypher/cloud/resource/node_writer.go` (+ the teeth
    pair, whose constant-concat structure must survive: `canonicalCloudResourceUpsertCypher`), order-key stamping in
    `go/internal/reducer/{aws,gcp,azure}_resource_materialization.go`;
-   decide (Open Question 3) whether `go/internal/reducer/ec2instance/ec2_instance_node_rows.go` and
+   decide (Open Question 3) whether `go/internal/reducer/aws/ec2/instance/node_rows.go` and
    `kubernetes_workload_materialization.go` join the same change.
    Extractor tie-break fix in the two `Extract*NodeRows` functions. Docs:
-   `go/internal/storage/cypher/README.md`, `go/internal/reducer/domain-catalog.md`
+   `go/internal/storage/cypher/README.md`, `go/internal/reducer/contract/domain-catalog.md`
    domain table, and the folder-doc pairs per `eshu-folder-doc-keeper`.
 2. Regression tests: guard unit tests in the cypher package; the
    concurrency shim recorded as evidence; the contention Odù (above) added
@@ -901,7 +901,7 @@ shape returns. B-7/B-12 gates still run as proof (expected no-diff), and
    before P6, or may it trail? (Recommendation: trail.)
 3. **Enforcement scope:** CloudResource family only (AWS/GCP/Azure share
    `WriteCloudResourceNodes`), or also the pattern siblings
-   (`go/internal/reducer/ec2instance/ec2_instance_node_rows.go`,
+   (`go/internal/reducer/aws/ec2/instance/node_rows.go`,
    `kubernetes_workload_materialization.go:312`) in the same change.
    (Recommendation: CloudResource first; siblings as a follow-up issue with
    the same recipe.)

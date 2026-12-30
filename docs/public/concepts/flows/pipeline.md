@@ -57,7 +57,7 @@ flowchart TB
 ## Reducer queues
 
 Every waiting line in the reducer path lives here (for the drain-loop chart,
-see `go/internal/reducer/queue-and-runners.md`).
+see `go/internal/reducer/engine/queue-and-runners.md`).
 
 ### Claim, lease, and retry lifecycle
 

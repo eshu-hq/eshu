@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // cloudSinkPair is one (function, cloud action) pair that runs in exactly one
@@ -48,7 +48,7 @@ func selectCloudSinkPairs(rows []map[string]any) ([]cloudSinkPair, cloudSinkPair
 	workloads := map[pairKey]map[string]struct{}{}
 	unresolved := map[pairKey]struct{}{}
 	for _, row := range rows {
-		uid := strings.TrimSpace(payloadcore.AnyToString(row["function_uid"]))
+		uid := strings.TrimSpace(payload.AnyToString(row["function_uid"]))
 		if uid == "" {
 			// Unreachable from LoadCloudSinkTargets: the statement matches
 			// fn.uid against the non-empty requested uids. Not a pair, so
@@ -58,8 +58,8 @@ func selectCloudSinkPairs(rows []map[string]any) ([]cloudSinkPair, cloudSinkPair
 		// The action and workload id travel to the second statement exactly
 		// as the graph returned them, so its equality and IN comparisons
 		// match the stored values; trimming is only the emptiness test.
-		key := pairKey{uid: uid, action: payloadcore.AnyToString(row["action"])}
-		workloadID := payloadcore.AnyToString(row["workload_id"])
+		key := pairKey{uid: uid, action: payload.AnyToString(row["action"])}
+		workloadID := payload.AnyToString(row["workload_id"])
 		empty := strings.TrimSpace(workloadID) == ""
 		if strings.TrimSpace(key.action) == "" || empty {
 			unresolved[key] = struct{}{}
@@ -130,15 +130,15 @@ func revalidateCloudSinkRows(rows []map[string]any) ([]map[string]any, int) {
 	type pairKey struct{ uid, action, workloadID string }
 	key := func(row map[string]any) pairKey {
 		return pairKey{
-			uid:        strings.TrimSpace(payloadcore.AnyToString(row["function_uid"])),
-			action:     payloadcore.AnyToString(row["action"]),
-			workloadID: payloadcore.AnyToString(row["workload_id"]),
+			uid:        strings.TrimSpace(payload.AnyToString(row["function_uid"])),
+			action:     payload.AnyToString(row["action"]),
+			workloadID: payload.AnyToString(row["workload_id"]),
 		}
 	}
 	stale := map[pairKey]struct{}{}
 	for _, row := range rows {
 		k := key(row)
-		current := payloadcore.AnyToString(row["current_workload_id"])
+		current := payload.AnyToString(row["current_workload_id"])
 		if strings.TrimSpace(current) == "" || current != k.workloadID {
 			stale[k] = struct{}{}
 		}

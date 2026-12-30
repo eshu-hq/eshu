@@ -10,8 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestSameAuthorizedAdvisoryPackageMatchesEachObservationAgainstFinding pins
@@ -22,13 +22,13 @@ import (
 // where only one side matches the finding.
 func TestSameAuthorizedAdvisoryPackageMatchesEachObservationAgainstFinding(t *testing.T) {
 	t.Parallel()
-	observation := func(cve, advisory, pkg string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{CVEID: cve, AdvisoryID: advisory, PackageID: pkg}
+	observation := func(cve, advisory, pkg string) model.AffectedPackage {
+		return model.AffectedPackage{CVEID: cve, AdvisoryID: advisory, PackageID: pkg}
 	}
 	finding := scfinding.SupplyChainImpactFinding{CVEID: "CVE-2026-9299", AdvisoryID: "DSA-2026-1", PackageID: "pkg:deb/debian/openssl"}
 	for _, tc := range []struct {
 		name        string
-		left, right supplychainmodel.AffectedPackage
+		left, right model.AffectedPackage
 		want        bool
 	}{
 		{
@@ -134,7 +134,7 @@ func crossReleaseUbuntuIndex(t *testing.T) SupplyChainImpactIndex {
 func TestCrossReleaseBranchLeavesUnmatchedHostUntouched(t *testing.T) {
 	t.Parallel()
 
-	rows := []supplychainmodel.OSPackage{
+	rows := []model.OSPackage{
 		{FactID: "os-row-focal", Distro: "ubuntu", DistroVersion: "20.04"},
 	}
 	finding := scfinding.SupplyChainImpactFinding{
@@ -176,7 +176,7 @@ func TestCrossReleaseBranchLeavesUnmatchedHostUntouched(t *testing.T) {
 func TestCrossReleaseBranchKeepsHostLineSelection(t *testing.T) {
 	t.Parallel()
 
-	rows := []supplychainmodel.OSPackage{
+	rows := []model.OSPackage{
 		{FactID: "os-row-jammy", Distro: "ubuntu", DistroVersion: "22.04"},
 	}
 	finding := scfinding.SupplyChainImpactFinding{

@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // Config parameterizes one schedule-replay run.
@@ -86,7 +87,7 @@ func RunScheduleReport(ctx context.Context, cfg Config) (snapshot []byte, claimB
 	sink := &countingSink{}
 	source := NewScheduledWorkSource(intents)
 
-	svc := reducer.Service{
+	svc := engine.Service{
 		PollInterval:   time.Millisecond,
 		WorkSource:     source,
 		Executor:       exec,

@@ -15,7 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	claimstore "github.com/eshu-hq/eshu/go/internal/collector/claim/store"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -99,21 +100,21 @@ func loadStatusSummaryWriterConfig(getenv func(string) string) (statusSummaryWri
 // from the environment (nil when maintenance or the writer is disabled), or
 // the startup error for an invalid interval.
 func WithStatusSummaryWriter(
-	service reducer.Service,
+	service engine.Service,
 	maintenanceEnabled bool,
 	getenv func(string) string,
 	database db.ExecQueryer,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) (reducer.Service, error) {
+) (engine.Service, error) {
 	if !maintenanceEnabled {
 		service.StatusSummaryWriter = nil
 		return service, nil
 	}
 	writer, err := statusSummaryWriterFor(getenv, database, tracer, instruments, logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	service.StatusSummaryWriter = writer
 	return service, nil

@@ -8,7 +8,7 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // InterprocEvidenceInput is one resolved cross-function value-flow finding
@@ -72,7 +72,7 @@ func extractCodeInterprocEvidenceRows(inputs []InterprocEvidenceInput, uidForInp
 		rows = append(rows, row)
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		return payloadcore.AnyToString(rows[a]["uid"]) < payloadcore.AnyToString(rows[b]["uid"])
+		return payload.AnyToString(rows[a]["uid"]) < payload.AnyToString(rows[b]["uid"])
 	})
 	return rows
 }

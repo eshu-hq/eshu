@@ -10,7 +10,7 @@ import (
 
 	graphbackpressure "github.com/eshu-hq/eshu/go/internal/graph/pressure"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
@@ -178,7 +178,7 @@ func gateWiredEdgeWriterForProbeTest(t *testing.T, probeFound bool) (*edgewriter
 
 // wholeScopeRationaleRefreshRow builds the retract row the two gate-wired probe
 // tests below hand RetractEdges: the per-repo refresh intent
-// buildRationaleRefreshIntents emits (go/internal/reducer/codedep/rationale_edge_intents.go),
+// buildRationaleRefreshIntents emits (go/internal/reducer/code/dependency/rationale_edge_intents.go),
 // which stamps intent_type unconditionally.
 //
 // The intent_type is what makes these tests exercise anything. Since #6166 the
@@ -191,13 +191,13 @@ func gateWiredEdgeWriterForProbeTest(t *testing.T, probeFound bool) (*edgewriter
 // repo-id list before it reaches the probe, so probeCalls stays 0 and neither
 // test proves the probe survives the gate-wrapped executor chain. Do not
 // "simplify" this back to a bare repo_id payload.
-func wholeScopeRationaleRefreshRow(intentID, repoID string) sharedintent.Row {
-	return sharedintent.Row{
+func wholeScopeRationaleRefreshRow(intentID, repoID string) model.Row {
+	return model.Row{
 		IntentID:     intentID,
 		RepositoryID: repoID,
 		Payload: map[string]any{
 			"repo_id":     repoID,
-			"intent_type": sharedintent.RepoRefreshIntentType,
+			"intent_type": model.RepoRefreshIntentType,
 			"action":      "refresh",
 		},
 	}
@@ -215,7 +215,7 @@ func TestReducerGraphWriteGateWiredChainSkipsRationaleDeleteOnEmptyProbe(t *test
 	t.Parallel()
 
 	writer, session := gateWiredEdgeWriterForProbeTest(t, false)
-	rows := []sharedintent.Row{wholeScopeRationaleRefreshRow("i1", "repo-a")}
+	rows := []model.Row{wholeScopeRationaleRefreshRow("i1", "repo-a")}
 
 	if err := writer.RetractEdges(context.Background(), reducercontract.DomainRationaleEdges, rows, "reducer/rationale"); err != nil {
 		t.Fatalf("RetractEdges() error = %v", err)
@@ -235,7 +235,7 @@ func TestReducerGraphWriteGateWiredChainRunsRationaleDeleteWhenProbeFindsRows(t 
 	t.Parallel()
 
 	writer, session := gateWiredEdgeWriterForProbeTest(t, true)
-	rows := []sharedintent.Row{wholeScopeRationaleRefreshRow("i1", "repo-a")}
+	rows := []model.Row{wholeScopeRationaleRefreshRow("i1", "repo-a")}
 
 	if err := writer.RetractEdges(context.Background(), reducercontract.DomainRationaleEdges, rows, "reducer/rationale"); err != nil {
 		t.Fatalf("RetractEdges() error = %v", err)

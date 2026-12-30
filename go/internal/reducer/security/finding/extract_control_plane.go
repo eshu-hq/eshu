@@ -12,9 +12,9 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/security/redact"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
@@ -70,22 +70,22 @@ func extractControlPlaneMetadata(
 	generationID string,
 	envelopes []facts.Envelope,
 	fence generationFence,
-) (controlPlaneExtraction, []factdecode.QuarantinedFact, error) {
-	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
+) (controlPlaneExtraction, []decode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := join.ParseAWSScopeID(scopeID)
 	out := controlPlaneExtraction{
 		observedControlServices: make(map[string]struct{}),
 	}
 	detectorsByUID := make(map[string]secfinding.DetectorArchivedSummary)
 	accountsByID := make(map[string]cloudposture.AccountMetadataRow)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		res, err := schemadecode.DecodeAWSResource(env)
+		res, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return controlPlaneExtraction{}, nil, fatal
 			}
@@ -100,7 +100,7 @@ func extractControlPlaneMetadata(
 		// covers no service and writes no foreign account metadata. Other
 		// aws_resource types are not this pass's input and stay ignored.
 		if scopeIsAWS && isControlPlaneResourceType(rt) && strings.TrimSpace(res.AccountID) != scopeAcct {
-			quarantined = append(quarantined, factdecode.QuarantinedFact{
+			quarantined = append(quarantined, decode.QuarantinedFact{
 				FactID:         env.FactID,
 				FactKind:       env.FactKind,
 				Field:          "account_id",
@@ -183,7 +183,7 @@ func extractGuardDutyDetectorArchivedSummary(
 	if resID == "" {
 		return secfinding.DetectorArchivedSummary{}, false
 	}
-	uid := cloudjoin.CloudResourceUID(res.AccountID, res.Region, awsv1.ResourceTypeGuardDutyDetector, resID)
+	uid := join.CloudResourceUID(res.AccountID, res.Region, awsv1.ResourceTypeGuardDutyDetector, resID)
 	observedAt := resolveEnvelopeObservedTime(envObserved, fence.observedAt)
 	return secfinding.DetectorArchivedSummary{
 		DetectorUID:          uid,

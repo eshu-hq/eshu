@@ -10,9 +10,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 // recordingRepoDependencyIntentWriter is a minimal family-local fake
@@ -22,15 +22,15 @@ import (
 // symbols across a package boundary, so this family test keeps a local copy
 // (issue #6061).
 type recordingRepoDependencyIntentWriter struct {
-	rows [][]sharedintent.Row
+	rows [][]model.Row
 }
 
-func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
-	r.rows = append(r.rows, append([]sharedintent.Row(nil), rows...))
+func (r *recordingRepoDependencyIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
+	r.rows = append(r.rows, append([]model.Row(nil), rows...))
 	return nil
 }
 
-var _ crossrepo.RepoDependencyIntentWriter = (*recordingRepoDependencyIntentWriter)(nil)
+var _ repo.RepoDependencyIntentWriter = (*recordingRepoDependencyIntentWriter)(nil)
 
 // TestPackageSourceHandlerEmitsRefreshIntentWhenOwnerDisappears proves
 // the handler wires BuildPackageConsumptionRepoEdgeRefreshIntents into the shared
@@ -104,13 +104,13 @@ func TestPackageSourceHandlerEmitsRefreshIntentWhenOwnerDisappears(t *testing.T)
 		t.Fatalf("enqueued intents = %d, want 1 refresh/retract intent", len(rows))
 	}
 	row := rows[0]
-	if got := payloadcore.AnyToString(row.Payload["action"]); got != "retract" {
+	if got := payload.AnyToString(row.Payload["action"]); got != "retract" {
 		t.Fatalf("intent action = %q, want retract", got)
 	}
-	if got := payloadcore.AnyToString(row.Payload["evidence_source"]); got != PackageConsumptionEvidenceSource {
+	if got := payload.AnyToString(row.Payload["evidence_source"]); got != PackageConsumptionEvidenceSource {
 		t.Fatalf("intent evidence_source = %q, want %q", got, PackageConsumptionEvidenceSource)
 	}
-	if got := payloadcore.AnyToString(row.Payload["repo_id"]); got != "repo-consumer" {
+	if got := payload.AnyToString(row.Payload["repo_id"]); got != "repo-consumer" {
 		t.Fatalf("intent repo_id = %q, want repo-consumer", got)
 	}
 	// The refresh intent must carry the stable scope-only source-run id so it
@@ -124,11 +124,11 @@ func TestPackageSourceHandlerEmitsRefreshIntentWhenOwnerDisappears(t *testing.T)
 // UpsertIntents; this double does not model same-generation pruning.
 func (r *recordingRepoDependencyIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	req repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return repo.RepoDependencyGenerationReplaceResult{}, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
+	return repo.RepoDependencyGenerationReplaceResult{}, r.UpsertIntents(ctx, rows)
 }

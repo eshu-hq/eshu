@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -143,9 +143,9 @@ func (h Handler) checkInputsLiveness(ctx context.Context, intent reducercontract
 	}
 
 	now := h.now()
-	anchor := crossscope.ReadinessCycleAnchor(intent)
-	if anchor.IsZero() || now.Sub(anchor) < crossscope.ProducerReadinessMaxWait {
-		outcome = crossscope.ReadinessWaitDeferred
+	anchor := scope.ReadinessCycleAnchor(intent)
+	if anchor.IsZero() || now.Sub(anchor) < scope.ProducerReadinessMaxWait {
+		outcome = scope.ReadinessWaitDeferred
 		h.recordReadinessWait(ctx, outcome)
 		// A zero anchor cannot happen on a real claim (cycle_started_at is
 		// COALESCE(reopened_at, created_at)); log a zero elapsed rather than
@@ -158,28 +158,28 @@ func (h Handler) checkInputsLiveness(ctx context.Context, intent reducercontract
 			"value-flow refresh deferred: cloud-sink chain inputs not drained",
 			"scope_id", intent.ScopeID,
 			"generation_id", intent.GenerationID,
-			"failure_class", crossscope.ValueFlowInputsNotReadyFailureClass,
+			"failure_class", scope.ValueFlowInputsNotReadyFailureClass,
 			"readiness_wait_outcome", outcome,
 			"pending_input_count", len(pending),
 			"pending_input_sample", pending,
 			"elapsed_since_cycle_anchor", elapsed,
-			"max_wait", crossscope.ProducerReadinessMaxWait,
+			"max_wait", scope.ProducerReadinessMaxWait,
 		)
-		return crossscope.WrapValueFlowInputsUndrained(pending)
+		return scope.WrapValueFlowInputsUndrained(pending)
 	}
 
-	outcome = crossscope.ReadinessWaitAbandoned
+	outcome = scope.ReadinessWaitAbandoned
 	h.recordReadinessWait(ctx, outcome)
 	slog.Warn(
 		"value-flow refresh solving with undrained cloud-sink chain inputs: starvation bound reached",
 		"scope_id", intent.ScopeID,
 		"generation_id", intent.GenerationID,
-		"failure_class", crossscope.ValueFlowInputsNotReadyFailureClass,
+		"failure_class", scope.ValueFlowInputsNotReadyFailureClass,
 		"readiness_wait_outcome", outcome,
 		"pending_input_count", len(pending),
 		"pending_input_sample", pending,
 		"elapsed_since_cycle_anchor", now.Sub(anchor),
-		"max_wait", crossscope.ProducerReadinessMaxWait,
+		"max_wait", scope.ProducerReadinessMaxWait,
 	)
 	return nil
 }

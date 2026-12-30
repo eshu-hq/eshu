@@ -12,8 +12,8 @@ import (
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/env/eol"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 const (
@@ -53,12 +53,12 @@ type StandaloneSpec struct {
 	DirectDependency    *bool
 	EvidencePath        []string
 	EvidenceFactIDs     []string
-	EOLRisk             supplychainmodel.EOLRisk
+	EOLRisk             model.EOLRisk
 }
 
 // StandalonePriority derives deterministic triage score and bucket from an
 // actionable EOL lifecycle answer.
-func StandalonePriority(risk supplychainmodel.EOLRisk) (score int, bucket, reason string) {
+func StandalonePriority(risk model.EOLRisk) (score int, bucket, reason string) {
 	switch risk.Status {
 	case eol.StatusEOL:
 		if risk.MaintenanceStatus == eol.MaintenanceUnmaintained {
@@ -76,13 +76,13 @@ func StandalonePriority(risk supplychainmodel.EOLRisk) (score int, bucket, reaso
 }
 
 // IsActionableEOL reports whether an EOLRisk warrants standalone finding emission.
-func IsActionableEOL(risk supplychainmodel.EOLRisk) bool {
+func IsActionableEOL(risk model.EOLRisk) bool {
 	return risk.Status == eol.StatusEOL || risk.Status == eol.StatusSupportEnding
 }
 
 // StandaloneAdvisoryID returns a canonical deterministic identifier for an EOL
 // finding distinct from CVEs andGHSAs.
-func StandaloneAdvisoryID(risk supplychainmodel.EOLRisk) string {
+func StandaloneAdvisoryID(risk model.EOLRisk) string {
 	prod := strings.TrimSpace(strings.ToLower(risk.Product))
 	cycle := strings.TrimSpace(strings.ToLower(risk.Cycle))
 	if prod == "" {
@@ -99,7 +99,7 @@ func ResolveRuntimeDeclaration(env facts.Envelope, asOf time.Time) (StandaloneSp
 	if env.IsTombstone {
 		return StandaloneSpec{}, false, nil
 	}
-	v, err := schemadecode.DecodeRuntimeDeclarationVersion(env)
+	v, err := schema.DecodeRuntimeDeclarationVersion(env)
 	if err != nil {
 		return StandaloneSpec{}, false, err
 	}

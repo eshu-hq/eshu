@@ -6,7 +6,7 @@ package graph
 import (
 	"context"
 
-	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/toxic/combo"
+	toxiccombo "github.com/eshu-hq/eshu/go/internal/reducer/aws/risk/compound"
 	awstoxic "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/security/toxic"
 )
 

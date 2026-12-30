@@ -19,7 +19,8 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/semantic/entity"
@@ -300,7 +301,7 @@ func semanticEntityExecutorForGraphBackend(
 func SemanticEntityWriterForBackend(
 	executor sourcecypher.Executor,
 	batchSize int,
-	check reducer.GenerationFreshnessCheck,
+	check engine.GenerationFreshnessCheck,
 ) (*entity.SemanticEntityWriter, error) {
 	// Neo4j runs canonical-node ownership with legacy template order
 	// (#10110): the legacy writer MERGEd canonical-owned Function nodes and

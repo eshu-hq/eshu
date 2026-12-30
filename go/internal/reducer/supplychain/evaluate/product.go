@@ -14,19 +14,19 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func classifySupplyChainImpactProducts(
-	cve supplychainmodel.ImpactCVE,
-	severityObservation supplychainmodel.ImpactCVE,
-	publish supplychainmodel.ImpactCVE,
-	product supplychainmodel.AffectedProduct,
+	cve model.ImpactCVE,
+	severityObservation model.ImpactCVE,
+	publish model.ImpactCVE,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 ) []scfinding.SupplyChainImpactFinding {
 	paths, imagePathMissing := matchingSBOMProductImpactPaths(product, index)
@@ -50,7 +50,7 @@ func classifySupplyChainImpactProducts(
 	if len(hostFindings) > 0 {
 		return hostFindings
 	}
-	productPathMissing := payloadcore.UniqueSortedStrings(append(imagePathMissing, hostPathMissing...))
+	productPathMissing := payload.UniqueSortedStrings(append(imagePathMissing, hostPathMissing...))
 	if cpeFindings, ok := appendConsumptionProductImpactFindings(cve, severityObservation, publish, product, index, productPathMissing); ok {
 		return cpeFindings
 	}
@@ -70,10 +70,10 @@ func classifySupplyChainImpactProducts(
 // publish-metadata observation (#13187). They are the same record unless the
 // ranked row is the less informative one for that axis.
 func baseSupplyChainImpactProductFinding(
-	cve supplychainmodel.ImpactCVE,
-	severityObservation supplychainmodel.ImpactCVE,
-	publish supplychainmodel.ImpactCVE,
-	product supplychainmodel.AffectedProduct,
+	cve model.ImpactCVE,
+	severityObservation model.ImpactCVE,
+	publish model.ImpactCVE,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 ) scfinding.SupplyChainImpactFinding {
 	severity := cvss.DeriveSeverity(severityObservation.CVSSScore, severityObservation.CVSSVector, severityObservation.SeverityLabel)
@@ -94,7 +94,7 @@ func baseSupplyChainImpactProductFinding(
 	}
 	ApplyRiskSignals(&finding, index.RiskSignals[cve.CVEID])
 	applyAliasGroupOutcome(&finding, index)
-	PreserveCanonicalSourceAdvisoryMembers(&finding, []supplychainmodel.ImpactCVE{cve}, nil, index)
+	PreserveCanonicalSourceAdvisoryMembers(&finding, []model.ImpactCVE{cve}, nil, index)
 	return finding
 }
 
@@ -127,7 +127,7 @@ func aliasGroupMissingEvidence(cveID string, index SupplyChainImpactIndex) []str
 
 func baseSupplyChainImpactFinding(
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	holders []advisory.OsHoldingFact,
 	index SupplyChainImpactIndex,
 ) scfinding.SupplyChainImpactFinding {
@@ -250,7 +250,7 @@ func quantizeEPSSPercentileFloor(raw string) string {
 }
 
 // ApplyRiskSignals executes supply-chain reducer logic in the evaluate package.
-func ApplyRiskSignals(finding *scfinding.SupplyChainImpactFinding, signals supplychainmodel.RiskSignals) {
+func ApplyRiskSignals(finding *scfinding.SupplyChainImpactFinding, signals model.RiskSignals) {
 	finding.EPSSProbability = signals.EPSSProbability
 	finding.EPSSPercentile = quantizeEPSSPercentileFloor(signals.EPSSPercentile)
 	finding.EPSSScoreDate = signals.EPSSScoreDate
@@ -270,19 +270,19 @@ func ApplyRiskSignals(finding *scfinding.SupplyChainImpactFinding, signals suppl
 	if len(reasons) > 0 {
 		finding.PriorityReason = strings.Join(reasons, "; ") + "; signals do not prove reachability"
 	}
-	finding.EvidenceFactIDs = payloadcore.UniqueSortedStrings(finding.EvidenceFactIDs)
+	finding.EvidenceFactIDs = payload.UniqueSortedStrings(finding.EvidenceFactIDs)
 }
 
 type sbomProductImpactPath struct {
-	component       supplychainmodel.SBOMComponent
-	attachment      supplychainmodel.Attachment
+	component       model.SBOMComponent
+	attachment      model.Attachment
 	image           advisory.SupplyChainImageIdentity
 	observedVersion string
 	evidenceFactIDs []string
 }
 
 func matchingSBOMProductImpactPaths(
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 	index SupplyChainImpactIndex,
 ) ([]sbomProductImpactPath, []string) {
 	var raw []sbomProductImpactPath
@@ -310,7 +310,7 @@ func matchingSBOMProductImpactPaths(
 				continue
 			}
 		}
-		obsVer := payloadcore.FirstNonBlank(component.Version, scversion.VersionFromCPE23Criteria(component.CPE), scversion.VersionFromCPE23Criteria(product.Criteria))
+		obsVer := payload.FirstNonBlank(component.Version, scversion.VersionFromCPE23Criteria(component.CPE), scversion.VersionFromCPE23Criteria(product.Criteria))
 		raw = append(raw, sbomProductImpactPath{
 			component:       component,
 			attachment:      attachment,
@@ -320,7 +320,7 @@ func matchingSBOMProductImpactPaths(
 		})
 	}
 	if len(raw) == 0 {
-		return nil, payloadcore.UniqueSortedStrings(missing)
+		return nil, payload.UniqueSortedStrings(missing)
 	}
 	slices.SortFunc(raw, func(a, b sbomProductImpactPath) int {
 		return cmp.Or(
@@ -405,7 +405,7 @@ func Cpe23WildcardProbes(rawCPE string) []string {
 	}
 	exactNorm := strings.ToLower(strings.TrimSpace(rawCPE))
 	out := make([]string, 0, len(candidates))
-	for _, c := range payloadcore.UniqueSortedStrings(candidates) {
+	for _, c := range payload.UniqueSortedStrings(candidates) {
 		if strings.ToLower(c) == exactNorm {
 			continue
 		}

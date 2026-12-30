@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func TestExtractCodeCallRowsResolvesGoMethodReturnReceiverChain(t *testing.T) {
@@ -467,11 +467,11 @@ func assertGoInterfaceReceiverChainGolden(t *testing.T, rows []map[string]any) {
 func goInterfaceReceiverChainGoldenEdges(rows []map[string]any) []goGoldenEdge {
 	edges := make([]goGoldenEdge, 0, 1)
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["caller_entity_id"]) != "content-entity:execute" ||
-			payloadcore.AnyToString(row["callee_entity_id"]) != "content-entity:get-action-instance" {
+		if payload.AnyToString(row["caller_entity_id"]) != "content-entity:execute" ||
+			payload.AnyToString(row["callee_entity_id"]) != "content-entity:get-action-instance" {
 			continue
 		}
-		relationshipType := payloadcore.AnyToString(row["relationship_type"])
+		relationshipType := payload.AnyToString(row["relationship_type"])
 		if relationshipType == "" {
 			relationshipType = "CALLS"
 		}

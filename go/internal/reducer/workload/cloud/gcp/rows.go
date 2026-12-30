@@ -13,9 +13,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Label keys the anchor reads. GCP label keys cannot hold ':' or '.', so the
@@ -60,17 +60,17 @@ type candidate struct {
 // or environment is ambiguous and writes nothing. The row shape is the AWS
 // extractor's, with relationship_basis gcp_resource_label_anchor and no
 // workload_repository_id.
-func ExtractRows(envelopes []facts.Envelope) ([]map[string]any, map[string]int, []factdecode.QuarantinedFact, error) {
+func ExtractRows(envelopes []facts.Envelope) ([]map[string]any, map[string]int, []decode.QuarantinedFact, error) {
 	skipped := map[string]int{}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	groups := map[string][]candidate{}
 	for _, env := range envelopes {
 		if env.FactKind != cloud.GCPCloudResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeGCPCloudResource(env)
+		resource, err := schema.DecodeGCPCloudResource(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, nil, nil, fatal
 			}
@@ -81,7 +81,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]map[string]any, map[string]int, 
 		}
 		labels, err := decodeLabels(resource.Attributes["labels"])
 		if err != nil {
-			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, err))
+			quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, err))
 			continue
 		}
 		if resource.FullResourceName == "" || resource.AssetType == "" {
@@ -100,7 +100,7 @@ func ExtractRows(envelopes []facts.Envelope) ([]map[string]any, map[string]int, 
 			skipped[SkipAnchorRedactedOrInvalid]++
 			continue
 		}
-		uid := cloudjoin.CloudResourceUID(deref(resource.ProjectID), deref(resource.Location), resource.AssetType, resource.FullResourceName)
+		uid := join.CloudResourceUID(deref(resource.ProjectID), deref(resource.Location), resource.AssetType, resource.FullResourceName)
 		groups[uid] = append(groups[uid], candidate{env: env, workload: workload, environment: environment})
 	}
 	rows := make([]map[string]any, 0, len(groups))

@@ -17,7 +17,7 @@ before replaying a row.
 **Does not own:** the repair SHAPE (`PhaseRepair`, `PhaseRepairQueue`,
 `PhaseRepairsFromStates`) or the publish-with-repair enqueue path
 (`PublishIntentGraphPhaseWithRepair`, `PublishPhaseStatesWithRepair`) — those
-are plain data and pure builders that live in `internal/reducer/gpphase`
+are plain data and pure builders that live in `internal/reducer/intents/readiness`
 instead, alongside the rest of that package's readiness vocabulary.
 
 ## Exported surface
@@ -29,15 +29,15 @@ instead, alongside the rest of that package's readiness vocabulary.
 | `StateLookup` | resolves whether one exact readiness phase is already published |
 
 `cmd/reducer`'s construction (`main_helpers.go`, `config_projection.go`) and
-`internal/reducer/service.go`'s field name the `repair` leaf directly
+`internal/reducer/engine/service.go`'s field name the `repair` leaf directly
 (`Repairer`, `Config`): retired the `GraphProjectionPhaseRepairer` /
 `GraphProjectionPhaseRepairerConfig` root aliases once those last callers
 moved.
 
 ## Dependencies
 
-`internal/reducer/gpphase` (the repair shape and phase/keyspace vocabulary),
-`internal/reducer/sharedintent` (the accepted-generation lookup and
+`internal/reducer/intents/readiness` (the repair shape and phase/keyspace vocabulary),
+`internal/reducer/intents/shared/model` (the accepted-generation lookup and
 acceptance key), `internal/telemetry`, `go.opentelemetry.io/otel/metric`, and
 the standard library.
 
@@ -68,4 +68,4 @@ though the generation-scoped phase key is still safe to replay.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `go/internal/reducer/gpphase/README.md` — the repair shape and phase/keyspace vocabulary this package drains
+- `go/internal/reducer/intents/readiness/README.md` — the repair shape and phase/keyspace vocabulary this package drains

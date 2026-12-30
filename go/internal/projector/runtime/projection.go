@@ -26,7 +26,7 @@ import (
 	projectorintent "github.com/eshu-hq/eshu/go/internal/projector/intent"
 	projectorentity "github.com/eshu-hq/eshu/go/internal/projector/semantic"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

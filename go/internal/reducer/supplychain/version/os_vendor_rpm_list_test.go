@@ -12,9 +12,9 @@ import (
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 const (
@@ -86,20 +86,20 @@ func TestRPMExactVersionListNeedsReleaseEvidence(t *testing.T) {
 // a list with no release evidence.
 func TestRPMExactVersionListWithReleaseEvidenceStaysExact(t *testing.T) {
 	t.Parallel()
-	pkg := supplychainmodel.AffectedPackage{AffectedVersions: []string{rpmListHostEVR}, ReleaseLine: "alma:8"}
-	decision := version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
+	pkg := model.AffectedPackage{AffectedVersions: []string{rpmListHostEVR}, ReleaseLine: "alma:8"}
+	decision := version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []model.AffectedPackage{pkg})
 	if decision.Status != finding.SupplyChainImpactAffectedExact || decision.Reason != finding.SupplyChainVersionReasonRPMExactAffected {
 		t.Fatalf("verified rpm list = %s/%s, want affected_exact/%s", decision.Status, decision.Reason, finding.SupplyChainVersionReasonRPMExactAffected)
 	}
 	pkg.ReleaseLine = ""
-	decision = version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
+	decision = version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []model.AffectedPackage{pkg})
 	if decision.Status != finding.SupplyChainImpactPossiblyAffected || decision.Reason != version.SupplyChainVersionReasonOSReleaseUnverified {
 		t.Fatalf("unverified rpm list = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, version.SupplyChainVersionReasonOSReleaseUnverified)
 	}
 	// A later unreadable entry still fails closed as malformed, not as the
 	// unverified read the earlier match set.
 	pkg.AffectedVersions = []string{rpmListHostEVR, ""}
-	decision = version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []supplychainmodel.AffectedPackage{pkg})
+	decision = version.EvaluateRPMVersionMatch(rpmListHostEVR, "", []model.AffectedPackage{pkg})
 	if decision.Status != finding.SupplyChainImpactPossiblyAffected || decision.Reason != version.SupplyChainVersionReasonMalformedRange {
 		t.Fatalf("malformed rpm entry = %s/%s, want possibly_affected/%s", decision.Status, decision.Reason, version.SupplyChainVersionReasonMalformedRange)
 	}

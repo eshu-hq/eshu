@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
 
@@ -182,7 +182,7 @@ func FreshApplications(idx ssmhostfacts.InventoryIndex) []HostApplicationRecord 
 // CPE products without dropping stale/conflicted fail-closed guarantees.
 func MatchProducts(
 	idx ssmhostfacts.InventoryIndex,
-	products []supplychainmodel.AffectedProduct,
+	products []model.AffectedProduct,
 ) []HostCPEFindingMatch {
 	if len(idx.Hosts) == 0 || len(products) == 0 {
 		return nil

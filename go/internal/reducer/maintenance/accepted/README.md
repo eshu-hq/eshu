@@ -29,7 +29,7 @@ See `doc.go` for the full contract.
 
 ## Dependencies
 
-- `reducer/sharedintent` — `AcceptanceKey` and `Row` shapes
+- `reducer/intents/shared/model` — `AcceptanceKey` and `Row` shapes
 - `internal/telemetry` — gate-decision counter
 
 Never `internal/reducer`.

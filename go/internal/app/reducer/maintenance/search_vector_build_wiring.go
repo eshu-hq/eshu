@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 
-	reducersearchvector "github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
+	reducersearchvector "github.com/eshu-hq/eshu/go/internal/reducer/search/vectors"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	searchvector "github.com/eshu-hq/eshu/go/internal/search/vector"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"

@@ -9,15 +9,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 )
 
 // NormalizeCriteriaValue folds a criteria or CPE string the way the
@@ -146,7 +146,7 @@ func (s *CriteriaExpansionBoundState) Split(filter SupplyChainImpactFactFilter, 
 					component[NormalizeCriteriaValue(probe)] = struct{}{}
 				}
 			}
-		case factload.FactKindContentEntity, cloud.SSMHostApplicationFactKind:
+		case load.FactKindContentEntity, cloud.SSMHostApplicationFactKind:
 			if s.ownScopeID != "" && envelope.ScopeID != s.ownScopeID {
 				continue
 			}
@@ -270,7 +270,7 @@ func OwnedDocuments(envelopes []facts.Envelope, ownScopeID string) map[string]st
 			continue
 		}
 		if (ownScopeID == "" || envelope.ScopeID == ownScopeID) &&
-			sbomattest.IsHostSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind")) &&
+			sbom.IsHostSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind")) &&
 			payloadcore.PayloadStr(envelope.Payload, "subject_id") != "" {
 			docs[doc] = struct{}{}
 		}
@@ -296,7 +296,7 @@ func OwnershipDigests(envelope facts.Envelope) []string {
 		return []string{payloadcore.PayloadStr(payload, "image_digest")}
 	case chain.OCIImageTagObservationFactKind:
 		return []string{payloadcore.PayloadStr(payload, "resolved_digest"), payloadcore.PayloadStr(payload, "digest")}
-	case cicdrun.CICDRunCorrelationFactKind:
+	case run.CICDRunCorrelationFactKind:
 		return []string{payloadcore.PayloadStr(payload, "artifact_digest")}
 	}
 	return nil
@@ -343,7 +343,7 @@ func (s *ProductRangeFilterStats) ObserveOwnedWildcardProbes(envelopes []facts.E
 			for _, probe := range evaluate.SbomComponentWildcardProductCriteria(env) {
 				s.Probes[NormalizeCriteriaValue(probe)] = struct{}{}
 			}
-		case factload.FactKindContentEntity, cloud.SSMHostApplicationFactKind:
+		case load.FactKindContentEntity, cloud.SSMHostApplicationFactKind:
 			if ownScopeID != "" && env.ScopeID != ownScopeID {
 				continue
 			}

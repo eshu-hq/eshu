@@ -6,7 +6,7 @@ package reach
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 )
@@ -272,7 +272,7 @@ func longTailSupplyChainReachability(
 	if !ok {
 		return scfinding.SupplyChainReachability{}, false
 	}
-	missing := payloadcore.UniqueSortedStrings(append(
+	missing := payload.UniqueSortedStrings(append(
 		append([]string(nil), finding.MissingEvidence...),
 		spec.missingReasons...,
 	))
@@ -426,11 +426,11 @@ func supplyChainReachabilityMissingEvidence(
 	finding scfinding.SupplyChainImpactFinding,
 	ecosystem string,
 ) []string {
-	missing := payloadcore.UniqueSortedStrings(finding.MissingEvidence)
+	missing := payload.UniqueSortedStrings(finding.MissingEvidence)
 	if ecosystem == "gomod" && !hasGovulncheckMissingEvidence(missing) {
 		missing = append(missing, "govulncheck call-graph evidence missing")
 	}
-	return payloadcore.UniqueSortedStrings(missing)
+	return payload.UniqueSortedStrings(missing)
 }
 
 func hasGovulncheckMissingEvidence(values []string) bool {

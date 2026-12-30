@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallMaterializationHandlerRejectsWrongDomain(t *testing.T) {
@@ -180,7 +180,7 @@ func TestCodeCallMaterializationHandlerEmitsSharedIntents(t *testing.T) {
 		t.Fatalf("len(writer.rows) = %d, want 4", len(writer.rows))
 	}
 
-	rowsByRepo := make(map[string][]sharedintent.Row)
+	rowsByRepo := make(map[string][]model.Row)
 	for _, row := range writer.rows {
 		rowsByRepo[row.RepositoryID] = append(rowsByRepo[row.RepositoryID], row)
 		if row.GenerationID != "gen-1" {
@@ -196,9 +196,9 @@ func TestCodeCallMaterializationHandlerEmitsSharedIntents(t *testing.T) {
 	}
 
 	var (
-		refreshRows   []sharedintent.Row
-		codeCallRows  []sharedintent.Row
-		metaclassRows []sharedintent.Row
+		refreshRows   []model.Row
+		codeCallRows  []model.Row
+		metaclassRows []model.Row
 	)
 	for _, row := range writer.rows {
 		switch row.Payload["intent_type"] {
@@ -284,10 +284,10 @@ func TestCodeCallMaterializationHandlerEmitsSharedIntents(t *testing.T) {
 }
 
 type recordingCodeCallIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (r *recordingCodeCallIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (r *recordingCodeCallIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	r.rows = append(r.rows, rows...)
 	return nil
 }

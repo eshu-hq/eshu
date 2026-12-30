@@ -10,22 +10,22 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // orderedAdvisoryGroup is one CVE group's records for the provenance ordering
 // test: the model-level view of what the grouping pass hands the classifier
 // after selectOSAdvisoryRelease narrowed each OSV copy to the host's line.
 type orderedAdvisoryGroup struct {
-	cves []supplychainmodel.ImpactCVE
-	pkgs []supplychainmodel.AffectedPackage
+	cves []model.ImpactCVE
+	pkgs []model.AffectedPackage
 }
 
-func (g orderedAdvisoryGroup) add(source, advisoryID string, pkg supplychainmodel.AffectedPackage) orderedAdvisoryGroup {
+func (g orderedAdvisoryGroup) add(source, advisoryID string, pkg model.AffectedPackage) orderedAdvisoryGroup {
 	pkg.CVEID, pkg.AdvisoryID, pkg.Source, pkg.FactID = "CVE-2099-9914", advisoryID, source, "affected-"+advisoryID
 	g.pkgs = append(g.pkgs, pkg)
-	g.cves = append(g.cves, supplychainmodel.ImpactCVE{
+	g.cves = append(g.cves, model.ImpactCVE{
 		FactID: "cve-" + advisoryID, CVEID: "CVE-2099-9914", AdvisoryID: advisoryID, Source: source,
 	})
 	return g
@@ -49,20 +49,20 @@ func (g orderedAdvisoryGroup) selection() (advisory.AdvisoryProvenanceSelection,
 func TestAdvisoryProvenanceReleaseTierOrdersSameSourceRecords(t *testing.T) {
 	t.Parallel()
 
-	rangeEvents := func(fixed string, releases ...string) []supplychainmodel.AffectedRange {
-		return []supplychainmodel.AffectedRange{{
+	rangeEvents := func(fixed string, releases ...string) []model.AffectedRange {
+		return []model.AffectedRange{{
 			Kind:     "ECOSYSTEM",
-			Events:   []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: fixed}},
+			Events:   []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: fixed}},
 			Releases: releases,
 		}}
 	}
 	// DEBIAN-CVE sorts before DLA before DSA by id, so any id-ordered fallback
 	// would pick the unlisted copy: the tier must override it.
-	unlisted := supplychainmodel.AffectedPackage{
+	unlisted := model.AffectedPackage{
 		PackageID: "os://debian/curl", Ecosystem: "os", PURL: "pkg:deb/debian/curl?arch=source&distro=bookworm",
 		AffectedRanges: rangeEvents("7.88.1-10+deb12u3", "debian:12"), ReleaseUnlisted: true,
 	}
-	listed := supplychainmodel.AffectedPackage{
+	listed := model.AffectedPackage{
 		PackageID: "os://debian/curl", Ecosystem: "os", PURL: "pkg:deb/debian/curl?arch=source&distro=bullseye",
 		AffectedRanges: rangeEvents("7.74.0-1.3+deb11u10", "debian:11"), FixedVersions: []string{"7.74.0-1.3+deb11u10"},
 		ReleaseLine: "debian:11",
@@ -70,13 +70,13 @@ func TestAdvisoryProvenanceReleaseTierOrdersSameSourceRecords(t *testing.T) {
 	// Vendor-sourced facts: verified (purl names the host's line), unknown (no
 	// line in the purl), and mismatch (purl names another line). None of them
 	// is narrowed, so all rank in the untagged tier.
-	vendorFacts := map[string]supplychainmodel.AffectedPackage{}
+	vendorFacts := map[string]model.AffectedPackage{}
 	for name, purl := range map[string]string{
 		"verified": "pkg:deb/debian/curl?arch=source&distro=debian-11",
 		"unknown":  "pkg:deb/debian/curl?arch=source",
 		"mismatch": "pkg:deb/debian/curl?arch=source&distro=debian-12",
 	} {
-		vendorFacts[name] = supplychainmodel.AffectedPackage{
+		vendorFacts[name] = model.AffectedPackage{
 			PackageID: "os://debian/curl", Ecosystem: "os", PURL: purl,
 			AffectedRanges: rangeEvents("7.74.0-1.3+deb11u8"), FixedVersions: []string{"7.74.0-1.3+deb11u8"},
 		}
@@ -146,7 +146,7 @@ func TestAdvisoryProvenanceTierIsZeroWeightWithoutReleaseNarrowing(t *testing.T)
 
 	var g orderedAdvisoryGroup
 	for _, id := range []string{"DSA-3", "DLA-2", "DEBIAN-CVE-1"} {
-		g = g.add("osv", id, supplychainmodel.AffectedPackage{
+		g = g.add("osv", id, model.AffectedPackage{
 			PackageID: "os://debian/curl", Ecosystem: "os", PURL: "pkg:deb/debian/curl",
 		})
 	}

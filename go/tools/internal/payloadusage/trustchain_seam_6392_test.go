@@ -116,7 +116,7 @@ func anchorKubernetes(schemaEnv factschema.Envelope) {
 func TestScanDecodeUsageSeesTrustChainAnchorDecodes(t *testing.T) {
 	t.Parallel()
 
-	seams, err := ParseDecodeSeamsGlob(filepath.Join(repoRoot(t), "go", "internal", "reducer", "schemadecode", "factschema_decode*.go"))
+	seams, err := ParseDecodeSeamsGlob(filepath.Join(repoRoot(t), "go", "internal", "reducer", "facts", "schema", "factschema_decode*.go"))
 	if err != nil {
 		t.Fatalf("ParseDecodeSeamsGlob() error = %v", err)
 	}

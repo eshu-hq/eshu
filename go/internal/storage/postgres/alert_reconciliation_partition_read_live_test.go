@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 const (

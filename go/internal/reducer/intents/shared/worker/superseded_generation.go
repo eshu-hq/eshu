@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // SupersededGenerationReader is the optional bounded lookup port that lets
@@ -65,8 +65,8 @@ type SupersededGenerationReader interface {
 func splitSupersededGenerationRows(
 	ctx context.Context,
 	reader IntentReader,
-	rows []sharedintent.Row,
-) (kept, drainable []sharedintent.Row, err error) {
+	rows []model.Row,
+) (kept, drainable []model.Row, err error) {
 	lookup, ok := reader.(SupersededGenerationReader)
 	if !ok || len(rows) == 0 {
 		return rows, nil, nil
@@ -97,7 +97,7 @@ func splitSupersededGenerationRows(
 		return rows, nil, nil
 	}
 
-	kept = make([]sharedintent.Row, 0, len(rows))
+	kept = make([]model.Row, 0, len(rows))
 	for _, row := range rows {
 		if _, isSuperseded := superseded[row.GenerationID]; isSuperseded {
 			drainable = append(drainable, row)
@@ -112,11 +112,11 @@ func splitSupersededGenerationRows(
 // generation is superseded.
 type supersededDrainResult struct {
 	// Blocked are the rows that stay blocked (their generation is not drainable).
-	Blocked []sharedintent.Row
+	Blocked []model.Row
 	// Ready and Terminal are rows the post-lookup readiness re-check found
 	// published after the first read; they project instead of draining.
-	Ready    []sharedintent.Row
-	Terminal []sharedintent.Row
+	Ready    []model.Row
+	Terminal []model.Row
 	// DrainedIDs are the intent ids of rows drained as superseded.
 	DrainedIDs []string
 }
@@ -139,10 +139,10 @@ func drainSupersededBlockedRows(
 	ctx context.Context,
 	reader IntentReader,
 	domain string,
-	blockedRows []sharedintent.Row,
-	readinessLookup gpphase.ReadinessLookup,
-	readinessPrefetch gpphase.ReadinessPrefetch,
-	endpointPresence gpphase.EndpointPresenceLookup,
+	blockedRows []model.Row,
+	readinessLookup readiness.ReadinessLookup,
+	readinessPrefetch readiness.ReadinessPrefetch,
+	endpointPresence readiness.EndpointPresenceLookup,
 ) (supersededDrainResult, error) {
 	kept, drainable, err := splitSupersededGenerationRows(ctx, reader, blockedRows)
 	if err != nil {

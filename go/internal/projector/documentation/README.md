@@ -64,4 +64,4 @@ guard `TestReducerIntentProbeCountMatchesDocumentedCount`.
 
 - [Projector architecture](../README.md)
 - [Intent contract](../intent/README.md)
-- [Reducer domain catalog](../../reducer/domain-catalog.md)
+- [Reducer domain catalog](../../reducer/contract/domain-catalog.md)

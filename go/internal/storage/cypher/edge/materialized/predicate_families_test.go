@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	azurerelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/azure/relationship"
 	gcprelationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/gcp/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/resource"
@@ -48,7 +48,7 @@ func TestPredicateScopedCloudResourceFamilyMatchesItsWriters(t *testing.T) {
 	}{
 		{
 			prefix:         resource.AWSRelationshipCypherTypePrefix,
-			evidenceSource: reducer.AWSRelationshipEvidenceSource(),
+			evidenceSource: cloud.AWSRelationshipEvidenceSource(),
 			upsert:         resource.CanonicalCloudResourceEdgeUpsertCypherFormat,
 			retracts: []string{
 				resource.RetractCloudResourceEdgesCypher,
@@ -57,7 +57,7 @@ func TestPredicateScopedCloudResourceFamilyMatchesItsWriters(t *testing.T) {
 		},
 		{
 			prefix:         gcprelationship.GCPRelationshipCypherTypePrefix,
-			evidenceSource: reducer.GCPRelationshipEvidenceSource(),
+			evidenceSource: cloud.GCPRelationshipEvidenceSource(),
 			upsert:         gcprelationship.CanonicalGCPCloudResourceEdgeUpsertCypherFormat,
 			retracts: []string{
 				gcprelationship.RetractGCPCloudResourceEdgesCypher,
@@ -66,7 +66,7 @@ func TestPredicateScopedCloudResourceFamilyMatchesItsWriters(t *testing.T) {
 		},
 		{
 			prefix:         azurerelationship.AzureRelationshipCypherTypePrefix,
-			evidenceSource: reducer.AzureRelationshipEvidenceSource(),
+			evidenceSource: cloud.AzureRelationshipEvidenceSource(),
 			upsert:         azurerelationship.CanonicalAzureCloudResourceEdgeUpsertCypherFormat,
 			retracts: []string{
 				azurerelationship.RetractAzureCloudResourceEdgesCypher,

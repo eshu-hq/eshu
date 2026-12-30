@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -184,7 +184,7 @@ func TestHandlerDefersWhenCloudResourceNodesNotReady(t *testing.T) {
 	handler := Handler{
 		FactLoader: fakeFactLoader{},
 		EdgeWriter: writer,
-		ReadinessLookup: func(_ gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(_ readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			return false, false
 		},
 	}

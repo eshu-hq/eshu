@@ -6,7 +6,7 @@
 package ifa
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -23,6 +23,6 @@ func (*LeaseExpiryBarrier) WrapGraph(inner sourcecypher.Executor) sourcecypher.E
 }
 
 // WrapReducer returns inner unchanged when fault-injection builds are disabled.
-func (*LeaseExpiryBarrier) WrapReducer(inner reducer.Executor) reducer.Executor {
+func (*LeaseExpiryBarrier) WrapReducer(inner engine.Executor) engine.Executor {
 	return inner
 }

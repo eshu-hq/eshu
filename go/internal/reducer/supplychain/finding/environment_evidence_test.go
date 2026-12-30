@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
@@ -57,7 +57,7 @@ func TestSupplyChainDeploymentContextFromEnvelopeDecodesEnvironmentEvidence(t *t
 			}
 			got := finding.SupplyChainDeploymentContextFromEnvelope(facts.Envelope{
 				FactID:   "deploy-1",
-				FactKind: cicdrun.CICDRunCorrelationFactKind,
+				FactKind: run.CICDRunCorrelationFactKind,
 				Payload:  payload,
 			})
 			if got.EnvironmentEvidence != tc.want {
@@ -82,7 +82,7 @@ func TestSupplyChainImpactTypedPayloadPersistsEnvironmentEvidence(t *testing.T) 
 		"registry.example/api@"+testutil.ImpactSubjectDigest,
 		testutil.RepositoryID,
 		testutil.ImpactEnv,
-		string(cicdrun.CICDRunCorrelationExact),
+		string(run.CICDRunCorrelationExact),
 	)
 	findings := scevaluate.BuildSupplyChainImpactFindings(testutil.Branch3TestFindingFacts("CVE-2026-5430", deployment))
 	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-5430"]

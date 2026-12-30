@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions(t *testing.T) {
@@ -24,7 +24,7 @@ func TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions(t *
 	loader := &activeCodeCallSymbolFactLoader{
 		primary: []facts.Envelope{
 			{
-				FactKind: factload.FactKindRepository,
+				FactKind: load.FactKindRepository,
 				Payload: map[string]any{
 					"repo_id":       "repo-app",
 					"source_run_id": "run-app",
@@ -33,7 +33,7 @@ func TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions(t *
 				},
 			},
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-app",
 					"relative_path": "cmd/app/main.go",
@@ -62,7 +62,7 @@ func TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions(t *
 		},
 		activeDefinitions: []facts.Envelope{
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				Payload: map[string]any{
 					"repo_id":       "repo-lib",
 					"relative_path": "client.go",
@@ -111,7 +111,7 @@ func TestCodeCallMaterializationHandlerLoadsActiveCrossRepoSymbolDefinitions(t *
 		t.Fatalf("requested symbols = %#v, want %#v", loader.requestedSymbols, want)
 	}
 
-	var codeCallRows []sharedintent.Row
+	var codeCallRows []model.Row
 	for _, row := range writer.rows {
 		if row.RepositoryID == "repo-lib" {
 			t.Fatalf("external definition repo emitted an intent: %#v", row)

@@ -18,8 +18,8 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // Java's framework_routes.go/spring_routes.go emit route_entries with a bare
@@ -199,7 +199,7 @@ func TestBuildHandlesRouteIntentRowsEmitsJavaSpringRouteMatches(t *testing.T) {
 	envelopes := []facts.Envelope{
 		handlesRouteRepoEnvelope("repo-1"),
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":          "repo-1",
@@ -255,7 +255,7 @@ func TestBuildHandlesRouteIntentRowsEmitsJavaJAXRSRouteMatches(t *testing.T) {
 	envelopes := []facts.Envelope{
 		handlesRouteRepoEnvelope("repo-1"),
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":          "repo-1",
@@ -293,7 +293,7 @@ func TestBuildHandlesRouteIntentRowsEmitsJavaMicronautRouteMatches(t *testing.T)
 	envelopes := []facts.Envelope{
 		handlesRouteRepoEnvelope("repo-1"),
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":          "repo-1",

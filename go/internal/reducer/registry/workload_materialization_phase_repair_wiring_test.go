@@ -6,8 +6,8 @@ package registry
 import (
 	"testing"
 
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )

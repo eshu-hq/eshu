@@ -9,8 +9,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	ssmhostreducer "github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func testBounds() ssmhostreducer.Bounds {
@@ -87,7 +87,7 @@ func TestMatchHostInventoryPositiveStaleAndUnrelatedNegative(t *testing.T) {
 		t.Fatalf("BuildIndex: %v", err)
 	}
 
-	products := []supplychainmodel.AffectedProduct{
+	products := []model.AffectedProduct{
 		{
 			FactID:              "prod-tomcat",
 			CVEID:               "CVE-2020-1938",

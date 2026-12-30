@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 )
 
@@ -78,7 +78,7 @@ func foldCorpus(seed int64, n int) []facts.Envelope {
 			delete(payload, "parsed_file_data")
 		}
 		out = append(out, facts.Envelope{
-			FactID: fmt.Sprintf("file-%04d", i), FactKind: factload.FactKindFile,
+			FactID: fmt.Sprintf("file-%04d", i), FactKind: load.FactKindFile,
 			ScopeID: fmt.Sprintf("repo-%d", rng.Intn(3)), IsTombstone: rng.Intn(15) == 0, Payload: payload,
 		})
 	}
@@ -163,7 +163,7 @@ func TestFileReachabilityFoldIgnoresNonFileAndTombstoneEnvelopes(t *testing.T) {
 	if fold.Add(facts.Envelope{FactID: "x", FactKind: "vulnerability.cve"}) {
 		t.Fatal("Add(non-file) = true, want false")
 	}
-	if fold.Add(facts.Envelope{FactID: "t", FactKind: factload.FactKindFile, IsTombstone: true}) {
+	if fold.Add(facts.Envelope{FactID: "t", FactKind: load.FactKindFile, IsTombstone: true}) {
 		t.Fatal("Add(tombstone) = true, want false")
 	}
 	if _, ok := fold.DigestEnvelope(); ok {
@@ -178,11 +178,11 @@ func TestFileReachabilityFoldIgnoresNonFileAndTombstoneEnvelopes(t *testing.T) {
 func TestAppendEvidenceFactIDsExpandsADigestInByteOrder(t *testing.T) {
 	t.Parallel()
 
-	fold := reach.NewFileReachabilityFold([]facts.Envelope{{FactID: "file-existing", FactKind: factload.FactKindFile}})
+	fold := reach.NewFileReachabilityFold([]facts.Envelope{{FactID: "file-existing", FactKind: load.FactKindFile}})
 	for _, id := range []string{"file-b", "file-Z", "file-a"} {
-		fold.Add(facts.Envelope{FactID: id, FactKind: factload.FactKindFile, Payload: map[string]any{"repo_id": "r"}})
+		fold.Add(facts.Envelope{FactID: id, FactKind: load.FactKindFile, Payload: map[string]any{"repo_id": "r"}})
 	}
-	fold.Add(facts.Envelope{FactID: "file-tomb", FactKind: factload.FactKindFile, IsTombstone: true})
+	fold.Add(facts.Envelope{FactID: "file-tomb", FactKind: load.FactKindFile, IsTombstone: true})
 	digest, ok := fold.DigestEnvelope()
 	if !ok {
 		t.Fatal("DigestEnvelope() ok = false, want a digest")
@@ -204,7 +204,7 @@ func TestAppendEvidenceFactIDsExpandsADigestInByteOrder(t *testing.T) {
 // empty must not panic on the write side.
 func TestNilFileReachabilityFoldAddFoldsNothing(t *testing.T) {
 	var fold *reach.FileReachabilityFold
-	if fold.Add(facts.Envelope{FactID: "f", FactKind: factload.FactKindFile}) {
+	if fold.Add(facts.Envelope{FactID: "f", FactKind: load.FactKindFile}) {
 		t.Fatal("nil fold Add reported a fold, want false")
 	}
 	if got := fold.Files(); got != 0 {

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 )
 
 // WorkloadIdentityWrite captures the bounded canonical reconciliation request
@@ -45,7 +45,7 @@ type WorkloadIdentityWriter interface {
 // canonical write request.
 type WorkloadIdentityHandler struct {
 	Writer         WorkloadIdentityWriter
-	PhasePublisher gpphase.PhasePublisher
+	PhasePublisher readiness.PhasePublisher
 }
 
 // workloadIdentityTiming records success-path stage timings for the
@@ -88,12 +88,12 @@ func (h WorkloadIdentityHandler) Handle(
 	}
 
 	phaseStarted := time.Now()
-	if err := gpphase.PublishIntentGraphPhase(
+	if err := readiness.PublishIntentGraphPhase(
 		ctx,
 		h.PhasePublisher,
 		intent,
-		gpphase.KeyspaceServiceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceServiceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	); err != nil {
 		return reducercontract.Result{}, err
@@ -171,5 +171,5 @@ func workloadIdentityWriteFromIntent(intent reducercontract.Intent) (WorkloadIde
 
 // uniqueSortedStrings forwards to [payloadcore.UniqueSortedStrings].
 func uniqueSortedStrings(values []string) []string {
-	return payloadcore.UniqueSortedStrings(values)
+	return payload.UniqueSortedStrings(values)
 }

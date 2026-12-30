@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // CallLanguage returns the resolved language for a call/edge: the explicit
 // "lang" field when present, else a guess from the file extension.
 func CallLanguage(call map[string]any, rawPath string, relativePath string) string {
-	if language := strings.TrimSpace(payloadcore.AnyToString(call["lang"])); language != "" {
+	if language := strings.TrimSpace(payload.AnyToString(call["lang"])); language != "" {
 		return language
 	}
 
@@ -40,13 +40,13 @@ func CallLanguage(call map[string]any, rawPath string, relativePath string) stri
 // Ruby class/module context) that a broad unqualified-name fallback would be
 // unsafe.
 func HasQualifiedScope(call map[string]any, language string) bool {
-	if codeCallHasQualifiedFullName(payloadcore.AnyToString(call["full_name"])) {
+	if codeCallHasQualifiedFullName(payload.AnyToString(call["full_name"])) {
 		return true
 	}
 	if len(codeCallClassContexts(call)) > 0 {
 		return true
 	}
-	if strings.TrimSpace(payloadcore.AnyToString(call["inferred_obj_type"])) != "" {
+	if strings.TrimSpace(payload.AnyToString(call["inferred_obj_type"])) != "" {
 		return true
 	}
 	if language != "ruby" {

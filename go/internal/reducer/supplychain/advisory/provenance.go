@@ -7,11 +7,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // SupplyChainCVEGroup is the consolidated per-(cve_id) view of every
@@ -20,7 +20,7 @@ import (
 // per source overwriting earlier rows.
 type SupplyChainCVEGroup struct {
 	CveID        string
-	Observations []supplychainmodel.ImpactCVE
+	Observations []model.ImpactCVE
 	// retiredAffectedFactIDs are the affected_package facts of retracted records
 	// that liveAdvisoryPackages dropped from the classification of one package
 	// (#9914). They decide nothing but stay on the finding as evidence.
@@ -39,9 +39,9 @@ type SupplyChainCVEGroup struct {
 // withdrawn timestamp excludes a record here, exactly as before the status
 // field existed: the representative names the finding's advisory id, and a
 // rejected status must not move a finding's identity (#9695).
-func (g SupplyChainCVEGroup) Representative() supplychainmodel.ImpactCVE {
+func (g SupplyChainCVEGroup) Representative() model.ImpactCVE {
 	if len(g.Observations) == 0 {
-		return supplychainmodel.ImpactCVE{CVEID: g.CveID}
+		return model.ImpactCVE{CVEID: g.CveID}
 	}
 	best := -1
 	bestRank := 0
@@ -77,11 +77,11 @@ func AliasGroupConfigOrDefault(configs []SupplyChainAliasGroupConfig) SupplyChai
 // decode that fills ImpactCVE.CVEID and the unreadable-record guard both call it,
 // so a quarantined record is recorded under the key its group would have used.
 func SupplyChainCVEGroupKey(cveID, advisoryID string) string {
-	return payloadcore.FirstNonBlank(cveID, advisoryID)
+	return payload.FirstNonBlank(cveID, advisoryID)
 }
 
 // GroupSupplyChainCVEsByID executes supply-chain reducer logic in the advisory package.
-func GroupSupplyChainCVEsByID(observations []supplychainmodel.ImpactCVE) map[string]SupplyChainCVEGroup {
+func GroupSupplyChainCVEsByID(observations []model.ImpactCVE) map[string]SupplyChainCVEGroup {
 	groups := make(map[string]SupplyChainCVEGroup, len(observations))
 	for _, observation := range observations {
 		group := groups[observation.CVEID]
@@ -103,8 +103,8 @@ func SortedCVEKeys(groups map[string]SupplyChainCVEGroup) []string {
 }
 
 // GroupSupplyChainAffectedByPackage executes supply-chain reducer logic in the advisory package.
-func GroupSupplyChainAffectedByPackage(observations []supplychainmodel.AffectedPackage) map[string][]supplychainmodel.AffectedPackage {
-	groups := make(map[string][]supplychainmodel.AffectedPackage, len(observations))
+func GroupSupplyChainAffectedByPackage(observations []model.AffectedPackage) map[string][]model.AffectedPackage {
+	groups := make(map[string][]model.AffectedPackage, len(observations))
 	for _, observation := range observations {
 		groups[observation.PackageID] = append(groups[observation.PackageID], observation)
 	}
@@ -112,7 +112,7 @@ func GroupSupplyChainAffectedByPackage(observations []supplychainmodel.AffectedP
 }
 
 // SortedPackageKeys executes supply-chain reducer logic in the advisory package.
-func SortedPackageKeys(groups map[string][]supplychainmodel.AffectedPackage) []string {
+func SortedPackageKeys(groups map[string][]model.AffectedPackage) []string {
 	keys := make([]string, 0, len(groups))
 	for key := range groups {
 		keys = append(keys, key)
@@ -138,9 +138,9 @@ func SortedPackageKeys(groups map[string][]supplychainmodel.AffectedPackage) []s
 // "os" when every fact has OS shape and under the language table otherwise.
 // Every key the comparator reads comes from one fact alone, so the comparison
 // is a total order and fact order cannot change the pick.
-func RepresentativeAffectedPackage(packages []supplychainmodel.AffectedPackage) supplychainmodel.AffectedPackage {
+func RepresentativeAffectedPackage(packages []model.AffectedPackage) model.AffectedPackage {
 	if len(packages) == 0 {
-		return supplychainmodel.AffectedPackage{}
+		return model.AffectedPackage{}
 	}
 	if len(packages) == 1 {
 		return packages[0]
@@ -151,7 +151,7 @@ func RepresentativeAffectedPackage(packages []supplychainmodel.AffectedPackage) 
 		}
 	}
 	ranking := representativeRankingForGroup(packages)
-	sorted := append([]supplychainmodel.AffectedPackage(nil), packages...)
+	sorted := append([]model.AffectedPackage(nil), packages...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		si := version.ClassifyAdvisorySource(sorted[i].Source, sorted[i].AdvisoryID)
 		sj := version.ClassifyAdvisorySource(sorted[j].Source, sorted[j].AdvisoryID)
@@ -179,8 +179,8 @@ func RepresentativeAffectedPackage(packages []supplychainmodel.AffectedPackage) 
 // keeps zero severity and an empty CVEFactID, so severity selection does
 // not move. Identity can: the finding takes the advisory id of the record that decides.
 func BuildAdvisoryProvenanceObservations(
-	cves []supplychainmodel.ImpactCVE,
-	packages []supplychainmodel.AffectedPackage,
+	cves []model.ImpactCVE,
+	packages []model.AffectedPackage,
 ) []AdvisoryProvenanceObservation {
 	// Newest copy first (#10042): an older active copy of an advisory must
 	// not block the retraction a newer withdrawn or Rejected copy causes,
@@ -198,7 +198,7 @@ func BuildAdvisoryProvenanceObservations(
 		}
 		observations = append(observations, AdvisoryProvenanceObservation{
 			Source:              source,
-			AdvisoryID:          payloadcore.FirstNonBlank(cve.AdvisoryID, cve.CVEID),
+			AdvisoryID:          payload.FirstNonBlank(cve.AdvisoryID, cve.CVEID),
 			SourceUpdatedAt:     strings.TrimSpace(cve.SourceUpdatedAt),
 			SeverityScore:       severity.Score,
 			SeverityScoreSource: DerivedScoreSource(severity),
@@ -220,7 +220,7 @@ func BuildAdvisoryProvenanceObservations(
 		}
 		observation := AdvisoryProvenanceObservation{
 			Source:         version.ClassifyAffectedPackageAdvisorySource(pkg),
-			AdvisoryID:     payloadcore.FirstNonBlank(pkg.AdvisoryID, pkg.CVEID),
+			AdvisoryID:     payload.FirstNonBlank(pkg.AdvisoryID, pkg.CVEID),
 			FixedVersions:  append([]string(nil), pkg.FixedVersions...),
 			AffectedRange:  version.SupplyChainAffectedRangeSummary(pkg),
 			AffectedFactID: pkg.FactID,
@@ -246,10 +246,10 @@ func BuildAdvisoryProvenanceObservations(
 // live, as retractionFromObservations requires. Among the record's facts the
 // smallest FactID decides, which keeps the result independent of fact order.
 func retractedRecordOf(
-	pkg supplychainmodel.AffectedPackage,
-	cves []supplychainmodel.ImpactCVE,
-) (supplychainmodel.ImpactCVE, bool) {
-	var record supplychainmodel.ImpactCVE
+	pkg model.AffectedPackage,
+	cves []model.ImpactCVE,
+) (model.ImpactCVE, bool) {
+	var record model.ImpactCVE
 	if strings.TrimSpace(pkg.AdvisoryID) == "" {
 		return record, false
 	}
@@ -261,7 +261,7 @@ func retractedRecordOf(
 			continue
 		}
 		if !ImpactCVERetracted(cve) {
-			return supplychainmodel.ImpactCVE{}, false
+			return model.ImpactCVE{}, false
 		}
 		if !found || cve.FactID < record.FactID {
 			record, found = cve, true
@@ -346,7 +346,7 @@ const OsReleaseTierUnlisted int8 = 1
 // narrowed to its tier. The zero value is the untagged tier, so a fact that
 // was never narrowed (a vendor-sourced fact, a language-ecosystem fact, an
 // observation with no affected fact) ranks exactly as before.
-func osReleaseTier(pkg supplychainmodel.AffectedPackage) int8 {
+func osReleaseTier(pkg model.AffectedPackage) int8 {
 	switch {
 	case pkg.ReleaseLine != "":
 		return OsReleaseTierListed

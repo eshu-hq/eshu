@@ -6,7 +6,7 @@ package handlers
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 )
 
 // TestAWSDriftEvidenceCacheMaxBytesDefaults pins the production cache
@@ -21,10 +21,10 @@ func TestAWSDriftEvidenceCacheMaxBytesDefaults(t *testing.T) {
 		raw  string
 		want int64
 	}{
-		{name: "empty uses default", raw: "", want: awscloud.DefaultAWSDriftEvidenceCacheMaxBytes},
-		{name: "zero uses default", raw: "0", want: awscloud.DefaultAWSDriftEvidenceCacheMaxBytes},
-		{name: "negative uses default", raw: "-1", want: awscloud.DefaultAWSDriftEvidenceCacheMaxBytes},
-		{name: "non-numeric uses default", raw: "abc", want: awscloud.DefaultAWSDriftEvidenceCacheMaxBytes},
+		{name: "empty uses default", raw: "", want: cloud.DefaultAWSDriftEvidenceCacheMaxBytes},
+		{name: "zero uses default", raw: "0", want: cloud.DefaultAWSDriftEvidenceCacheMaxBytes},
+		{name: "negative uses default", raw: "-1", want: cloud.DefaultAWSDriftEvidenceCacheMaxBytes},
+		{name: "non-numeric uses default", raw: "abc", want: cloud.DefaultAWSDriftEvidenceCacheMaxBytes},
 		{name: "positive overrides", raw: "134217728", want: 134217728},
 	} {
 		tc := tc

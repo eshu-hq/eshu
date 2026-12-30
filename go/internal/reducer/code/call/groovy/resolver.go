@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -35,13 +35,13 @@ func resolveGroovyClassQualifiedCallee(ctx shared.ResolveContext) (string, strin
 }
 
 func groovyClassQualifiedCandidateNames(call map[string]any) []string {
-	callName := strings.TrimSpace(payloadcore.AnyToString(call["name"]))
-	receiverType := strings.TrimSpace(payloadcore.AnyToString(call["inferred_obj_type"]))
+	callName := strings.TrimSpace(payload.AnyToString(call["name"]))
+	receiverType := strings.TrimSpace(payload.AnyToString(call["inferred_obj_type"]))
 	if callName == "" || receiverType == "" {
 		return nil
 	}
 	candidates := []string{receiverType + "." + callName}
-	if fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"])); strings.HasSuffix(fullName, "."+callName) {
+	if fullName := strings.TrimSpace(payload.AnyToString(call["full_name"])); strings.HasSuffix(fullName, "."+callName) {
 		candidates = append(candidates, fullName)
 	}
 	return candidates

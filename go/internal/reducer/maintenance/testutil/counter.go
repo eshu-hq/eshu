@@ -13,7 +13,7 @@ import (
 // CounterValue returns the value of the int64-sum data point of metricName
 // whose attributes equal wantAttrs, failing the test when the metric or the
 // data point is absent. It mirrors the reducer root's test helper of the same
-// shape (internal/reducer/service_ack_observability_test.go); Go test files
+// shape (internal/reducer/engine/service_ack_observability_test.go); Go test files
 // cannot share unexported symbols across a package boundary, so the leaf test
 // packages import it from here instead of duplicating it per leaf (#7648).
 func CounterValue(t *testing.T, rm metricdata.ResourceMetrics, metricName string, wantAttrs map[string]string) int64 {

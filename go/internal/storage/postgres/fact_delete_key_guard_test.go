@@ -61,13 +61,13 @@ var factDeleteSites = map[string]factDeleteSite{
 	// scope row after factkeys.DeleteGenerations prunes its key sidecars.
 	"internal/storage/postgres:scopeRetirementDeleteScopeQuery": {pairedWith: "DeleteGenerations"},
 	// Reducer retires of reducer-owned kinds.
-	"internal/reducer/containerimage:containerImageIdentityPublishAndLegacyCleanupQuery": {kindLiteral: "reducer_container_image_identity"},
-	"internal/reducer/containerimage:containerImageIdentityCompletedCutoverWriteQuery":   {kindLiteral: "reducer_container_image_identity"},
-	"internal/reducer/containerimage:containerImageIdentitySupportPublishQuery":          {kindLiteral: "reducer_container_image_identity"},
-	"internal/reducer/eshusearch:eshuSearchDocumentRetireQuery":                          {kindParam: "reducer_eshu_search_document"},
-	"internal/reducer/awscloud:awsCloudRuntimeDriftRetireQuery":                          {kindParam: "reducer_aws_cloud_runtime_drift_finding"},
-	"internal/reducer/tfconfigstate:terraformConfigStateDriftRetireQuery":                {kindParam: "reducer_terraform_config_state_drift_finding"},
-	"internal/reducer/codedivergence:driftedRetireQuery":                                 {kindParam: "reducer_code_drifted_finding"},
+	"internal/reducer/container/image/identity:containerImageIdentityPublishAndLegacyCleanupQuery": {kindLiteral: "reducer_container_image_identity"},
+	"internal/reducer/container/image/identity:containerImageIdentityCompletedCutoverWriteQuery":   {kindLiteral: "reducer_container_image_identity"},
+	"internal/reducer/container/image/identity:containerImageIdentitySupportPublishQuery":          {kindLiteral: "reducer_container_image_identity"},
+	"internal/reducer/search/documents:eshuSearchDocumentRetireQuery":                              {kindParam: "reducer_eshu_search_document"},
+	"internal/reducer/aws/cloud:awsCloudRuntimeDriftRetireQuery":                                   {kindParam: "reducer_aws_cloud_runtime_drift_finding"},
+	"internal/reducer/terraform/drift:terraformConfigStateDriftRetireQuery":                        {kindParam: "reducer_terraform_config_state_drift_finding"},
+	"internal/reducer/code/divergence:driftedRetireQuery":                                          {kindParam: "reducer_code_drifted_finding"},
 }
 
 // guardSource is one Go source file the guard reads: its package directory

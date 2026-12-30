@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // advisoryCopyKey names one advisory record's copy stream: the payload
@@ -49,7 +49,7 @@ func newestCopyInstant(updatedAt string) (time.Time, bool) {
 // same-lifecycle tie breaks on the greater FactID, so the answer never
 // depends on fact order.
 func NewestCopyAfter(
-	candidate, winner supplychainmodel.ImpactCVE,
+	candidate, winner model.ImpactCVE,
 ) bool {
 	candidateAt, candidateOK := newestCopyInstant(candidate.SourceUpdatedAt)
 	winnerAt, winnerOK := newestCopyInstant(winner.SourceUpdatedAt)
@@ -76,7 +76,7 @@ func NewestCopyAfter(
 // hasDuplicateCopyKey reports whether two CVE facts share one (payload
 // source, advisory id) and the newest-copy election could change anything.
 // Two facts compare directly; longer slices take one small key set.
-func hasDuplicateCopyKey(cves []supplychainmodel.ImpactCVE) bool {
+func hasDuplicateCopyKey(cves []model.ImpactCVE) bool {
 	if len(cves) < 2 {
 		return false
 	}
@@ -113,8 +113,8 @@ func hasDuplicateCopyKey(cves []supplychainmodel.ImpactCVE) bool {
 // record they copy, so the election covers them without special handling.
 // The surviving slice keeps first-seen order; only membership changes.
 func NewestCopyCVEByRecord(
-	cves []supplychainmodel.ImpactCVE,
-) []supplychainmodel.ImpactCVE {
+	cves []model.ImpactCVE,
+) []model.ImpactCVE {
 	if len(cves) < 2 {
 		return cves
 	}
@@ -132,7 +132,7 @@ func NewestCopyCVEByRecord(
 	for _, i := range winner {
 		kept[i] = true
 	}
-	out := make([]supplychainmodel.ImpactCVE, 0, len(winner))
+	out := make([]model.ImpactCVE, 0, len(winner))
 	for i, cve := range cves {
 		if kept[i] {
 			out = append(out, cve)
@@ -158,9 +158,9 @@ func NewestCopyCVEByRecord(
 // reduction never hides a live source it cannot attribute. Facts that carry
 // no scope share the winner's empty scope and keep today's behavior exactly.
 func NewestCopyAdvisoryInputs(
-	cves []supplychainmodel.ImpactCVE,
-	pkgs []supplychainmodel.AffectedPackage,
-) ([]supplychainmodel.ImpactCVE, []supplychainmodel.AffectedPackage) {
+	cves []model.ImpactCVE,
+	pkgs []model.AffectedPackage,
+) ([]model.ImpactCVE, []model.AffectedPackage) {
 	// Fast path: with no key shared by two CVE facts there is nothing to
 	// elect and no package can name a losing copy (its scope either holds
 	// the one fact of its key or none), so the inputs pass through
@@ -200,7 +200,7 @@ func NewestCopyAdvisoryInputs(
 			winnerHasPackage[key] = true
 		}
 	}
-	out := make([]supplychainmodel.AffectedPackage, 0, len(pkgs))
+	out := make([]model.AffectedPackage, 0, len(pkgs))
 	for _, pkg := range pkgs {
 		key := advisoryCopyKey{source: pkg.Source, advisoryID: pkg.AdvisoryID}
 		win, hasRecord := winner[key]
@@ -246,9 +246,9 @@ func NewestCopyAdvisoryInputs(
 // scope with another source's winner; the only groups where every scope is
 // admitted are the single-copy groups that read exactly as before.
 func NewestCopyAdmittedProductScopes(
-	native []supplychainmodel.ImpactCVE,
-) (map[AdvisoryCopyScope]bool, []supplychainmodel.ImpactCVE) {
-	var observations []supplychainmodel.ImpactCVE
+	native []model.ImpactCVE,
+) (map[AdvisoryCopyScope]bool, []model.ImpactCVE) {
+	var observations []model.ImpactCVE
 	for _, cve := range native {
 		if cve.UpstreamCopy {
 			continue
@@ -266,7 +266,7 @@ func NewestCopyAdmittedProductScopes(
 		}
 	}
 	admitted := make(map[AdvisoryCopyScope]bool, len(observations))
-	var admittedObs []supplychainmodel.ImpactCVE
+	var admittedObs []model.ImpactCVE
 	for key, wi := range winner {
 		for _, cve := range observations {
 			if (advisoryCopyKey{source: cve.Source, advisoryID: cve.AdvisoryID}) != key {
@@ -287,7 +287,7 @@ func NewestCopyAdmittedProductScopes(
 // lifecycle (both live or both retracted). The winner ties with itself, so
 // the winner's own scope is always admitted.
 func newestCopyTiedOnWinnerInstant(
-	candidate, winner supplychainmodel.ImpactCVE,
+	candidate, winner model.ImpactCVE,
 ) bool {
 	candidateAt, candidateOK := newestCopyInstant(candidate.SourceUpdatedAt)
 	winnerAt, winnerOK := newestCopyInstant(winner.SourceUpdatedAt)
@@ -310,11 +310,11 @@ func newestCopyTiedOnWinnerInstant(
 // first (#10042). Facts without scope information match everything, so
 // legacy inputs pair exactly as before.
 func matchAffectedForCVE(
-	cve supplychainmodel.ImpactCVE,
-	packages []supplychainmodel.AffectedPackage,
+	cve model.ImpactCVE,
+	packages []model.AffectedPackage,
 	matched map[string]bool,
-) supplychainmodel.AffectedPackage {
-	var fallback supplychainmodel.AffectedPackage
+) model.AffectedPackage {
+	var fallback model.AffectedPackage
 	paired := false
 	for _, pkg := range packages {
 		if matched[pkg.FactID] {

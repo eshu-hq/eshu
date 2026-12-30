@@ -7,13 +7,13 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func evaluateRubyGemsVersionMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validRubyGemsVersion(observed) {
 		return malformedInstalledVersionDecision()
@@ -35,7 +35,7 @@ func evaluateRubyGemsVersionMatch(
 	return PossiblyAffectedDecision(SupplyChainVersionReasonNoAffectedMatch, nil)
 }
 
-func rubyGemsAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func rubyGemsAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := RubyGemsAffectedByPackage(observed, pkg); affected {
@@ -48,7 +48,7 @@ func rubyGemsAffectedByAnyPackage(observed string, pkgs []supplychainmodel.Affec
 }
 
 // RubyGemsAffectedByPackage executes supply-chain reducer logic in the version package.
-func RubyGemsAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func RubyGemsAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)

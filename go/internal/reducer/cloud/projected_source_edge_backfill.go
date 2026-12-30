@@ -10,7 +10,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 )
@@ -159,10 +159,10 @@ func (r ProjectedSourceEdgeBackfillReader) EnumerateProjectedSourceEdges(
 func parseProjectedSourceEdgeRows(rows []map[string]any) []ProjectedSourceEdgeRow {
 	var out []ProjectedSourceEdgeRow
 	for _, row := range rows {
-		sourceUID := payloadcore.AnyToString(row["source_uid"])
-		scopeID := payloadcore.AnyToString(row["scope_id"])
-		genID := payloadcore.AnyToString(row["generation_id"])
-		evSrc := payloadcore.AnyToString(row["evidence_source"])
+		sourceUID := payload.AnyToString(row["source_uid"])
+		scopeID := payload.AnyToString(row["scope_id"])
+		genID := payload.AnyToString(row["generation_id"])
+		evSrc := payload.AnyToString(row["evidence_source"])
 		if sourceUID == "" || scopeID == "" || genID == "" || evSrc == "" {
 			continue
 		}

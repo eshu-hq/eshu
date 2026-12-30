@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -20,9 +20,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -75,12 +75,12 @@ func GCPRelationshipEvidenceSource() string { return gcpRelationshipEvidenceSour
 // relationships are counted and logged, never written and never dropped
 // silently (issue #2348).
 type GCPRelationshipMaterializationHandler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	EdgeWriter CloudResourceEdgeWriter
 	// ReadinessLookup reports whether the canonical-nodes-committed phase has
 	// been published for the intent's scope generation. A nil lookup keeps the
 	// gate open (test wiring); production wires the durable Postgres lookup.
-	ReadinessLookup gpphase.ReadinessLookup
+	ReadinessLookup readiness.ReadinessLookup
 	// reducercontract.PriorGenerationCheck reports whether the scope has a generation strictly older than the given generation.
 	// Nil keeps retract behavior conservative (always retract before write).
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
@@ -136,7 +136,7 @@ func (h GCPRelationshipMaterializationHandler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -163,7 +163,7 @@ func (h GCPRelationshipMaterializationHandler) Handle(
 	// fact (a missing required identity field) is quarantined as a visible
 	// input_invalid dead-letter — counter + structured error log — while every
 	// valid relationship still materializes its edge below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainGCPRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainGCPRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	extractDuration := time.Since(extractStart)
 
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
@@ -200,7 +200,7 @@ func (h GCPRelationshipMaterializationHandler) Handle(
 	var writeDuration time.Duration
 	if len(rows) > 0 {
 		if h.Ledger != nil {
-			uids := payloadcore.SourceUIDsFromRowsByKey(rows, "source_uid")
+			uids := payload.SourceUIDsFromRowsByKey(rows, "source_uid")
 			if len(uids) > 0 {
 				if err := h.Ledger.RecordProjectedSources(
 					ctx, gcpRelationshipEvidenceSource, intent.ScopeID, intent.GenerationID, uids, time.Now(),
@@ -245,7 +245,7 @@ func (h GCPRelationshipMaterializationHandler) Handle(
 			inputInvalidCount,
 		),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -280,16 +280,16 @@ func (h GCPRelationshipMaterializationHandler) canonicalNodesReady(intent reduce
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	state, ok := gpphase.StateForIntentValue(
+	state, ok := readiness.StateForIntentValue(
 		intent,
-		gpphase.KeyspaceCloudResourceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCloudResourceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(state.Key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -418,7 +418,7 @@ func logGCPRelationshipMaterializationCompleted(
 			log.GenerationID(timing.intent.GenerationID),
 			log.Domain(string(timing.intent.Domain)),
 			slog.Int("cross_scope_endpoint_count", count),
-			slog.String("cross_scope_endpoint_by_type", payloadcore.FormatTally(timing.tally.crossScopeEndpoint)),
+			slog.String("cross_scope_endpoint_by_type", payload.FormatTally(timing.tally.crossScopeEndpoint)),
 		)
 	}
 	slog.InfoContext(
@@ -431,9 +431,9 @@ func logGCPRelationshipMaterializationCompleted(
 		slog.Int("edge_count", timing.edgeCount),
 		slog.Int("resolved_count", timing.tally.resolvedCount()),
 		slog.Int("skipped_count", timing.tally.skippedCount()),
-		slog.String("by_mode", payloadcore.FormatTally(timing.tally.byMode)),
-		slog.String("unresolved_target_by_type", payloadcore.FormatTally(timing.tally.unresolved)),
-		slog.String("unresolved_source_by_type", payloadcore.FormatTally(timing.tally.unresolvedSource)),
+		slog.String("by_mode", payload.FormatTally(timing.tally.byMode)),
+		slog.String("unresolved_target_by_type", payload.FormatTally(timing.tally.unresolved)),
+		slog.String("unresolved_source_by_type", payload.FormatTally(timing.tally.unresolvedSource)),
 		slog.Int("cross_scope_endpoint_count", timing.tally.crossScopeCount()),
 		slog.Bool("skip_retract", timing.skipRetract),
 		slog.Float64("load_facts_duration_seconds", timing.loadDuration.Seconds()),

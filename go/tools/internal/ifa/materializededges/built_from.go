@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -81,14 +81,14 @@ func resolveBuiltFromMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) (b
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	decisions, quarantined, err := containerimage.BuildContainerImageIdentityDecisionsWithQuarantine(odu.Facts, "")
+	decisions, quarantined, err := identity.BuildContainerImageIdentityDecisionsWithQuarantine(odu.Facts, "")
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: BuildContainerImageIdentityDecisionsWithQuarantine failed: %v", odu.Name, err)
 	}
 	if len(quarantined) > 0 {
 		return false, fmt.Sprintf("odù %q: %d fact(s) quarantined by the decoder; the fixture no longer validates against the OCI / repository contract, so any edge set derived from the survivors understates what it claims to prove", odu.Name, len(quarantined))
 	}
-	rows := containerimage.ContainerImageBuiltFromRows(decisions)
+	rows := identity.ContainerImageBuiltFromRows(decisions)
 	if len(rows) == 0 {
 		return false, fmt.Sprintf("odù %q: ContainerImageBuiltFromRows produced zero BUILT_FROM rows across %d decisions; this fixture cannot prove anything", odu.Name, len(decisions))
 	}
@@ -190,7 +190,7 @@ func builtFromRowsToExpectedEdges(rows []map[string]any, scopeID string, odu ifa
 			TargetEntityID:   anyToStringValue(row["repository_id"]),
 			Identity: map[string]string{
 				"scope_id":        scopeID,
-				"evidence_source": containerimage.ContainerImageBuiltFromProvenanceEvidenceSource,
+				"evidence_source": identity.ContainerImageBuiltFromProvenanceEvidenceSource,
 			},
 		}
 		edges = append(edges, edge)

@@ -10,17 +10,17 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 type supplyChainSBOMPath struct {
-	component  supplychainmodel.SBOMComponent
-	attachment supplychainmodel.Attachment
+	component  model.SBOMComponent
+	attachment model.Attachment
 }
 
 // AppendSupplyChainImpactPackageFindings classifies each verified image subject
@@ -28,7 +28,7 @@ type supplyChainSBOMPath struct {
 func AppendSupplyChainImpactPackageFindings(
 	findings []scfinding.SupplyChainImpactFinding,
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) []scfinding.SupplyChainImpactFinding {
 	// The liveness filter runs here on the whole index for the group's naming:
@@ -74,18 +74,18 @@ func AppendSupplyChainImpactPackageFindings(
 			pathDigests[path.attachment.SubjectDigest] = true
 		}
 	}
-	osByDigest := map[string]map[string][]supplychainmodel.OSPackage{}
-	baseOS := map[string][]supplychainmodel.OSPackage{}
+	osByDigest := map[string]map[string][]model.OSPackage{}
+	baseOS := map[string][]model.OSPackage{}
 	vendorSource := version.ClassifyAffectedPackageAdvisorySource(pkg)
 	for _, key := range version.AffectedOSPackageLookupKeys(pkg) {
 		for _, installed := range index.OsPackages[key] {
 			if !osPackageMatchesAffectedPackage(installed, pkg, vendorSource) {
 				continue
 			}
-			analysis := index.scannerAnalyses[supplychainmodel.ScopeGenerationKey(installed.ScopeID, installed.GenerationID)]
+			analysis := index.scannerAnalyses[model.ScopeGenerationKey(installed.ScopeID, installed.GenerationID)]
 			if pathDigests[analysis.ImageDigest] && analysis.ImageDigest != "" {
 				if osByDigest[analysis.ImageDigest] == nil {
-					osByDigest[analysis.ImageDigest] = map[string][]supplychainmodel.OSPackage{}
+					osByDigest[analysis.ImageDigest] = map[string][]model.OSPackage{}
 				}
 				osByDigest[analysis.ImageDigest][key] = append(osByDigest[analysis.ImageDigest][key], installed)
 			} else {
@@ -95,8 +95,8 @@ func AppendSupplyChainImpactPackageFindings(
 	}
 	for _, path := range paths {
 		scoped := index
-		scoped.components = []supplychainmodel.SBOMComponent{path.component}
-		scoped.attachments = map[string]supplychainmodel.Attachment{path.component.DocumentID: path.attachment}
+		scoped.components = []model.SBOMComponent{path.component}
+		scoped.attachments = map[string]model.Attachment{path.component.DocumentID: path.attachment}
 		// A package manifest does not identify which image contains its package.
 		// Repository coincidence alone cannot establish this association.
 		scoped.Consumption = nil
@@ -136,7 +136,7 @@ func AppendSupplyChainImpactPackageFindings(
 func appendSupplyChainImpactManifestFindings(
 	findings []scfinding.SupplyChainImpactFinding,
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 	narrowPerShard bool,
 ) []scfinding.SupplyChainImpactFinding {
@@ -155,7 +155,7 @@ func appendSupplyChainImpactManifestFindings(
 		// classifies once so a fixed row cannot hide a vulnerable one (#11113).
 		for _, rows := range splitRepositoryConsumptionByVersion(pkg.Ecosystem, grouped[repositoryID]) {
 			scoped := index
-			scoped.Consumption = map[string][]supplychainmodel.PackageConsumption{pkg.PackageID: rows}
+			scoped.Consumption = map[string][]model.PackageConsumption{pkg.PackageID: rows}
 			findings = AppendSupplyChainImpactFinding(findings, classifySupplyChainImpactPackage(cves, pkgs, scoped, narrowPerShard))
 		}
 	}
@@ -170,9 +170,9 @@ func appendSupplyChainImpactManifestFindings(
 // repository ID. Each repository's slice is freshly appended, never an alias
 // of the index slice.
 func groupConsumptionRowsByRepository(
-	rows []supplychainmodel.PackageConsumption,
-) map[string][]supplychainmodel.PackageConsumption {
-	grouped := make(map[string][]supplychainmodel.PackageConsumption)
+	rows []model.PackageConsumption,
+) map[string][]model.PackageConsumption {
+	grouped := make(map[string][]model.PackageConsumption)
 	for _, row := range rows {
 		if strings.TrimSpace(row.RepositoryID) == "" {
 			continue
@@ -202,8 +202,8 @@ func groupConsumptionRowsByRepository(
 func appendSupplyChainImpactFleetOSFindings(
 	findings []scfinding.SupplyChainImpactFinding,
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
-	wholeFiltered []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
+	wholeFiltered []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 	narrowPerShard bool,
 ) []scfinding.SupplyChainImpactFinding {
@@ -252,11 +252,11 @@ func appendSupplyChainImpactFleetOSFindings(
 // key; the digest partition is row-intrinsic and the classifier merges rows
 // across keys, so key assignment never changes a verdict.
 func groupOSPackagesByDigest(
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) (map[string]map[string][]supplychainmodel.OSPackage, map[string][]supplychainmodel.OSPackage) {
-	byDigest := map[string]map[string][]supplychainmodel.OSPackage{}
-	base := map[string][]supplychainmodel.OSPackage{}
+) (map[string]map[string][]model.OSPackage, map[string][]model.OSPackage) {
+	byDigest := map[string]map[string][]model.OSPackage{}
+	base := map[string][]model.OSPackage{}
 	seen := make(map[string]bool)
 	for _, pkg := range pkgs {
 		vendorSource := version.ClassifyAffectedPackageAdvisorySource(pkg)
@@ -269,10 +269,10 @@ func groupOSPackagesByDigest(
 					continue
 				}
 				seen[installed.FactID] = true
-				analysis := index.scannerAnalyses[supplychainmodel.ScopeGenerationKey(installed.ScopeID, installed.GenerationID)]
+				analysis := index.scannerAnalyses[model.ScopeGenerationKey(installed.ScopeID, installed.GenerationID)]
 				if analysis.ImageDigest != "" {
 					if byDigest[analysis.ImageDigest] == nil {
-						byDigest[analysis.ImageDigest] = map[string][]supplychainmodel.OSPackage{}
+						byDigest[analysis.ImageDigest] = map[string][]model.OSPackage{}
 					}
 					byDigest[analysis.ImageDigest][key] = append(byDigest[analysis.ImageDigest][key], installed)
 				} else {
@@ -289,7 +289,7 @@ func groupOSPackagesByDigest(
 // cannot anchor a finding, matching the firstConsumption skip.
 func consumptionRepositoriesForPackage(
 	packageID string,
-	consumption map[string][]supplychainmodel.PackageConsumption,
+	consumption map[string][]model.PackageConsumption,
 ) []string {
 	var repositories []string
 	seen := make(map[string]bool)
@@ -305,12 +305,12 @@ func consumptionRepositoriesForPackage(
 }
 
 // HasMatchingOSPackage executes supply-chain reducer logic in the evaluate package.
-func HasMatchingOSPackage(pkg supplychainmodel.AffectedPackage, index SupplyChainImpactIndex) bool {
+func HasMatchingOSPackage(pkg model.AffectedPackage, index SupplyChainImpactIndex) bool {
 	_, ok, _ := firstOSPackageImpactPath(pkg, index)
 	return ok
 }
 
-func supplyChainSBOMPaths(pkg supplychainmodel.AffectedPackage, index SupplyChainImpactIndex) []supplyChainSBOMPath {
+func supplyChainSBOMPaths(pkg model.AffectedPackage, index SupplyChainImpactIndex) []supplyChainSBOMPath {
 	var paths []supplyChainSBOMPath
 	for _, component := range index.components {
 		if !version.ComponentMatchesAffectedPackage(component, pkg) {
@@ -374,9 +374,9 @@ func CoalesceAndSortSupplyChainImpactFindings(findings []scfinding.SupplyChainIm
 		// distro qualifier, #9984). Their disagreement is not a conflict between
 		// SBOM components, so it must not wear that label.
 		fromSBOM := findingHasSBOMComponentPath(*previous) || findingHasSBOMComponentPath(finding)
-		previous.EvidenceFactIDs = payloadcore.UniqueSortedStrings(append(previous.EvidenceFactIDs, finding.EvidenceFactIDs...))
-		previous.EvidencePath = payloadcore.UniqueSortedStrings(append(previous.EvidencePath, finding.EvidencePath...))
-		previous.MissingEvidence = payloadcore.UniqueSortedStrings(append(previous.MissingEvidence, finding.MissingEvidence...))
+		previous.EvidenceFactIDs = payload.UniqueSortedStrings(append(previous.EvidenceFactIDs, finding.EvidenceFactIDs...))
+		previous.EvidencePath = payload.UniqueSortedStrings(append(previous.EvidencePath, finding.EvidencePath...))
+		previous.MissingEvidence = payload.UniqueSortedStrings(append(previous.MissingEvidence, finding.MissingEvidence...))
 		if conflict && !fromSBOM {
 			// The sort keeps the lesser reason in previous, so the reason does not
 			// depend on arrival order. Differing confidence settles on the weaker.
@@ -389,7 +389,7 @@ func CoalesceAndSortSupplyChainImpactFindings(findings []scfinding.SupplyChainIm
 			previous.Confidence = "partial"
 			previous.MatchReason = version.SupplyChainVersionReasonSBOMVersionConflict
 			previous.RuntimeReachability = coalescedSBOMConflictReachability(*previous, finding)
-			previous.MissingEvidence = payloadcore.UniqueSortedStrings(append(previous.MissingEvidence, version.SupplyChainMissingSBOMVersionConflict))
+			previous.MissingEvidence = payload.UniqueSortedStrings(append(previous.MissingEvidence, version.SupplyChainMissingSBOMVersionConflict))
 			*previous = AppendSupplyChainImpactFinding(nil, *previous)[0]
 		}
 	}
@@ -403,8 +403,8 @@ func coalescedSBOMConflictReachability(previous, finding scfinding.SupplyChainIm
 			return reach
 		}
 	}
-	if strings.TrimSpace(previous.SubjectDigest) == "" && sbomattest.IsHostSubjectKind(previous.SubjectKind) {
-		if strings.EqualFold(strings.TrimSpace(previous.SubjectKind), sbomattest.SubjectKindAMI) {
+	if strings.TrimSpace(previous.SubjectDigest) == "" && sbom.IsHostSubjectKind(previous.SubjectKind) {
+		if strings.EqualFold(strings.TrimSpace(previous.SubjectKind), sbom.SubjectKindAMI) {
 			return "ami_sbom"
 		}
 		return "host_sbom"

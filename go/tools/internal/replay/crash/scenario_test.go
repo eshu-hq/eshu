@@ -262,3 +262,18 @@ func newCountingApplier() schedulereplay.Applier {
 		})
 	}
 }
+
+func TestRunToCompletionHandlesSingleItemThroughEngineService(t *testing.T) {
+	t.Parallel()
+
+	items := loadItems(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	snap, err := crashreplay.RunToCompletion(ctx, crashreplay.Config{Items: items[:1]})
+	if err != nil {
+		t.Fatalf("RunToCompletion(single item): %v", err)
+	}
+	if len(snap) == 0 {
+		t.Fatal("RunToCompletion(single item) returned empty snapshot")
+	}
+}

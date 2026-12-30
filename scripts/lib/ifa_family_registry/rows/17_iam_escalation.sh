@@ -10,7 +10,7 @@
 
 # Hand-derived, and non-vacuous now a fault cell exists:
 # IAMEscalationMaterializationHandler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/iamescalation/iam_escalation_materialization.go:80)
+# (go/internal/reducer/aws/iam/escalation/materialization.go:80)
 # and Handle refuses to run without it (:107) before passing it to
 # factload.LoadFactsForKinds (:138). The handler reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table would hold
@@ -23,7 +23,7 @@ IFA_FAMILY_WAIT_STAGE[iam_escalation]="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # row naming the same domain (:239), and corroborated by the domain definition
 # (MaterializationDomainDefinition in
-# go/internal/reducer/iamescalation/iam_escalation_materialization.go:36).
+# go/internal/reducer/aws/iam/escalation/materialization.go:36).
 # Proven on a live stack by this row's own determinism drive, which leaves
 # exactly one `iam_escalation_materialization | succeeded` row per cell.
 IFA_FAMILY_WAIT_KEY[iam_escalation]="iam_escalation_materialization"
@@ -66,6 +66,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[iam_escalation]=""
 # DRIVE_FN/CASSETTE_VAR instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[iam_escalation]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[iam_escalation]="go/internal/reducer/iamescalation/iam_escalation_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[iam_escalation]="go/internal/reducer/aws/iam/escalation/materialization.go"
 
 IFA_FAMILY_NAMES+=(iam_escalation)

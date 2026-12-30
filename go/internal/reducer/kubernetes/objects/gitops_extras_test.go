@@ -11,7 +11,7 @@ import (
 	kuberneteslivev1 "github.com/eshu-hq/eshu-sdk/factschema/kuberneteslive/v1"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func TestIsInClusterDestinationServer(t *testing.T) {
@@ -48,7 +48,7 @@ func TestExtractGitOpsExtrasDestinationPriorityAndURLStripping(t *testing.T) {
 	decodeExtras := func(t *testing.T, payload map[string]any) GitOpsExtras {
 		t.Helper()
 		env := envelope(t, cloud.KubernetesGitOpsApplicationFactKind, "f-app", payload)
-		app, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+		app, err := schema.DecodeKubernetesLiveGitOpsApplication(env)
 		if err != nil {
 			t.Fatalf("DecodeKubernetesLiveGitOpsApplication: %v", err)
 		}
@@ -226,7 +226,7 @@ func TestExtractGitOpsExtrasFromFactschemaRoundTrip(t *testing.T) {
 		t.Fatalf("EncodeKubernetesLiveGitOpsApplication: %v", err)
 	}
 	env := envelope(t, cloud.KubernetesGitOpsApplicationFactKind, "f-roundtrip", payload)
-	decoded, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+	decoded, err := schema.DecodeKubernetesLiveGitOpsApplication(env)
 	if err != nil {
 		t.Fatalf("DecodeKubernetesLiveGitOpsApplication: %v", err)
 	}

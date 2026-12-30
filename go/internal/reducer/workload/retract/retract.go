@@ -13,7 +13,7 @@ import (
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // definesCypher removes a repository's stale DEFINES edges: every DEFINES
@@ -107,11 +107,11 @@ func FullGenerationRepositoryIDs(repositoryFacts []facts.Envelope) []string {
 		if env.FactKind != "repository" {
 			continue
 		}
-		repoID := strings.TrimSpace(payloadcore.PayloadStr(env.Payload, "graph_id"))
+		repoID := strings.TrimSpace(payload.PayloadStr(env.Payload, "graph_id"))
 		if repoID == "" {
 			continue
 		}
-		delta[repoID] = delta[repoID] || payloadcore.DeltaPayloadBool(env.Payload, deltaGenerationKey)
+		delta[repoID] = delta[repoID] || payload.DeltaPayloadBool(env.Payload, deltaGenerationKey)
 	}
 	repoIDs := make([]string, 0, len(delta))
 	for repoID, isDelta := range delta {
@@ -130,8 +130,8 @@ func KeepLists(repoIDs []string, workloadIDs, endpointIDs map[string][]string) [
 	for _, repoID := range repoIDs {
 		keepLists = append(keepLists, KeepList{
 			RepoID:      repoID,
-			WorkloadIDs: payloadcore.UniqueSortedStrings(workloadIDs[repoID]),
-			EndpointIDs: payloadcore.UniqueSortedStrings(endpointIDs[repoID]),
+			WorkloadIDs: payload.UniqueSortedStrings(workloadIDs[repoID]),
+			EndpointIDs: payload.UniqueSortedStrings(endpointIDs[repoID]),
 		})
 	}
 	return keepLists
@@ -205,8 +205,8 @@ func keepListRetract(
 	for _, keep := range keepLists {
 		rows = append(rows, map[string]any{
 			"repo_id":           keep.RepoID,
-			"keep_workload_ids": payloadcore.NonNilStrings(keep.WorkloadIDs),
-			"keep_endpoint_ids": payloadcore.NonNilStrings(keep.EndpointIDs),
+			"keep_workload_ids": payload.NonNilStrings(keep.WorkloadIDs),
+			"keep_endpoint_ids": payload.NonNilStrings(keep.EndpointIDs),
 		})
 	}
 	return runRetract(ctx, executor, batchSize, evidenceSource, result,

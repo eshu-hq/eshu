@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 

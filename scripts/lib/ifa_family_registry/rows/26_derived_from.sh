@@ -89,6 +89,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[derived_from]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[derived_from]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[derived_from]="go/internal/reducer/containerimage/container_image_identity.go"
+IFA_FAMILY_HANDLER_GO_FILE[derived_from]="go/internal/reducer/container/image/identity/identity.go"
 
 IFA_FAMILY_NAMES+=(derived_from)

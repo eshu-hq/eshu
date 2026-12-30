@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/secretsiam/secrets_iam_graph_projection.go
+# go/internal/reducer/security/secret/access/graph_projection.go
 # declares `FactLoader factload.FactLoader` as a struct field at :81, Handle
 # rejects a nil one at :101, and passes it to factload.LoadFactsForKinds at
 # :121. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a read

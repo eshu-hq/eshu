@@ -17,7 +17,7 @@ import (
 // convention (root's go/internal/projector/factschema_decode_aws.go,
 // go/internal/projector/cloud/aws/ec2/factschema_decode_aws.go,
 // go/internal/projector/cloud/aws/iam/factschema_decode_trust.go,
-// go/internal/reducer/schemadecode/factschema_decode.go) so the
+// go/internal/reducer/facts/schema/factschema_decode.go) so the
 // payload-usage manifest gate (scripts/verify-payload-usage-manifest.sh,
 // issue #4573) discovers it: that gate globs factschema_decode*.go files
 // under go/internal/projector and AST-scans each function body for a

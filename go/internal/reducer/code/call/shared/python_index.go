@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 type pythonClassBaseCandidate struct {
@@ -20,7 +20,7 @@ func addPythonClassBaseCandidate(
 	repositoryID string,
 	item map[string]any,
 ) {
-	className := strings.TrimSpace(payloadcore.AnyToString(item["name"]))
+	className := strings.TrimSpace(payload.AnyToString(item["name"]))
 	bases := MetadataStringSlice(item, "bases")
 	if repositoryID == "" || className == "" || len(bases) == 0 {
 		return

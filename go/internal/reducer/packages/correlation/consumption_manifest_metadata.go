@@ -10,7 +10,7 @@ import (
 
 	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 func packageManifestMetadataString(payload map[string]any, key string) string {

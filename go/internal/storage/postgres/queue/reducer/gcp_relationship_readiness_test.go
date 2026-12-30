@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -152,7 +153,7 @@ func (gcpRelationshipNodesNotReadyTestError) Error() string {
 func (gcpRelationshipNodesNotReadyTestError) Retryable() bool { return true }
 
 func (gcpRelationshipNodesNotReadyTestError) FailureClass() string {
-	return reducer.GCPRelationshipNodesNotReadyFailureClass
+	return cloud.GCPRelationshipNodesNotReadyFailureClass
 }
 
 // TestReducerQueueFailDefersGCPRelationshipReadinessPastAttemptBudget proves
@@ -214,7 +215,7 @@ func TestReducerQueueFailDefersGCPRelationshipReadinessPastAttemptBudget(t *test
 			t.Fatalf("deferred retry query missing %q:\n%s", want, query)
 		}
 	}
-	if got, want := database.queries[0].args[1], reducer.GCPRelationshipNodesNotReadyFailureClass; got != want {
+	if got, want := database.queries[0].args[1], cloud.GCPRelationshipNodesNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
 	}
 	// #10876: a parked readiness wait returns on the 10-minute backstop, not

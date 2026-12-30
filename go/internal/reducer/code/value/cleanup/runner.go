@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -136,7 +136,7 @@ type Runner struct {
 	InterprocEvidence  InterprocStaleEvidenceRetractor
 	InterprocWriter    taint.InterprocEvidenceWriter
 	InterprocLedger    taint.InterprocProjectedEdgeLedger
-	LeaseManager       sharedintent.PartitionLeaseManager
+	LeaseManager       model.PartitionLeaseManager
 	Config             RunnerConfig
 	Wait               func(context.Context, time.Duration) error
 	// Gate optionally pauses heavy cycles (#12922). Nil means ungated.

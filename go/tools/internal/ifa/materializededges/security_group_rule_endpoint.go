@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secgroup"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -98,7 +98,7 @@ func resolveSecurityGroupRuleEndpointMaterializedEdges(odu ifa.Odu, expectedEdge
 			rules = append(rules, env)
 		}
 	}
-	result, err := secgroup.ExtractSecurityGroupReachability(resources, rules)
+	result, err := group.ExtractSecurityGroupReachability(resources, rules)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractSecurityGroupReachability failed: %v", odu.Name, err)
 	}

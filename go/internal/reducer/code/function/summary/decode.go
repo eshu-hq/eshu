@@ -9,9 +9,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	parsed "github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // codeFunctionSummaryEffects decodes one code_function_summary envelope
@@ -31,7 +31,7 @@ import (
 // the fixpoint's summary/graph-id maps use, or a padded callee points at a
 // function the fixpoint cannot match (Codex review, PR #4758).
 func codeFunctionSummaryEffects(envelope facts.Envelope) (parsed.FunctionID, parsed.Effects, bool, error) {
-	typed, err := schemadecode.DecodeCodeFunctionSummary(envelope)
+	typed, err := schema.DecodeCodeFunctionSummary(envelope)
 	if err != nil {
 		return "", parsed.Effects{}, false, err
 	}
@@ -64,7 +64,7 @@ func codeFunctionSummaryEffects(envelope facts.Envelope) (parsed.FunctionID, par
 // (empty when unresolved), an ok flag, and the decode error. Same
 // error/blank-skip contract as codeFunctionSummaryEffects.
 func codeFunctionGraphID(envelope facts.Envelope) (parsed.FunctionID, string, bool, error) {
-	typed, err := schemadecode.DecodeCodeFunctionSummary(envelope)
+	typed, err := schema.DecodeCodeFunctionSummary(envelope)
 	if err != nil {
 		return "", "", false, err
 	}
@@ -72,7 +72,7 @@ func codeFunctionGraphID(envelope facts.Envelope) (parsed.FunctionID, string, bo
 	if functionID == "" {
 		return "", "", false, nil
 	}
-	return parsed.FunctionID(functionID), payloadcore.DerefStringTrimmed(typed.GraphUID), true, nil
+	return parsed.FunctionID(functionID), payload.DerefStringTrimmed(typed.GraphUID), true, nil
 }
 
 // codeFunctionSource decodes one code_function_source envelope into an
@@ -83,7 +83,7 @@ func codeFunctionGraphID(envelope facts.Envelope) (parsed.FunctionID, string, bo
 // observation the pre-Contract-System `if id == "" || kind == "" { continue }`
 // guard dropped).
 func codeFunctionSource(envelope facts.Envelope) (interproc.Source, bool, error) {
-	typed, err := schemadecode.DecodeCodeFunctionSource(envelope)
+	typed, err := schema.DecodeCodeFunctionSource(envelope)
 	if err != nil {
 		return interproc.Source{}, false, err
 	}
@@ -95,7 +95,7 @@ func codeFunctionSource(envelope facts.Envelope) (interproc.Source, bool, error)
 	return interproc.Source{
 		Port: interproc.Port{
 			Func: interproc.FunctionID(functionID),
-			Slot: interproc.Slot{Kind: interproc.SlotParam, Index: payloadcore.DerefInt(typed.ParamIndex)},
+			Slot: interproc.Slot{Kind: interproc.SlotParam, Index: payload.DerefInt(typed.ParamIndex)},
 		},
 		Kind: kind,
 	}, true, nil
@@ -109,16 +109,16 @@ func codeFunctionSource(envelope facts.Envelope) (interproc.Source, bool, error)
 // than being silently skipped, while every valid sibling still enters the
 // map. A residual fatal decode error (a type mismatch or unsupported schema
 // major) is returned so the handler fails the whole intent.
-func ExtractEffects(envelopes []facts.Envelope) (map[parsed.FunctionID]parsed.Effects, []factdecode.QuarantinedFact, error) {
+func ExtractEffects(envelopes []facts.Envelope) (map[parsed.FunctionID]parsed.Effects, []decode.QuarantinedFact, error) {
 	out := make(map[parsed.FunctionID]parsed.Effects, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
 		}
 		id, effects, ok, err := codeFunctionSummaryEffects(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if !isQuarantine {
 				return nil, nil, fatal
 			}
@@ -139,16 +139,16 @@ func ExtractEffects(envelopes []facts.Envelope) (map[parsed.FunctionID]parsed.Ef
 // quarantines the summary-effects view once and discards this function's
 // quarantines to avoid double-counting the same malformed fact on the
 // input_invalid counter.
-func ExtractGraphIDs(envelopes []facts.Envelope) (map[parsed.FunctionID]string, []factdecode.QuarantinedFact, error) {
+func ExtractGraphIDs(envelopes []facts.Envelope) (map[parsed.FunctionID]string, []decode.QuarantinedFact, error) {
 	out := make(map[parsed.FunctionID]string, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
 		}
 		id, uid, ok, err := codeFunctionGraphID(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if !isQuarantine {
 				return nil, nil, fatal
 			}
@@ -165,16 +165,16 @@ func ExtractGraphIDs(envelopes []facts.Envelope) (map[parsed.FunctionID]string, 
 
 // ExtractSources decodes each code_function_source envelope into the
 // interproc.Source slice plus the per-fact quarantines.
-func ExtractSources(envelopes []facts.Envelope) ([]interproc.Source, []factdecode.QuarantinedFact, error) {
+func ExtractSources(envelopes []facts.Envelope) ([]interproc.Source, []decode.QuarantinedFact, error) {
 	sources := make([]interproc.Source, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
 		}
 		source, ok, err := codeFunctionSource(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if !isQuarantine {
 				return nil, nil, fatal
 			}

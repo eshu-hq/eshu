@@ -11,10 +11,10 @@ import (
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 var benchmarkDetectionProfile scfinding.DetectionProfile
@@ -58,7 +58,7 @@ func BenchmarkEvaluateOSPackageVersionMatchAndClassify(b *testing.B) {
 		name         string
 		observed     string
 		fixedVersion string
-		packages     []supplychainmodel.AffectedPackage
+		packages     []model.AffectedPackage
 		compare      version.VersionCompareFunc
 	}{
 		{
@@ -67,7 +67,7 @@ func BenchmarkEvaluateOSPackageVersionMatchAndClassify(b *testing.B) {
 			fixedVersion: "3.0.11-1~deb12u3",
 			// ReleaseLine is the verified release evidence a join grants
 			// (#9945); without it this row measures the unverified read.
-			packages: []supplychainmodel.AffectedPackage{{
+			packages: []model.AffectedPackage{{
 				AffectedVersions: []string{"3.0.11-1~deb12u2"},
 				ReleaseLine:      "debian:12",
 			}},
@@ -311,7 +311,7 @@ func TestSupplyChainImpactExactOSPackageReasonsQualifyForPreciseProfile(t *testi
 			decision := version.EvaluateOSPackageVersionMatch(
 				test.observedVersion,
 				test.fixedVersion,
-				[]supplychainmodel.AffectedPackage{{AffectedVersions: test.affectedVersions, ReleaseLine: "verified:line"}},
+				[]model.AffectedPackage{{AffectedVersions: test.affectedVersions, ReleaseLine: "verified:line"}},
 				test.affectedReason,
 				test.knownFixedReason,
 				test.rangeAffectedReason,
@@ -390,24 +390,24 @@ func TestSupplyChainImpactProfileSerializedInPayload(t *testing.T) {
 func TestSupplyChainImpactRangeAndGoSemverProfileClassification(t *testing.T) {
 	t.Parallel()
 
-	apkPkg := []supplychainmodel.AffectedPackage{{
+	apkPkg := []model.AffectedPackage{{
 		Source: "osv", Ecosystem: "alpine", ReleaseLine: "alpine:3.19",
-		AffectedRanges: []supplychainmodel.AffectedRange{{
+		AffectedRanges: []model.AffectedRange{{
 			Kind: "ECOSYSTEM", Releases: []string{"alpine:3.19"},
-			Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.1.4-r6"}},
+			Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.1.4-r6"}},
 		}},
 	}}
-	dpkgPkg := []supplychainmodel.AffectedPackage{{
+	dpkgPkg := []model.AffectedPackage{{
 		Source: "osv", Ecosystem: "debian", ReleaseLine: "debian:12",
-		AffectedRanges: []supplychainmodel.AffectedRange{{
+		AffectedRanges: []model.AffectedRange{{
 			Kind: "ECOSYSTEM", Releases: []string{"debian:12"},
-			Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.0.11-1~deb12u3"}},
+			Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "3.0.11-1~deb12u3"}},
 		}},
 	}}
-	goPkg := []supplychainmodel.AffectedPackage{{
+	goPkg := []model.AffectedPackage{{
 		Source: "osv", Ecosystem: "go",
-		AffectedRanges: []supplychainmodel.AffectedRange{{
-			Kind: "SEMVER", Events: []supplychainmodel.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "0.3.8"}},
+		AffectedRanges: []model.AffectedRange{{
+			Kind: "SEMVER", Events: []model.AffectedRangeEvent{{Introduced: "0"}, {Fixed: "0.3.8"}},
 		}},
 	}}
 	apkDecision := func(obs string) version.SupplyChainVersionMatchDecision {

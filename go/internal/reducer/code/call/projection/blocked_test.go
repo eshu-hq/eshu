@@ -18,7 +18,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -85,7 +85,7 @@ func newBlockedTelemetryHarness(t *testing.T, configure func(*Runner)) blockedTe
 		IntentReader: store,
 		LeaseManager: store,
 		EdgeWriter:   &recordingCodeCallProjectionEdgeWriter{},
-		AcceptedGen:  func(sharedintent.AcceptanceKey) (string, bool) { return "", false },
+		AcceptedGen:  func(model.AcceptanceKey) (string, bool) { return "", false },
 		Config:       RunnerConfig{BatchLimit: 10},
 		Instruments:  instruments,
 		Logger:       telemetry.NewLoggerWithWriter(bootstrap, "reducer", "reducer", &logs),

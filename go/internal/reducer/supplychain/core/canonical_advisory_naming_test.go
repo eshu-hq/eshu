@@ -16,10 +16,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 const (

@@ -6,7 +6,7 @@ package cpe
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 type hostCPETarget struct {
@@ -63,7 +63,7 @@ var hostAppPrefixesByVendorProduct = map[string][]string{
 func MatchHostApplication(
 	appName string,
 	appVersion string,
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 ) (Match, bool) {
 	if !product.Vulnerable || product.Negated() {
 		return Match{}, false
@@ -80,7 +80,7 @@ func MatchHostApplication(
 func MatchHostApplicationParsed(
 	appName string,
 	appVersion string,
-	product supplychainmodel.AffectedProduct,
+	product model.AffectedProduct,
 	parsed CPE23,
 ) (Match, bool) {
 	if !product.Vulnerable || product.Negated() {
@@ -175,7 +175,7 @@ func matchHostPackageToCPE(appName string, spec CPE23) (hostCPETarget, bool) {
 
 // CandidateHostApplicationNames returns candidate SSM host application names
 // worth loading for NVD CPE affected-product criteria.
-func CandidateHostApplicationNames(products []supplychainmodel.AffectedProduct) []string {
+func CandidateHostApplicationNames(products []model.AffectedProduct) []string {
 	var out []string
 	for _, product := range products {
 		if !product.Vulnerable || product.Negated() {
@@ -195,7 +195,7 @@ func CandidateHostApplicationNames(products []supplychainmodel.AffectedProduct) 
 // SSM host package families whose observed names carry version/flavor suffixes
 // (such as apache-tomcat-8.5.90, tomcat-9, java-11-amazon-corretto-headless,
 // or jdk-11).
-func CandidateHostApplicationNamePrefixes(products []supplychainmodel.AffectedProduct) []string {
+func CandidateHostApplicationNamePrefixes(products []model.AffectedProduct) []string {
 	var out []string
 	for _, product := range products {
 		if !product.Vulnerable || product.Negated() {

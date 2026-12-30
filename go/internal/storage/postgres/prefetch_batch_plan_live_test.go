@@ -17,11 +17,10 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // TestPrefetchBatchQueriesUsePrimaryKeyLive is the #7724 1A plan proof:

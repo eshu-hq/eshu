@@ -6,7 +6,7 @@ package call
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -94,11 +94,11 @@ func TestExtractCodeCallRowsResolvesCrossRepoExportedGoFunction(t *testing.T) {
 		t.Fatalf("resolution_method = %q, want %q (rows=%#v)", got, codeprovenance.MethodCrossRepoExportPackage, rows)
 	}
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
-			if got, want := payloadcore.AnyToString(row["caller_entity_id"]), "content-entity:repob-main"; got != want {
+		if payload.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
+			if got, want := payload.AnyToString(row["caller_entity_id"]), "content-entity:repob-main"; got != want {
 				t.Fatalf("caller_entity_id = %q, want %q", got, want)
 			}
-			if got, want := payloadcore.AnyToString(row["callee_file"]), "pkg/process.go"; got != want {
+			if got, want := payload.AnyToString(row["callee_file"]), "pkg/process.go"; got != want {
 				t.Fatalf("callee_file = %q, want %q", got, want)
 			}
 		}
@@ -212,7 +212,7 @@ func TestExtractCodeCallRowsLeavesCrossRepoUnexportedGoFunctionUnresolved(t *tes
 
 	_, rows := ExtractRows(envelopes)
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process-unexported" {
+		if payload.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process-unexported" {
 			t.Fatalf("unexported cross-repo function resolved (must stay unresolved); row=%#v", row)
 		}
 	}
@@ -277,7 +277,7 @@ func TestExtractCodeCallRowsLeavesAmbiguousCrossRepoExportUnresolved(t *testing.
 
 	_, rows := ExtractRows(envelopes)
 	for _, row := range rows {
-		callee := payloadcore.AnyToString(row["callee_entity_id"])
+		callee := payload.AnyToString(row["callee_entity_id"])
 		if callee == "content-entity:repoa1-process" || callee == "content-entity:repoa2-process" {
 			t.Fatalf("ambiguous cross-repo export resolved (must stay unresolved); row=%#v", row)
 		}
@@ -338,7 +338,7 @@ func TestExtractCodeCallRowsPrefersSameRepoOverCrossRepoExport(t *testing.T) {
 		t.Fatalf("same-repo call resolved via cross-repo export branch; want a same-repo method, got %q", method)
 	}
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
+		if payload.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
 			t.Fatalf("same-repo bare call leaked to cross-repo repo-a entity; row=%#v", row)
 		}
 	}
@@ -395,7 +395,7 @@ func TestExtractCodeCallRowsCrossRepoExportRequiresExactImportPath(t *testing.T)
 
 	_, rows := ExtractRows(envelopes)
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
+		if payload.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
 			t.Fatalf("cross-repo export resolved on a non-matching import path; row=%#v", row)
 		}
 	}
@@ -450,9 +450,9 @@ func TestExtractCodeCallRowsCrossRepoExportIsReprojectionStable(t *testing.T) {
 
 	calleeFor := func(rows []map[string]any) string {
 		for _, row := range rows {
-			if payloadcore.AnyToString(row["caller_entity_id"]) == "content-entity:repob-main" &&
-				payloadcore.AnyToString(row["resolution_method"]) == codeprovenance.MethodCrossRepoExportPackage {
-				return payloadcore.AnyToString(row["callee_entity_id"])
+			if payload.AnyToString(row["caller_entity_id"]) == "content-entity:repob-main" &&
+				payload.AnyToString(row["resolution_method"]) == codeprovenance.MethodCrossRepoExportPackage {
+				return payload.AnyToString(row["callee_entity_id"])
 			}
 		}
 		return ""
@@ -522,7 +522,7 @@ func TestExtractCodeCallRowsCrossRepoExportSkipsCallerWithoutRepositoryID(t *tes
 
 	_, rows := ExtractRows(envelopes)
 	for _, row := range rows {
-		if payloadcore.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
+		if payload.AnyToString(row["callee_entity_id"]) == "content-entity:repoa-process" {
 			t.Fatalf("caller with empty repo_id resolved a cross-repo export: %#v", row)
 		}
 	}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
 )

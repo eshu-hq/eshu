@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -78,7 +78,7 @@ func resolveKubernetesNamespaceEnvironmentMaterializedEdges(odu ifa.Odu, expecte
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows, boundCount, quarantined, err := reducer.ExtractKubernetesNamespaceNodeRows(odu.Facts)
+	rows, boundCount, quarantined, err := correlation.ExtractKubernetesNamespaceNodeRows(odu.Facts)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractKubernetesNamespaceNodeRows failed: %v", odu.Name, err)
 	}
@@ -149,7 +149,7 @@ func kubernetesNamespaceRowsToExpectedEdges(rows []map[string]any) []ExpectedEdg
 			SourceEntityID:   anyToStringValue(row["uid"]),
 			TargetEntityID:   environmentName,
 			Properties: map[string]string{
-				"evidence_source": reducer.KubernetesNamespaceEvidenceSource,
+				"evidence_source": correlation.KubernetesNamespaceEvidenceSource,
 			},
 		}
 		if evidenceClass := anyToStringValue(row["evidence_class"]); evidenceClass != "" {

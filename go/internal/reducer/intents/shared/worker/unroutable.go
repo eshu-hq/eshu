@@ -6,7 +6,7 @@ package worker
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // UnroutableWriter persists durable rows for intents that could not be
@@ -26,5 +26,5 @@ import (
 // and MarkIntentsCompleted re-runs the whole batch, so an ON CONFLICT DO
 // NOTHING upsert keyed on the intent id is the expected shape.
 type UnroutableWriter interface {
-	WriteUnroutableIntents(ctx context.Context, rows []sharedintent.UnroutableRow) error
+	WriteUnroutableIntents(ctx context.Context, rows []model.UnroutableRow) error
 }

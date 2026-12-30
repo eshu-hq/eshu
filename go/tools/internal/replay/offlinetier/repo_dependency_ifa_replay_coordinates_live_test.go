@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func seedRepoDependencyReplayCoordinates(
 	ctx context.Context,
 	t *testing.T,
 	db *sql.DB,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) {
 	t.Helper()
 	now := time.Now().UTC()

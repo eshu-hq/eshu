@@ -17,18 +17,18 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	gcpworkload "github.com/eshu-hq/eshu/go/internal/reducer/workload/cloud/gcp"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -66,9 +66,9 @@ type WorkloadCloudRelationshipEdgeWriter interface {
 // anchors on aws_resource facts into canonical USES edges. Service-name-only
 // and ambiguous anchors remain candidate evidence for query surfaces.
 type WorkloadCloudRelationshipMaterializationHandler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	EdgeWriter           WorkloadCloudRelationshipEdgeWriter
-	ReadinessLookup      gpphase.ReadinessLookup
+	ReadinessLookup      readiness.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	// WorkloadInstanceExistence reports which (workload, environment) anchors
 	// already have a materialized WorkloadInstance. When set, the handler
@@ -76,12 +76,12 @@ type WorkloadCloudRelationshipMaterializationHandler struct {
 	// waits, bounded, for the missing instances instead of succeeding with
 	// nothing that would re-run it (#6785). Nil keeps the pre-#6785 behavior
 	// (test wiring); production wires the graph-backed lookup.
-	WorkloadInstanceExistence workloadinstance.ExistenceLookup
+	WorkloadInstanceExistence instance.ExistenceLookup
 	// ReadinessWaits is the (scope, domain) readiness-wait ledger that anchors
 	// the WorkloadInstance wait across superseding generations and records the
 	// last partial commit. Nil treats every evaluation as the first of its
 	// queue cycle (test wiring); production wires the Postgres ledger.
-	ReadinessWaits crossscope.ReadinessWaitLedger
+	ReadinessWaits scope.ReadinessWaitLedger
 	// ReadinessMaxWait bounds the wait since the first defer. Zero means
 	// crossscope.ProducerReadinessMaxWait.
 	ReadinessMaxWait time.Duration
@@ -102,7 +102,7 @@ type WorkloadCloudRelationshipMaterializationHandler struct {
 	// ECSTfstateLookup lists bounded active-generation terraform_state_resource
 	// claims for aws_ecs_service across active terraform-state scopes. Nil skips
 	// Postgres tfstate claims.
-	ECSTfstateLookup cloudjoin.ECSTfstateLookup
+	ECSTfstateLookup join.ECSTfstateLookup
 	// ECSInstanceEnvironments lists materialized instance environments by
 	// workload name for the single-instance environment leg. Nil disables
 	// that leg (environment must then come from fact or terragrunt tags).
@@ -110,10 +110,10 @@ type WorkloadCloudRelationshipMaterializationHandler struct {
 	// ProvenanceWorkloads resolves corroborated ECS services and Lambda
 	// functions via RUNS_IMAGE -> BUILT_FROM and APPLIED_AS <- MATCHES_STATE
 	// when explicit workload anchors are absent. Nil disables provenance inference.
-	ProvenanceWorkloads workloadinstance.ProvenanceWorkloadLookup
+	ProvenanceWorkloads instance.ProvenanceWorkloadLookup
 	// ProvenanceInstanceWriter persists and retracts unambiguous
 	// WorkloadInstance nodes and INSTANCE_OF edges inferred from provenance.
-	ProvenanceInstanceWriter workloadinstance.ProvenanceInstanceWriter
+	ProvenanceInstanceWriter instance.ProvenanceInstanceWriter
 	// AffectedGraph runs the value-flow refresh emit gate over the committed
 	// workload ids. Nil skips the gate and reports affected (fail open);
 	// production wires the graph query runner.
@@ -166,7 +166,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 		})
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID,
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID,
 		intent.GenerationID, []string{cloud.AWSResourceFactKind, cloud.GCPCloudResourceFactKind})
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for workload cloud relationship materialization: %w", err)
@@ -197,7 +197,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 	// identity field) is quarantined as a visible input_invalid dead-letter —
 	// counter + structured error log — while every valid workload anchor still
 	// projects its edge below.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainWorkloadCloudRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainWorkloadCloudRelationshipMaterialization, intent.ScopeID, intent.GenerationID, quarantined)
 	if wait.Lookup != nil && h.ProvenanceInstanceWriter != nil && len(provenanceInstances) > 0 {
 		wait.Lookup = provenanceReadyLookup{base: wait.Lookup, ready: provenanceInstanceAnchorSet(provenanceInstances)}
 	}
@@ -211,7 +211,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 		// missing anchor is a MATCH no-op. A re-commit of a generation the
 		// ledger already committed always retracts: the rows come from a fresh
 		// fact load and a resolved anchor can disappear between evaluations.
-		recommit := crossscope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
+		recommit := scope.CommittedInGeneration(existingWait, waitFound, intent.GenerationID)
 		if err := h.commitEdges(ctx, intent, rows, provenanceInstances, recommit); err != nil {
 			return reducercontract.Result{}, err
 		}
@@ -233,7 +233,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) Handle(
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: summary,
 		CanonicalWrites: readyRows,
-		SubSignals:      h.refreshResultSignals(ctx, intent, factdecode.InputInvalidSubSignals(inputInvalidCount), readyRows, rows),
+		SubSignals:      h.refreshResultSignals(ctx, intent, decode.InputInvalidSubSignals(inputInvalidCount), readyRows, rows),
 	})
 }
 
@@ -241,21 +241,21 @@ func (h WorkloadCloudRelationshipMaterializationHandler) endpointsReady(intent r
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	cloudKey := gpphase.PhaseKey{
+	cloudKey := readiness.PhaseKey{
 		ScopeID:          intent.ScopeID,
 		AcceptanceUnitID: "aws_resource_materialization:" + intent.ScopeID,
 		SourceRunID:      intent.GenerationID,
 		GenerationID:     intent.GenerationID,
-		Keyspace:         gpphase.KeyspaceCloudResourceUID,
+		Keyspace:         readiness.KeyspaceCloudResourceUID,
 	}
 	if len(intent.EntityKeys) > 0 && intent.EntityKeys[0] != "" {
 		cloudKey.AcceptanceUnitID = intent.EntityKeys[0]
 	}
 	states := []struct {
-		key   gpphase.PhaseKey
-		phase gpphase.Phase
+		key   readiness.PhaseKey
+		phase readiness.Phase
 	}{
-		{key: cloudKey, phase: gpphase.PhaseCanonicalNodesCommitted},
+		{key: cloudKey, phase: readiness.PhaseCanonicalNodesCommitted},
 	}
 	for _, state := range states {
 		state.key.GenerationID = intent.GenerationID
@@ -272,8 +272,8 @@ func (h WorkloadCloudRelationshipMaterializationHandler) endpointsReady(intent r
 }
 
 // instanceWait builds the commit-first WorkloadInstance wait for this handler.
-func (h WorkloadCloudRelationshipMaterializationHandler) instanceWait() workloadinstance.Wait {
-	return workloadinstance.Wait{
+func (h WorkloadCloudRelationshipMaterializationHandler) instanceWait() instance.Wait {
+	return instance.Wait{
 		Lookup:  h.WorkloadInstanceExistence,
 		Ledger:  h.ReadinessWaits,
 		MaxWait: h.ReadinessMaxWait,
@@ -286,8 +286,8 @@ func (h WorkloadCloudRelationshipMaterializationHandler) instanceWait() workload
 func (h WorkloadCloudRelationshipMaterializationHandler) finishInstanceWait(
 	ctx context.Context,
 	intent reducercontract.Intent,
-	wait workloadinstance.Wait,
-	eval workloadinstance.Evaluation,
+	wait instance.Wait,
+	eval instance.Evaluation,
 	committed bool,
 	result reducercontract.Result,
 ) (reducercontract.Result, error) {
@@ -299,7 +299,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) finishInstanceWait(
 		wait.LogWait(ctx, intent, eval, committed)
 	}
 	if eval.Decision.Defer {
-		return reducercontract.Result{}, workloadinstance.NotReadyError{ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Missing: len(eval.Missing)}
+		return reducercontract.Result{}, instance.NotReadyError{ScopeID: intent.ScopeID, GenerationID: intent.GenerationID, Missing: len(eval.Missing)}
 	}
 	return result, nil
 }
@@ -382,7 +382,7 @@ func (t workloadCloudRelationshipTally) totalSkipped() int {
 // environment (service-specific fields) are read from the decoded struct's
 // untyped Attributes pass-through. gcp_cloud_resource facts add rows from
 // their eshu-workload and eshu-environment labels (#12263, workload/cloud/gcp).
-func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
+func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[string]any, workloadCloudRelationshipTally, []decode.QuarantinedFact, error) {
 	tally := newWorkloadCloudRelationshipTally()
 	if len(envelopes) == 0 {
 		return nil, tally, nil, nil
@@ -393,16 +393,16 @@ func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[str
 		environment string
 		cloud       string
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	seen := make(map[edgeKey]struct{}, len(envelopes))
 	rows := make([]map[string]any, 0, len(envelopes))
 	for _, env := range envelopes {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -418,7 +418,7 @@ func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[str
 		// silently mis-key or mis-drop a workload-to-cloud-resource USES edge.
 		workloadAnchor, attrErr := awsv1.DecodeResourceAnchorAttributes(resource)
 		if attrErr != nil {
-			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, attrErr))
+			quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, attrErr))
 			continue
 		}
 		workloadIDs := uniqueSortedStrings(workloadAnchor.WorkloadIDs)
@@ -452,7 +452,7 @@ func ExtractWorkloadCloudRelationshipRows(envelopes []facts.Envelope) ([]map[str
 		}
 		anchor, err := reducercloud.CloudResourceServiceAnchorDecisionForPayload(resource)
 		if err != nil {
-			quarantined = append(quarantined, factdecode.QuarantinedAttributeShapeFact(env, err))
+			quarantined = append(quarantined, decode.QuarantinedAttributeShapeFact(env, err))
 			continue
 		}
 		seen[key] = struct{}{}

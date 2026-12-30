@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 const (
@@ -38,7 +38,7 @@ type CPE23 struct {
 // Match is one deterministic CPE match decision with explicit confidence tier
 // and status/version evaluation.
 type Match struct {
-	Product         supplychainmodel.AffectedProduct
+	Product         model.AffectedProduct
 	CPE             CPE23
 	Vendor          string
 	ProductName     string
@@ -146,7 +146,7 @@ func isWildcardOrNA(val string) bool {
 func evaluateVersion(
 	observed string,
 	spec CPE23,
-	prod supplychainmodel.AffectedProduct,
+	prod model.AffectedProduct,
 	rangeReason string,
 	exactReason string,
 	fixedReason string,
@@ -199,7 +199,7 @@ func evaluateVersion(
 
 func evaluateVersionRange(
 	obs string,
-	prod supplychainmodel.AffectedProduct,
+	prod model.AffectedProduct,
 	vulnRange string,
 	rangeReason string,
 	fixedReason string,
@@ -243,7 +243,7 @@ func evaluateVersionRange(
 	return "affected_exact", rangeReason, vulnRange, "", true
 }
 
-func formatRangeDescription(spec CPE23, prod supplychainmodel.AffectedProduct) string {
+func formatRangeDescription(spec CPE23, prod model.AffectedProduct) string {
 	var parts []string
 	if prod.VersionStartIncluding != "" {
 		parts = append(parts, ">= "+prod.VersionStartIncluding)

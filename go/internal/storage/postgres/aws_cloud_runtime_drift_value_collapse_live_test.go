@@ -13,7 +13,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 )
 
 // The real-Postgres half of the #5837 value-axis proof.

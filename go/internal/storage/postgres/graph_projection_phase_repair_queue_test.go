@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 )
 
 func TestGraphProjectionPhaseRepairQueueStoreEnqueueAndListDue(t *testing.T) {

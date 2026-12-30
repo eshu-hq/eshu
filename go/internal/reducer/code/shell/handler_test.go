@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestExtractShellExecRowsFromEmbeddedCommand(t *testing.T) {
@@ -22,7 +22,7 @@ func TestExtractShellExecRowsFromEmbeddedCommand(t *testing.T) {
 	envelopes := []facts.Envelope{
 		shellRepositoryEnvelope(),
 		{
-			FactKind: factload.FactKindFile,
+			FactKind: load.FactKindFile,
 			ScopeID:  "scope-db",
 			Payload: map[string]any{
 				"repo_id":       "repo-123",
@@ -87,7 +87,7 @@ func TestShellExecHandlerEmitsRefreshAndEdgeIntents(t *testing.T) {
 		FactLoader: &stubFactLoader{envelopes: []facts.Envelope{
 			shellRepositoryEnvelope(),
 			{
-				FactKind: factload.FactKindFile,
+				FactKind: load.FactKindFile,
 				ScopeID:  "scope-db",
 				Payload: map[string]any{
 					"repo_id":       "repo-123",

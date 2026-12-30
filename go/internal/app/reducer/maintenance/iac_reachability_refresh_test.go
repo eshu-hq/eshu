@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 

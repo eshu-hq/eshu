@@ -4,22 +4,22 @@
 package registry
 
 import (
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/owners"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/shell"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 )
 
 // implementedDefaultDomainDefinitions binds the reducer-owned handlers to the
@@ -38,14 +38,14 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 				PhasePublisher: handlers.GraphProjectionPhasePublisher,
 			}
 		case reducercontract.DomainCloudAssetResolution:
-			def.Handler = cloudasset.CloudAssetResolutionHandler{
+			def.Handler = asset.CloudAssetResolutionHandler{
 				Writer:         handlers.CloudAssetResolutionWriter,
 				PhasePublisher: handlers.GraphProjectionPhasePublisher,
 			}
 		case reducercontract.DomainDeploymentMapping:
-			var crossRepoResolver *crossrepo.CrossRepoRelationshipHandler
+			var crossRepoResolver *repo.CrossRepoRelationshipHandler
 			if handlers.EvidenceFactLoader != nil && handlers.RepoDependencyIntentWriter != nil {
-				crossRepoResolver = &crossrepo.CrossRepoRelationshipHandler{
+				crossRepoResolver = &repo.CrossRepoRelationshipHandler{
 					EvidenceLoader:               handlers.EvidenceFactLoader,
 					Assertions:                   handlers.AssertionLoader,
 					Persister:                    handlers.ResolutionPersister,
@@ -60,7 +60,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 					Instruments:                  handlers.Instruments,
 				}
 			}
-			platformHandler := platformfam.PlatformMaterializationHandler{
+			platformHandler := family.PlatformMaterializationHandler{
 				Writer:                          handlers.PlatformMaterializationWriter,
 				WorkloadMaterializationReplayer: handlers.WorkloadMaterializationReplayer,
 				PhasePublisher:                  handlers.GraphProjectionPhasePublisher,
@@ -128,7 +128,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 			}
 			def.Handler = semanticHandler
 		case reducercontract.DomainSQLRelationshipMaterialization:
-			def.Handler = sqlrelationship.SQLRelationshipMaterializationHandler{
+			def.Handler = relationship.SQLRelationshipMaterializationHandler{
 				FactLoader:   handlers.FactLoader,
 				IntentWriter: handlers.SQLRelationshipIntentWriter,
 			}
@@ -143,7 +143,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 				IntentWriter: handlers.InheritanceIntentWriter,
 			}
 		case reducercontract.DomainDocumentationMaterialization:
-			def.Handler = codedep.DocumentationEdgeMaterializationHandler{
+			def.Handler = dependency.DocumentationEdgeMaterializationHandler{
 				FactLoader:           handlers.FactLoader,
 				EdgeWriter:           handlers.DocumentationEdgeWriter,
 				PriorGenerationCheck: handlers.PriorGenerationCheck,
@@ -153,7 +153,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 				DocumentGraph:        handlers.DocumentGraphProjector,
 			}
 		case reducercontract.DomainRationaleMaterialization:
-			def.Handler = codedep.RationaleEdgeMaterializationHandler{
+			def.Handler = dependency.RationaleEdgeMaterializationHandler{
 				FactLoader:   handlers.FactLoader,
 				IntentWriter: handlers.RationaleEdgeIntentWriter,
 			}
@@ -165,7 +165,7 @@ func implementedDefaultDomainDefinitions(handlers DefaultHandlers) []DomainDefin
 				Instruments:          handlers.Instruments,
 			}
 		case reducercontract.DomainSubmodulePin:
-			def.Handler = codedep.SubmodulePinEdgeMaterializationHandler{
+			def.Handler = dependency.SubmodulePinEdgeMaterializationHandler{
 				FactLoader:           handlers.FactLoader,
 				EdgeWriter:           handlers.SubmodulePinEdgeWriter,
 				PriorGenerationCheck: handlers.PriorGenerationCheck,

@@ -17,20 +17,20 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 )
 
@@ -119,15 +119,15 @@ func readyLookup(ready, found bool) gpphase.ReadinessLookup {
 }
 
 type stubAWSSiblingTargetLoader struct {
-	snapshot cloudjoin.SiblingTargetSnapshot
+	snapshot join.SiblingTargetSnapshot
 	err      error
-	requests []cloudjoin.SiblingTargetRequest
+	requests []join.SiblingTargetRequest
 }
 
-func (s *stubAWSSiblingTargetLoader) LoadSiblingTargets(_ context.Context, req cloudjoin.SiblingTargetRequest) (cloudjoin.SiblingTargetSnapshot, error) {
+func (s *stubAWSSiblingTargetLoader) LoadSiblingTargets(_ context.Context, req join.SiblingTargetRequest) (join.SiblingTargetSnapshot, error) {
 	s.requests = append(s.requests, req)
 	if s.err != nil {
-		return cloudjoin.SiblingTargetSnapshot{}, s.err
+		return join.SiblingTargetSnapshot{}, s.err
 	}
 	return s.snapshot, nil
 }
@@ -183,16 +183,16 @@ func (r *recordingGraphProjectionPhasePublisher) PublishGraphProjectionPhases(_ 
 }
 
 type usesWaitLedger struct {
-	rows    map[string]crossscope.ReadinessWait
+	rows    map[string]scope.ReadinessWait
 	upserts int
 }
 
-func (l *usesWaitLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (crossscope.ReadinessWait, bool, error) {
+func (l *usesWaitLedger) GetReadinessWait(_ context.Context, scopeID string, domain reducercontract.Domain) (scope.ReadinessWait, bool, error) {
 	row, ok := l.rows[scopeID+"|"+string(domain)]
 	return row, ok, nil
 }
 
-func (l *usesWaitLedger) UpsertReadinessWait(_ context.Context, wait crossscope.ReadinessWait) error {
+func (l *usesWaitLedger) UpsertReadinessWait(_ context.Context, wait scope.ReadinessWait) error {
 	l.upserts++
 	key := wait.ScopeID + "|" + string(wait.Domain)
 	if existing, ok := l.rows[key]; ok {
@@ -211,13 +211,13 @@ func (l *usesWaitLedger) UpsertReadinessWait(_ context.Context, wait crossscope.
 	return nil
 }
 
-func (l *usesWaitLedger) ClearReadinessWait(_ context.Context, wait crossscope.ReadinessWait) error {
+func (l *usesWaitLedger) ClearReadinessWait(_ context.Context, wait scope.ReadinessWait) error {
 	key := wait.ScopeID + "|" + string(wait.Domain)
 	existing, ok := l.rows[key]
 	if !ok || existing.AnchorEpoch != wait.AnchorEpoch || existing.RowVersion != wait.RowVersion {
 		return nil
 	}
-	l.rows[key] = crossscope.ReadinessWait{
+	l.rows[key] = scope.ReadinessWait{
 		ScopeID: wait.ScopeID, Domain: wait.Domain, FirstDeferredAt: wait.ClearedAt,
 		AnchorEpoch: existing.AnchorEpoch + 1, RowVersion: existing.RowVersion + 1,
 		CommittedGenerationID:   wait.CommittedGenerationID,
@@ -385,15 +385,15 @@ func (w *recordingWorkloadCloudRelationshipWriter) RetractWorkloadCloudRelations
 
 type recordingDocumentationEdgeWriter struct {
 	retractDomain string
-	retractRows   []sharedintent.Row
+	retractRows   []model.Row
 	writeDomain   string
-	writeRows     []sharedintent.Row
+	writeRows     []model.Row
 }
 
 func (r *recordingDocumentationEdgeWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	r.retractDomain = domain
@@ -404,12 +404,12 @@ func (r *recordingDocumentationEdgeWriter) RetractEdges(
 func (r *recordingDocumentationEdgeWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	r.writeDomain = domain
 	r.writeRows = append(r.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 type recordingPlatformGraphLocker struct {
@@ -440,7 +440,7 @@ func (r *fixedCrossScopeReadiness) CrossScopeProducersReady(
 	consumer reducercontract.Domain,
 	_ string,
 	_ string,
-) (crossscope.ProducerReadinessByDomain, error) {
+) (scope.ProducerReadinessByDomain, error) {
 	r.calls++
 	if r.err != nil {
 		return nil, r.err
@@ -448,8 +448,8 @@ func (r *fixedCrossScopeReadiness) CrossScopeProducersReady(
 	// Built from the real catalog, so a canned answer always covers exactly the
 	// producers the floor is about to ask about — the same contract the
 	// production store owes.
-	readiness := crossscope.ProducerReadinessByDomain{}
-	for _, dependency := range crossscope.DependenciesForRegistration(consumer) {
+	readiness := scope.ProducerReadinessByDomain{}
+	for _, dependency := range scope.DependenciesForRegistration(consumer) {
 		for _, producer := range dependency.ProducerDomains {
 			ready := r.ready
 			if override, named := r.readyByProducer[producer]; named {
@@ -501,21 +501,21 @@ func (s *stubCICDRunCorrelationFactLoader) ListActiveCICDRunCorrelationFacts(
 }
 
 type recordingCICDRunCorrelationWriter struct {
-	write cicdrun.CICDRunCorrelationWrite
+	write run.CICDRunCorrelationWrite
 	calls int
 }
 
 func (w *recordingCICDRunCorrelationWriter) WriteCICDRunCorrelations(
 	_ context.Context,
-	write cicdrun.CICDRunCorrelationWrite,
-) (cicdrun.CICDRunCorrelationWriteResult, error) {
+	write run.CICDRunCorrelationWrite,
+) (run.CICDRunCorrelationWriteResult, error) {
 	w.calls++
 	w.write = write
 	canonicalWrites := 0
 	for _, decision := range write.Decisions {
 		canonicalWrites += decision.CanonicalWrites
 	}
-	return cicdrun.CICDRunCorrelationWriteResult{
+	return run.CICDRunCorrelationWriteResult{
 		CanonicalWrites: canonicalWrites,
 		FactsWritten:    len(write.Decisions),
 	}, nil
@@ -546,23 +546,23 @@ func (f *replayRecordingFixpointProjector) ProjectValueFlowFixpointEvidence(
 
 type recordingSecurityAlertReconciliationWriter struct {
 	calls int
-	write securityalert.SecurityAlertReconciliationWrite
+	write alert.SecurityAlertReconciliationWrite
 }
 
 func (w *recordingSecurityAlertReconciliationWriter) WriteSecurityAlertReconciliations(
 	_ context.Context,
-	write securityalert.SecurityAlertReconciliationWrite,
-) (securityalert.SecurityAlertReconciliationWriteResult, error) {
+	write alert.SecurityAlertReconciliationWrite,
+) (alert.SecurityAlertReconciliationWriteResult, error) {
 	w.calls++
 	w.write = write
-	return securityalert.SecurityAlertReconciliationWriteResult{CanonicalWrites: len(write.Decisions)}, nil
+	return alert.SecurityAlertReconciliationWriteResult{CanonicalWrites: len(write.Decisions)}, nil
 }
 
 type fakeEdgeWriter struct {
 	mu        sync.Mutex
 	writes    int
 	retracts  int
-	writeRows []sharedintent.Row
+	writeRows []model.Row
 	// writeErr, when non-nil, is returned by WriteEdges instead of a
 	// successful write -- used to simulate a graph-executor-seam failure
 	// (e.g. the ifafaultinjection fail-graph-write-once-then-succeed fault)
@@ -570,18 +570,18 @@ type fakeEdgeWriter struct {
 	writeErr error
 }
 
-func (f *fakeEdgeWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) (sharedintent.WriteReport, error) {
+func (f *fakeEdgeWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, _ string) (model.WriteReport, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writes++
 	if f.writeErr != nil {
-		return sharedintent.WriteReport{}, f.writeErr
+		return model.WriteReport{}, f.writeErr
 	}
 	f.writeRows = append(f.writeRows, rows...)
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
-func (f *fakeEdgeWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, _ string) error {
+func (f *fakeEdgeWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.retracts++
@@ -612,29 +612,29 @@ func (w *recordingContainerImageProvenanceEdgeWriter) RetractBuiltFromEdges(
 }
 
 type recordingKubernetesCorrelationWriter struct {
-	write kubernetescorrelation.KubernetesCorrelationWrite
+	write correlation.KubernetesCorrelationWrite
 	calls int
 }
 
 func (w *recordingKubernetesCorrelationWriter) WriteKubernetesCorrelations(
 	_ context.Context,
-	write kubernetescorrelation.KubernetesCorrelationWrite,
-) (kubernetescorrelation.KubernetesCorrelationWriteResult, error) {
+	write correlation.KubernetesCorrelationWrite,
+) (correlation.KubernetesCorrelationWriteResult, error) {
 	w.calls++
 	w.write = write
-	return kubernetescorrelation.KubernetesCorrelationWriteResult{FactsWritten: len(write.Decisions)}, nil
+	return correlation.KubernetesCorrelationWriteResult{FactsWritten: len(write.Decisions)}, nil
 }
 
 type recordingPlatformMaterializationWriter struct {
-	requests []platformfam.PlatformMaterializationWrite
-	result   platformfam.PlatformMaterializationWriteResult
+	requests []family.PlatformMaterializationWrite
+	result   family.PlatformMaterializationWriteResult
 	err      error
 }
 
 func (w *recordingPlatformMaterializationWriter) WritePlatformMaterialization(
 	_ context.Context,
-	request platformfam.PlatformMaterializationWrite,
-) (platformfam.PlatformMaterializationWriteResult, error) {
+	request family.PlatformMaterializationWrite,
+) (family.PlatformMaterializationWriteResult, error) {
 	w.requests = append(w.requests, request)
 	return w.result, w.err
 }
@@ -821,32 +821,32 @@ func (s *stubServiceCatalogCorrelationFactLoader) ListActiveRepositoryFacts(
 }
 
 type recordingServiceCatalogCorrelationWriter struct {
-	write servicecatalog.ServiceCatalogCorrelationWrite
+	write service.ServiceCatalogCorrelationWrite
 	calls int
 }
 
 func (w *recordingServiceCatalogCorrelationWriter) WriteServiceCatalogCorrelations(
 	_ context.Context,
-	write servicecatalog.ServiceCatalogCorrelationWrite,
-) (servicecatalog.ServiceCatalogCorrelationWriteResult, error) {
+	write service.ServiceCatalogCorrelationWrite,
+) (service.ServiceCatalogCorrelationWriteResult, error) {
 	w.calls++
 	w.write = write
-	return servicecatalog.ServiceCatalogCorrelationWriteResult{
+	return service.ServiceCatalogCorrelationWriteResult{
 		FactsWritten: len(write.Decisions),
 	}, nil
 }
 
 type fakeServiceScopedIncidentLoader struct {
-	byService map[string][]servicecatalog.ServiceIncidentRecord
+	byService map[string][]service.ServiceIncidentRecord
 	calls     int
 }
 
 func (f *fakeServiceScopedIncidentLoader) GetIncidentEvidenceForServices(
 	_ context.Context,
 	serviceIDs []string,
-) (map[string][]servicecatalog.ServiceIncidentRecord, error) {
+) (map[string][]service.ServiceIncidentRecord, error) {
 	f.calls++
-	out := map[string][]servicecatalog.ServiceIncidentRecord{}
+	out := map[string][]service.ServiceIncidentRecord{}
 	for _, serviceID := range serviceIDs {
 		out[serviceID] = f.byService[serviceID]
 	}
@@ -891,7 +891,7 @@ func serviceCatalogRepositoryIDLinkFact(factID, entityRef, repositoryID string) 
 func repositoryFact(factID, name, remoteURL string, tombstone bool) facts.Envelope {
 	return facts.Envelope{
 		FactID:      factID,
-		FactKind:    factload.FactKindRepository,
+		FactKind:    load.FactKindRepository,
 		IsTombstone: tombstone,
 		Payload: map[string]any{
 			"repo_id":    factID,
@@ -917,7 +917,7 @@ func newFakeServiceMaterializationStore() *fakeServiceMaterializationStore {
 
 func (f *fakeServiceMaterializationStore) BeginServiceMaterializationTx(
 	context.Context,
-) (servicecatalog.ServiceMaterializationTx, error) {
+) (service.ServiceMaterializationTx, error) {
 	return &fakeServiceMaterializationTx{store: f}, nil
 }
 
@@ -968,13 +968,13 @@ func (t *fakeServiceMaterializationTx) ExecContext(
 		// UPDATE, mirroring the single-active-per-service ordering the SQL enforces.
 		t.store.generations[generationID] = &fakeServiceGeneration{
 			serviceID: serviceID,
-			status:    servicecatalog.ServiceMaterializationStatusPending,
+			status:    service.ServiceMaterializationStatusPending,
 		}
 		return fakeServiceMaterializationResult{affected: 1}, nil
 	case strings.Contains(query, "SET status = 'active'"):
 		generationID := args[1].(string)
-		if gen, ok := t.store.generations[generationID]; ok && gen.status == servicecatalog.ServiceMaterializationStatusPending {
-			gen.status = servicecatalog.ServiceMaterializationStatusActive
+		if gen, ok := t.store.generations[generationID]; ok && gen.status == service.ServiceMaterializationStatusPending {
+			gen.status = service.ServiceMaterializationStatusActive
 			return fakeServiceMaterializationResult{affected: 1}, nil
 		}
 		return fakeServiceMaterializationResult{affected: 0}, nil
@@ -994,12 +994,12 @@ func (t *fakeServiceMaterializationTx) QueryRowContext(
 	_ context.Context,
 	_ string,
 	args ...any,
-) servicecatalog.ServiceMaterializationRow {
+) service.ServiceMaterializationRow {
 	serviceID := args[0].(string)
 	newGeneration := args[1].(string)
 	for id, gen := range t.store.generations {
-		if gen.serviceID == serviceID && gen.status == servicecatalog.ServiceMaterializationStatusActive && id != newGeneration {
-			gen.status = servicecatalog.ServiceMaterializationStatusSuperseded
+		if gen.serviceID == serviceID && gen.status == service.ServiceMaterializationStatusActive && id != newGeneration {
+			gen.status = service.ServiceMaterializationStatusSuperseded
 			return fakeServiceMaterializationRow{value: id}
 		}
 	}

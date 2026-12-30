@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // Neo4jWorkloadSiblingLookup reads every Workload node sharing one of the
@@ -23,7 +23,7 @@ type Neo4jWorkloadSiblingLookup struct {
 func (l Neo4jWorkloadSiblingLookup) ListWorkloadSiblings(
 	ctx context.Context,
 	names []string,
-) ([]reducer.WorkloadSibling, error) {
+) ([]workload.WorkloadSibling, error) {
 	if l.Reader == nil || len(names) == 0 {
 		return nil, nil
 	}
@@ -35,9 +35,9 @@ func (l Neo4jWorkloadSiblingLookup) ListWorkloadSiblings(
 	if err != nil {
 		return nil, err
 	}
-	siblings := make([]reducer.WorkloadSibling, 0, len(rows))
+	siblings := make([]workload.WorkloadSibling, 0, len(rows))
 	for _, row := range rows {
-		sibling := reducer.WorkloadSibling{
+		sibling := workload.WorkloadSibling{
 			ID:     readport.StringVal(row, "id"),
 			Name:   readport.StringVal(row, "name"),
 			RepoID: readport.StringVal(row, "repo_id"),

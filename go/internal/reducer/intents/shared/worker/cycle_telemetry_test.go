@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -92,9 +92,9 @@ func TestRecordSelectionPrefetch_EmitsKindStats(t *testing.T) {
 	const domain = reducercontract.DomainRunsIn
 	runner.recordSelectionPrefetch(context.Background(), domain, PartitionProcessResult{
 		SelectionRounds: 2,
-		PrefetchStats: sharedintent.PrefetchStats{
-			Acceptance: sharedintent.PrefetchKindStats{Keys: 10, Queries: 2, Rows: 8, Duration: 3 * time.Millisecond},
-			Readiness:  sharedintent.PrefetchKindStats{Keys: 5, Queries: 1, CacheHits: 7, Duration: time.Millisecond},
+		PrefetchStats: model.PrefetchStats{
+			Acceptance: model.PrefetchKindStats{Keys: 10, Queries: 2, Rows: 8, Duration: 3 * time.Millisecond},
+			Readiness:  model.PrefetchKindStats{Keys: 5, Queries: 1, CacheHits: 7, Duration: time.Millisecond},
 		},
 	})
 
@@ -175,7 +175,7 @@ func TestErrorVisitRecordsSelectionPrefetch(t *testing.T) {
 	runner, _ := backoffTestRunner(&now, func(runner *Runner) {
 		runner.Instruments = inst
 		runner.IntentReader = &fakeSharedIntentReader{
-			intents: []sharedintent.Row{selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-a", "unit-a", "gen-1", 0)},
+			intents: []model.Row{selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-a", "unit-a", "gen-1", 0)},
 		}
 		runner.EdgeWriter = &fakeEdgeWriter{writeErr: errBackoffTestWrite}
 	})
@@ -240,7 +240,7 @@ func TestRunSamplesCycleGaugesOnProductiveCycles(t *testing.T) {
 	runner := &Runner{
 		IntentReader: &cancelOnMarkReader{
 			fakeSharedIntentReader: &fakeSharedIntentReader{
-				intents: []sharedintent.Row{selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-a", "unit-a", "gen-1", 0)},
+				intents: []model.Row{selectionTestRow(reducercontract.DomainWorkloadDependency, "scope-a", "unit-a", "gen-1", 0)},
 			},
 			cancel: cancel,
 		},
@@ -286,10 +286,10 @@ func (r *cancelOnMarkReader) MarkIntentsCompleted(ctx context.Context, intentIDs
 func TestPrefetchKindLabel_MapsClosedSet(t *testing.T) {
 	t.Parallel()
 
-	if got := prefetchKindLabel(sharedintent.PrefetchKindAcceptance); got != "acceptance" {
+	if got := prefetchKindLabel(model.PrefetchKindAcceptance); got != "acceptance" {
 		t.Fatalf("prefetchKindLabel(acceptance) = %q, want %q", got, "acceptance")
 	}
-	if got := prefetchKindLabel(sharedintent.PrefetchKindReadiness); got != "readiness" {
+	if got := prefetchKindLabel(model.PrefetchKindReadiness); got != "readiness" {
 		t.Fatalf("prefetchKindLabel(readiness) = %q, want %q", got, "readiness")
 	}
 	if telemetry.SharedProjectionPrefetchKindAcceptance != "acceptance" || telemetry.SharedProjectionPrefetchKindReadiness != "readiness" {

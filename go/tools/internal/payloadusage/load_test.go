@@ -363,7 +363,7 @@ func TestLoadCoversWiredAzureKinds(t *testing.T) {
 	}{
 		"FactKindAzureCloudResource":     {"DecodeAzureCloudResource", "azurev1.CloudResource", "cloud/azure_resource_materialization.go"},
 		"FactKindAzureCloudRelationship": {"DecodeAzureCloudRelationship", "azurev1.CloudRelationship", "cloud/azure_relationship_join.go"},
-		"FactKindAzureImageReference":    {"DecodeAzureImageReference", "azurev1.ImageReference", "containerimage/container_image_identity_typed_evidence.go"},
+		"FactKindAzureImageReference":    {"DecodeAzureImageReference", "azurev1.ImageReference", "container/image/identity/typed_evidence.go"},
 		"FactKindAzureTagObservation":    {"decodeAzureTagObservation", "azurev1.TagObservation", "cloud_tag_evidence.go"},
 	}
 	for kind, want := range wired {

@@ -14,11 +14,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
@@ -71,7 +71,7 @@ func (h EvidenceLoader) LoadSupplyChainImpactSSMHostFactsWithStats(
 		appInstance []string
 	)
 	if hasAppLoader && !budget.Exhausted() {
-		var products []supplychainmodel.AffectedProduct
+		var products []model.AffectedProduct
 		for _, env := range envelopes {
 			if env.FactKind != chain.VulnerabilityAffectedProductFactKind || env.IsTombstone {
 				continue
@@ -90,7 +90,7 @@ func (h EvidenceLoader) LoadSupplyChainImpactSSMHostFactsWithStats(
 				Limit:                budget.remaining(),
 			})
 			if err != nil {
-				return nil, 0, false, factload.ClassifyFactLoadError(err)
+				return nil, 0, false, load.ClassifyFactLoadError(err)
 			}
 			if !budget.Charge(len(appEnvs)) {
 				appTruncated = true
@@ -101,7 +101,7 @@ func (h EvidenceLoader) LoadSupplyChainImpactSSMHostFactsWithStats(
 		}
 	}
 
-	targets := payloadcore.UniqueSortedStrings(append(supplyChainImpactSSMHostTargets(envelopes), appInstance...))
+	targets := payload.UniqueSortedStrings(append(supplyChainImpactSSMHostTargets(envelopes), appInstance...))
 	if len(targets) == 0 || !hasHostLoader {
 		return out, skipped, truncated, nil
 	}
@@ -110,7 +110,7 @@ func (h EvidenceLoader) LoadSupplyChainImpactSSMHostFactsWithStats(
 	}
 	loaded, hostSkipped, hostTruncated, err := hostLoader.ListSSMHostFactEnvelopes(ctx, targets, budget.remaining())
 	if err != nil {
-		return nil, 0, false, factload.ClassifyFactLoadError(err)
+		return nil, 0, false, load.ClassifyFactLoadError(err)
 	}
 	skipped += hostSkipped
 	if !budget.Charge(len(loaded)) {
@@ -136,13 +136,13 @@ func admittedSSMHostEnvelope(envelope facts.Envelope) bool {
 	switch envelope.FactKind {
 	case cloud.SSMHostPlatformFactKind:
 	case cloud.SSMHostApplicationFactKind:
-		if evaluate.SsmSchemaMajor(payloadcore.PayloadStr(envelope.Payload, "schema_version")) != "1" {
+		if evaluate.SsmSchemaMajor(payload.PayloadStr(envelope.Payload, "schema_version")) != "1" {
 			return false
 		}
 	default:
 		return false
 	}
-	return strings.TrimSpace(payloadcore.PayloadStr(envelope.Payload, "instance_id")) != ""
+	return strings.TrimSpace(payload.PayloadStr(envelope.Payload, "instance_id")) != ""
 }
 
 // supplyChainImpactSSMHostTargets derives the EC2 instance IDs one impact
@@ -153,18 +153,18 @@ func supplyChainImpactSSMHostTargets(envelopes []facts.Envelope) []string {
 		switch envelope.FactKind {
 		case chain.SBOMDocumentFactKind, chain.AttestationStatementFactKind,
 			reducercontract.SBOMAttestationAttachmentFactKind:
-			if !isHostSubjectKind(payloadcore.PayloadStr(envelope.Payload, "subject_kind")) {
+			if !isHostSubjectKind(payload.PayloadStr(envelope.Payload, "subject_kind")) {
 				continue
 			}
 			for _, candidate := range []string{
-				payloadcore.PayloadStr(envelope.Payload, "subject_digest"),
-				payloadcore.PayloadStr(envelope.Payload, "subject_id"),
+				payload.PayloadStr(envelope.Payload, "subject_digest"),
+				payload.PayloadStr(envelope.Payload, "subject_id"),
 			} {
 				if trimmed := strings.TrimSpace(candidate); trimmed != "" {
 					targets = append(targets, trimmed)
 				}
 			}
-			for _, hostID := range payloadcore.PayloadStrings(envelope.Payload, "", "host_instance_ids") {
+			for _, hostID := range payload.PayloadStrings(envelope.Payload, "", "host_instance_ids") {
 				if trimmed := strings.TrimSpace(hostID); trimmed != "" {
 					targets = append(targets, trimmed)
 				}
@@ -173,7 +173,7 @@ func supplyChainImpactSSMHostTargets(envelopes []facts.Envelope) []string {
 			continue
 		}
 	}
-	return payloadcore.UniqueSortedStrings(targets)
+	return payload.UniqueSortedStrings(targets)
 }
 
 // isHostSubjectKind reports whether a raw subject_kind value declares a host

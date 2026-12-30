@@ -10,8 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups pins the unit contract
@@ -20,8 +20,8 @@ import (
 // is returned as is, or is never marked.
 func TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups(t *testing.T) {
 	t.Parallel()
-	fact := func(factID, source, ecosystem string, joins bool) supplychainmodel.AffectedPackage {
-		pkg := supplychainmodel.AffectedPackage{
+	fact := func(factID, source, ecosystem string, joins bool) model.AffectedPackage {
+		pkg := model.AffectedPackage{
 			FactID: factID, Source: source, Ecosystem: ecosystem, AdvisoryID: "ADV-" + factID,
 			PackageID: testutil.RepJoinPackageID, Name: "curl",
 		}
@@ -37,7 +37,7 @@ func TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		index          evaluate.SupplyChainImpactIndex
-		group          []supplychainmodel.AffectedPackage
+		group          []model.AffectedPackage
 		representative int
 		wantOK         bool
 		wantReselected bool
@@ -46,46 +46,46 @@ func TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups(t *testing.T) {
 		{
 			"blank representative joins, another fact cannot",
 			osPackageRowForTest(t),
-			[]supplychainmodel.AffectedPackage{fact("a-own", "ubuntu", "", true), fact("b-nvd", "nvd", "os", false)},
+			[]model.AffectedPackage{fact("a-own", "ubuntu", "", true), fact("b-nvd", "nvd", "os", false)},
 			0, true, false,
 			[]string{"a-own"},
 		},
 		{
 			"whitespace ecosystem counts as blank",
 			osPackageRowForTest(t),
-			[]supplychainmodel.AffectedPackage{fact("a-own", "ubuntu", " \t", true), fact("b-nvd", "nvd", "os", false)},
+			[]model.AffectedPackage{fact("a-own", "ubuntu", " \t", true), fact("b-nvd", "nvd", "os", false)},
 			0, true, false,
 			[]string{"a-own"},
 		},
 		{
 			"representative cannot join, another fact does",
 			osPackageRowForTest(t),
-			[]supplychainmodel.AffectedPackage{fact("a-nvd", "nvd", "os", false), fact("b-own", "ubuntu", "", true)},
+			[]model.AffectedPackage{fact("a-nvd", "nvd", "os", false), fact("b-own", "ubuntu", "", true)},
 			0, true, true,
 			[]string{"b-own"},
 		},
 		{
 			"every fact of a blank group joins",
 			osPackageRowForTest(t),
-			[]supplychainmodel.AffectedPackage{fact("a-own", "ubuntu", "", true), fact("b-own", "ubuntu", "", true)},
+			[]model.AffectedPackage{fact("a-own", "ubuntu", "", true), fact("b-own", "ubuntu", "", true)},
 			0, false, false, nil,
 		},
 		{
 			"a spelled ecosystem that joins has a base row",
 			osPackageRowForTest(t),
-			[]supplychainmodel.AffectedPackage{fact("a-own", "ubuntu", "os", true), fact("b-nvd", "nvd", "os", false)},
+			[]model.AffectedPackage{fact("a-own", "ubuntu", "os", true), fact("b-nvd", "nvd", "os", false)},
 			0, false, false, nil,
 		},
 		{
 			"a row with no installed version has a base row",
 			versionless,
-			[]supplychainmodel.AffectedPackage{fact("a-own", "ubuntu", "", true), fact("b-nvd", "nvd", "os", false)},
+			[]model.AffectedPackage{fact("a-own", "ubuntu", "", true), fact("b-nvd", "nvd", "os", false)},
 			0, false, false, nil,
 		},
 		{
 			"no fact joins",
 			osPackageRowForTest(t),
-			[]supplychainmodel.AffectedPackage{fact("a-nvd", "nvd", "os", false), fact("b-nvd", "nvd", "deb", false)},
+			[]model.AffectedPackage{fact("a-nvd", "nvd", "os", false), fact("b-nvd", "nvd", "deb", false)},
 			0, false, false, nil,
 		},
 	} {
@@ -126,10 +126,10 @@ func TestWithJoinableOSRepresentativeNarrowsOnlyTheRuledGroups(t *testing.T) {
 // white space counts as none.
 func TestNarrowedDirectGroupReadsEveryRowTheRepresentativeJoins(t *testing.T) {
 	t.Parallel()
-	blankOwn := supplychainmodel.AffectedPackage{
+	blankOwn := model.AffectedPackage{
 		FactID: "a-own", Source: "ubuntu", AdvisoryID: "ADV-own", PackageID: testutil.RepJoinPackageID, PURL: testutil.RepJoinPURL, Name: "curl",
 	}
-	other := supplychainmodel.AffectedPackage{
+	other := model.AffectedPackage{
 		FactID: "b-nvd", Source: "nvd", Ecosystem: "os", AdvisoryID: "ADV-nvd", PackageID: testutil.RepJoinPackageID, Name: "curl",
 	}
 	for _, tc := range []struct {
@@ -155,7 +155,7 @@ func TestNarrowedDirectGroupReadsEveryRowTheRepresentativeJoins(t *testing.T) {
 			if rows := evaluate.MatchingOSPackageImpactPaths(blankOwn, index); len(rows) != 2 {
 				t.Fatalf("the representative joins %d rows, want 2", len(rows))
 			}
-			_, _, ok, _ := evaluate.WithJoinableOSRepresentative([]supplychainmodel.AffectedPackage{blankOwn, other}, blankOwn, index)
+			_, _, ok, _ := evaluate.WithJoinableOSRepresentative([]model.AffectedPackage{blankOwn, other}, blankOwn, index)
 			if ok != tc.wantNarrowed {
 				t.Fatalf("narrowed = %v, want %v", ok, tc.wantNarrowed)
 			}
@@ -170,11 +170,11 @@ func TestNarrowedDirectGroupReadsEveryRowTheRepresentativeJoins(t *testing.T) {
 // witness for mutant N8).
 func TestNarrowedDirectGroupReadsABlankRowThatDoesNotSortFirst(t *testing.T) {
 	t.Parallel()
-	blankOwn := supplychainmodel.AffectedPackage{
+	blankOwn := model.AffectedPackage{
 		FactID: "a-own", Source: "ubuntu", AdvisoryID: "ADV-own",
 		PackageID: testutil.RepJoinPackageID, PURL: testutil.RepJoinPURL, Name: "curl",
 	}
-	other := supplychainmodel.AffectedPackage{
+	other := model.AffectedPackage{
 		FactID: "b-nvd", Source: "nvd", Ecosystem: "os", AdvisoryID: "ADV-nvd",
 		PackageID: testutil.RepJoinPackageID, Name: "curl",
 	}
@@ -185,7 +185,7 @@ func TestNarrowedDirectGroupReadsABlankRowThatDoesNotSortFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, _ := evaluate.WithJoinableOSRepresentative([]supplychainmodel.AffectedPackage{blankOwn, other}, blankOwn, index); ok {
+	if _, _, ok, _ := evaluate.WithJoinableOSRepresentative([]model.AffectedPackage{blankOwn, other}, blankOwn, index); ok {
 		t.Fatal("narrowed a group whose joined rows include a row with a blank version")
 	}
 }
@@ -197,28 +197,28 @@ func TestNarrowedDirectGroupReadsABlankRowThatDoesNotSortFirst(t *testing.T) {
 // narrowing cannot settle decide "" so the walked count stands.
 func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 	t.Parallel()
-	fact := func(factID, source, ecosystem, packageID, name, purl string) supplychainmodel.AffectedPackage {
-		return supplychainmodel.AffectedPackage{
+	fact := func(factID, source, ecosystem, packageID, name, purl string) model.AffectedPackage {
+		return model.AffectedPackage{
 			FactID: factID, Source: source, Ecosystem: ecosystem, AdvisoryID: "ADV-" + factID,
 			PackageID: packageID, Name: name, PURL: purl,
 		}
 	}
-	foreign := func(factID string) supplychainmodel.AffectedPackage {
+	foreign := func(factID string) model.AffectedPackage {
 		return fact(factID, "nvd", "deb", "pkg:deb/debian/notinstalled", "notinstalled", "pkg:deb/debian/notinstalled")
 	}
-	identity := func(factID string) supplychainmodel.AffectedPackage {
+	identity := func(factID string) model.AffectedPackage {
 		return fact(factID, "debian", "os", "os://debian/curl", "curl", "")
 	}
 	for _, tc := range []struct {
 		name           string
-		group          []supplychainmodel.AffectedPackage
+		group          []model.AffectedPackage
 		representative int
 		wantDecided    string
 		wantWalked     string
 	}{
 		{
 			"narrowed direct blank decides joined",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-own", "ubuntu", "", testutil.RepJoinPackageID, "curl", testutil.RepJoinPURL),
 				fact("b-nvd", "nvd", "os", testutil.RepJoinPackageID, "curl", ""),
 			},
@@ -226,7 +226,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 		},
 		{
 			"spelled representative that joins decides joined",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-own", "ubuntu", "os", testutil.RepJoinPackageID, "curl", testutil.RepJoinPURL),
 				fact("b-nvd", "nvd", "os", testutil.RepJoinPackageID, "curl", ""),
 			},
@@ -234,7 +234,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 		},
 		{
 			"reselected decides reselected",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-nvd", "nvd", "os", testutil.RepJoinPackageID, "curl", ""),
 				fact("b-own", "ubuntu", "os", testutil.RepJoinPackageID, "curl", testutil.RepJoinPURL),
 			},
@@ -242,7 +242,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 		},
 		{
 			"every fact joins decides joined",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-own", "ubuntu", "", testutil.RepJoinPackageID, "curl", testutil.RepJoinPURL),
 				fact("b-own", "ubuntu", "", testutil.RepJoinPackageID, "curl", testutil.RepJoinPURL),
 			},
@@ -250,7 +250,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 		},
 		{
 			"no fact joins decides no_joinable_representative",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-nvd", "nvd", "os", testutil.RepJoinPackageID, "curl", ""),
 				fact("b-nvd", "nvd", "deb", testutil.RepJoinPackageID, "curl", ""),
 			},
@@ -258,12 +258,12 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 		},
 		{
 			"no row under the keys decides no_installed_row",
-			[]supplychainmodel.AffectedPackage{foreign("a-nvd"), foreign("b-nvd")},
+			[]model.AffectedPackage{foreign("a-nvd"), foreign("b-nvd")},
 			0, evaluate.OsRepresentativeNoInstalledRow, evaluate.OsRepresentativeNoInstalledRow,
 		},
 		{
 			"an identity that meets no row decides no_joinable_identity",
-			[]supplychainmodel.AffectedPackage{identity("a-debian"), identity("b-debian")},
+			[]model.AffectedPackage{identity("a-debian"), identity("b-debian")},
 			0, evaluate.OsRepresentativeNoJoinableIdentity, evaluate.OsRepresentativeNoJoinableIdentity,
 		},
 		{
@@ -271,7 +271,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 			// classifies to "" and never checks keys, while the walked count
 			// checks keys regardless, so the narrowing decides nothing here.
 			"a blank-vendor fact with rows under its keys decides nothing",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-osv", "osv", "os", testutil.RepJoinPackageID, "curl", "pkg:deb/kali/curl"),
 				fact("b-osv", "osv", "os", testutil.RepJoinPackageID, "curl", "pkg:deb/kali/curl"),
 			},
@@ -279,7 +279,7 @@ func TestWithJoinableDecidedOutcomeMatchesWalkedOutcome(t *testing.T) {
 		},
 		{
 			"a lone fact decides nothing and the walked count stands",
-			[]supplychainmodel.AffectedPackage{
+			[]model.AffectedPackage{
 				fact("a-own", "ubuntu", "os", testutil.RepJoinPackageID, "curl", testutil.RepJoinPURL),
 			},
 			0, "", evaluate.OsRepresentativeJoined,

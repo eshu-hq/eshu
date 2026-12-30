@@ -11,7 +11,7 @@ import (
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // SupplyChainImpactSupportsWrite counts what one supports upsert did: rows
@@ -44,7 +44,7 @@ type SupplyChainImpactSupportsMaintainer = contractsupply.SupplyChainImpactSuppo
 // the production beginner. A transaction that cannot maintain the supports table
 // is refused rather than accepted silently: with no fact write behind it, a pass
 // that wrote nothing would report success. No rows write nothing.
-func WriteSupplyChainImpactFindingRows(ctx context.Context, tx SupplyChainImpactTx, rows []factwrite.VersionedRow, timings *SupplyChainImpactTxStatementTimings) error {
+func WriteSupplyChainImpactFindingRows(ctx context.Context, tx SupplyChainImpactTx, rows []write.VersionedRow, timings *SupplyChainImpactTxStatementTimings) error {
 	if len(rows) == 0 {
 		return nil
 	}

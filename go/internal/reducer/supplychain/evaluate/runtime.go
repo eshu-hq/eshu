@@ -7,14 +7,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // uniqueServiceWorkloadPairs trims, deduplicates, and sorts pairs by ServiceID
@@ -110,7 +110,7 @@ func applySupplyChainRuntimeContext(
 	missing = append(missing, deploymentMissing...)
 	for _, deployment := range deployments {
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, deployment.FactID)
-		finding.EvidencePath = append(finding.EvidencePath, cicdrun.CICDRunCorrelationFactKind)
+		finding.EvidencePath = append(finding.EvidencePath, run.CICDRunCorrelationFactKind)
 		finding.Environments = append(finding.Environments, deployment.Environment)
 		finding.EnvironmentEvidence = scfinding.RecordSupplyChainEnvironmentEvidence(
 			finding.EnvironmentEvidence, deployment.Environment, deployment.EnvironmentEvidence,
@@ -120,15 +120,15 @@ func applySupplyChainRuntimeContext(
 		}
 	}
 	scfinding.BakeSupplyChainCIDeclaredArtifactIdentity(finding, deployments)
-	finding.EvidenceFactIDs = payloadcore.UniqueSortedStrings(finding.EvidenceFactIDs)
+	finding.EvidenceFactIDs = payload.UniqueSortedStrings(finding.EvidenceFactIDs)
 	finding.EvidencePath = OrderedUniqueStrings(finding.EvidencePath)
-	finding.DeploymentIDs = payloadcore.UniqueSortedStrings(finding.DeploymentIDs)
-	finding.Environments = payloadcore.UniqueSortedStrings(finding.Environments)
-	finding.ServiceIDs = payloadcore.UniqueSortedStrings(finding.ServiceIDs)
-	finding.WorkloadIDs = payloadcore.UniqueSortedStrings(finding.WorkloadIDs)
+	finding.DeploymentIDs = payload.UniqueSortedStrings(finding.DeploymentIDs)
+	finding.Environments = payload.UniqueSortedStrings(finding.Environments)
+	finding.ServiceIDs = payload.UniqueSortedStrings(finding.ServiceIDs)
+	finding.WorkloadIDs = payload.UniqueSortedStrings(finding.WorkloadIDs)
 	finding.ServiceWorkloadPairs = uniqueServiceWorkloadPairs(finding.ServiceWorkloadPairs)
-	finding.CatalogEntityRefs = payloadcore.UniqueSortedStrings(finding.CatalogEntityRefs)
-	finding.CatalogOwnerRefs = payloadcore.UniqueSortedStrings(finding.CatalogOwnerRefs)
+	finding.CatalogEntityRefs = payload.UniqueSortedStrings(finding.CatalogEntityRefs)
+	finding.CatalogOwnerRefs = payload.UniqueSortedStrings(finding.CatalogOwnerRefs)
 	if finding.RuntimeReachability != "known_fixed" &&
 		finding.SubjectDigest != "" &&
 		supplyChainDeploymentsPromoteRuntimeReachability(*finding, deployments) {
@@ -139,46 +139,46 @@ func applySupplyChainRuntimeContext(
 	if finding.RuntimeReachability != "known_fixed" && finding.SubjectDigest != "" && runtimeProven {
 		finding.RuntimeReachability = "deployed_image"
 	}
-	return payloadcore.UniqueSortedStrings(missing)
+	return payload.UniqueSortedStrings(missing)
 }
 
 func matchingSupplyChainDeployments(
 	finding scfinding.SupplyChainImpactFinding,
-	deployments []supplychainmodel.DeploymentContext,
-) ([]supplychainmodel.DeploymentContext, []string) {
+	deployments []model.DeploymentContext,
+) ([]model.DeploymentContext, []string) {
 	if strings.TrimSpace(finding.SubjectDigest) == "" && strings.TrimSpace(finding.ImageRef) == "" &&
 		!supplyChainFindingHasOperationalAnchor(finding) {
 		return nil, nil
 	}
-	var matches []supplychainmodel.DeploymentContext
+	var matches []model.DeploymentContext
 	var rejected []string
 	for _, deployment := range deployments {
 		if !supplyChainDeploymentMatchesFinding(finding, deployment) {
 			continue
 		}
 		switch deployment.Outcome {
-		case string(cicdrun.CICDRunCorrelationExact), string(cicdrun.CICDRunCorrelationDerived), "":
+		case string(run.CICDRunCorrelationExact), string(run.CICDRunCorrelationDerived), "":
 			if deployment.ProvenanceOnly {
 				rejected = append(rejected, "deployment evidence provenance-only")
 				continue
 			}
 			matches = append(matches, deployment)
-		case string(cicdrun.CICDRunCorrelationAmbiguous):
+		case string(run.CICDRunCorrelationAmbiguous):
 			rejected = append(rejected, "deployment evidence ambiguous")
-		case string(cicdrun.CICDRunCorrelationRejected):
+		case string(run.CICDRunCorrelationRejected):
 			rejected = append(rejected, "deployment evidence rejected")
-		case string(cicdrun.CICDRunCorrelationUnresolved):
+		case string(run.CICDRunCorrelationUnresolved):
 			rejected = append(rejected, "deployment evidence unresolved")
 		default:
 			rejected = append(rejected, "deployment evidence unsupported")
 		}
 	}
-	return matches, payloadcore.UniqueSortedStrings(rejected)
+	return matches, payload.UniqueSortedStrings(rejected)
 }
 
 func supplyChainDeploymentMatchesFinding(
 	finding scfinding.SupplyChainImpactFinding,
-	deployment supplychainmodel.DeploymentContext,
+	deployment model.DeploymentContext,
 ) bool {
 	if finding.SubjectDigest != "" && deployment.ArtifactDigest == finding.SubjectDigest {
 		return true
@@ -235,7 +235,7 @@ func supplyChainDeploymentMatchesFinding(
 // identity to compare against. applySupplyChainRuntimeContext enforces this.
 func supplyChainDeploymentPromotesRuntimeReachability(
 	finding scfinding.SupplyChainImpactFinding,
-	deployment supplychainmodel.DeploymentContext,
+	deployment model.DeploymentContext,
 ) bool {
 	if finding.SubjectDigest != "" && deployment.ArtifactDigest != "" &&
 		deployment.ArtifactDigest != finding.SubjectDigest {
@@ -262,7 +262,7 @@ func supplyChainDeploymentPromotesRuntimeReachability(
 // and it satisfies this; keep it that way.
 func supplyChainDeploymentsPromoteRuntimeReachability(
 	finding scfinding.SupplyChainImpactFinding,
-	deployments []supplychainmodel.DeploymentContext,
+	deployments []model.DeploymentContext,
 ) bool {
 	for _, deployment := range deployments {
 		if supplyChainDeploymentPromotesRuntimeReachability(finding, deployment) {
@@ -278,13 +278,13 @@ func supplyChainFindingHasOperationalAnchor(finding scfinding.SupplyChainImpactF
 
 func matchingSupplyChainWorkloads(
 	finding scfinding.SupplyChainImpactFinding,
-	workloads []supplychainmodel.WorkloadContext,
-) []supplychainmodel.WorkloadContext {
+	workloads []model.WorkloadContext,
+) []model.WorkloadContext {
 	repositoryID := strings.TrimSpace(finding.RepositoryID)
 	if repositoryID == "" {
 		return nil
 	}
-	matches := make([]supplychainmodel.WorkloadContext, 0, len(workloads))
+	matches := make([]model.WorkloadContext, 0, len(workloads))
 	for _, workload := range workloads {
 		if workload.RepositoryID != repositoryID || workload.WorkloadID == "" {
 			continue
@@ -296,13 +296,13 @@ func matchingSupplyChainWorkloads(
 
 func matchingSupplyChainDeploymentLanes(
 	finding scfinding.SupplyChainImpactFinding,
-	lanes []supplychainmodel.DeploymentLaneContext,
-) []supplychainmodel.DeploymentLaneContext {
+	lanes []model.DeploymentLaneContext,
+) []model.DeploymentLaneContext {
 	repositoryID := strings.TrimSpace(finding.RepositoryID)
 	if repositoryID == "" {
 		return nil
 	}
-	matches := make([]supplychainmodel.DeploymentLaneContext, 0, len(lanes))
+	matches := make([]model.DeploymentLaneContext, 0, len(lanes))
 	for _, lane := range lanes {
 		if lane.RepositoryID != repositoryID || len(lane.DeploymentIDs) == 0 {
 			continue
@@ -314,13 +314,13 @@ func matchingSupplyChainDeploymentLanes(
 
 func matchingSupplyChainServices(
 	finding scfinding.SupplyChainImpactFinding,
-	services []supplychainmodel.ServiceContext,
-) ([]supplychainmodel.ServiceContext, []string) {
+	services []model.ServiceContext,
+) ([]model.ServiceContext, []string) {
 	repositoryID := strings.TrimSpace(finding.RepositoryID)
 	if repositoryID == "" {
 		return nil, nil
 	}
-	var matches []supplychainmodel.ServiceContext
+	var matches []model.ServiceContext
 	var rejected []string
 	for _, service := range services {
 		if service.RepositoryID != repositoryID {
@@ -349,12 +349,12 @@ func matchingSupplyChainServices(
 			rejected = append(rejected, "service catalog evidence unsupported")
 		}
 	}
-	return matches, payloadcore.UniqueSortedStrings(rejected)
+	return matches, payload.UniqueSortedStrings(rejected)
 }
 
 func supplyChainServiceCatalogContextHasResolvedAnchor(
 	finding scfinding.SupplyChainImpactFinding,
-	service supplychainmodel.ServiceContext,
+	service model.ServiceContext,
 ) bool {
 	return len(finding.WorkloadIDs) > 0 && service.EntityRef != ""
 }
@@ -401,7 +401,7 @@ func applyKubernetesRuntimeProof(
 	}
 	for _, runtime := range matches {
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, runtime.FactID)
-		finding.EvidencePath = append(finding.EvidencePath, kubernetescorrelation.KubernetesCorrelationFactKind)
+		finding.EvidencePath = append(finding.EvidencePath, correlation.KubernetesCorrelationFactKind)
 	}
 	joinRepositoryID, repositoryMissing := kubernetesRuntimeJoinRepositoryID(*finding, index)
 	return true, joinRepositoryID, append(missing, repositoryMissing...)

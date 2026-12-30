@@ -14,7 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
@@ -138,9 +139,9 @@ func TestEdgeWriterWriteEdgesCodeCallShortfallParksBatch(t *testing.T) {
 		t.Fatalf("WriteEdges() error = %v, want retryable so the rows stay queued", err)
 	}
 	class, ok := failureClassOf(err)
-	if !ok || class != reducer.SharedEdgeTargetNotReadyFailureClass {
+	if !ok || class != workload.SharedEdgeTargetNotReadyFailureClass {
 		t.Fatalf("failure class = %q (found=%v), want %q so the queue defers without spending the retry budget",
-			class, ok, reducer.SharedEdgeTargetNotReadyFailureClass)
+			class, ok, workload.SharedEdgeTargetNotReadyFailureClass)
 	}
 	if report.SubmittedRows != 2 || report.MatchedRows != 1 {
 		t.Fatalf("report = %+v, want SubmittedRows=2 MatchedRows=1", report)

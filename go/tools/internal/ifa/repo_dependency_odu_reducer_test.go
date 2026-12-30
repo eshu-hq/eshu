@@ -9,10 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -31,12 +30,12 @@ func (l oduEvidenceLoader) ListEvidenceFacts(
 }
 
 type oduIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
 func (w *oduIntentWriter) UpsertIntents(
 	_ context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) error {
 	w.rows = append(w.rows, rows...)
 	return nil
@@ -68,7 +67,7 @@ func TestRepoDependencyConcurrencyOduProducesHostileProductionIntents(t *testing
 		// Duplicate delivery is part of the hostile scenario. The production
 		// resolver must dedupe it before constructing durable intent identities.
 		sourceEvidence = append(sourceEvidence, sourceEvidence...)
-		handler := crossrepo.CrossRepoRelationshipHandler{
+		handler := repo.CrossRepoRelationshipHandler{
 			EvidenceLoader: oduEvidenceLoader{evidence: sourceEvidence},
 			IntentWriter:   writer,
 		}
@@ -87,7 +86,7 @@ func TestRepoDependencyConcurrencyOduProducesHostileProductionIntents(t *testing
 
 func assertRepoDependencyOduIntentTruth(
 	t *testing.T,
-	rows []sharedintent.Row,
+	rows []model.Row,
 ) {
 	t.Helper()
 
@@ -172,7 +171,7 @@ func assertRepoDependencyOduIntentTruth(
 	}
 }
 
-func assertOduEvidenceArtifacts(t *testing.T, row sharedintent.Row) int {
+func assertOduEvidenceArtifacts(t *testing.T, row model.Row) int {
 	t.Helper()
 	artifacts, ok := row.Payload["evidence_artifacts"].([]map[string]any)
 	if !ok {
@@ -245,11 +244,11 @@ func sourceCoordinates(t *testing.T, odu ifa.Odu, source string) (string, string
 // UpsertIntents; this double does not model same-generation pruning.
 func (w *oduIntentWriter) ReplaceRepoDependencyGenerationIntents(
 	ctx context.Context,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.RepoDependencyGenerationReplaceResult, error) {
-	rows := append(append([]sharedintent.Row(nil), req.RetractRows...), req.Rows...)
+	req repo.RepoDependencyGenerationReplace,
+) (repo.RepoDependencyGenerationReplaceResult, error) {
+	rows := append(append([]model.Row(nil), req.RetractRows...), req.Rows...)
 	if len(rows) == 0 {
-		return crossrepo.RepoDependencyGenerationReplaceResult{}, nil
+		return repo.RepoDependencyGenerationReplaceResult{}, nil
 	}
-	return crossrepo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
+	return repo.RepoDependencyGenerationReplaceResult{}, w.UpsertIntents(ctx, rows)
 }

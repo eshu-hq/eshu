@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 )
 
 // recordingObservabilityCoverageCorrelationWriter is a minimal
@@ -21,9 +21,9 @@ import (
 type recordingObservabilityCoverageCorrelationWriter struct{}
 
 func (*recordingObservabilityCoverageCorrelationWriter) WriteObservabilityCoverageCorrelations(
-	context.Context, obscoverage.ObservabilityCoverageCorrelationWrite,
-) (obscoverage.ObservabilityCoverageCorrelationWriteResult, error) {
-	return obscoverage.ObservabilityCoverageCorrelationWriteResult{}, nil
+	context.Context, coverage.ObservabilityCoverageCorrelationWrite,
+) (coverage.ObservabilityCoverageCorrelationWriteResult, error) {
+	return coverage.ObservabilityCoverageCorrelationWriteResult{}, nil
 }
 
 // recordingObservabilityTopologyWriter is a minimal
@@ -62,7 +62,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesObservabilityCoverageWhenAda
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainObservabilityCoverageCorrelation {
 			found = true
-			handler, ok := def.Handler.(obscoverage.ObservabilityCoverageCorrelationHandler)
+			handler, ok := def.Handler.(coverage.ObservabilityCoverageCorrelationHandler)
 			if !ok {
 				t.Fatalf("observability_coverage_correlation handler type = %T, want obscoverage.ObservabilityCoverageCorrelationHandler", def.Handler)
 			}
@@ -98,7 +98,7 @@ func TestImplementedDefaultDomainDefinitionsCarriesObservabilityTopologyWriter(t
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainObservabilityCoverageCorrelation {
 			found = true
-			handler, ok := def.Handler.(obscoverage.ObservabilityCoverageCorrelationHandler)
+			handler, ok := def.Handler.(coverage.ObservabilityCoverageCorrelationHandler)
 			if !ok {
 				t.Fatalf("observability_coverage_correlation handler type = %T, want obscoverage.ObservabilityCoverageCorrelationHandler", def.Handler)
 			}
@@ -132,7 +132,7 @@ func TestImplementedDefaultDomainDefinitionsCarriesObservabilityCoverageCrossSco
 	for _, def := range definitions {
 		if def.Domain == reducercontract.DomainObservabilityCoverageCorrelation {
 			found = true
-			handler, ok := def.Handler.(obscoverage.ObservabilityCoverageCorrelationHandler)
+			handler, ok := def.Handler.(coverage.ObservabilityCoverageCorrelationHandler)
 			if !ok {
 				t.Fatalf("observability_coverage_correlation handler type = %T, want obscoverage.ObservabilityCoverageCorrelationHandler", def.Handler)
 			}

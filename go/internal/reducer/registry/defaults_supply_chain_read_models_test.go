@@ -7,16 +7,16 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 )
 
 type nopSBOMAttachmentWriter struct{}
 
-func (nopSBOMAttachmentWriter) WriteSBOMAttestationAttachments(context.Context, sbomattest.SBOMAttestationAttachmentWrite) (sbomattest.SBOMAttestationAttachmentWriteResult, error) {
-	return sbomattest.SBOMAttestationAttachmentWriteResult{}, nil
+func (nopSBOMAttachmentWriter) WriteSBOMAttestationAttachments(context.Context, sbom.SBOMAttestationAttachmentWrite) (sbom.SBOMAttestationAttachmentWriteResult, error) {
+	return sbom.SBOMAttestationAttachmentWriteResult{}, nil
 }
 
 // TestDefaultDomainsWireSupplyChainReadModelProjector proves the one
@@ -44,11 +44,11 @@ func TestDefaultDomainsWireSupplyChainReadModelProjector(t *testing.T) {
 		for _, def := range implementedDefaultDomainDefinitions(handlers) {
 			var hook any
 			switch h := def.Handler.(type) {
-			case sbomattest.SBOMAttestationAttachmentHandler:
+			case sbom.SBOMAttestationAttachmentHandler:
 				hook = h.ComponentProjector
-			case securityalert.SecurityAlertReconciliationHandler:
+			case alert.SecurityAlertReconciliationHandler:
 				hook = h.ScanningAlertProjector
-			case cicdrun.CICDRunCorrelationHandler:
+			case run.CICDRunCorrelationHandler:
 				hook = h.ReadModelProjector
 			default:
 				continue

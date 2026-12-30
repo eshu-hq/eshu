@@ -10,7 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -168,15 +169,15 @@ func resolveCloudResourceMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
 
-	awsWriter, ok := cloudResourceWriterFor(predicate, reducer.AWSRelationshipEvidenceSource())
+	awsWriter, ok := cloudResourceWriterFor(predicate, reducercloud.AWSRelationshipEvidenceSource())
 	if !ok {
 		return false, fmt.Sprintf("odù %q: predicate registers no writer for the AWS evidence_source", odu.Name)
 	}
-	gcpWriter, ok := cloudResourceWriterFor(predicate, reducer.GCPRelationshipEvidenceSource())
+	gcpWriter, ok := cloudResourceWriterFor(predicate, reducercloud.GCPRelationshipEvidenceSource())
 	if !ok {
 		return false, fmt.Sprintf("odù %q: predicate registers no writer for the GCP evidence_source", odu.Name)
 	}
-	azureWriter, ok := cloudResourceWriterFor(predicate, reducer.AzureRelationshipEvidenceSource())
+	azureWriter, ok := cloudResourceWriterFor(predicate, reducercloud.AzureRelationshipEvidenceSource())
 	if !ok {
 		return false, fmt.Sprintf("odù %q: predicate registers no writer for the Azure evidence_source", odu.Name)
 	}
@@ -187,7 +188,7 @@ func resolveCloudResourceMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 	if problem != "" {
 		return false, problem
 	}
-	awsRows, _, awsQuarantined, err := reducer.ExtractAWSRelationshipEdgeRows(awsResources, awsRelationships, awsScope)
+	awsRows, _, awsQuarantined, err := reducercloud.ExtractAWSRelationshipEdgeRows(awsResources, awsRelationships, awsScope)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractAWSRelationshipEdgeRows failed: %v", odu.Name, err)
 	}
@@ -203,7 +204,7 @@ func resolveCloudResourceMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 	if problem != "" {
 		return false, problem
 	}
-	gcpRows, _, gcpQuarantined, err := reducer.ExtractGCPRelationshipEdgeRows(gcpResources, gcpRelationships, gcpScope)
+	gcpRows, _, gcpQuarantined, err := reducercloud.ExtractGCPRelationshipEdgeRows(gcpResources, gcpRelationships, gcpScope)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractGCPRelationshipEdgeRows failed: %v", odu.Name, err)
 	}
@@ -219,7 +220,7 @@ func resolveCloudResourceMaterializedEdges(odu ifa.Odu, expectedEdgesPath string
 	if problem != "" {
 		return false, problem
 	}
-	azureRows, _, azureQuarantined, err := reducer.ExtractAzureRelationshipEdgeRows(azureResources, azureRelationships)
+	azureRows, _, azureQuarantined, err := reducercloud.ExtractAzureRelationshipEdgeRows(azureResources, azureRelationships)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractAzureRelationshipEdgeRows failed: %v", odu.Name, err)
 	}

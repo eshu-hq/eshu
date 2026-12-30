@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 )
 
@@ -51,7 +51,7 @@ func newAccountResourceIndex(resources []ResolvedResource, intentScopeID, findin
 func sharesScopePartition(resourceScopeID, intentScopeID, findingAccountID string) bool {
 	resScope := strings.TrimSpace(resourceScopeID)
 	intentScope := strings.TrimSpace(intentScopeID)
-	if intAcct, _, _, intAWS := cloudjoin.ParseAWSScopeID(intentScope); intAWS && intAcct != "" {
+	if intAcct, _, _, intAWS := join.ParseAWSScopeID(intentScope); intAWS && intAcct != "" {
 		if resScope == "" || resScope == intentScope {
 			return true
 		}
@@ -59,7 +59,7 @@ func sharesScopePartition(resourceScopeID, intentScopeID, findingAccountID strin
 		if findingAcct == "" {
 			return false
 		}
-		if resAcct, _, _, resAWS := cloudjoin.ParseAWSScopeID(resScope); resAWS {
+		if resAcct, _, _, resAWS := join.ParseAWSScopeID(resScope); resAWS {
 			return resAcct == findingAcct
 		}
 		return false

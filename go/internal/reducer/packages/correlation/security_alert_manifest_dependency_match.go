@@ -9,9 +9,9 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // This file is package correlation's manifest-consumption bridge for the
@@ -121,7 +121,7 @@ func ExtractSecurityAlertManifestConsumptions(
 			alert := alerts[alertIdx]
 			consumptions = append(consumptions, securityalert.SecurityAlertConsumption{
 				FactID:                    dependency.FactID,
-				EvidenceKind:              factload.FactKindContentEntity,
+				EvidenceKind:              load.FactKindContentEntity,
 				RepositoryID:              dependency.RepositoryID,
 				RepositoryName:            dependency.RepositoryName,
 				PackageID:                 alert.PackageID,
@@ -133,7 +133,7 @@ func ExtractSecurityAlertManifestConsumptions(
 				RequestedRange:            dependency.RequestedRange,
 				DependencyPath:            append([]string(nil), dependency.DependencyPath...),
 				DependencyDepth:           dependency.DependencyDepth,
-				DirectDependency:          payloadcore.CloneBoolPointer(dependency.DirectDependency),
+				DirectDependency:          payload.CloneBoolPointer(dependency.DirectDependency),
 				DependencyScope:           dependency.DependencyScope,
 				Lockfile:                  dependency.Lockfile,
 				DependencyResolutionState: dependency.DependencyResolutionState,
@@ -155,7 +155,7 @@ func PackageManifestDependencyNameCandidates(dependency PackageManifestDependenc
 	if namespace != "" && name != "" {
 		names = append(names, namespace+"/"+name)
 	}
-	return payloadcore.UniqueSortedStrings(names)
+	return payload.UniqueSortedStrings(names)
 }
 
 // SecurityAlertPackageNameLowerCandidates returns the deduplicated ASCII-
@@ -168,8 +168,8 @@ func SecurityAlertPackageNameLowerCandidates(alert securityalert.ProviderSecurit
 	out := make([]string, 0, 3)
 	for _, raw := range [3]string{
 		alert.PackageName,
-		payloadcore.PackageNameFromPackageID(alert.PackageID),
-		payloadcore.PackageNameFromPURL(alert.PackageID),
+		payload.PackageNameFromPackageID(alert.PackageID),
+		payload.PackageNameFromPURL(alert.PackageID),
 	} {
 		lower := packageidentity.LowerASCII(strings.TrimSpace(raw))
 		if lower == "" || slices.Contains(out, lower) {
@@ -189,7 +189,7 @@ func SecurityAlertPackageNameLowerCandidates(alert securityalert.ProviderSecurit
 func sbtDependencyNameCandidates(dependency PackageManifestDependency) []string {
 	switch strings.TrimSpace(dependency.SBTCrossVersion) {
 	case "none":
-		return payloadcore.UniqueSortedStrings([]string{strings.TrimSpace(dependency.DependencyName)})
+		return payload.UniqueSortedStrings([]string{strings.TrimSpace(dependency.DependencyName)})
 	case "binary":
 		if artifact := strings.TrimSpace(dependency.SBTBinaryArtifact); artifact != "" {
 			return []string{artifact}

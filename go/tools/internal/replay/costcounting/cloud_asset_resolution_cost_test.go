@@ -12,7 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 )
 
 // cloudAssetResolutionBudgetRelPath is the committed cost budget for the
@@ -40,7 +40,7 @@ const cloudAssetResolutionCostIntentID = "intent-cloud-asset-resolution-cost"
 // costs exactly one ExecContext round-trip regardless of how many entity keys
 // that single resolution correlates.
 func newInstrumentedCloudAssetResolutionWriter(t *testing.T) (
-	writer cloudasset.PostgresCloudAssetResolutionWriter,
+	writer asset.PostgresCloudAssetResolutionWriter,
 	fake *countingExecQueryer,
 	reader *sdkmetric.ManualReader,
 ) {
@@ -48,7 +48,7 @@ func newInstrumentedCloudAssetResolutionWriter(t *testing.T) (
 
 	fake = &countingExecQueryer{}
 	db, manualReader := newInstrumentedReducerDB(t, fake)
-	writer = cloudasset.PostgresCloudAssetResolutionWriter{
+	writer = asset.PostgresCloudAssetResolutionWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
@@ -70,7 +70,7 @@ func TestCostBudget_CloudAssetResolution(t *testing.T) {
 	budget := loadBudgetFrom(t, cloudAssetResolutionBudgetRelPath)
 	writer, fake, reader := newInstrumentedCloudAssetResolutionWriter(t)
 
-	result, err := writer.WriteCloudAssetResolution(context.Background(), cloudasset.CloudAssetResolutionWrite{
+	result, err := writer.WriteCloudAssetResolution(context.Background(), asset.CloudAssetResolutionWrite{
 		IntentID:        cloudAssetResolutionCostIntentID,
 		ScopeID:         "aws:123456789012:us-east-1",
 		GenerationID:    "generation-cloud-asset-resolution-cost",
@@ -147,7 +147,7 @@ func TestCostBudget_CloudAssetResolution_N1_ExceedsBudget(t *testing.T) {
 	writer, _, reader := newInstrumentedCloudAssetResolutionWriter(t)
 
 	for _, key := range entityKeys {
-		if _, err := writer.WriteCloudAssetResolution(context.Background(), cloudasset.CloudAssetResolutionWrite{
+		if _, err := writer.WriteCloudAssetResolution(context.Background(), asset.CloudAssetResolutionWrite{
 			IntentID:        cloudAssetResolutionCostIntentID,
 			ScopeID:         "aws:123456789012:us-east-1",
 			GenerationID:    "generation-cloud-asset-resolution-cost",

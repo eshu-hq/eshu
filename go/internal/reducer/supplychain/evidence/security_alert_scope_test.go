@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
@@ -44,7 +44,7 @@ func TestSupplyChainImpactSecurityAlertScopingSurvivesAllMalformedAlerts(t *test
 
 	// The lenient scoping/pre-filter extractor keeps the malformed alert (with an
 	// empty RepositoryID but its package identity intact).
-	lenient := securityalert.ExtractProviderSecurityAlerts([]facts.Envelope{malformed})
+	lenient := alert.ExtractProviderSecurityAlerts([]facts.Envelope{malformed})
 	if len(lenient) != 1 {
 		t.Fatalf("lenient ExtractProviderSecurityAlerts kept %d alerts, want 1 (the malformed alert must still scope)", len(lenient))
 	}
@@ -64,7 +64,7 @@ func TestSupplyChainImpactSecurityAlertScopingSurvivesAllMalformedAlerts(t *test
 
 	// The strict durable path still quarantines the same fact (no double-count on
 	// the pre-filter path, dead-letter on the durable path).
-	_, quarantined, err := securityalert.ExtractProviderSecurityAlertsWithQuarantine([]facts.Envelope{malformed})
+	_, quarantined, err := alert.ExtractProviderSecurityAlertsWithQuarantine([]facts.Envelope{malformed})
 	if err != nil {
 		t.Fatalf("strict extract error = %v, want nil", err)
 	}

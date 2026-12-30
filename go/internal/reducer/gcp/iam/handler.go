@@ -15,8 +15,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	pgiam "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -30,7 +30,7 @@ type Writer interface {
 
 // Handler executes gcp_iam_binding_read_model intents.
 type Handler struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      Writer
 	Instruments *telemetry.Instruments
 	// Clock times each projection for the completion log. Nil falls back to
@@ -58,7 +58,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, errWriterRequired
 	}
 	start := h.now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, factKinds)
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, factKinds)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load gcp iam binding facts: %w", err)
 	}
@@ -66,7 +66,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	if err != nil {
 		return reducercontract.Result{}, err
 	}
-	inputInvalid := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainGCPIAMBindingReadModel,
+	inputInvalid := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainGCPIAMBindingReadModel,
 		intent.ScopeID, intent.GenerationID, b.quarantined)
 	result, err := h.Writer.Replace(ctx, b.write)
 	if err != nil {
@@ -81,7 +81,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 			len(b.write.Bindings), len(b.write.Deletions), result.Upserted, result.StaleSkipped, result.Deleted, result.Pruned,
 			b.skipped, b.principalsFiltered, inputInvalid, result.Superseded),
 		CanonicalWrites: int(result.Upserted + result.Deleted + result.Pruned),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalid),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalid),
 	}, nil
 }
 

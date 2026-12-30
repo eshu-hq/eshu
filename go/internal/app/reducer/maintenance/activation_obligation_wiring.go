@@ -11,8 +11,8 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/obligation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -99,7 +99,7 @@ func ActivationObligationRunnerFor(
 // BackwardEvidenceInapplicableLookup wires the PK-seek lookup that lets
 // cross-repo resolution bypass backward_evidence_committed when the exact
 // generation's activation obligation has terminally retired as inapplicable.
-func BackwardEvidenceInapplicableLookup(database db.ExecQueryer) crossrepo.BackwardEvidenceInapplicableLookup {
+func BackwardEvidenceInapplicableLookup(database db.ExecQueryer) repo.BackwardEvidenceInapplicableLookup {
 	if database == nil {
 		return nil
 	}
@@ -112,5 +112,5 @@ func BackwardEvidenceInapplicableLookup(database db.ExecQueryer) crossrepo.Backw
 // window for cross-repo backward-evidence readiness, defaulting to
 // crossrepo.DefaultBackwardEvidenceMaxWait (2h).
 func LoadCrossRepoBackwardEvidenceMaxWait(getenv func(string) string) time.Duration {
-	return LoadDurationOrDefault(getenv, crossRepoBackwardEvidenceMaxWaitEnv, crossrepo.DefaultBackwardEvidenceMaxWait)
+	return LoadDurationOrDefault(getenv, crossRepoBackwardEvidenceMaxWaitEnv, repo.DefaultBackwardEvidenceMaxWait)
 }

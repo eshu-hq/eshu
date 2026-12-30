@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	factwrite "github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 

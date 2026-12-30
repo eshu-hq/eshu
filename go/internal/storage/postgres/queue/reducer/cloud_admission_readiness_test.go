@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -33,7 +33,7 @@ func TestReducerQueueFailDefersCloudAdmissionReadinessPastAttemptBudget(t *testi
 		Now:           func() time.Time { return now },
 	}
 	intent := reducercontract.Intent{IntentID: "intent-aws-resource-1", AttemptCount: 42}
-	cause := reducer.ClassifyCloudRetractError(fmt.Errorf("retract dead cloud resource nodes: %w: scope-b/gen-2=pending",
+	cause := cloud.ClassifyCloudRetractError(fmt.Errorf("retract dead cloud resource nodes: %w: scope-b/gen-2=pending",
 		reducercontract.ErrCloudAdmissionUndrained))
 
 	if err := queue.Fail(context.Background(), intent, cause); err != nil {
@@ -53,7 +53,7 @@ func TestReducerQueueFailDefersCloudAdmissionReadinessPastAttemptBudget(t *testi
 	if strings.Contains(query, "dead_letter") {
 		t.Fatalf("readiness miss past the budget must not dead-letter:\n%s", query)
 	}
-	if got, want := database.queries[0].args[1], reducer.CloudAdmissionNotReadyFailureClass; got != want {
+	if got, want := database.queries[0].args[1], cloud.CloudAdmissionNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
 	}
 }

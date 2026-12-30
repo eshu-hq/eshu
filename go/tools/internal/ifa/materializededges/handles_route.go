@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -67,9 +67,9 @@ func handlesRouteExpectedEdgesPath(repoRoot string) string {
 // admission engine the LIVE workload-materialization handler routes every
 // candidate through -- CorrelatedWorkloadProjectionInputLoader.
 // LoadWorkloadProjectionInputs
-// (go/internal/reducer/correlation/correlated_workload_projection_input_loader.go) ->
+// (go/internal/reducer/workload/correlation/correlated_workload_projection_input_loader.go) ->
 // admittedCorrelatedWorkloadCandidates -> deployableUnitRulePack's rule-pack
-// selection (deployableUnitRulePack in go/internal/reducer/correlation/deployable_unit.go). A
+// selection (deployableUnitRulePack in go/internal/reducer/workload/correlation/deployable_unit.go). A
 // candidate this guard's pure projection sees as fully materialized can
 // still be REJECTED live if its provenance selects a rule pack whose
 // MinAdmissionConfidence or RequiredEvidence the candidate does not satisfy.
@@ -108,8 +108,8 @@ func resolveHandlesRouteMaterializedEdges(odu ifa.Odu, expectedEdgesPath string)
 		return false, fmt.Sprintf("odù %q: ExtractIntentRows produced zero HANDLES_ROUTE upsert rows; this fixture cannot prove anything", odu.Name)
 	}
 
-	candidates, deploymentEnvironments := reducer.ExtractWorkloadCandidates(odu.Facts)
-	projection := reducer.BuildProjectionRows(candidates, deploymentEnvironments)
+	candidates, deploymentEnvironments := workload.ExtractWorkloadCandidates(odu.Facts)
+	projection := workload.BuildProjectionRows(candidates, deploymentEnvironments)
 	endpointIDs := handlesRouteEndpointIDsByRepoPath(projection.EndpointRows)
 
 	actual, unresolved := handlesRouteRowsToExpectedEdges(rows, endpointIDs, relType)
@@ -130,7 +130,7 @@ func resolveHandlesRouteMaterializedEdges(odu ifa.Odu, expectedEdgesPath string)
 // EndpointRows by (repo_id, path) so handlesRouteRowsToExpectedEdges can
 // resolve each intent row's true Endpoint MERGE-key id, mirroring the same
 // (repo_id, path) property pair the live Cypher MATCHes on.
-func handlesRouteEndpointIDsByRepoPath(rows []reducer.APIEndpointRow) map[string]string {
+func handlesRouteEndpointIDsByRepoPath(rows []workload.APIEndpointRow) map[string]string {
 	out := make(map[string]string, len(rows))
 	for _, row := range rows {
 		out[row.RepoID+"\x00"+row.Path] = row.EndpointID
@@ -172,7 +172,7 @@ type handlesRouteEdgeAccumulator struct {
 // ExpectedEdge with no asserted http_method), without needing a live backend
 // or a second fixture route.
 func handlesRouteRowsToExpectedEdges(
-	rows []sharedintent.Row,
+	rows []model.Row,
 	endpointIDs map[string]string,
 	relationshipType string,
 ) (edges []ExpectedEdge, unresolved []string) {

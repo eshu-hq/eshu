@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
 
 func TestCanonicalWorkerLanesPartitionKnownDomains(t *testing.T) {
@@ -77,7 +78,7 @@ func TestCanonicalWorkerLanesCoverRegistryAndExcludeProjectionDomains(t *testing
 		}
 	}
 
-	registry, err := NewDefaultRegistry(DefaultHandlers{})
+	registry, err := reducerregistry.NewDefaultRegistry(reducerregistry.DefaultHandlers{})
 	if err != nil {
 		t.Fatalf("NewDefaultRegistry(DefaultHandlers{}) error = %v", err)
 	}

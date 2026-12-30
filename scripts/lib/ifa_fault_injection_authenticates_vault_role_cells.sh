@@ -52,7 +52,7 @@
 # write: ACCESS EXCLUSIVE on fact_records blocks readers, and the claim/ack
 # path never touches that table, so the row stays claimed while the handler
 # is held. The handler struct embeds FactLoader
-# (go/internal/reducer/secretsiam/secrets_iam_graph_projection.go:81) and
+# (go/internal/reducer/security/secret/access/graph_projection.go:81) and
 # Handle refuses to run without it (:101) before passing it to
 # factload.LoadFactsForKinds (:121) -- the pre-write window the lock needs,
 # measured for codeowners at 14s of visibly-waiting backends and re-proven by

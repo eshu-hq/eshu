@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 type coveredSuccessorFakeReader struct {
@@ -38,15 +38,15 @@ func (f *coveredSuccessorFakeReader) CoveredByEmittedFullSuccessorIDs(
 	return covered, nil
 }
 
-func coveredSuccessorRow(intentID, genID string) sharedintent.Row {
-	return sharedintent.Row{IntentID: intentID, GenerationID: genID}
+func coveredSuccessorRow(intentID, genID string) model.Row {
+	return model.Row{IntentID: intentID, GenerationID: genID}
 }
 
 func TestSplitCoveredByFullSuccessorRowsDrainsOnlyCovered(t *testing.T) {
 	t.Parallel()
 
 	reader := &coveredSuccessorFakeReader{covered: map[string]struct{}{"gen-old": {}}}
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		coveredSuccessorRow("drain-1", "gen-old"),
 		coveredSuccessorRow("drain-2", "gen-old"),
 		coveredSuccessorRow("keep-1", "gen-new"),
@@ -78,7 +78,7 @@ func TestSplitCoveredByFullSuccessorRowsKeepsAllWhenNothingCovered(t *testing.T)
 	t.Parallel()
 
 	reader := &coveredSuccessorFakeReader{covered: map[string]struct{}{}}
-	rows := []sharedintent.Row{coveredSuccessorRow("keep-1", "gen-new")}
+	rows := []model.Row{coveredSuccessorRow("keep-1", "gen-new")}
 
 	kept, drainable, err := SplitCoveredByFullSuccessorRows(context.Background(), reader, "code_calls", rows)
 	if err != nil {
@@ -109,7 +109,7 @@ type plainIntentReader struct {
 func TestSplitCoveredByFullSuccessorRowsKeepsRowsWithoutThePort(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{coveredSuccessorRow("keep-1", "gen-old")}
+	rows := []model.Row{coveredSuccessorRow("keep-1", "gen-old")}
 	kept, drainable, err := SplitCoveredByFullSuccessorRows(context.Background(), &plainIntentReader{}, "code_calls", rows)
 	if err != nil {
 		t.Fatalf("SplitCoveredByFullSuccessorRows() error = %v", err)
@@ -124,7 +124,7 @@ func TestSplitCoveredByFullSuccessorRowsPropagatesLookupError(t *testing.T) {
 
 	boom := errors.New("connection reset")
 	reader := &coveredSuccessorFakeReader{err: boom}
-	rows := []sharedintent.Row{coveredSuccessorRow("row-1", "gen-old")}
+	rows := []model.Row{coveredSuccessorRow("row-1", "gen-old")}
 
 	_, _, err := SplitCoveredByFullSuccessorRows(context.Background(), reader, "code_calls", rows)
 	if !errors.Is(err, boom) {

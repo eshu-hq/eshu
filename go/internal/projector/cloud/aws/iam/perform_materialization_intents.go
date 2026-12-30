@@ -14,7 +14,7 @@ import (
 // aws_iam_permission fact as a trustable identity-policy statement (issue
 // #1134 PR4a §3.3). They mirror the reducer's iamCanPerformPolicySourceInline
 // and iamCanPerformPolicySourceAttachedManaged constants
-// (internal/reducer/iamcan/iam_can_perform_catalog.go); the duplication keeps
+// (internal/reducer/aws/iam/permissions/catalog.go); the duplication keeps
 // the projector from importing the reducer package for two strings.
 var iamCanPerformIdentityPolicySources = map[string]struct{}{
 	"inline":           {},

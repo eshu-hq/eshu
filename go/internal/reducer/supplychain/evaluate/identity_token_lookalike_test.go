@@ -6,11 +6,11 @@ package evaluate
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestSupplyChainIdentityTokensKeepLookalikesApart pins #9584 for the
@@ -64,12 +64,12 @@ func TestSupplyChainIdentityTokensKeepLookalikesApart(t *testing.T) {
 	if purlType, _ := version.OsPackagePURLTypeAndNamespace("pkg:AP\u212A/alpine/busybox@1.0"); purlType == "apk" {
 		t.Errorf("osPackagePURLTypeAndNamespace folded a lookalike PURL type to apk")
 	}
-	if got := version.OsPackageIdentityFromAffectedPackage(supplychainmodel.AffectedPackage{
+	if got := version.OsPackageIdentityFromAffectedPackage(model.AffectedPackage{
 		PURL: "pkg:apk/alpine/busybox@1.0", Name: "\u212Aernel",
 	}); got == "os://alpine/kernel" {
 		t.Errorf("osPackageIdentityFromAffectedPackage folded a lookalike name to %q", got)
 	}
-	if got := version.OsPackageIdentityFromAffectedPackage(supplychainmodel.AffectedPackage{
+	if got := version.OsPackageIdentityFromAffectedPackage(model.AffectedPackage{
 		PackageID: "OS://alpine/\u212Aernel",
 	}); got == "os://alpine/kernel" {
 		t.Errorf("osPackageIdentityFromAffectedPackage folded a lookalike package ID to %q", got)

@@ -11,7 +11,7 @@
 // own scope holds (suppression rows never root a document).
 //
 // Image identity and CI-run correlation arrival re-run every impact consumer
-// (go/internal/reducer/crossscope/dependencies.go: DomainSupplyChainImpact
+// (go/internal/reducer/engine/cross/scope/dependencies.go: DomainSupplyChainImpact
 // lists DomainContainerImageIdentity and DomainCICDRunCorrelation as producer
 // domains; go/internal/storage/postgres/scope/completion/fanout.go fans the
 // completion out to every active consumer scope). Attachment arrival has no
@@ -27,7 +27,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"

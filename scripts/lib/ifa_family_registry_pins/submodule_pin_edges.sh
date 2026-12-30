@@ -9,11 +9,11 @@
 # reading the citations inline; it is never sourced, generated, or read back
 # out of the registry.
 
-# go/internal/reducer/submodule_pin_materialization.go:28-37 declares
+# go/internal/reducer/code/dependency/submodule_pin_materialization.go:28-37 declares
 # SubmodulePinEdgeMaterializationHandler with FactLoader, EdgeWriter
 # (SharedProjectionEdgeWriter), PriorGenerationCheck, and Instruments fields
 # -- and NO IntentWriter, anywhere in the struct or the file (`rg -c
-# IntentWriter go/internal/reducer/submodule_pin_materialization.go` returns
+# IntentWriter go/internal/reducer/code/dependency/submodule_pin_materialization.go` returns
 # nothing, exit 1). That absence is the load-bearing fact. Handle() calls
 # only h.EdgeWriter.RetractEdges (:82) and h.EdgeWriter.WriteEdges (:92); it
 # never touches shared_projection_intents, so shared_intent_lock is the one

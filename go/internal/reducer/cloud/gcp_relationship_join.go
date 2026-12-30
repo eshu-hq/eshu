@@ -6,12 +6,12 @@ package cloud
 import (
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // GCP relationship support states, mirrored from the gcpcloud collector
@@ -110,18 +110,18 @@ type gcpResolvedResource struct {
 // quarantined slice, while every valid resource is still indexed. A non-decode
 // error is returned fatally. Mirrors cloudjoin.BuildCloudResourceJoinIndex
 // (aws_relationship_join.go).
-func buildGCPCloudResourceJoinIndex(envelopes []facts.Envelope) (gcpCloudResourceJoinIndex, []factdecode.QuarantinedFact, error) {
+func buildGCPCloudResourceJoinIndex(envelopes []facts.Envelope) (gcpCloudResourceJoinIndex, []decode.QuarantinedFact, error) {
 	index := gcpCloudResourceJoinIndex{
 		byFullResourceName: make(map[string]gcpResolvedResource, len(envelopes)),
 	}
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.FactKind != cloud.GCPCloudResourceFactKind {
 			continue
 		}
 		row, uid, ok, err := gcpCloudResourceNodeRow(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return gcpCloudResourceJoinIndex{}, nil, fatal
 			}
@@ -140,7 +140,7 @@ func buildGCPCloudResourceJoinIndex(envelopes []facts.Envelope) (gcpCloudResourc
 		// row["resource_id"] is the decoded FullResourceName (gcpCloudResourceNodeRow
 		// sets it from the typed struct, never a raw payload re-read), so this join
 		// key is sourced from the same decode this loop already performed.
-		fullResourceName := payloadcore.AnyToString(row["resource_id"])
+		fullResourceName := payload.AnyToString(row["resource_id"])
 		if fullResourceName == "" {
 			continue
 		}
@@ -298,7 +298,7 @@ func ExtractGCPRelationshipEdgeRows(
 	resourceEnvelopes []facts.Envelope,
 	relationshipEnvelopes []facts.Envelope,
 	intentScopeID string,
-) ([]map[string]any, gcpRelationshipEdgeTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, gcpRelationshipEdgeTally, []decode.QuarantinedFact, error) {
 	tally := newGCPRelationshipEdgeTally()
 	if len(relationshipEnvelopes) == 0 {
 		return nil, tally, nil, nil
@@ -321,9 +321,9 @@ func ExtractGCPRelationshipEdgeRows(
 		if env.FactKind != cloud.GCPCloudRelationshipFactKind {
 			continue
 		}
-		relationship, err := schemadecode.DecodeGCPCloudRelationship(env)
+		relationship, err := schema.DecodeGCPCloudRelationship(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return nil, tally, nil, fatal
 			}
@@ -338,7 +338,7 @@ func ExtractGCPRelationshipEdgeRows(
 			tally.record(gcpMetricRelationshipTypeEmpty, gcpJoinModeEmptyType)
 			continue
 		}
-		targetType := payloadcore.DerefString(relationship.TargetAssetType)
+		targetType := payload.DerefString(relationship.TargetAssetType)
 		if targetType == "" {
 			targetType = "unknown"
 		}
@@ -348,7 +348,7 @@ func ExtractGCPRelationshipEdgeRows(
 			continue
 		}
 
-		switch payloadcore.DerefString(relationship.SupportState) {
+		switch payload.DerefString(relationship.SupportState) {
 		case gcpRelationshipSupportUnsupported:
 			tally.record(relationshipType, gcpJoinModeUnsupported)
 			continue
@@ -416,12 +416,12 @@ func ExtractGCPRelationshipEdgeRows(
 	}
 
 	sort.Slice(rows, func(a, b int) bool {
-		left := payloadcore.AnyToString(rows[a]["relationship_type"]) + ":" +
-			payloadcore.AnyToString(rows[a]["source_uid"]) + "->" +
-			payloadcore.AnyToString(rows[a]["target_uid"])
-		right := payloadcore.AnyToString(rows[b]["relationship_type"]) + ":" +
-			payloadcore.AnyToString(rows[b]["source_uid"]) + "->" +
-			payloadcore.AnyToString(rows[b]["target_uid"])
+		left := payload.AnyToString(rows[a]["relationship_type"]) + ":" +
+			payload.AnyToString(rows[a]["source_uid"]) + "->" +
+			payload.AnyToString(rows[a]["target_uid"])
+		right := payload.AnyToString(rows[b]["relationship_type"]) + ":" +
+			payload.AnyToString(rows[b]["source_uid"]) + "->" +
+			payload.AnyToString(rows[b]["target_uid"])
 		return left < right
 	})
 	return rows, tally, quarantined, nil

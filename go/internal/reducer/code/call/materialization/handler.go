@@ -13,11 +13,11 @@ import (
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -32,7 +32,7 @@ type CanonicalNodeChecker interface {
 // IntentWriter persists durable shared-intent rows for code-call
 // materialization.
 type IntentWriter interface {
-	UpsertIntents(ctx context.Context, rows []sharedintent.Row) error
+	UpsertIntents(ctx context.Context, rows []model.Row) error
 }
 
 type codeCallSymbolDefinitionFactLoader interface {
@@ -45,12 +45,12 @@ type codeCallSymbolDefinitionFactLoader interface {
 // Handler reduces one parser relationship follow-up into durable
 // shared-intent emission for code-call and Python metaclass rows.
 type Handler struct {
-	FactLoader   factload.FactLoader
+	FactLoader   load.FactLoader
 	IntentWriter IntentWriter
 
 	// EdgeWriter is retained for compatibility with older wiring and tests.
 	// The handler no longer writes canonical edges directly.
-	EdgeWriter sharedintent.EdgeWriter
+	EdgeWriter model.EdgeWriter
 
 	// Instruments records the input_invalid quarantine counter for a "file"
 	// fact whose outer envelope fails the codegraph decode seam (issue
@@ -79,12 +79,12 @@ func (h Handler) Handle(
 
 	totalStart := time.Now()
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
 		intent.GenerationID,
-		[]string{factload.FactKindRepository, factload.FactKindFile},
+		[]string{load.FactKindRepository, load.FactKindFile},
 	)
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for code call materialization: %w", err)
@@ -92,7 +92,7 @@ func (h Handler) Handle(
 	loadDuration := time.Since(loadStart)
 
 	contextStart := time.Now()
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, intent.GenerationID)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, intent.GenerationID)
 	contextDuration := time.Since(contextStart)
 	if len(contextByRepoID) == 0 {
 		totalDuration := time.Since(totalStart)
@@ -158,7 +158,7 @@ func (h Handler) Handle(
 	entityIndex := extraction.EntityIndex
 	quarantinedFiles := extraction.Quarantined
 	extractDuration := time.Since(extractStart)
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeCallMaterialization, intent.ScopeID, intent.GenerationID, quarantinedFiles)
+	inputInvalidCount := decode.RecordQuarantinedFacts(ctx, h.Instruments, reducercontract.DomainCodeCallMaterialization, intent.ScopeID, intent.GenerationID, quarantinedFiles)
 	if inputInvalidCount > 0 {
 		logCodeCallQuarantinedFiles(ctx, intent, relationshipEnvelopes, quarantinedFiles)
 	}
@@ -240,7 +240,7 @@ func (h Handler) Handle(
 		emptySubSignals[SubSignalUnresolvedCallerCalls] = float64(extraction.UnresolvedCallerCount)
 		emptySubSignals[SubSignalUnresolvedCalleeCalls] = float64(extraction.UnresolvedCalleeCount)
 		emptySubSignals[SubSignalUnresolvedCloudActionCallers] = float64(unresolvedCloudActionCallers)
-		for key, value := range factdecode.InputInvalidSubSignals(inputInvalidCount) {
+		for key, value := range decode.InputInvalidSubSignals(inputInvalidCount) {
 			emptySubSignals[key] = value
 		}
 		return reducercontract.Result{
@@ -306,7 +306,7 @@ func (h Handler) Handle(
 	subSignals[SubSignalUnresolvedCallerCalls] = float64(extraction.UnresolvedCallerCount)
 	subSignals[SubSignalUnresolvedCalleeCalls] = float64(extraction.UnresolvedCalleeCount)
 	subSignals[SubSignalUnresolvedCloudActionCallers] = float64(unresolvedCloudActionCallers)
-	for key, value := range factdecode.InputInvalidSubSignals(inputInvalidCount) {
+	for key, value := range decode.InputInvalidSubSignals(inputInvalidCount) {
 		subSignals[key] = value
 	}
 
@@ -345,10 +345,10 @@ func codeCallMaterializationSubDurations(t codeCallMaterializationTiming) map[st
 
 func loadActiveCodeCallSymbolDefinitionFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	symbolKeys []string,
 ) ([]facts.Envelope, error) {
-	symbolKeys = payloadcore.CleanFactFilterValues(symbolKeys)
+	symbolKeys = payload.CleanFactFilterValues(symbolKeys)
 	if len(symbolKeys) == 0 {
 		return nil, nil
 	}
@@ -358,7 +358,7 @@ func loadActiveCodeCallSymbolDefinitionFacts(
 	}
 	envelopes, err := typed.LoadActiveCodeCallSymbolDefinitionFacts(ctx, symbolKeys)
 	if err != nil {
-		return nil, factload.ClassifyFactLoadError(err)
+		return nil, load.ClassifyFactLoadError(err)
 	}
 	return envelopes, nil
 }
@@ -454,7 +454,7 @@ const maxCodeCallQuarantinedLogFiles = 32
 // factdecode error log carries only fact IDs, so this handler-level signal
 // resolves them against the loaded envelopes. Facts whose payload lacks file
 // identity fall back to their fact ID.
-func logCodeCallQuarantinedFiles(ctx context.Context, intent reducercontract.Intent, envelopes []facts.Envelope, quarantined []factdecode.QuarantinedFact) {
+func logCodeCallQuarantinedFiles(ctx context.Context, intent reducercontract.Intent, envelopes []facts.Envelope, quarantined []decode.QuarantinedFact) {
 	byFactID := make(map[string]facts.Envelope, len(envelopes))
 	for _, envelope := range envelopes {
 		if envelope.FactID == "" {
@@ -469,8 +469,8 @@ func logCodeCallQuarantinedFiles(ctx context.Context, intent reducercontract.Int
 		}
 		identity := q.FactID
 		if envelope, ok := byFactID[q.FactID]; ok {
-			repoID := payloadcore.PayloadString(envelope.Payload, "repo_id")
-			relPath := payloadcore.PayloadString(envelope.Payload, "relative_path")
+			repoID := payload.PayloadString(envelope.Payload, "repo_id")
+			relPath := payload.PayloadString(envelope.Payload, "relative_path")
 			if repoID != "" && relPath != "" {
 				identity = repoID + ":" + relPath
 			}

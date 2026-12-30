@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -70,7 +70,7 @@ func resolveIAMInstanceProfileRoleMaterializedEdges(odu ifa.Odu, expectedEdgesPa
 	if len(odu.Facts) == 0 {
 		return false, fmt.Sprintf("odù %q: carries no facts", odu.Name)
 	}
-	rows, _, quarantined, err := iaminstprofile.ExtractIAMInstanceProfileRoleEdgeRows(odu.Facts)
+	rows, _, quarantined, err := profile.ExtractIAMInstanceProfileRoleEdgeRows(odu.Facts)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractIAMInstanceProfileRoleEdgeRows failed: %v", odu.Name, err)
 	}
@@ -136,7 +136,7 @@ func iamInstanceProfileRoleRowsToExpectedEdges(rows []map[string]any) []Expected
 			SourceEntityID:   anyToStringValue(row["profile_uid"]),
 			TargetEntityID:   anyToStringValue(row["role_uid"]),
 			Properties: map[string]string{
-				"evidence_source": iaminstprofile.IAMInstanceProfileRoleEvidenceSource,
+				"evidence_source": profile.IAMInstanceProfileRoleEvidenceSource,
 			},
 		}
 		if mode := anyToStringValue(row["resolution_mode"]); mode != "" {

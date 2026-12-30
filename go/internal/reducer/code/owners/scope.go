@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // deltaScope mirrors the inheritance family's delta scope: a CODEOWNERS file
@@ -29,7 +29,7 @@ type deltaScope struct {
 // factload_materialization_bench_test.go corpus guard reads the same slice
 // (through MaterializationFactKinds) so a newly requested kind without seeded
 // coverage fails there, not silently.
-var materializationFactKinds = []string{factload.FactKindRepository, factload.FactKindCodeownersOwnership}
+var materializationFactKinds = []string{load.FactKindRepository, load.FactKindCodeownersOwnership}
 
 // MaterializationFactKinds returns the fact kinds codeowners ownership
 // materialization requests, as a fresh copy so a caller cannot mutate the
@@ -48,11 +48,11 @@ func MaterializationFactKinds() []string {
 // parsed_file_data join is needed the way inheritance needs content_entity.
 func LoadMaterializationFacts(
 	ctx context.Context,
-	loader factload.FactLoader,
+	loader load.FactLoader,
 	scopeID string,
 	generationID string,
 ) ([]facts.Envelope, error) {
-	return factload.LoadFactsForKinds(
+	return load.LoadFactsForKinds(
 		ctx,
 		loader,
 		scopeID,
@@ -72,7 +72,7 @@ func buildDeltaScope(envelopes []facts.Envelope) deltaScope {
 	seenPathsByRepoID := make(map[string]map[string]struct{})
 	scope := deltaScope{}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
@@ -172,7 +172,7 @@ func deltaTouchesCandidate(filePaths []string) bool {
 func buildRetractRows(
 	repositoryIDs []string,
 	scope deltaScope,
-) []sharedintent.Row {
+) []model.Row {
 	if len(repositoryIDs) == 0 {
 		return nil
 	}
@@ -182,14 +182,14 @@ func buildRetractRows(
 	return buildRepoRetractRows(repositoryIDs)
 }
 
-func buildRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+func buildRepoRetractRows(repositoryIDs []string) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
 			continue
 		}
-		rows = append(rows, sharedintent.Row{RepositoryID: repositoryID})
+		rows = append(rows, model.Row{RepositoryID: repositoryID})
 	}
 	return rows
 }
@@ -212,8 +212,8 @@ func buildRepoRetractRows(repositoryIDs []string) []sharedintent.Row {
 func buildDeltaAwareRetractRows(
 	repositoryIDs []string,
 	filePathsByRepoID map[string][]string,
-) []sharedintent.Row {
-	rows := make([]sharedintent.Row, 0, len(repositoryIDs))
+) []model.Row {
+	rows := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		repositoryID = strings.TrimSpace(repositoryID)
 		if repositoryID == "" {
@@ -221,10 +221,10 @@ func buildDeltaAwareRetractRows(
 		}
 		filePaths := filePathsByRepoID[repositoryID]
 		if deltaTouchesCandidate(filePaths) {
-			rows = append(rows, sharedintent.Row{RepositoryID: repositoryID})
+			rows = append(rows, model.Row{RepositoryID: repositoryID})
 			continue
 		}
-		rows = append(rows, sharedintent.Row{
+		rows = append(rows, model.Row{
 			RepositoryID: repositoryID,
 			Payload: map[string]any{
 				"repo_id":          repositoryID,

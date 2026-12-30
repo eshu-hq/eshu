@@ -12,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 // readinessMissError stands in for any of the reducer's in-handler
@@ -174,8 +174,8 @@ func TestDeliberatelyCountingClassesAreNeverEnrolled(t *testing.T) {
 	}
 	// The deferrals the same gate keeps returning stay non-counting.
 	for _, class := range []string{
-		reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
-		reducer.WorkloadMaterializationResolutionNotReadyFailureClass,
+		correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+		correlation.WorkloadMaterializationResolutionNotReadyFailureClass,
 	} {
 		if !IsNonCountingReducerRetryFailureClass(class) {
 			t.Fatalf("own-gate deferral class %q is no longer non-counting", class)

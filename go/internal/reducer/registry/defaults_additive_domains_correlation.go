@@ -4,14 +4,14 @@
 package registry
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/divergence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 )
 
@@ -41,7 +41,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.DriftedCandidateLoader != nil && handlers.DriftedFindingWriter != nil {
 		drifted := codeDriftedDomainDefinition()
-		drifted.Handler = codedivergence.CodeDriftedHandler{
+		drifted.Handler = divergence.CodeDriftedHandler{
 			Loader:      handlers.DriftedCandidateLoader,
 			Writer:      handlers.DriftedFindingWriter,
 			Instruments: handlers.Instruments,
@@ -51,7 +51,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.EshuSearchDocumentSourceLoader != nil && handlers.EshuSearchDocumentWriter != nil {
 		searchDocument := eshuSearchDocumentDomainDefinition()
-		searchDocument.Handler = eshusearch.EshuSearchDocumentHandler{
+		searchDocument.Handler = documents.EshuSearchDocumentHandler{
 			Loader:          handlers.EshuSearchDocumentSourceLoader,
 			Writer:          handlers.EshuSearchDocumentWriter,
 			GenerationCheck: handlers.EshuSearchDocumentGenerationCheck,
@@ -73,13 +73,13 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 		}
 		definitions = append(definitions, packageSource)
 	}
-	if ownershipLoader, ok := codedep.CodeImportOwnershipLoader(handlers.FactLoader); ok &&
+	if ownershipLoader, ok := dependency.CodeImportOwnershipLoader(handlers.FactLoader); ok &&
 		handlers.RepoDependencyIntentWriter != nil {
 		codeImport := codeImportRepoEdgeDomainDefinition()
-		codeImport.Handler = codedep.CodeImportRepoEdgeHandler{
+		codeImport.Handler = dependency.CodeImportRepoEdgeHandler{
 			FactLoader:                 handlers.FactLoader,
 			OwnershipLoader:            ownershipLoader,
-			ManifestOwnerLoader:        codedep.InTreeManifestOwnerLoader(handlers.FactLoader),
+			ManifestOwnerLoader:        dependency.InTreeManifestOwnerLoader(handlers.FactLoader),
 			RepoDependencyIntentWriter: handlers.RepoDependencyIntentWriter,
 			Instruments:                handlers.Instruments,
 			Tracer:                     handlers.Tracer,
@@ -88,7 +88,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.FactLoader != nil && handlers.ContainerImageIdentityWriter != nil {
 		imageIdentity := containerImageIdentityDomainDefinition()
-		imageIdentity.Handler = containerimage.ContainerImageIdentityHandler{
+		imageIdentity.Handler = identity.ContainerImageIdentityHandler{
 			FactLoader:                handlers.FactLoader,
 			Writer:                    handlers.ContainerImageIdentityWriter,
 			Instruments:               handlers.Instruments,
@@ -102,7 +102,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.FactLoader != nil && handlers.CICDRunCorrelationWriter != nil {
 		cicdRun := cicdRunCorrelationDomainDefinition()
-		handler := cicdrun.CICDRunCorrelationHandler{
+		handler := run.CICDRunCorrelationHandler{
 			FactLoader:           handlers.FactLoader,
 			Writer:               handlers.CICDRunCorrelationWriter,
 			Instruments:          handlers.Instruments,
@@ -122,7 +122,7 @@ func appendCorrelationCoreAdditiveDomains(definitions []DomainDefinition, handle
 	}
 	if handlers.FactLoader != nil && handlers.ServiceCatalogCorrelationWriter != nil {
 		serviceCatalog := serviceCatalogCorrelationDomainDefinition()
-		serviceCatalog.Handler = servicecatalog.ServiceCatalogCorrelationHandler{
+		serviceCatalog.Handler = service.ServiceCatalogCorrelationHandler{
 			FactLoader:                   handlers.FactLoader,
 			Writer:                       handlers.ServiceCatalogCorrelationWriter,
 			MaterializationWriter:        handlers.ServiceMaterializationWriter,

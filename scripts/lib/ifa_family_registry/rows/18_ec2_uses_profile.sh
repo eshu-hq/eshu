@@ -18,7 +18,7 @@
 
 # Hand-derived, and non-vacuous once the determinism gate drives it:
 # EC2UsesProfileMaterializationHandler embeds `FactLoader factload.FactLoader`
-# (go/internal/reducer/ec2usesprofile/ec2_uses_profile_materialization.go:115)
+# (go/internal/reducer/aws/ec2/profile/materialization.go:115)
 # and Handle refuses to run without it (:149) before passing it to
 # factload.LoadFactsForKinds (:182). The handler reads fact_records AFTER
 # claiming its work item, so an ACCESS EXCLUSIVE lock on that table would hold
@@ -31,7 +31,7 @@ IFA_FAMILY_WAIT_STAGE[ec2_uses_profile]="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # rows naming the same domain (:252-253), and corroborated by the domain
 # definition (MaterializationDomainDefinition in
-# go/internal/reducer/ec2usesprofile/ec2_uses_profile_materialization.go:35).
+# go/internal/reducer/aws/ec2/profile/materialization.go:35).
 # Proven on a live stack by this row's own determinism drive, which leaves
 # exactly one `ec2_uses_profile_materialization | succeeded` row per cell.
 IFA_FAMILY_WAIT_KEY[ec2_uses_profile]="ec2_uses_profile_materialization"
@@ -74,6 +74,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[ec2_uses_profile]=""
 # instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[ec2_uses_profile]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[ec2_uses_profile]="go/internal/reducer/ec2usesprofile/ec2_uses_profile_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[ec2_uses_profile]="go/internal/reducer/aws/ec2/profile/materialization.go"
 
 IFA_FAMILY_NAMES+=(ec2_uses_profile)

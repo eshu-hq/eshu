@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-aws-cloud
 reducer_bindings:
-    - rdsposture/rdsposture_handle_rds_posture
+    - posture/rdsposture_handle_rds
 declaration: go/internal/facts/cloud/rds_posture.go:67

@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
@@ -330,7 +331,7 @@ func supDrainN(t *testing.T, c *convergence, limit int) {
 // are the only coordination: no serialization step. It returns the wall
 // time. It mirrors the stranded race drain: idle workers past the
 // quiescence window exit, any worker error fails the test.
-func supConcurrentDrain(t *testing.T, c *convergence, rt *reducer.Runtime, workers int) time.Duration {
+func supConcurrentDrain(t *testing.T, c *convergence, rt *engine.Runtime, workers int) time.Duration {
 	t.Helper()
 	started := time.Now()
 	var inflight atomic.Int64

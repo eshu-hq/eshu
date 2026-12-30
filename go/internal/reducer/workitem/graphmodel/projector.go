@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -118,7 +118,7 @@ func (p *Projector) ReconcileIncidentTracking(ctx context.Context, scopeID, gene
 		if env.FactKind != factsincident.IncidentRecordFactKind {
 			continue
 		}
-		record, err := schemadecode.DecodeIncidentRecord(env)
+		record, err := schema.DecodeIncidentRecord(env)
 		if err != nil {
 			// The routing handler quarantines its own malformed facts.
 			undecodable++

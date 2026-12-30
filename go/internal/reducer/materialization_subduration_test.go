@@ -37,9 +37,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/materialization"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 )
 
 // ---------------------------------------------------------------------------
@@ -52,9 +53,9 @@ import (
 func TestPlatformMaterializationHandlerSubDurationsWorkHappened(t *testing.T) {
 	t.Parallel()
 
-	handler := platformfam.PlatformMaterializationHandler{
+	handler := family.PlatformMaterializationHandler{
 		Writer: &recordingPlatformMaterializationWriter{
-			result: platformfam.PlatformMaterializationWriteResult{
+			result: family.PlatformMaterializationWriteResult{
 				CanonicalWrites: 3,
 				EvidenceSummary: "3 platform bindings written",
 			},
@@ -76,9 +77,9 @@ func TestPlatformMaterializationHandlerSubDurationsWorkHappened(t *testing.T) {
 func TestPlatformMaterializationHandlerSubDurationsGenuineEmpty(t *testing.T) {
 	t.Parallel()
 
-	handler := platformfam.PlatformMaterializationHandler{
+	handler := family.PlatformMaterializationHandler{
 		Writer: &recordingPlatformMaterializationWriter{
-			result: platformfam.PlatformMaterializationWriteResult{
+			result: family.PlatformMaterializationWriteResult{
 				CanonicalWrites: 0,
 				EvidenceSummary: "nothing to write",
 			},
@@ -100,9 +101,9 @@ func TestPlatformMaterializationHandlerSubDurationsGenuineEmpty(t *testing.T) {
 func TestWorkloadIdentityHandlerSubDurationsWorkHappened(t *testing.T) {
 	t.Parallel()
 
-	handler := WorkloadIdentityHandler{
+	handler := workload.WorkloadIdentityHandler{
 		Writer: &recordingWorkloadIdentityWriter{
-			result: WorkloadIdentityWriteResult{
+			result: workload.WorkloadIdentityWriteResult{
 				CanonicalID:      "canonical:workload/svc-a",
 				CanonicalWrites:  5,
 				EvidenceSummary:  "5 identity rows written",
@@ -126,9 +127,9 @@ func TestWorkloadIdentityHandlerSubDurationsWorkHappened(t *testing.T) {
 func TestWorkloadIdentityHandlerSubDurationsGenuineEmpty(t *testing.T) {
 	t.Parallel()
 
-	handler := WorkloadIdentityHandler{
+	handler := workload.WorkloadIdentityHandler{
 		Writer: &recordingWorkloadIdentityWriter{
-			result: WorkloadIdentityWriteResult{
+			result: workload.WorkloadIdentityWriteResult{
 				CanonicalID:      "canonical:workload/svc-b",
 				CanonicalWrites:  0,
 				ReconciledScopes: 1,

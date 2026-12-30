@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -64,7 +64,7 @@ func TestGCPResourceMaterializationRetractsDeletedUIDs(t *testing.T) {
 	if result.Status != reducercontract.ResultStatusSucceeded {
 		t.Fatalf("status = %q, want succeeded", result.Status)
 	}
-	wantDeleted := cloudjoin.CloudResourceUID("demo-proj", "us-central1-a", "compute.googleapis.com/Instance",
+	wantDeleted := join.CloudResourceUID("demo-proj", "us-central1-a", "compute.googleapis.com/Instance",
 		"//compute.googleapis.com/projects/demo-proj/zones/us-central1-a/instances/deleted")
 	if len(retracter.uids) != 1 || retracter.uids[0] != wantDeleted {
 		t.Fatalf("retract uids = %v, want exactly [%q]", retracter.uids, wantDeleted)

@@ -10,9 +10,9 @@ import (
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func TestBuildSupplyChainImpactFindingsMatchesPyPISpecifierSets(t *testing.T) {
@@ -61,7 +61,7 @@ func TestEvaluatePyPIMatchHandlesCompatibleReleaseAndPrerelease(t *testing.T) {
 		"2.2.0rc1",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{{AffectedRangeRaw: "~=2.2.0rc1"}},
+		[]model.AffectedPackage{{AffectedRangeRaw: "~=2.2.0rc1"}},
 	)
 
 	if decision.Status != finding.SupplyChainImpactAffectedExact {
@@ -80,7 +80,7 @@ func TestEvaluatePyPIMatchHandlesEpochCompatibleReleaseWithWhitespace(t *testing
 		"1!4.2.1",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{{AffectedRangeRaw: "~= 1!4.2, != 1!4.2.5"}},
+		[]model.AffectedPackage{{AffectedRangeRaw: "~= 1!4.2, != 1!4.2.5"}},
 	)
 
 	if decision.Status != finding.SupplyChainImpactAffectedExact {
@@ -99,7 +99,7 @@ func TestEvaluatePyPIMatchFailsClosedForSingleSegmentCompatibleRelease(t *testin
 		"1.2.0",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{{AffectedRangeRaw: "~=1"}},
+		[]model.AffectedPackage{{AffectedRangeRaw: "~=1"}},
 	)
 
 	if decision.Status != finding.SupplyChainImpactPossiblyAffected {
@@ -119,7 +119,7 @@ func TestEvaluatePyPIMatchFailsClosedForLocalVersionSpecifier(t *testing.T) {
 		"1.2.1+consumer.1",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{{AffectedRangeRaw: ">=1.2+advisory.1"}},
+		[]model.AffectedPackage{{AffectedRangeRaw: ">=1.2+advisory.1"}},
 	)
 
 	if decision.Status != finding.SupplyChainImpactPossiblyAffected {
@@ -203,7 +203,7 @@ func TestEvaluateComposerMatchFailsClosedForBranchAlias(t *testing.T) {
 		"dev-main",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{{AffectedRangeRaw: "dev-main as 1.0.x-dev"}},
+		[]model.AffectedPackage{{AffectedRangeRaw: "dev-main as 1.0.x-dev"}},
 	)
 
 	if decision.Status != finding.SupplyChainImpactPossiblyAffected {
@@ -255,7 +255,7 @@ func TestEvaluateRubyGemsMatchHandlesPrereleaseRequirement(t *testing.T) {
 		"2.2.beta.12",
 		"",
 		"",
-		[]supplychainmodel.AffectedPackage{{AffectedRangeRaw: "~> 2.2.beta"}},
+		[]model.AffectedPackage{{AffectedRangeRaw: "~> 2.2.beta"}},
 	)
 
 	if decision.Status != finding.SupplyChainImpactAffectedExact {

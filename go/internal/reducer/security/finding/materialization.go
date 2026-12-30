@@ -17,10 +17,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -84,7 +84,7 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 // Handler reduces DomainCloudSecurityFindingMaterialization intents into Neo4j
 // and optional cloudposture Postgres read-model stores.
 type Handler struct {
-	FactLoader     factload.FactLoader
+	FactLoader     load.FactLoader
 	ResourceLookup ResourceLookup
 	GraphWriter    GraphWriter
 	// DelegatedAdminAccounts allowlists canonical 12-digit AWS account IDs
@@ -152,7 +152,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		defer span.End()
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, materializationFactKinds,
 	)
 	if err != nil {
@@ -193,7 +193,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 	recordSliceSkippedWarnings(ctx, h.Instruments, skippedBySlice)
 	recordTransientTAWarnings(ctx, h.Instruments, intent.ScopeID, intent.GenerationID, transientTA)
 
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainCloudSecurityFindingMaterialization,
 		intent.ScopeID, intent.GenerationID, quarantined,
 	)
@@ -274,7 +274,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 			"materialized %d cloud security findings, %d posture nodes, %d trusted advisor checks, and %d AFFECTS edges (%d unresolved anchors)",
 			len(rows), len(postureRows), len(taCheckRows), totalEdges, totalUnresolved,
 		),
-		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals: decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -396,7 +396,7 @@ func (h Handler) retractStaleGraphRecords(
 		return retracted, nil
 	}
 	var accountIDs []string
-	if acct, _, _, ok := cloudjoin.ParseAWSScopeID(intent.ScopeID); ok && acct != "" {
+	if acct, _, _, ok := join.ParseAWSScopeID(intent.ScopeID); ok && acct != "" {
 		accountIDs = []string{acct}
 	}
 	if coverage.shouldRetractFindings() {

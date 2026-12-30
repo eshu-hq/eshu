@@ -7,7 +7,7 @@ import (
 	"sort"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // EvidenceInput is one resolved value-flow taint finding loaded for a
@@ -61,7 +61,7 @@ func ExtractEvidenceRows(inputs []EvidenceInput) []map[string]any {
 		})
 	}
 	sort.Slice(rows, func(a, b int) bool {
-		return payloadcore.AnyToString(rows[a]["uid"]) < payloadcore.AnyToString(rows[b]["uid"])
+		return payload.AnyToString(rows[a]["uid"]) < payload.AnyToString(rows[b]["uid"])
 	})
 	return rows
 }

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // claimSource is the seam FaultingWorkSource decorates: the reducer claim
@@ -22,8 +22,8 @@ import (
 // decorators (cmd/reducer's activeWorkerExecutor, cypher.BackpressureExecutor):
 // wrap the interface, do not reach past it.
 type claimSource interface {
-	reducer.WorkSource
-	reducer.BatchWorkSource
+	engine.WorkSource
+	engine.BatchWorkSource
 	Drained() bool
 }
 

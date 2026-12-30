@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -49,7 +49,7 @@ func ExtractMetaclassRowsWithIndex(
 			continue
 		}
 
-		repositoryID := payloadcore.PayloadStr(env.Payload, "repo_id")
+		repositoryID := payload.PayloadStr(env.Payload, "repo_id")
 		if repositoryID == "" {
 			continue
 		}
@@ -59,11 +59,11 @@ func ExtractMetaclassRowsWithIndex(
 			continue
 		}
 
-		relativePath := payloadcore.PayloadStr(env.Payload, "relative_path")
-		rawPath := payloadcore.AnyToString(fileData["path"])
+		relativePath := payload.PayloadStr(env.Payload, "relative_path")
+		rawPath := payload.AnyToString(fileData["path"])
 		sourceFilePath := shared.PreferredPath(rawPath, relativePath)
-		for _, item := range payloadcore.MapSlice(fileData["classes"]) {
-			sourceEntityID := strings.TrimSpace(payloadcore.AnyToString(item["uid"]))
+		for _, item := range payload.MapSlice(fileData["classes"]) {
+			sourceEntityID := strings.TrimSpace(payload.AnyToString(item["uid"]))
 			if sourceEntityID == "" {
 				sourceEntityID = resolvePythonClassEntityID(entityIndex, repositoryID, rawPath, relativePath, item)
 			}
@@ -71,7 +71,7 @@ func ExtractMetaclassRowsWithIndex(
 				continue
 			}
 
-			metaclassName := strings.TrimSpace(payloadcore.AnyToString(item["metaclass"]))
+			metaclassName := strings.TrimSpace(payload.AnyToString(item["metaclass"]))
 			if metaclassName == "" {
 				continue
 			}
@@ -111,10 +111,10 @@ func ExtractMetaclassRowsWithIndex(
 	}
 
 	sort.Slice(rows, func(i, j int) bool {
-		left := payloadcore.AnyToString(rows[i]["source_entity_id"]) + "->" + payloadcore.AnyToString(rows[i]["target_entity_id"])
-		right := payloadcore.AnyToString(rows[j]["source_entity_id"]) + "->" + payloadcore.AnyToString(rows[j]["target_entity_id"])
+		left := payload.AnyToString(rows[i]["source_entity_id"]) + "->" + payload.AnyToString(rows[i]["target_entity_id"])
+		right := payload.AnyToString(rows[j]["source_entity_id"]) + "->" + payload.AnyToString(rows[j]["target_entity_id"])
 		if left == right {
-			return payloadcore.AnyToString(rows[i]["repo_id"]) < payloadcore.AnyToString(rows[j]["repo_id"])
+			return payload.AnyToString(rows[i]["repo_id"]) < payload.AnyToString(rows[j]["repo_id"])
 		}
 		return left < right
 	})
@@ -133,7 +133,7 @@ func resolvePythonClassEntityID(
 	relativePath string,
 	class map[string]any,
 ) string {
-	sourceName := strings.TrimSpace(payloadcore.AnyToString(class["name"]))
+	sourceName := strings.TrimSpace(payload.AnyToString(class["name"]))
 	if sourceName == "" {
 		return ""
 	}

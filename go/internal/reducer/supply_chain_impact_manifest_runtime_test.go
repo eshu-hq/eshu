@@ -9,11 +9,14 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+
+	// manifestRuntimePort is the registered fan-out port plus the #9874 reader,
+	// counting the reader calls a marker pass makes.
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
 
-// manifestRuntimePort is the registered fan-out port plus the #9874 reader,
-// counting the reader calls a marker pass makes.
 type manifestRuntimePort struct {
 	registrationFanOut
 	reads int
@@ -35,17 +38,17 @@ func (p *manifestRuntimePort) ReadManifestDependencyGeneration(context.Context, 
 // manifestRuntime registers the production supply_chain_impact definition
 // (appendSupplyChainCorrelationAdditiveDomains) behind a runtime whose
 // GenerationCheck answers with check.
-func manifestRuntime(t *testing.T, port *manifestRuntimePort, check GenerationFreshnessCheck) *Runtime {
+func manifestRuntime(t *testing.T, port *manifestRuntimePort, check engine.GenerationFreshnessCheck) *engine.Runtime {
 	t.Helper()
-	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, DefaultHandlers{
+	definitions := appendSupplyChainCorrelationAdditiveDomains(nil, reducerregistry.DefaultHandlers{
 		FactLoader: &stubSupplyChainImpactFactLoader{},
-		SupplyChainSecurityHandlers: SupplyChainSecurityHandlers{
+		SupplyChainSecurityHandlers: reducerregistry.SupplyChainSecurityHandlers{
 			SupplyChainImpactWriter:             &recordingSupplyChainImpactWriter{},
 			SupplyChainImpactFencingTokenIssuer: fixedSupplyChainImpactFencingTokenIssuer{token: 1},
 			SupplyChainImpactFanOut:             port,
 		},
 	})
-	registry := NewRegistry()
+	registry := reducerregistry.NewRegistry()
 	for _, definition := range definitions {
 		if definition.Domain != DomainSupplyChainImpact {
 			continue
@@ -54,7 +57,7 @@ func manifestRuntime(t *testing.T, port *manifestRuntimePort, check GenerationFr
 			t.Fatalf("Register() error = %v", err)
 		}
 	}
-	rt, err := NewRuntime(registry)
+	rt, err := engine.NewRuntime(registry)
 	if err != nil {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}

@@ -12,15 +12,15 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 func (r *Runner) recordCodeCallCycle(
 	ctx context.Context,
-	key sharedintent.AcceptanceKey,
+	key model.AcceptanceKey,
 	generationID string,
 	writtenRows int,
 	writtenGroups int,

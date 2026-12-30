@@ -41,7 +41,7 @@ func (d DecodeSeam) QualifiedStruct() string {
 }
 
 // ParseDecodeSeams parses path (expected to be
-// go/internal/reducer/schemadecode/factschema_decode.go) and returns every decode<Kind>
+// go/internal/reducer/facts/schema/factschema_decode.go) and returns every decode<Kind>
 // function it declares, sorted by FuncName for deterministic output.
 //
 // A decode function is recognized by this exact shape: a package-level func

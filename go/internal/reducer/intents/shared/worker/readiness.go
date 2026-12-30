@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // sharedProjectionReadinessKeyForRow builds the readiness lookup key for one
@@ -23,14 +23,14 @@ import (
 // pre-#2891 behavior.
 func sharedProjectionReadinessKeyForRow(
 	domain string,
-	row sharedintent.Row,
-	keyspace gpphase.Keyspace,
-) (gpphase.PhaseKey, bool) {
+	row model.Row,
+	keyspace readiness.Keyspace,
+) (readiness.PhaseKey, bool) {
 	if domain == reducercontract.DomainHandlesRoute || domain == reducercontract.DomainRunsIn {
-		repoID := sharedintent.RowRepoID(row)
-		key := gpphase.WorkloadMaterializationRepoReadinessKey(row.ScopeID, repoID, row.GenerationID)
+		repoID := model.RowRepoID(row)
+		key := readiness.WorkloadMaterializationRepoReadinessKey(row.ScopeID, repoID, row.GenerationID)
 		if err := key.Validate(); err != nil {
-			return gpphase.PhaseKey{}, false
+			return readiness.PhaseKey{}, false
 		}
 		return key, true
 	}
@@ -67,11 +67,11 @@ func sharedProjectionReadinessKeyForRow(
 func FilterRowsByReadiness(
 	ctx context.Context,
 	domain string,
-	rows []sharedintent.Row,
-	readinessLookup gpphase.ReadinessLookup,
-	readinessPrefetch gpphase.ReadinessPrefetch,
-	endpointPresence gpphase.EndpointPresenceLookup,
-) (readyRows, blockedRows, terminalRows []sharedintent.Row, err error) {
+	rows []model.Row,
+	readinessLookup readiness.ReadinessLookup,
+	readinessPrefetch readiness.ReadinessPrefetch,
+	endpointPresence readiness.EndpointPresenceLookup,
+) (readyRows, blockedRows, terminalRows []model.Row, err error) {
 	phase, gated := ReadinessPhase(domain)
 	if !gated || len(rows) == 0 {
 		return rows, nil, nil, nil
@@ -80,8 +80,8 @@ func FilterRowsByReadiness(
 
 	lookup := readinessLookup
 	if readinessPrefetch != nil {
-		seen := make(map[gpphase.PhaseKey]struct{}, len(rows))
-		keys := make([]gpphase.PhaseKey, 0, len(rows))
+		seen := make(map[readiness.PhaseKey]struct{}, len(rows))
+		keys := make([]readiness.PhaseKey, 0, len(rows))
 		for _, row := range rows {
 			key, ok := sharedProjectionReadinessKeyForRow(domain, row, keyspace)
 			if !ok {
@@ -104,8 +104,8 @@ func FilterRowsByReadiness(
 		return rows, nil, nil, nil
 	}
 
-	readyRows = make([]sharedintent.Row, 0, len(rows))
-	blockedRows = make([]sharedintent.Row, 0)
+	readyRows = make([]model.Row, 0, len(rows))
+	blockedRows = make([]model.Row, 0)
 	for _, row := range rows {
 		key, ok := sharedProjectionReadinessKeyForRow(domain, row, keyspace)
 		if !ok {
@@ -132,7 +132,7 @@ func FilterRowsByReadiness(
 		// exists only to issue the single repo-wide retract — so exempt it from the
 		// presence gate. Subjecting it would key on an empty path and drain it as
 		// terminal-no-endpoint, so the repo-wide retract would never run.
-		refreshReady, edgeReady := sharedintent.SplitRepoRefreshRows(readyRows)
+		refreshReady, edgeReady := model.SplitRepoRefreshRows(readyRows)
 		presentRows, absentRows, presenceErr := filterRowsByTargetPresence(ctx, edgeReady, endpointPresence, keyspace, keyFor)
 		if presenceErr != nil {
 			return nil, nil, nil, fmt.Errorf("look up %s target presence: %w", domain, presenceErr)
@@ -150,12 +150,12 @@ func FilterRowsByReadiness(
 // (#2809 handles_route, #2855 runs_in). For every other domain it returns
 // gated=false, so the second presence gate is skipped and the domain stays
 // byte-identical to its phase-gate-only behavior.
-func symbolRuntimePresenceGate(domain string) (gpphase.Keyspace, func(sharedintent.Row) string, bool) {
+func symbolRuntimePresenceGate(domain string) (readiness.Keyspace, func(model.Row) string, bool) {
 	switch domain {
 	case reducercontract.DomainHandlesRoute:
-		return gpphase.KeyspaceAPIEndpointRepoPath, gpphase.HandlesRouteEndpointPresenceKey, true
+		return readiness.KeyspaceAPIEndpointRepoPath, readiness.HandlesRouteEndpointPresenceKey, true
 	case reducercontract.DomainRunsIn:
-		return gpphase.KeyspaceRepoWorkloadPresence, gpphase.RunsInRepoWorkloadPresenceKey, true
+		return readiness.KeyspaceRepoWorkloadPresence, readiness.RunsInRepoWorkloadPresenceKey, true
 	default:
 		return "", nil, false
 	}
@@ -175,11 +175,11 @@ func symbolRuntimePresenceGate(domain string) (gpphase.Keyspace, func(sharedinte
 // root's endpoint_repo_path_presence.go, issue #6061).
 func filterRowsByTargetPresence(
 	ctx context.Context,
-	rows []sharedintent.Row,
-	presence gpphase.EndpointPresenceLookup,
-	keyspace gpphase.Keyspace,
-	keyFor func(sharedintent.Row) string,
-) (present, absent []sharedintent.Row, err error) {
+	rows []model.Row,
+	presence readiness.EndpointPresenceLookup,
+	keyspace readiness.Keyspace,
+	keyFor func(model.Row) string,
+) (present, absent []model.Row, err error) {
 	if presence == nil || len(rows) == 0 {
 		return rows, nil, nil
 	}
@@ -210,8 +210,8 @@ func filterRowsByTargetPresence(
 		missingSet[uid] = struct{}{}
 	}
 
-	present = make([]sharedintent.Row, 0, len(rows))
-	absent = make([]sharedintent.Row, 0)
+	present = make([]model.Row, 0, len(rows))
+	absent = make([]model.Row, 0)
 	for i, row := range rows {
 		key := keyByRow[i]
 		// A row with no derivable (repo_id, path) cannot be proven present and
@@ -233,7 +233,7 @@ func filterRowsByTargetPresence(
 // since it was created, used for shared-projection latency telemetry (moved
 // here from the reducer root's maxSharedIntentWaitSeconds, issue #6061). The
 // code-call projection runner (still at the reducer root) also calls it.
-func MaxIntentWaitSeconds(now time.Time, rows []sharedintent.Row) float64 {
+func MaxIntentWaitSeconds(now time.Time, rows []model.Row) float64 {
 	var maxWait float64
 	for _, row := range rows {
 		if row.CreatedAt.IsZero() {

@@ -16,22 +16,23 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/liveness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retire"
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
-	"github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/vectors"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
@@ -47,7 +48,7 @@ type maintenanceRunnerConfigs struct {
 	poisonLiveness            maintenance.PoisonLivenessConfig
 	graphOrphanSweep          appgraph.OrphanSweepConfig
 	codeValueFlowStaleCleanup maintenance.CodeValueFlowStaleCleanupConfig
-	searchVectorBuildRunner   *searchvector.SearchVectorBuildRunner
+	searchVectorBuildRunner   *vectors.SearchVectorBuildRunner
 }
 
 type maintenanceRunnerSet struct {
@@ -56,10 +57,10 @@ type maintenanceRunnerSet struct {
 	activation                maintenance.ActivationRunners
 	poisonLiveness            *poison.Runner
 	graphOrphanSweep          *orphan.Runner
-	scopeRetirement           *scoperetire.Runner
+	scopeRetirement           *retire.Runner
 	codeValueFlowStaleCleanup *cleanup.Runner
 	configArtifactWalker      *artifacts.Runner
-	searchVectorBuild         *searchvector.SearchVectorBuildRunner
+	searchVectorBuild         *vectors.SearchVectorBuildRunner
 }
 
 func loadMaintenanceRunnerConfigs(
@@ -194,8 +195,8 @@ type maintenanceAttachInput struct {
 	relationshipStore                *postgres.RelationshipStore
 	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
-	graphProjectionReadinessLookup   gpphase.ReadinessLookup
-	graphProjectionReadinessPrefetch gpphase.ReadinessPrefetch
+	graphProjectionReadinessLookup   readiness.ReadinessLookup
+	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
 	presence                         appgraph.EndpointPresenceWirings
 	neo4jExec                        sourcecypher.Executor
 	graphReader                      readport.GraphQuery
@@ -214,7 +215,7 @@ type maintenanceAttachInput struct {
 	gate                             *maintgate.Gate
 }
 
-func attachMaintenanceRunners(service reducer.Service, in maintenanceAttachInput) (reducer.Service, error) {
+func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput) (engine.Service, error) {
 	sharedCfg := worker.LoadConfig(in.getenv)
 	sharedCfg.LeaseOwner = loadSharedProjectionLeaseOwner(in.getenv)
 	codeCallCfg := loadCodeCallProjectionConfig(in.getenv)
@@ -299,18 +300,18 @@ func attachMaintenanceRunners(service reducer.Service, in maintenanceAttachInput
 		graphadapter.SharedProjectionEvidenceSource(sharedCfg),
 	)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	service.RepositoryRetirementRunner, err = appgraph.RepositoryRetirementRunnerFor(in.getenv, in.database, retirementGraphDeps, in.instruments, nil, in.logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	if in.gate != nil && service.RepositoryRetirementRunner != nil {
 		service.RepositoryRetirementRunner.Gate = in.gate
 	}
 	service.CodeValueFlowStaleCleanupRunner = in.maintRunners.codeValueFlowStaleCleanup
 	service.SearchVectorBuildRunner = in.maintRunners.searchVectorBuild
-	service.CrossScopeCompletionRunner = &reducer.CrossScopeCompletionRunner{
+	service.CrossScopeCompletionRunner = &engine.CrossScopeCompletionRunner{
 		Queue:       newCrossScopeCompletionStore(in.database, in.logger),
 		LeaseOwner:  defaultCrossScopeCompletionLeaseOwner(),
 		Logger:      in.logger,

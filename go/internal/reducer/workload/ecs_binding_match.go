@@ -12,9 +12,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/graph/edgetype"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // appendECSBindingRows runs the declaration-binding section of the
@@ -30,8 +30,8 @@ func (h WorkloadCloudRelationshipMaterializationHandler) appendECSBindingRows(
 	envelopes []facts.Envelope,
 	rows []map[string]any,
 	tally *workloadCloudRelationshipTally,
-	quarantined []factdecode.QuarantinedFact,
-) ([]map[string]any, []factdecode.QuarantinedFact, string, error) {
+	quarantined []decode.QuarantinedFact,
+) ([]map[string]any, []decode.QuarantinedFact, string, error) {
 	ecsRows, ecsTally, ecsQuarantined, err := h.extractECSBindingRows(ctx, envelopes)
 	if err != nil {
 		return nil, nil, "", err
@@ -70,7 +70,7 @@ func ecsBindingBindService(
 	ctx ecsBindingResolutionContext,
 	resolved []ecsBindingResolvedDeclaration,
 	tasks ecsBindingTaskIndex,
-	tfstate []cloudjoin.ECSTfstateClaim,
+	tfstate []join.ECSTfstateClaim,
 	instances map[string][]string,
 	tally *workloadCloudRelationshipTally,
 ) map[string]any {
@@ -150,7 +150,7 @@ func ecsBindingNameClaimedElsewhere(
 }
 
 func ecsBindingResolveTfstateDeclaration(
-	claim cloudjoin.ECSTfstateClaim,
+	claim join.ECSTfstateClaim,
 	service ecsBindingService,
 	resolved []ecsBindingResolvedDeclaration,
 	tally *workloadCloudRelationshipTally,
@@ -192,7 +192,7 @@ func ecsBindingResolveTfstateDeclaration(
 
 func matchingTfstateAddressDeclarations(
 	pool []ecsBindingResolvedDeclaration,
-	claim cloudjoin.ECSTfstateClaim,
+	claim join.ECSTfstateClaim,
 	service ecsBindingService,
 ) []ecsBindingResolvedDeclaration {
 	bareAddr := ecsBindingBareResourceAddress(claim.Address)
@@ -227,11 +227,11 @@ func ecsBindingBareResourceAddress(address string) string {
 	return strings.TrimSpace(rest)
 }
 
-func matchingECSTfstateClaims(service ecsBindingService, claims []cloudjoin.ECSTfstateClaim) []cloudjoin.ECSTfstateClaim {
+func matchingECSTfstateClaims(service ecsBindingService, claims []join.ECSTfstateClaim) []join.ECSTfstateClaim {
 	if len(claims) == 0 {
 		return nil
 	}
-	var matched []cloudjoin.ECSTfstateClaim
+	var matched []join.ECSTfstateClaim
 	for _, claim := range claims {
 		if strings.TrimSpace(claim.Name) != service.name {
 			continue
@@ -380,7 +380,7 @@ func ecsBindingTerragruntEnv(ctx ecsBindingResolutionContext, repoID, dir string
 func (h WorkloadCloudRelationshipMaterializationHandler) extractECSBindingRows(
 	ctx context.Context,
 	envelopes []facts.Envelope,
-) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, workloadCloudRelationshipTally, []decode.QuarantinedFact, error) {
 	tally := newWorkloadCloudRelationshipTally()
 	if h.ECSDeclarationCensus == nil && h.ECSTfstateLookup == nil {
 		return nil, tally, nil, nil
@@ -417,7 +417,7 @@ func (h WorkloadCloudRelationshipMaterializationHandler) extractECSBindingRows(
 			return nil, tally, nil, fmt.Errorf("load ECS declaration census: %w", err)
 		}
 	}
-	tfstate := cloudjoin.ECSTfstateResult{Complete: true}
+	tfstate := join.ECSTfstateResult{Complete: true}
 	if h.ECSTfstateLookup != nil {
 		tfstate, err = h.ECSTfstateLookup.ListECSTfstateClaims(ctx, serviceNames)
 		if err != nil {

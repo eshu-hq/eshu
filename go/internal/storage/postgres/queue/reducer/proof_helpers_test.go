@@ -33,10 +33,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
@@ -728,7 +728,7 @@ func newDeadLetterInstruments(t *testing.T) (*telemetry.Instruments, *sdkmetric.
 // newEnqueueInstruments builds a real telemetry.Instruments backed by an
 // sdkmetric ManualReader so tests can assert counter advances without
 // touching the global meter provider. Mirrors the same idiom in
-// go/internal/reducer/tfconfigstate/terraform_config_state_drift_test.go; the helpers
+// go/internal/reducer/terraform/drift/terraform_config_state_test.go; the helpers
 // are duplicated locally because test helpers cannot cross package
 // boundaries.
 func newEnqueueInstruments(t *testing.T) (*telemetry.Instruments, sdkmetric.Reader) {

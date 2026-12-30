@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
@@ -21,7 +21,7 @@ func (stubWorkSource) Claim(context.Context) (reducercontract.Intent, bool, erro
 	return reducercontract.Intent{}, false, nil
 }
 
-var _ reducer.WorkSource = stubWorkSource{}
+var _ engine.WorkSource = stubWorkSource{}
 
 // TestBatchClaimFunnelSamplerFromRequiresEnabledReducerQueue pins the
 // opt-in posture of the batch-claim funnel sampler (#12919) after the

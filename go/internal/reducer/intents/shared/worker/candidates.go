@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // loadPartitionRows returns the pending rows for one leased partition. On the
@@ -22,7 +22,7 @@ func loadPartitionRows(
 	domain string,
 	partitionID, partitionCount, scanLimit int,
 	indexed bool,
-) (partitionRows []sharedintent.Row, loadedCount, unhashedFallback int, err error) {
+) (partitionRows []model.Row, loadedCount, unhashedFallback int, err error) {
 	if indexed {
 		rows, matched, atLimit, _, err := sharedPartitionCandidates(ctx, reader, domain, partitionID, partitionCount, scanLimit)
 		if err != nil {
@@ -43,7 +43,7 @@ func loadPartitionRows(
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("list pending intents: %w", err)
 	}
-	return sharedintent.RowsForPartition(pending, partitionID, partitionCount), len(pending), 0, nil
+	return model.RowsForPartition(pending, partitionID, partitionCount), len(pending), 0, nil
 }
 
 func widenScanLimit(scanLimit int) int {
@@ -78,7 +78,7 @@ type PartitionCandidateReader interface {
 		partitionID int,
 		partitionCount int,
 		limit int,
-	) ([]sharedintent.Row, error)
+	) ([]model.Row, error)
 }
 
 // UnhashedCandidateReader reads pending legacy shared projection
@@ -90,7 +90,7 @@ type UnhashedCandidateReader interface {
 		ctx context.Context,
 		domain string,
 		limit int,
-	) ([]sharedintent.Row, error)
+	) ([]model.Row, error)
 }
 
 // sharedPartitionCandidates loads pending intents for one leased partition using
@@ -105,7 +105,7 @@ func sharedPartitionCandidates(
 	reader IntentReader,
 	domain string,
 	partitionID, partitionCount, limit int,
-) (rows []sharedintent.Row, unhashedMatched int, atLimit, indexed bool, err error) {
+) (rows []model.Row, unhashedMatched int, atLimit, indexed bool, err error) {
 	candidateReader, ok := reader.(PartitionCandidateReader)
 	if !ok {
 		return nil, 0, false, false, nil
@@ -134,10 +134,10 @@ func sharedPartitionCandidates(
 func appendUnhashedSharedCandidates(
 	ctx context.Context,
 	reader IntentReader,
-	hashed []sharedintent.Row,
+	hashed []model.Row,
 	domain string,
 	partitionID, partitionCount, limit int,
-) (merged []sharedintent.Row, matched int, atLimit bool, err error) {
+) (merged []model.Row, matched int, atLimit bool, err error) {
 	unhashedReader, ok := reader.(UnhashedCandidateReader)
 	if !ok {
 		return hashed, 0, false, nil
@@ -159,7 +159,7 @@ func appendUnhashedSharedCandidates(
 
 	unhashedIDs := make(map[string]struct{})
 	merged = hashed
-	for _, row := range sharedintent.RowsForPartition(legacy, partitionID, partitionCount) {
+	for _, row := range model.RowsForPartition(legacy, partitionID, partitionCount) {
 		if _, dup := seen[row.IntentID]; dup {
 			continue
 		}
@@ -176,7 +176,7 @@ func appendUnhashedSharedCandidates(
 	// behind those edges after the UNION of hashed + unhashed lanes (#3474).
 	// Mirror: ORDER BY is_refresh_intent DESC, created_at ASC, intent_id ASC.
 	sort.SliceStable(merged, func(i, j int) bool {
-		ri, rj := sharedintent.IsRepoRefreshRow(merged[i]), sharedintent.IsRepoRefreshRow(merged[j])
+		ri, rj := model.IsRepoRefreshRow(merged[i]), model.IsRepoRefreshRow(merged[j])
 		if ri != rj {
 			return ri // refresh rows sort first (true > false)
 		}

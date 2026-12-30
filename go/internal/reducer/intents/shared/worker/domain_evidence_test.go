@@ -6,8 +6,8 @@ package worker
 import (
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
 )
 
 // TestSharedProjectionDomainEvidenceSource pins that a promoted edge domain keeps

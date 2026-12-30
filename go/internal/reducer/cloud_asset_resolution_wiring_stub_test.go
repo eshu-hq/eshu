@@ -6,7 +6,7 @@ package reducer
 import (
 	"context"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 )
 
 // stubCloudAssetResolutionWriter is a no-op cloudasset.CloudAssetResolutionWriter
@@ -18,13 +18,13 @@ import (
 // across a package boundary, so this is a local root copy scoped to wiring
 // tests only (issue #6061).
 type stubCloudAssetResolutionWriter struct {
-	result cloudasset.CloudAssetResolutionWriteResult
+	result asset.CloudAssetResolutionWriteResult
 	err    error
 }
 
 func (w *stubCloudAssetResolutionWriter) WriteCloudAssetResolution(
 	context.Context,
-	cloudasset.CloudAssetResolutionWrite,
-) (cloudasset.CloudAssetResolutionWriteResult, error) {
+	asset.CloudAssetResolutionWrite,
+) (asset.CloudAssetResolutionWriteResult, error) {
 	return w.result, w.err
 }

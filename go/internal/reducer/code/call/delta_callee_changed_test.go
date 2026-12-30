@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestCodeCallDeltaScopeAnchorsOnCallerFileNotCalleeFile pins the builder
@@ -23,7 +23,7 @@ func TestCodeCallDeltaScopeAnchorsOnCallerFileNotCalleeFile(t *testing.T) {
 	t.Parallel()
 
 	createdAt := time.Date(2026, time.November, 7, 10, 0, 0, 0, time.UTC)
-	contextByRepoID := map[string]sharedintent.ProjectionContext{
+	contextByRepoID := map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:      "scope-a",
 			SourceRunID:  "run-1",
@@ -57,7 +57,7 @@ func TestCodeCallDeltaScopeAnchorsOnCallerFileNotCalleeFile(t *testing.T) {
 	if got, want := len(intents), 2; got != want {
 		t.Fatalf("len(intents) = %d, want %d", got, want)
 	}
-	byCaller := make(map[string]sharedintent.Row, len(intents))
+	byCaller := make(map[string]model.Row, len(intents))
 	for _, intent := range intents {
 		caller, _ := intent.Payload["caller_entity_id"].(string)
 		byCaller[caller] = intent

@@ -10,7 +10,7 @@ import (
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
@@ -58,7 +58,7 @@ func TestImplementedDefaultDomainDefinitionsWiresPostureExposureProjector(t *tes
 	})
 	byDomain := unwiredByDomain(defs)
 
-	ec2, ok := byDomain[reducercontract.DomainEC2InternetExposureMaterialization].Handler.(internetexposure.EC2InternetExposureMaterializationHandler)
+	ec2, ok := byDomain[reducercontract.DomainEC2InternetExposureMaterialization].Handler.(exposure.EC2InternetExposureMaterializationHandler)
 	if !ok {
 		t.Fatalf("ec2 exposure handler type = %T", byDomain[reducercontract.DomainEC2InternetExposureMaterialization].Handler)
 	}
@@ -81,9 +81,9 @@ func TestImplementedDefaultDomainDefinitionsWiresPostureExposureProjector(t *tes
 	if !ok {
 		t.Fatalf("aws relationship handler type = %T", byDomain[reducercontract.DomainAWSRelationshipMaterialization].Handler)
 	}
-	if err := internetexposure.CommitIndirectExposure(
+	if err := exposure.CommitIndirectExposure(
 		context.Background(), awsRel.IndirectExposureWriter, "aws:111111111111:us-east-1:elbv2", "gen-1", false, false,
-		internetexposure.IndirectExposureResult{},
+		exposure.IndirectExposureResult{},
 	); err != nil {
 		t.Fatalf("CommitIndirectExposure() error = %v", err)
 	}

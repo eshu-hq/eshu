@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 type nugetVersionParts struct {
@@ -140,7 +140,7 @@ func nugetPrereleaseNumber(value string) (int, bool) {
 }
 
 func nugetSemverRangeContainsDecision(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 ) (bool, bool) {
 	if ok, valid := nugetVersionBeforeLimitsDecision(observed, affectedRange.Events); !valid {
@@ -249,7 +249,7 @@ func nugetRangeBranchContains(raw string, observed string) (bool, bool) {
 	return true, true
 }
 
-func nugetVersionBeforeLimitsDecision(observed string, events []supplychainmodel.AffectedRangeEvent) (bool, bool) {
+func nugetVersionBeforeLimitsDecision(observed string, events []model.AffectedRangeEvent) (bool, bool) {
 	hasLimit := false
 	for _, event := range events {
 		limit := event.Limit

@@ -6,7 +6,7 @@ package call
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -218,7 +218,7 @@ func assertCodeCallRowsDoNotTarget(t *testing.T, envelopes []facts.Envelope, cal
 
 	_, rows := ExtractRows(envelopes)
 	for _, row := range rows {
-		if got := payloadcore.AnyToString(row["callee_entity_id"]); got == calleeID {
+		if got := payload.AnyToString(row["callee_entity_id"]); got == calleeID {
 			t.Fatalf("unresolved Elixir alias fell through to repo-unique decoy: %#v", rows)
 		}
 	}

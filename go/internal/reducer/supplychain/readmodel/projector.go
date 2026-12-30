@@ -16,7 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	pgsupply "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -38,7 +38,7 @@ type Result struct {
 	Built int
 	// Quarantined lists input_invalid facts. The calling handler records
 	// them, deduplicated against its own quarantine list.
-	Quarantined []factdecode.QuarantinedFact
+	Quarantined []decode.QuarantinedFact
 	// Repositories counts the scanning alert projection's repository
 	// resolution outcomes (#12784). It is nil for every other read model and
 	// for a scanning alert projection run without a resolver.
@@ -112,8 +112,8 @@ func ownEnvelopes(envelopes []facts.Envelope, scopeID, generationID string, kind
 
 // quarantine classifies a decode or identity error. A non-input_invalid
 // error is returned so the intent fails and the queue triages it.
-func quarantine(list *[]factdecode.QuarantinedFact, env facts.Envelope, err error) error {
-	q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+func quarantine(list *[]decode.QuarantinedFact, env facts.Envelope, err error) error {
+	q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 	if fatal != nil {
 		return fatal
 	}
@@ -161,7 +161,7 @@ func parseOptionalTime(kind, field string, value *string) (*time.Time, error) {
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
-		return nil, factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
+		return nil, decode.NewFactDecodeError(kind, &factschema.DecodeError{
 			FactKind:       kind,
 			Classification: factschema.ClassificationInputInvalid,
 			Field:          field,

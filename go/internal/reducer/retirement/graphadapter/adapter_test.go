@@ -13,7 +13,8 @@ import (
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
@@ -273,7 +274,7 @@ func TestAdapterRetractDedicated(t *testing.T) {
 	// Platform infra goes through the materializer's CypherExecutor.
 	platformExec := &fakeCypherExec{}
 	adapter = graphadapter.New(graphadapter.Deps{
-		Platform: reducer.NewInfrastructurePlatformMaterializer(platformExec),
+		Platform: cloud.NewInfrastructurePlatformMaterializer(platformExec),
 	})
 	if err := adapter.RetractDedicated(ctx, retirementrunner.StepPlatformInfra, "repo-1", nil); err != nil {
 		t.Fatalf("platform retract: %v", err)

@@ -9,7 +9,7 @@ import (
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -47,7 +47,7 @@ func (e cypherExecutorGate) Execute(ctx context.Context, stmt contractwrite.Stat
 // one fast read per deployment-source batch, and counting it under the bound
 // keeps the in-flight accounting honest.
 func (e cypherExecutorGate) ProbeGraphExists(ctx context.Context, query string, params map[string]any) (bool, error) {
-	prober, ok := e.inner.(reducer.GraphExistenceProber)
+	prober, ok := e.inner.(workload.GraphExistenceProber)
 	if !ok {
 		return false, fmt.Errorf("materializer executor %T does not support target probes", e.inner)
 	}

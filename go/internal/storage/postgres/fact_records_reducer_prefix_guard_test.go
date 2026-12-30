@@ -39,13 +39,13 @@ const reducerKindPrefix = "reducer_"
 // factRecordsInsertSites enumerates every non-test Go file that inserts into
 // fact_records, keyed by module-relative path.
 var factRecordsInsertSites = map[string]string{
-	"internal/storage/postgres/facts_streaming.go":                       "collector commit path: streams collector facts, never reducer_ kinds",
-	"internal/reducer/factwrite/batch_insert.go":                         "reducer writer helper: Row batch insert; kinds are set by each writer and type-checked below",
-	"internal/reducer/factwrite/batch_insert_versioned.go":               "reducer writer helper: VersionedRow batch insert; kinds are set by each writer and type-checked below",
-	"internal/reducer/factwrite/single_insert.go":                        "reducer writer helper: single-row insert; kinds are set by each writer and type-checked below",
-	"internal/reducer/eshusearch/eshu_search_document_writer_queries.go": "search-document writer's own unnest insert; kind is EshuSearchDocumentFactKind, type-checked below",
-	"internal/storage/postgres/testfixtures/deferred_partition.go":       "test fixture seeding; not linked into any runtime binary",
-	"internal/storage/postgres/testfixtures/targeted_pair.go":            "test fixture seeding; not linked into any runtime binary",
+	"internal/storage/postgres/facts_streaming.go":                 "collector commit path: streams collector facts, never reducer_ kinds",
+	"internal/reducer/facts/write/batch_insert.go":                 "reducer writer helper: Row batch insert; kinds are set by each writer and type-checked below",
+	"internal/reducer/facts/write/batch_insert_versioned.go":       "reducer writer helper: VersionedRow batch insert; kinds are set by each writer and type-checked below",
+	"internal/reducer/facts/write/single_insert.go":                "reducer writer helper: single-row insert; kinds are set by each writer and type-checked below",
+	"internal/reducer/search/documents/writer_queries.go":          "search-document writer's own unnest insert; kind is EshuSearchDocumentFactKind, type-checked below",
+	"internal/storage/postgres/testfixtures/deferred_partition.go": "test fixture seeding; not linked into any runtime binary",
+	"internal/storage/postgres/testfixtures/targeted_pair.go":      "test fixture seeding; not linked into any runtime binary",
 }
 
 var factRecordsInsertPattern = regexp.MustCompile(`(?is)(insert\s+into|copy)\s+(public\.)?"?fact_records\b`)
@@ -142,7 +142,7 @@ func TestFactRecordsInsertEnumerationSeededViolation(t *testing.T) {
 // files. Matching only the old path would silently exempt every direct
 // contract/fact/write importer from the kind check.
 func isFactwriteImportPath(importPath string) bool {
-	return strings.HasSuffix(importPath, "/reducer/factwrite") ||
+	return strings.HasSuffix(importPath, "/reducer/facts/write") ||
 		strings.HasSuffix(importPath, "/contract/fact/write")
 }
 
@@ -156,10 +156,10 @@ func loadFactwriteImporters(t *testing.T, overlay map[string][]byte) []*packages
 	}
 	var importers []string
 	for _, pkg := range pre {
-		if strings.HasSuffix(pkg.PkgPath, "/reducer/factwrite/testutil") {
+		if strings.HasSuffix(pkg.PkgPath, "/reducer/facts/write/testutil") {
 			continue // test helper package: reads rows, never chooses a kind
 		}
-		if strings.HasSuffix(pkg.PkgPath, "/reducer/factwrite") || strings.HasSuffix(pkg.PkgPath, "/contract/fact/write") {
+		if strings.HasSuffix(pkg.PkgPath, "/reducer/facts/write") || strings.HasSuffix(pkg.PkgPath, "/contract/fact/write") {
 			continue // the helper implementation itself: it receives kinds from its callers, which are scanned in their own packages
 		}
 		for imp := range pkg.Imports {
@@ -192,7 +192,7 @@ func loadFactwriteImporters(t *testing.T, overlay map[string][]byte) []*packages
 // FactKind field (Row, VersionedRow).
 func factwriteRowType(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), "/reducer/factwrite") && !strings.HasSuffix(named.Obj().Pkg().Path(), "/contract/fact/write") {
+	if !ok || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), "/reducer/facts/write") && !strings.HasSuffix(named.Obj().Pkg().Path(), "/contract/fact/write") {
 		return false
 	}
 	st, ok := named.Underlying().(*types.Struct)
@@ -368,7 +368,7 @@ func (c *kindChecker) checkSingleInsertCall(call *ast.CallExpr, fn *ast.FuncDecl
 			continue
 		}
 		obj, ok := c.pkg.TypesInfo.Uses[sel.Sel].(*types.Const)
-		if !ok || obj.Pkg() == nil || !strings.HasSuffix(obj.Pkg().Path(), "/reducer/factwrite") || obj.Name() != "SingleInsertQuery" {
+		if !ok || obj.Pkg() == nil || !strings.HasSuffix(obj.Pkg().Path(), "/reducer/facts/write") || obj.Name() != "SingleInsertQuery" {
 			continue
 		}
 		if i+4 >= len(call.Args) {
@@ -382,7 +382,7 @@ func (c *kindChecker) checkSingleInsertCall(call *ast.CallExpr, fn *ast.FuncDecl
 // checkFactKindsAppend checks the search-document writer's unnest kind array:
 // every append to a slice named factKinds in the eshusearch package.
 func (c *kindChecker) checkFactKindsAppend(call *ast.CallExpr, fn *ast.FuncDecl) {
-	if !strings.HasSuffix(c.pkg.PkgPath, "/reducer/eshusearch") {
+	if !strings.HasSuffix(c.pkg.PkgPath, "/reducer/search/documents") {
 		return
 	}
 	id, ok := call.Fun.(*ast.Ident)
@@ -445,13 +445,13 @@ func TestReducerFactWriterKindCheckSeededViolation(t *testing.T) {
 	}
 	overlay := map[string][]byte{}
 	for _, tc := range cases {
-		abs, err := absFromModule(path.Join("internal/reducer/cloudinventory", "zz_seeded_"+tc.name+".go"))
+		abs, err := absFromModule(path.Join("internal/reducer/cloud/inventory", "zz_seeded_"+tc.name+".go"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		overlay[abs] = []byte("package cloudinventory\n\nimport \"github.com/eshu-hq/eshu/go/internal/reducer/factwrite\"\n\n" + tc.body)
+		overlay[abs] = []byte("package inventory\n\nimport factwrite \"github.com/eshu-hq/eshu/go/internal/reducer/facts/write\"\n\n" + tc.body)
 	}
-	violations, _, _ := checkReducerWriterKinds(onlyPackage(loadFactwriteImporters(t, overlay), "/reducer/cloudinventory"))
+	violations, _, _ := checkReducerWriterKinds(onlyPackage(loadFactwriteImporters(t, overlay), "/reducer/cloud/inventory"))
 	for _, tc := range cases {
 		var mine []string
 		for _, v := range violations {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
@@ -144,7 +145,7 @@ func TestValueFlowRefreshFanoutReopensSingletonLive(t *testing.T) {
 	// The emitted event becomes visible 250ms after the ACK; run the claim
 	// past that horizon like the existing fanout proofs.
 	store.Now = func() time.Time { return now.Add(3 * time.Second) }
-	runner := reducer.CrossScopeCompletionRunner{
+	runner := engine.CrossScopeCompletionRunner{
 		Queue:      store,
 		LeaseOwner: owner,
 		LeaseTTL:   time.Minute,

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -44,7 +44,7 @@ func resolvePythonDeclaredBaseCallee(ctx shared.ResolveContext) (string, string,
 }
 
 func pythonQualifiedClassMethod(call map[string]any) (string, string, bool) {
-	fullName := strings.TrimSpace(payloadcore.AnyToString(call["full_name"]))
+	fullName := strings.TrimSpace(payload.AnyToString(call["full_name"]))
 	if !shared.PythonQualifiedClassReceiver(fullName) {
 		return "", "", false
 	}

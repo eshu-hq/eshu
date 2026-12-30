@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
@@ -237,7 +237,7 @@ func (c ManifestChange) needsRepositoryReopen() bool {
 func manifestRepositoryIDs(rows []facts.Envelope) []string {
 	seen := map[string]struct{}{}
 	for _, row := range rows {
-		if id := payloadcore.PayloadStr(row.Payload, "repo_id"); id != "" {
+		if id := payload.PayloadStr(row.Payload, "repo_id"); id != "" {
 			seen[id] = struct{}{}
 		}
 	}

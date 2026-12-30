@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // DecodeEvidenceInput decodes one code_taint_evidence envelope
@@ -33,26 +33,26 @@ import (
 // alongside its function-summary/source/shell-exec siblings that stayed in
 // root.
 func DecodeEvidenceInput(envelope facts.Envelope) (EvidenceInput, error) {
-	evidence, err := schemadecode.DecodeCodeTaintEvidence(envelope)
+	evidence, err := schema.DecodeCodeTaintEvidence(envelope)
 	if err != nil {
 		return EvidenceInput{}, err
 	}
 	return EvidenceInput{
 		FunctionUID:  strings.TrimSpace(evidence.FunctionUID),
-		FunctionName: payloadcore.DerefStringTrimmed(evidence.FunctionName),
-		RelativePath: payloadcore.DerefStringTrimmed(evidence.RelativePath),
-		Language:     payloadcore.DerefStringTrimmed(evidence.Language),
-		Kind:         payloadcore.DerefStringTrimmed(evidence.Kind),
-		SinkKind:     payloadcore.DerefStringTrimmed(evidence.SinkKind),
-		SourceKind:   payloadcore.DerefStringTrimmed(evidence.SourceKind),
-		Binding:      payloadcore.DerefStringTrimmed(evidence.Binding),
-		SourceLine:   payloadcore.DerefInt(evidence.SourceLine),
-		SinkLine:     payloadcore.DerefInt(evidence.SinkLine),
+		FunctionName: payload.DerefStringTrimmed(evidence.FunctionName),
+		RelativePath: payload.DerefStringTrimmed(evidence.RelativePath),
+		Language:     payload.DerefStringTrimmed(evidence.Language),
+		Kind:         payload.DerefStringTrimmed(evidence.Kind),
+		SinkKind:     payload.DerefStringTrimmed(evidence.SinkKind),
+		SourceKind:   payload.DerefStringTrimmed(evidence.SourceKind),
+		Binding:      payload.DerefStringTrimmed(evidence.Binding),
+		SourceLine:   payload.DerefInt(evidence.SourceLine),
+		SinkLine:     payload.DerefInt(evidence.SinkLine),
 		Confidence:   derefFloat64(evidence.Confidence),
-		ClassContext: payloadcore.DerefStringTrimmed(evidence.ClassContext),
-		SinkLabel:    payloadcore.DerefStringTrimmed(evidence.SinkLabel),
-		SourceLabel:  payloadcore.DerefStringTrimmed(evidence.SourceLabel),
-		GuardReason:  payloadcore.DerefStringTrimmed(evidence.GuardReason),
+		ClassContext: payload.DerefStringTrimmed(evidence.ClassContext),
+		SinkLabel:    payload.DerefStringTrimmed(evidence.SinkLabel),
+		SourceLabel:  payload.DerefStringTrimmed(evidence.SourceLabel),
+		GuardReason:  payload.DerefStringTrimmed(evidence.GuardReason),
 	}, nil
 }
 
@@ -64,23 +64,23 @@ func DecodeEvidenceInput(envelope facts.Envelope) (EvidenceInput, error) {
 // input_invalid quarantine. Every string field is TrimSpace'd, same rationale
 // as DecodeEvidenceInput. Exported for the same reason.
 func DecodeInterprocEvidenceInput(envelope facts.Envelope) (InterprocEvidenceInput, error) {
-	evidence, err := schemadecode.DecodeCodeInterprocEvidence(envelope)
+	evidence, err := schema.DecodeCodeInterprocEvidence(envelope)
 	if err != nil {
 		return InterprocEvidenceInput{}, err
 	}
 	return InterprocEvidenceInput{
 		SourceFunctionUID:  strings.TrimSpace(evidence.SourceFunctionUID),
 		SinkFunctionUID:    strings.TrimSpace(evidence.SinkFunctionUID),
-		RelativePath:       payloadcore.DerefStringTrimmed(evidence.RelativePath),
-		SourceFunctionName: payloadcore.DerefStringTrimmed(evidence.SourceFunctionName),
-		SinkFunctionName:   payloadcore.DerefStringTrimmed(evidence.SinkFunctionName),
-		Language:           payloadcore.DerefStringTrimmed(evidence.Language),
-		SinkKind:           payloadcore.DerefStringTrimmed(evidence.SinkKind),
-		SourceKind:         payloadcore.DerefStringTrimmed(evidence.SourceKind),
+		RelativePath:       payload.DerefStringTrimmed(evidence.RelativePath),
+		SourceFunctionName: payload.DerefStringTrimmed(evidence.SourceFunctionName),
+		SinkFunctionName:   payload.DerefStringTrimmed(evidence.SinkFunctionName),
+		Language:           payload.DerefStringTrimmed(evidence.Language),
+		SinkKind:           payload.DerefStringTrimmed(evidence.SinkKind),
+		SourceKind:         payload.DerefStringTrimmed(evidence.SourceKind),
 		Confidence:         derefFloat64(evidence.Confidence),
-		Cloud:              payloadcore.DerefBool(evidence.Cloud),
+		Cloud:              payload.DerefBool(evidence.Cloud),
 		WhyTrail:           evidence.WhyTrail,
-		WhyTrailTruncated:  payloadcore.DerefBool(evidence.WhyTrailTruncated),
+		WhyTrailTruncated:  payload.DerefBool(evidence.WhyTrailTruncated),
 	}, nil
 }
 
@@ -97,16 +97,16 @@ func DecodeInterprocEvidenceInput(envelope facts.Envelope) (InterprocEvidenceInp
 // A residual fatal decode error (a type mismatch, or an unsupported schema
 // major once these kinds are registered) is returned so the handler fails the
 // whole intent through WorkSink.Fail rather than silently truncating rows.
-func ExtractEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	inputs := make([]EvidenceInput, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
 		}
 		input, err := DecodeEvidenceInput(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if !isQuarantine {
 				return nil, nil, fatal
 			}
@@ -123,16 +123,16 @@ func ExtractEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]map[string
 // code_interproc_evidence envelope, dead-letters a missing required endpoint
 // uid as an input_invalid quarantine, and returns the projected TAINT_FLOWS_TO
 // edge rows for the valid siblings.
-func ExtractInterprocEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]map[string]any, []factdecode.QuarantinedFact, error) {
+func ExtractInterprocEvidenceRowsWithQuarantine(envelopes []facts.Envelope) ([]map[string]any, []decode.QuarantinedFact, error) {
 	inputs := make([]InterprocEvidenceInput, 0, len(envelopes))
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, env := range envelopes {
 		if env.IsTombstone {
 			continue
 		}
 		input, err := DecodeInterprocEvidenceInput(env)
 		if err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if !isQuarantine {
 				return nil, nil, fatal
 			}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
 // #6162: the Ifa expire-lease fault injection cell forces
@@ -373,7 +374,7 @@ func TestReducerQueueAckBatchNamesSupersededClaims(t *testing.T) {
 			if !errors.Is(err, reducer.ErrExecutionClaimRejected) {
 				t.Fatalf("AckBatch() error = %v, want an error wrapping reducer.ErrExecutionClaimRejected", err)
 			}
-			var superseded *reducer.BatchAckSupersededError
+			var superseded *engine.BatchAckSupersededError
 			if !errors.As(err, &superseded) {
 				t.Fatalf("AckBatch() error type = %T, want *reducer.BatchAckSupersededError naming the dropped claim", err)
 			}

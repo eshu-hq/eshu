@@ -7,8 +7,8 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // The inheritance family's production code moved to internal/reducer/inheritance
@@ -18,7 +18,7 @@ import (
 // and fact-payload loader gates, the idempotency cases, and the
 // sub-duration/sub-signal gate -- drive the relocated handler through. Keep them
 // in step with the family's own copies in
-// internal/reducer/inheritance/test_helpers_test.go and materialization_test.go.
+// internal/reducer/code/inheritance/test_helpers_test.go and materialization_test.go.
 
 // inheritanceEntityFacts returns the shared repo-1 parent/child fixture: one
 // repository envelope plus two content_entity envelopes whose child declares the
@@ -26,7 +26,7 @@ import (
 func inheritanceEntityFacts() []facts.Envelope {
 	return []facts.Envelope{
 		{
-			FactKind: factload.FactKindRepository,
+			FactKind: load.FactKindRepository,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
@@ -35,7 +35,7 @@ func inheritanceEntityFacts() []facts.Envelope {
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":     "repo-1",
@@ -50,7 +50,7 @@ func inheritanceEntityFacts() []facts.Envelope {
 			},
 		},
 		{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  "scope-1",
 			Payload: map[string]any{
 				"repo_id":       "repo-1",
@@ -72,7 +72,7 @@ func inheritanceEntityFacts() []facts.Envelope {
 func inheritanceEntityContentFacts() []facts.Envelope {
 	out := make([]facts.Envelope, 0, 2)
 	for _, env := range inheritanceEntityFacts() {
-		if env.FactKind == factload.FactKindContentEntity {
+		if env.FactKind == load.FactKindContentEntity {
 			out = append(out, env)
 		}
 	}
@@ -83,19 +83,19 @@ func inheritanceEntityContentFacts() []facts.Envelope {
 // the promoted inheritance handler emits, so handler tests assert on emitted
 // intents instead of direct edge writes (#2867).
 type recordingInheritanceIntentWriter struct {
-	rows []sharedintent.Row
+	rows []model.Row
 }
 
-func (w *recordingInheritanceIntentWriter) UpsertIntents(_ context.Context, rows []sharedintent.Row) error {
+func (w *recordingInheritanceIntentWriter) UpsertIntents(_ context.Context, rows []model.Row) error {
 	w.rows = append(w.rows, rows...)
 	return nil
 }
 
 // edgeRows returns the write-only per-edge intents the writer captured.
-func (w *recordingInheritanceIntentWriter) edgeRows() []sharedintent.Row {
-	var out []sharedintent.Row
+func (w *recordingInheritanceIntentWriter) edgeRows() []model.Row {
+	var out []model.Row
 	for _, row := range w.rows {
-		if !sharedintent.IsRepoRefreshRow(row) {
+		if !model.IsRepoRefreshRow(row) {
 			out = append(out, row)
 		}
 	}

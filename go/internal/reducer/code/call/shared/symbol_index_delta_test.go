@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func deltaSamePackageFile(repoID, relativePath, importPath string, calls []any, imports []any) facts.Envelope {
@@ -21,7 +21,7 @@ func deltaSamePackageFile(repoID, relativePath, importPath string, calls []any, 
 		fileData["imports"] = imports
 	}
 	return facts.Envelope{
-		FactKind: factload.FactKindFile,
+		FactKind: load.FactKindFile,
 		Payload: map[string]any{
 			"repo_id":          repoID,
 			"relative_path":    relativePath,

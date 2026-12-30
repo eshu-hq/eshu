@@ -6,7 +6,7 @@ package maintenance
 import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -20,7 +20,7 @@ func CodeValueFlowStaleCleanupRunnerFor(
 	taintWriter taint.EvidenceWriter,
 	interprocEvidence cleanup.InterprocStaleEvidenceRetractor,
 	interprocWriter taint.InterprocEvidenceWriter,
-	leaseManager sharedintent.PartitionLeaseManager,
+	leaseManager model.PartitionLeaseManager,
 	cfg CodeValueFlowStaleCleanupConfig,
 ) *cleanup.Runner {
 	if !cfg.Enabled {

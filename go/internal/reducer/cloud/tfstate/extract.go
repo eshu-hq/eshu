@@ -11,18 +11,18 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
-func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool, int, []factdecode.QuarantinedFact, error) {
+func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool, int, []decode.QuarantinedFact, error) {
 	byUID := make(map[string]cloudCandidate, len(envelopes))
 	bestOrderRow := make(map[string]map[string]any, len(envelopes))
 	var ec2Envelopes []facts.Envelope
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	skipped := 0
 
 	for _, env := range envelopes {
@@ -38,9 +38,9 @@ func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool,
 				skipped++
 				continue
 			}
-			resource, err := schemadecode.DecodeAWSResource(env)
+			resource, err := schema.DecodeAWSResource(env)
 			if err != nil {
-				q, isQuarantined, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, isQuarantined, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, false, 0, nil, fatal
 				}
@@ -52,7 +52,7 @@ func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool,
 			if resource.ResourceType == awsv1.ResourceTypeEC2Instance {
 				continue
 			}
-			arn := strings.TrimSpace(payloadcore.DerefString(resource.ARN))
+			arn := strings.TrimSpace(payload.DerefString(resource.ARN))
 			resourceID := strings.TrimSpace(resource.ResourceID)
 			if resourceID == "" {
 				resourceID = arn
@@ -61,14 +61,14 @@ func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool,
 				skipped++
 				continue
 			}
-			uid := cloudjoin.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
+			uid := join.CloudResourceUID(resource.AccountID, resource.Region, resource.ResourceType, resourceID)
 			orderRow := map[string]any{
-				payloadcore.SourceOrderKeyField: payloadcore.SourceOrderKey(env),
-				"source_fact_id":                env.FactID,
+				payload.SourceOrderKeyField: payload.SourceOrderKey(env),
+				"source_fact_id":            env.FactID,
 			}
-			if payloadcore.PreferMaxSourceOrderKey(bestOrderRow[uid], orderRow) {
+			if payload.PreferMaxSourceOrderKey(bestOrderRow[uid], orderRow) {
 				bestOrderRow[uid] = orderRow
-				name := strings.TrimSpace(payloadcore.DerefString(resource.Name))
+				name := strings.TrimSpace(payload.DerefString(resource.Name))
 				var copiedTags map[string]string
 				if resource.Tags != nil && len(*resource.Tags) > 0 {
 					copiedTags = make(map[string]string, len(*resource.Tags))
@@ -84,21 +84,21 @@ func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool,
 					ResourceType:         resource.ResourceType,
 					Tags:                 copiedTags,
 					PhysicalAnchorHashes: collectPhysicalAnchorHashes(arn, resourceID, name, resource.CorrelationAnchors),
-					SourceOrderKey:       payloadcore.AnyToString(orderRow[payloadcore.SourceOrderKeyField]),
+					SourceOrderKey:       payload.AnyToString(orderRow[payload.SourceOrderKeyField]),
 				}
 			}
 		}
 	}
 
 	if len(ec2Envelopes) > 0 {
-		ec2Rows, _, ec2Quarantined, err := ec2instance.ExtractEC2InstanceNodeRowsWithSkips(ec2Envelopes)
+		ec2Rows, _, ec2Quarantined, err := instance.ExtractEC2InstanceNodeRowsWithSkips(ec2Envelopes)
 		if err != nil {
 			return nil, true, 0, nil, err
 		}
 		quarantined = append(quarantined, ec2Quarantined...)
 		for _, row := range ec2Rows {
-			uid := strings.TrimSpace(payloadcore.AnyToString(row["uid"]))
-			arn := strings.TrimSpace(payloadcore.AnyToString(row["arn"]))
+			uid := strings.TrimSpace(payload.AnyToString(row["uid"]))
+			arn := strings.TrimSpace(payload.AnyToString(row["arn"]))
 			if uid == "" || arn == "" {
 				skipped++
 				continue
@@ -107,8 +107,8 @@ func collectCloudCandidates(envelopes []facts.Envelope) ([]cloudCandidate, bool,
 				byUID[uid] = cloudCandidate{
 					TargetUID:      uid,
 					ARN:            arn,
-					ResourceType:   payloadcore.AnyToString(row["resource_type"]),
-					SourceOrderKey: payloadcore.AnyToString(row[payloadcore.SourceOrderKeyField]),
+					ResourceType:   payload.AnyToString(row["resource_type"]),
+					SourceOrderKey: payload.AnyToString(row[payload.SourceOrderKeyField]),
 				}
 			}
 		}
@@ -206,8 +206,8 @@ func buildAppliedAsRows(
 	}
 
 	sort.Slice(rows, func(i, j int) bool {
-		li := payloadcore.AnyToString(rows[i]["source_uid"]) + "\x00" + payloadcore.AnyToString(rows[i]["target_uid"])
-		lj := payloadcore.AnyToString(rows[j]["source_uid"]) + "\x00" + payloadcore.AnyToString(rows[j]["target_uid"])
+		li := payload.AnyToString(rows[i]["source_uid"]) + "\x00" + payload.AnyToString(rows[i]["target_uid"])
+		lj := payload.AnyToString(rows[j]["source_uid"]) + "\x00" + payload.AnyToString(rows[j]["target_uid"])
 		return li < lj
 	})
 	return rows, tally

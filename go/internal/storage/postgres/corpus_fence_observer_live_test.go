@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 // TestQueueObserverStoreCorpusFenceCountsRunOnPostgres is the real-Postgres
@@ -56,13 +57,13 @@ INSERT INTO scope_generations (
 	insertCorpusFenceWorkItem(t, ctx, db, corpusFenceWorkItem{
 		id: "deferred-deployable", scopeID: "open-scope", generationID: "gen-open",
 		domain: string(reducer.DomainDeployableUnitCorrelation), status: "retrying",
-		failureClass: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+		failureClass: correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 		createdAt:    now.Add(-48 * time.Hour),
 	})
 	insertCorpusFenceWorkItem(t, ctx, db, corpusFenceWorkItem{
 		id: "deferred-workload", scopeID: "open-scope", generationID: "gen-open",
 		domain: string(reducer.DomainWorkloadMaterialization), status: "retrying",
-		failureClass: reducer.WorkloadMaterializationResolutionNotReadyFailureClass,
+		failureClass: correlation.WorkloadMaterializationResolutionNotReadyFailureClass,
 		// Created long ago but reopened from succeeded two hours ago (#9292):
 		// the deferred age runs from the reopen, not the original creation.
 		createdAt:  now.Add(-200 * time.Hour),
@@ -71,13 +72,13 @@ INSERT INTO scope_generations (
 	insertCorpusFenceWorkItem(t, ctx, db, corpusFenceWorkItem{
 		id: "pending-not-deferred", scopeID: "open-scope", generationID: "gen-open",
 		domain: string(reducer.DomainDeployableUnitCorrelation), status: "pending",
-		failureClass: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+		failureClass: correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 		createdAt:    now.Add(-96 * time.Hour),
 	})
 	insertCorpusFenceWorkItem(t, ctx, db, corpusFenceWorkItem{
 		id: "stale-generation-deferred", scopeID: "open-scope", generationID: "gen-old",
 		domain: string(reducer.DomainDeployableUnitCorrelation), status: "retrying",
-		failureClass: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+		failureClass: correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 		createdAt:    now.Add(-100 * time.Hour),
 	})
 	insertCorpusFenceWorkItem(t, ctx, db, corpusFenceWorkItem{

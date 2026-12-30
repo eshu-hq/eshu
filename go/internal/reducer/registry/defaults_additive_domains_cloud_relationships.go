@@ -9,23 +9,23 @@ import (
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	cloudflarecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloudflare"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/internetexposure"
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/rdsposture"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3logsto"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 	cloudsecurityfinding "github.com/eshu-hq/eshu/go/internal/reducer/security/finding"
 	terraformcataloghandler "github.com/eshu-hq/eshu/go/internal/reducer/terraform/catalog"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	workloadinstance "github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 )
 
 // appendCloudRelationshipAdditiveDomains registers the cloud-relationship edge
@@ -40,8 +40,8 @@ import (
 func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, handlers DefaultHandlers) []DomainDefinition {
 	definitions = appendAWSRelationshipMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.CloudResourceContainerImageEdgeWriter != nil {
-		awsCloudImage := awscloud.ImageMaterializationDomainDefinition()
-		awsCloudImage.Handler = awscloud.AWSCloudImageMaterializationHandler{
+		awsCloudImage := cloud.ImageMaterializationDomainDefinition()
+		awsCloudImage.Handler = cloud.AWSCloudImageMaterializationHandler{
 			FactLoader:              handlers.FactLoader,
 			EdgeWriter:              handlers.CloudResourceContainerImageEdgeWriter,
 			ReadinessLookup:         handlers.ReadinessLookup,
@@ -81,8 +81,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, workloadCloud)
 	}
 	if handlers.FactLoader != nil && handlers.ObservabilityCoverageEdgeWriter != nil {
-		coverageEdges := obscoverage.MaterializationDomainDefinition()
-		coverageEdges.Handler = obscoverage.ObservabilityCoverageMaterializationHandler{
+		coverageEdges := coverage.MaterializationDomainDefinition()
+		coverageEdges.Handler = coverage.ObservabilityCoverageMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			EdgeWriter:           handlers.ObservabilityCoverageEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -95,8 +95,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, coverageEdges)
 	}
 	if handlers.FactLoader != nil && handlers.IAMCanAssumeEdgeWriter != nil {
-		iamCanAssume := iamcan.AssumeMaterializationDomainDefinition()
-		iamCanAssume.Handler = iamcan.IAMCanAssumeMaterializationHandler{
+		iamCanAssume := permissions.AssumeMaterializationDomainDefinition()
+		iamCanAssume.Handler = permissions.IAMCanAssumeMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			EdgeWriter:           handlers.IAMCanAssumeEdgeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -108,8 +108,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 	}
 	definitions = appendS3LogsToMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.S3ExternalPrincipalGrantWriter != nil {
-		s3Grant := s3grant.MaterializationDomainDefinition()
-		s3Grant.Handler = s3grant.S3ExternalPrincipalGrantMaterializationHandler{
+		s3Grant := grant.MaterializationDomainDefinition()
+		s3Grant.Handler = grant.S3ExternalPrincipalGrantMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			GrantWriter:          handlers.S3ExternalPrincipalGrantWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -120,8 +120,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, s3Grant)
 	}
 	if handlers.FactLoader != nil && handlers.RDSPostureNodeWriter != nil {
-		rdsPosture := rdsposture.MaterializationDomainDefinition()
-		rdsPosture.Handler = rdsposture.RDSPostureMaterializationHandler{
+		rdsPosture := posture.MaterializationDomainDefinition()
+		rdsPosture.Handler = posture.RDSPostureMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			NodeWriter:           handlers.RDSPostureNodeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -132,8 +132,8 @@ func appendCloudRelationshipAdditiveDomains(definitions []DomainDefinition, hand
 		definitions = append(definitions, rdsPosture)
 	}
 	if handlers.FactLoader != nil && handlers.EC2InstanceIdentityNodeWriter != nil {
-		ec2Identity := ec2instance.IdentityMaterializationDomainDefinition()
-		ec2Identity.Handler = ec2instance.EC2InstanceIdentityMaterializationHandler{
+		ec2Identity := instance.IdentityMaterializationDomainDefinition()
+		ec2Identity.Handler = instance.EC2InstanceIdentityMaterializationHandler{
 			FactLoader:           handlers.FactLoader,
 			NodeWriter:           handlers.EC2InstanceIdentityNodeWriter,
 			ReadinessLookup:      handlers.ReadinessLookup,
@@ -164,7 +164,7 @@ func appendAWSRelationshipMaterializationDomain(definitions []DomainDefinition, 
 		CloudflareWAF:          handlers.CloudflareWAF,
 		ReadinessWaits:         handlers.ReadinessWaits,
 		Logger:                 handlers.CrossScopeReadinessLogger,
-		IndirectExposureWriter: internetexposure.WithPostureExposureProjection(handlers.IndirectExposureWriter, handlers.CloudPostureExposureProjector),
+		IndirectExposureWriter: exposure.WithPostureExposureProjection(handlers.IndirectExposureWriter, handlers.CloudPostureExposureProjector),
 		ToxicCombinationWriter: handlers.ToxicCombinationWriter,
 	}
 	return append(definitions, awsRelationships)
@@ -218,8 +218,8 @@ func appendS3LogsToMaterializationDomain(definitions []DomainDefinition, handler
 	if handlers.FactLoader == nil || handlers.S3LogsToEdgeWriter == nil {
 		return definitions
 	}
-	s3LogsTo := s3logsto.MaterializationDomainDefinition()
-	s3LogsTo.Handler = s3logsto.S3LogsToMaterializationHandler{
+	s3LogsTo := logging.MaterializationDomainDefinition()
+	s3LogsTo.Handler = logging.S3LogsToMaterializationHandler{
 		FactLoader:           handlers.FactLoader,
 		EdgeWriter:           handlers.S3LogsToEdgeWriter,
 		UnifiedWriter:        handlers.UnifiedLogsToWriter,
@@ -320,22 +320,22 @@ type CrossScopeHandlers struct {
 	// Optional: nil means "no floor", not "not ready". A deployment that has
 	// not wired it keeps the pre-#5709 behaviour of committing whatever the
 	// cross-scope load resolved, rather than stranding every consumer.
-	CrossScopeProducerReadiness crossscope.ProducerReadiness
+	CrossScopeProducerReadiness scope.ProducerReadiness
 
 	// IAMCanPerformCrossScopeTargets resolves exact CAN_PERFORM targets from
 	// sibling AWS scopes of the account (#6785). Nil keeps resolution same-scope.
-	IAMCanPerformCrossScopeTargets iamcan.CrossScopeTargetLoader
+	IAMCanPerformCrossScopeTargets permissions.CrossScopeTargetLoader
 	// AWSRelationshipCrossScopeTargets resolves sibling same-(account_id, region) CloudResource targets (#12221).
-	AWSRelationshipCrossScopeTargets cloudjoin.SiblingTargetLoader
+	AWSRelationshipCrossScopeTargets join.SiblingTargetLoader
 	// ObservabilityCoverageCrossScopeTargets resolves sibling same-(account_id,
 	// region) aws_resource targets for alarm dimension keys so cloudwatch-slice
 	// coverage classifies and materializes across service slices (#12977). Nil
 	// keeps both coverage handlers single-scope.
-	ObservabilityCoverageCrossScopeTargets cloudjoin.SiblingTargetLoader
+	ObservabilityCoverageCrossScopeTargets join.SiblingTargetLoader
 	// GlobalExposureTargets resolves committed aws-global CloudFront/WAFv2 targets for Phase 2 indirect exposure (#12305).
-	GlobalExposureTargets cloudjoin.GlobalExposureTargetLoader
+	GlobalExposureTargets join.GlobalExposureTargetLoader
 	// CloudflareWAF resolves active cloudflare_waf_ruleset facts for CloudFront edge WAF evaluation (#12305).
-	CloudflareWAF cloudjoin.CloudflareWAFLoader
+	CloudflareWAF join.CloudflareWAFLoader
 	// WorkloadInstanceExistence lets the USES handler wait for WorkloadInstance endpoints (#6785).
 	WorkloadInstanceExistence workloadinstance.ExistenceLookup
 	// ProvenanceWorkloads resolves corroborated ECS services and Lambda functions (#12221).
@@ -343,7 +343,7 @@ type CrossScopeHandlers struct {
 	// ProvenanceInstanceWriter persists and retracts provenance WorkloadInstance nodes (#12221).
 	ProvenanceInstanceWriter workloadinstance.ProvenanceInstanceWriter
 	// ReadinessWaits is the (scope, domain) ledger both #6785 handlers anchor on.
-	ReadinessWaits crossscope.ReadinessWaitLedger
+	ReadinessWaits scope.ReadinessWaitLedger
 	// CrossScopeReadinessLogger logs cross-scope readiness deferrals; nil disables.
 	CrossScopeReadinessLogger *slog.Logger
 }

@@ -13,21 +13,21 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/lifecycle"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func applyPythonSupplyChainReachability(
 	finding *scfinding.SupplyChainImpactFinding,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) []string {
 	if scversion.NormalizedSupplyChainVersionEcosystem(finding.Ecosystem) != "pypi" {
@@ -78,8 +78,8 @@ func applyPythonSupplyChainReachability(
 // and quarantined findings are excluded.
 func PreserveCanonicalSourceAdvisoryMembers(
 	finding *scfinding.SupplyChainImpactFinding,
-	cves []supplychainmodel.ImpactCVE,
-	pkgs []supplychainmodel.AffectedPackage,
+	cves []model.ImpactCVE,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) {
 	if finding.AdvisoryID != finding.CVEID {
@@ -113,7 +113,7 @@ func PreserveCanonicalSourceAdvisoryMembers(
 
 func applyGoSupplyChainReachability(
 	finding *scfinding.SupplyChainImpactFinding,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) []string {
 	if scversion.NormalizedSupplyChainVersionEcosystem(finding.Ecosystem) != "gomod" {
@@ -176,11 +176,11 @@ func recordUnreadableSupplyChainCVE(index *SupplyChainImpactIndex, envelope fact
 // supplyChainHostAppFromEnvelope decodes one aws_ssm_host_application
 // envelope into a HostApplication while keeping supply_chain_impact's
 // input_invalid quarantine contract without importing ssmhost decode logic.
-func supplyChainHostAppFromEnvelope(envelope facts.Envelope) (supplychainmodel.HostApplication, error) {
+func supplyChainHostAppFromEnvelope(envelope facts.Envelope) (model.HostApplication, error) {
 	const kind = cloud.SSMHostApplicationFactKind
 	payload := envelope.Payload
 	inputErr := func(field string, err error) error {
-		return factdecode.NewFactDecodeError(kind, &factschema.DecodeError{
+		return decode.NewFactDecodeError(kind, &factschema.DecodeError{
 			FactKind:       kind,
 			Classification: factschema.ClassificationInputInvalid,
 			Field:          field,
@@ -189,19 +189,19 @@ func supplyChainHostAppFromEnvelope(envelope facts.Envelope) (supplychainmodel.H
 	}
 	for _, key := range []string{"partition", "account_id", "region", "instance_id", "resource_type", "source_type", "schema_version", "capture_time"} {
 		if strings.TrimSpace(payloadcore.PayloadStr(payload, key)) == "" {
-			return supplychainmodel.HostApplication{}, inputErr(key, fmt.Errorf("ssm host application is missing required field %q", key))
+			return model.HostApplication{}, inputErr(key, fmt.Errorf("ssm host application is missing required field %q", key))
 		}
 	}
 	if resourceType := payloadcore.PayloadStr(payload, "resource_type"); resourceType != "AWS::EC2::Instance" {
-		return supplychainmodel.HostApplication{}, inputErr("resource_type", fmt.Errorf("ssm host application resource type %q is not EC2", resourceType))
+		return model.HostApplication{}, inputErr("resource_type", fmt.Errorf("ssm host application resource type %q is not EC2", resourceType))
 	}
 	if sourceType := payloadcore.PayloadStr(payload, "source_type"); sourceType != "AWS:Application" {
-		return supplychainmodel.HostApplication{}, inputErr("source_type", fmt.Errorf("ssm host application source type %q is not allowlisted", sourceType))
+		return model.HostApplication{}, inputErr("source_type", fmt.Errorf("ssm host application source type %q is not allowlisted", sourceType))
 	}
 	if major := SsmSchemaMajor(payloadcore.PayloadStr(payload, "schema_version")); major != "1" {
-		return supplychainmodel.HostApplication{}, inputErr("schema_version", fmt.Errorf("%w: ssm host application schema %q", factschema.ErrUnsupportedSchemaMajor, payloadcore.PayloadStr(payload, "schema_version")))
+		return model.HostApplication{}, inputErr("schema_version", fmt.Errorf("%w: ssm host application schema %q", factschema.ErrUnsupportedSchemaMajor, payloadcore.PayloadStr(payload, "schema_version")))
 	}
-	return supplychainmodel.HostApplication{
+	return model.HostApplication{
 		FactID:     envelope.FactID,
 		InstanceID: payloadcore.PayloadStr(payload, "instance_id"),
 		Name:       payloadcore.PayloadStr(payload, "name"),
@@ -239,7 +239,7 @@ func collectSSMEOLSpecs(apps []ssm.HostApplicationRecord, asOf time.Time) []life
 
 func applyJVMSupplyChainReachability(
 	finding *scfinding.SupplyChainImpactFinding,
-	consumption supplychainmodel.PackageConsumption,
+	consumption model.PackageConsumption,
 	index SupplyChainImpactIndex,
 ) []string {
 	if !reach.JvmPackageManager(finding.Ecosystem) {
@@ -261,7 +261,7 @@ func applyJVMSupplyChainReachability(
 	}
 	finding.RuntimeReachability = reach.JvmRuntimeReachabilityPackageAPIReachable
 	finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, usage.EvidenceFactIDs...)
-	finding.EvidencePath = append(finding.EvidencePath, factload.FactKindFile, usage.EvidenceKind, consumption.PackageAPIIdentitySource)
+	finding.EvidencePath = append(finding.EvidencePath, load.FactKindFile, usage.EvidenceKind, consumption.PackageAPIIdentitySource)
 	finding.EvidenceFactIDs = payloadcore.UniqueSortedStrings(finding.EvidenceFactIDs)
 	finding.EvidencePath = payloadcore.UniqueSortedStrings(finding.EvidencePath)
 	return missing
@@ -293,7 +293,7 @@ func applyJSTSPackageReachability(
 		finding.RuntimeReachability = usage.Evidence
 		if usage.FactID != "" {
 			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, usage.FactID)
-			finding.EvidencePath = append(finding.EvidencePath, factload.FactKindFile)
+			finding.EvidencePath = append(finding.EvidencePath, load.FactKindFile)
 		}
 		return nil
 	}

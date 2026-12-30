@@ -179,7 +179,7 @@ This package emits no signal directly. Root intent enqueue remains covered by `e
   that is the sibling `trust` package's trigger.
   `iamCanPerformIdentityPolicySources` duplicates the reducer's
   `iamCanPerformPolicySourceInline` / `iamCanPerformPolicySourceAttachedManaged`
-  constants (`internal/reducer/iamcan/iam_can_perform_catalog.go`) so the
+  constants (`internal/reducer/aws/iam/permissions/catalog.go`) so the
   projector does not import the reducer package for two strings. Change both
   together.
 - A candidate fact whose payload fails decode (for example a missing

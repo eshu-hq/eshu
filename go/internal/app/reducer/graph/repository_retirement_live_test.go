@@ -16,7 +16,7 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
@@ -112,7 +112,7 @@ func TestRepositoryRetirementGraphStagesLive(t *testing.T) {
 		RuntimeDeclaration: runtimedeclwriter.NewRuntimeDeclarationWriter(executor, 0),
 		IncidentRouting:    incidentwriter.NewIncidentRoutingEvidenceWriter(executor, 0),
 		Provenance:         provenancewriter.NewProvenanceEdgeWriter(executor, 0),
-		Platform:           reducer.NewInfrastructurePlatformMaterializer(NewReducerCypherExecutor(bolt, nil)),
+		Platform:           cloud.NewInfrastructurePlatformMaterializer(NewReducerCypherExecutor(bolt, nil)),
 		SharedEvidence:     "finalization/workloads",
 	}
 

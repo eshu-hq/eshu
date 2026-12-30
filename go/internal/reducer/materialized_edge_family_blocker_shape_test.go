@@ -12,7 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -216,7 +217,7 @@ func (noopFactLoader) ListFacts(context.Context, string, string) ([]facts.Envelo
 // stub covers all five DefaultHandlers fields.
 type noopIntentWriter struct{}
 
-func (noopIntentWriter) UpsertIntents(context.Context, []sharedintent.Row) error {
+func (noopIntentWriter) UpsertIntents(context.Context, []model.Row) error {
 	return nil
 }
 
@@ -225,12 +226,12 @@ func (noopIntentWriter) UpsertIntents(context.Context, []sharedintent.Row) error
 // SubmodulePinEdgeWriter on DefaultHandlers.
 type noopSharedProjectionEdgeWriter struct{}
 
-func (noopSharedProjectionEdgeWriter) RetractEdges(context.Context, string, []sharedintent.Row, string) error {
+func (noopSharedProjectionEdgeWriter) RetractEdges(context.Context, string, []model.Row, string) error {
 	return nil
 }
 
-func (noopSharedProjectionEdgeWriter) WriteEdges(context.Context, string, []sharedintent.Row, string) (sharedintent.WriteReport, error) {
-	return sharedintent.WriteReport{}, nil
+func (noopSharedProjectionEdgeWriter) WriteEdges(context.Context, string, []model.Row, string) (model.WriteReport, error) {
+	return model.WriteReport{}, nil
 }
 
 // materializedEdgeFamilyHandlersByDomain calls the real production wiring
@@ -256,8 +257,8 @@ func (noopSharedProjectionEdgeWriter) WriteEdges(context.Context, string, []shar
 // dependency; TestMaterializedEdgeFamilyBlockerLockstepHandlersAreRegistered
 // below is what turns a future nil into a loud, named test failure instead of
 // a subset this test quietly stops covering.
-func materializedEdgeFamilyHandlersByDomain() map[reducercontract.Domain]Handler {
-	definitions := implementedDefaultDomainDefinitions(DefaultHandlers{
+func materializedEdgeFamilyHandlersByDomain() map[reducercontract.Domain]registry.Handler {
+	definitions := implementedDefaultDomainDefinitions(registry.DefaultHandlers{
 		FactLoader:                    noopFactLoader{},
 		CodeCallIntentWriter:          noopIntentWriter{},
 		SQLRelationshipIntentWriter:   noopIntentWriter{},
@@ -270,7 +271,7 @@ func materializedEdgeFamilyHandlersByDomain() map[reducercontract.Domain]Handler
 		PriorGenerationCheck:          func(context.Context, string, string) (bool, error) { return true, nil },
 		Instruments:                   &telemetry.Instruments{},
 	})
-	byDomain := make(map[reducercontract.Domain]Handler, len(definitions))
+	byDomain := make(map[reducercontract.Domain]registry.Handler, len(definitions))
 	for _, def := range definitions {
 		if def.Handler != nil {
 			byDomain[def.Domain] = def.Handler
@@ -285,7 +286,7 @@ func materializedEdgeFamilyHandlersByDomain() map[reducercontract.Domain]Handler
 // blockerSharedIntentLock can genuinely interrupt. A handler without that
 // field writes graph edges directly through an EdgeWriter and never touches
 // shared_projection_intents, so locking that table cannot block it.
-func handlerHoldsIntentWriter(handler Handler) bool {
+func handlerHoldsIntentWriter(handler registry.Handler) bool {
 	t := reflect.TypeOf(handler)
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -306,7 +307,7 @@ func handlerHoldsIntentWriter(handler Handler) bool {
 // the one direction that is always wrong. statement_hold in particular makes
 // no handler-shape claim: its seam is the graph executor, which every
 // direct-materialization handler reaches.
-func checkFamilyBlockerLockstep(family string, routedDomain reducercontract.Domain, declared blockerKind, handler Handler) error {
+func checkFamilyBlockerLockstep(family string, routedDomain reducercontract.Domain, declared blockerKind, handler registry.Handler) error {
 	if handler == nil {
 		return fmt.Errorf("family %q: routed domain %q has no registered handler in implementedDefaultDomainDefinitions(<fully-populated DefaultHandlers>) -- the routed-domain linkage in materializedEdgeFamilyBlockerExpectations is stale", family, routedDomain)
 	}

@@ -10,14 +10,14 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // readinessLookupFixed returns a gpphase.ReadinessLookup that always answers
 // (ready, ok) regardless of the key and phase.
-func readinessLookupFixed(ready, ok bool) gpphase.ReadinessLookup {
-	return func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+func readinessLookupFixed(ready, ok bool) readiness.ReadinessLookup {
+	return func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 		return ready, ok
 	}
 }
@@ -30,7 +30,7 @@ type rationaleEvidenceCapturingWriter struct {
 func (w *rationaleEvidenceCapturingWriter) RetractEdges(
 	_ context.Context,
 	domain string,
-	_ []sharedintent.Row,
+	_ []model.Row,
 	evidenceSource string,
 ) error {
 	if domain == reducercontract.DomainRationaleEdges {
@@ -42,19 +42,19 @@ func (w *rationaleEvidenceCapturingWriter) RetractEdges(
 func (w *rationaleEvidenceCapturingWriter) WriteEdges(
 	_ context.Context,
 	domain string,
-	_ []sharedintent.Row,
+	_ []model.Row,
 	evidenceSource string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	if domain == reducercontract.DomainRationaleEdges {
 		w.writeSources = append(w.writeSources, evidenceSource)
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func TestSharedProjectionRunnerPassesRationaleEvidenceSourceToRetractAndWrite(t *testing.T) {
 	t.Parallel()
 
-	reader := &fakeSharedIntentReader{intents: []sharedintent.Row{{
+	reader := &fakeSharedIntentReader{intents: []model.Row{{
 		IntentID:         "rationale-intent-1",
 		ProjectionDomain: reducercontract.DomainRationaleEdges,
 		PartitionKey:     "rationale:edge:1",

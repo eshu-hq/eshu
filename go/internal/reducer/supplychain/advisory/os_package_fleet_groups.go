@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // osPackageFleetGroupKey identifies one group of digest-less installed rows
@@ -27,7 +27,7 @@ type osPackageFleetGroupKey struct {
 // distro and distro_version: nothing proves two such values are one line, so
 // they stay apart. The prefix cannot collide with a table line, whose vendor is
 // always a distro name.
-func osPackageFleetLine(row supplychainmodel.OSPackage) string {
+func osPackageFleetLine(row model.OSPackage) string {
 	if line := scversion.OsHostReleaseLine(row.Distro, row.DistroVersion); line != "" {
 		return line
 	}
@@ -45,9 +45,9 @@ func osPackageFleetLine(row supplychainmodel.OSPackage) string {
 // ordered by key, because coalesce keeps the first of two findings that share a
 // writer identity. The input is left as it was.
 func SplitOSPackagesByReleaseLine(
-	base map[string][]supplychainmodel.OSPackage,
-) []map[string][]supplychainmodel.OSPackage {
-	shards := make(map[osPackageFleetGroupKey]map[string][]supplychainmodel.OSPackage)
+	base map[string][]model.OSPackage,
+) []map[string][]model.OSPackage {
+	shards := make(map[osPackageFleetGroupKey]map[string][]model.OSPackage)
 	// A fleet repeats a few distro versions across many rows, and reading a line
 	// allocates, so each distinct pair is read once.
 	lines := make(map[[2]string]string)
@@ -62,13 +62,13 @@ func SplitOSPackagesByReleaseLine(
 			key := osPackageFleetGroupKey{line: line, version: strings.TrimSpace(row.InstalledVersion)}
 			shard := shards[key]
 			if shard == nil {
-				shard = make(map[string][]supplychainmodel.OSPackage, 1)
+				shard = make(map[string][]model.OSPackage, 1)
 				shards[key] = shard
 			}
 			kept := shard[lookup]
 			switch {
 			case len(kept) == 0:
-				shard[lookup] = []supplychainmodel.OSPackage{row}
+				shard[lookup] = []model.OSPackage{row}
 			case CompareOSPackageRows(row, kept[0]) < 0:
 				kept[0] = row
 			}
@@ -81,7 +81,7 @@ func SplitOSPackagesByReleaseLine(
 	slices.SortFunc(keys, func(a, b osPackageFleetGroupKey) int {
 		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.version, b.version))
 	})
-	out := make([]map[string][]supplychainmodel.OSPackage, 0, len(keys))
+	out := make([]map[string][]model.OSPackage, 0, len(keys))
 	for _, key := range keys {
 		out = append(out, shards[key])
 	}
@@ -90,7 +90,7 @@ func SplitOSPackagesByReleaseLine(
 
 // CompareOSPackageRows is the one stable order over installed rows. It ends on
 // the fact ID, which identifies a row, so only true duplicates compare equal.
-func CompareOSPackageRows(a, b supplychainmodel.OSPackage) int {
+func CompareOSPackageRows(a, b model.OSPackage) int {
 	return cmp.Or(
 		cmp.Compare(a.InstalledVersion, b.InstalledVersion),
 		cmp.Compare(a.PURL, b.PURL),

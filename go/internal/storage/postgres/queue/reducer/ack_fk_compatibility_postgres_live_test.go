@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
@@ -74,7 +75,7 @@ SELECT EXISTS (
 				event := insertCrossScopeCompletionEvent(t, ctx, db, reducer.DomainCICDRunCorrelation, "claimed", "fk-fanout", now.Add(time.Hour), 1, now)
 				store := completionstore.NewCrossScopeCompletionStore(worker)
 				store.Now = func() time.Time { return now }
-				result, err := store.Fanout(ctx, reducer.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "fk-fanout", ClaimEpoch: 1}, 1)
+				result, err := store.Fanout(ctx, engine.CrossScopeCompletionLease{EventID: event, ProducerDomain: reducer.DomainCICDRunCorrelation, LeaseOwner: "fk-fanout", ClaimEpoch: 1}, 1)
 				if err != nil {
 					t.Fatalf("fanout blocked by audit FK KEY SHARE: %v", err)
 				}

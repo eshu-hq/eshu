@@ -12,7 +12,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 	"github.com/eshu-hq/eshu/go/tools/internal/replaycoverage"
@@ -126,7 +127,7 @@ func TestSubmodulePinFamilyCassetteDerivesTheExpectedEdgeSet(t *testing.T) {
 	}
 
 	generationID := submodulePinFamilyGenerationIDFromFacts(odu.Facts)
-	rows, quarantined, err := reducer.ExtractSubmodulePinEdgeRowsWithQuarantine(odu.Facts, generationID)
+	rows, quarantined, err := dependency.ExtractSubmodulePinEdgeRowsWithQuarantine(odu.Facts, generationID)
 	if err != nil {
 		t.Fatalf("ExtractSubmodulePinEdgeRowsWithQuarantine: %v", err)
 	}

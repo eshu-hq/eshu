@@ -6,9 +6,8 @@ package writer
 import (
 	"testing"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // wholeScopeRefreshPayload builds the production payload shape of a whole-scope

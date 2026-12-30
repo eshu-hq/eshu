@@ -9,15 +9,15 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 )
 
 type stubRuntimeProducerReadiness struct{}
 
 func (stubRuntimeProducerReadiness) RuntimeProducerStates(
 	context.Context, []string, []reducercontract.Domain,
-) (map[string]servicecatalog.RuntimeProducerState, error) {
+) (map[string]service.RuntimeProducerState, error) {
 	return nil, nil
 }
 
@@ -25,7 +25,7 @@ type stubRuntimeInstanceLoader struct{}
 
 func (stubRuntimeInstanceLoader) GetRuntimeInstancesForRepos(
 	context.Context, []string,
-) (map[string][]servicecatalog.ServiceRuntimeInstance, error) {
+) (map[string][]service.ServiceRuntimeInstance, error) {
 	return nil, nil
 }
 
@@ -38,7 +38,7 @@ func TestServiceCatalogRuntimeLoaderRequiresTheReadinessFence(t *testing.T) {
 
 	base := DefaultHandlers{
 		FactLoader:                      &stubFactLoader{},
-		ServiceCatalogCorrelationWriter: servicecatalog.PostgresServiceCatalogCorrelationWriter{},
+		ServiceCatalogCorrelationWriter: service.PostgresServiceCatalogCorrelationWriter{},
 		ServiceMaterializationWriter:    noopServiceMaterializationWriter{},
 		ServiceRuntimeInstanceLoader:    stubRuntimeInstanceLoader{},
 	}
@@ -59,18 +59,18 @@ func TestServiceCatalogRuntimeLoaderRequiresTheReadinessFence(t *testing.T) {
 	}
 }
 
-func serviceCatalogHandlerFromDefaults(t *testing.T, handlers DefaultHandlers) servicecatalog.ServiceCatalogCorrelationHandler {
+func serviceCatalogHandlerFromDefaults(t *testing.T, handlers DefaultHandlers) service.ServiceCatalogCorrelationHandler {
 	t.Helper()
 	for _, def := range implementedDefaultDomainDefinitions(handlers) {
 		if def.Domain != reducercontract.DomainServiceCatalogCorrelation {
 			continue
 		}
-		handler, ok := def.Handler.(servicecatalog.ServiceCatalogCorrelationHandler)
+		handler, ok := def.Handler.(service.ServiceCatalogCorrelationHandler)
 		if !ok {
 			t.Fatalf("service catalog handler type = %T", def.Handler)
 		}
 		return handler
 	}
 	t.Fatal("service catalog correlation domain not registered")
-	return servicecatalog.ServiceCatalogCorrelationHandler{}
+	return service.ServiceCatalogCorrelationHandler{}
 }

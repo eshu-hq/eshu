@@ -10,10 +10,10 @@ import (
 	contractsupply "github.com/eshu-hq/eshu/go/internal/contract/model/supply"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -252,7 +252,7 @@ func FanOutOriginStamped(intent reducercontract.Intent) bool {
 // producer's output would silently never disarm the floor.
 var SupplyChainImpactProducerFactKindByDomain = map[reducercontract.Domain]string{
 	reducercontract.DomainContainerImageIdentity: reducercontract.ContainerImageIdentityFactKind,
-	reducercontract.DomainCICDRunCorrelation:     cicdrun.CICDRunCorrelationFactKind,
+	reducercontract.DomainCICDRunCorrelation:     run.CICDRunCorrelationFactKind,
 }
 
 // PayloadKeyFanOutOwed defines a supply-chain domain constant in the evidence package.

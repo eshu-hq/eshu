@@ -6,7 +6,7 @@
 # header before touching this one. Every value is HAND-TYPED, derived from the
 # citations inline, never read back out of the registry row.
 
-# go/internal/reducer/ec2usesprofile/ec2_uses_profile_materialization.go
+# go/internal/reducer/aws/ec2/profile/materialization.go
 # declares `FactLoader factload.FactLoader` as a struct field at :115, Handle
 # rejects a nil one at :149, and passes it to factload.LoadFactsForKinds at
 # :182. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a read
@@ -21,7 +21,7 @@ IFA_FAMILY_PIN_WAIT_STAGE="handler"
 # from go/internal/storage/postgres/queue/reducer/readiness_sql.go's readiness
 # rows naming `ec2_uses_profile_materialization` (:252-253), and corroborated
 # by MaterializationDomainDefinition
-# (go/internal/reducer/ec2usesprofile/ec2_uses_profile_materialization.go:35).
+# (go/internal/reducer/aws/ec2/profile/materialization.go:35).
 IFA_FAMILY_PIN_WAIT_KEY="ec2_uses_profile_materialization"
 
 # go/internal/storage/cypher/cloud/aws/ec2/uses_profile_edge_writer.go:47 reads

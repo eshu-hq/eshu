@@ -4,11 +4,11 @@
 # submodule_pin_edges row (#6002). See ../../ifa_family_registry.sh for the
 # schema and every array declaration this file assigns into.
 
-# go/internal/reducer/codedep/submodule_pin_materialization.go declares
+# go/internal/reducer/code/dependency/submodule_pin_materialization.go declares
 # SubmodulePinEdgeMaterializationHandler with FactLoader, EdgeWriter
 # (SharedProjectionEdgeWriter), PriorGenerationCheck, and Instruments -- and
 # NO IntentWriter, anywhere in the struct or the file (`rg -c IntentWriter
-# go/internal/reducer/codedep/submodule_pin_materialization.go` returns nothing,
+# go/internal/reducer/code/dependency/submodule_pin_materialization.go` returns nothing,
 # exit 1). Handle() calls only h.EdgeWriter.RetractEdges (:82) and
 # h.EdgeWriter.WriteEdges (:92); it never touches shared_projection_intents,
 # so shared_intent_lock is the one kind this family provably cannot use --
@@ -19,7 +19,7 @@
 # table_lock:<name> the handler really touches as the alternatives.
 #
 # The handler's first read is the fact load: loadSubmodulePinMaterializationFacts
-# (go/internal/reducer/codedep/submodule_pin_delta_scope.go) calls
+# (go/internal/reducer/code/dependency/submodule_pin_delta_scope.go) calls
 # loadFactsForKinds -> loader.ListFactsByKind, the identical FactLoader path
 # codeowners_ownership_edges' row already established reads fact_records
 # first (go/internal/storage/postgres/facts_filtered.go:140
@@ -122,7 +122,7 @@ IFA_FAMILY_CELL_KIND[submodule_pin_edges]="custom"
 # keeps it: it is the file every other field here is derived from, and a
 # family that later moves to generic dispatch needs it present rather than
 # remembered.
-IFA_FAMILY_HANDLER_GO_FILE[submodule_pin_edges]="go/internal/reducer/codedep/submodule_pin_materialization.go"
+IFA_FAMILY_HANDLER_GO_FILE[submodule_pin_edges]="go/internal/reducer/code/dependency/submodule_pin_materialization.go"
 
 # NOT in drive_all_cassettes: per repo convention (see the shared_cell field
 # comment in ../ifa_family_registry.sh's schema header), a new family's own

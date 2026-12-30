@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
@@ -123,7 +123,7 @@ func buildCodeCallFullRefreshFileScopesByRepoIDWithLimit(
 		deltaRepoIDs[repositoryID] = struct{}{}
 	}
 	for _, env := range envelopes {
-		if env.IsTombstone || env.FactKind != factload.FactKindFile {
+		if env.IsTombstone || env.FactKind != load.FactKindFile {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")
@@ -178,7 +178,7 @@ func collectCodeCallFullRefreshScopeRepositories(
 	stateByRepoID := make(map[string]*codeCallFullRefreshFileScopeState)
 	deltaRepoIDs := make(map[string]struct{})
 	for _, env := range envelopes {
-		if env.IsTombstone || env.FactKind != factload.FactKindRepository {
+		if env.IsTombstone || env.FactKind != load.FactKindRepository {
 			continue
 		}
 		repositoryID := payloadcore.SemanticPayloadString(env.Payload, "repo_id")

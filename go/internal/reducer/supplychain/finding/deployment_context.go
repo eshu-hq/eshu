@@ -7,13 +7,13 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SupplyChainDeploymentContextFromEnvelope executes supply-chain reducer logic in the finding package.
-func SupplyChainDeploymentContextFromEnvelope(envelope facts.Envelope) supplychainmodel.DeploymentContext {
-	return supplychainmodel.DeploymentContext{
+func SupplyChainDeploymentContextFromEnvelope(envelope facts.Envelope) model.DeploymentContext {
+	return model.DeploymentContext{
 		FactID:         envelope.FactID,
 		ArtifactDigest: payloadcore.PayloadStr(envelope.Payload, "artifact_digest"),
 		ImageRef:       payloadcore.PayloadStr(envelope.Payload, "image_ref"),
@@ -28,8 +28,8 @@ func SupplyChainDeploymentContextFromEnvelope(envelope facts.Envelope) supplycha
 }
 
 // SupplyChainDeploymentLaneContextFromEnvelope executes supply-chain reducer logic in the finding package.
-func SupplyChainDeploymentLaneContextFromEnvelope(envelope facts.Envelope) supplychainmodel.DeploymentLaneContext {
-	return supplychainmodel.DeploymentLaneContext{
+func SupplyChainDeploymentLaneContextFromEnvelope(envelope facts.Envelope) model.DeploymentLaneContext {
+	return model.DeploymentLaneContext{
 		FactID:        envelope.FactID,
 		RepositoryID:  SupplyChainWorkloadRepositoryID(envelope),
 		DeploymentIDs: supplyChainDeploymentIDsFromPayload(envelope.Payload),

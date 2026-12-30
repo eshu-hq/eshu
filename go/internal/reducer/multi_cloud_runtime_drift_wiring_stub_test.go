@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/multicloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift"
 )
 
 // stubMultiCloudRuntimeDriftEvidenceLoader and
@@ -32,7 +32,7 @@ type stubMultiCloudRuntimeDriftFindingWriter struct{}
 
 func (stubMultiCloudRuntimeDriftFindingWriter) WriteMultiCloudRuntimeDriftFindings(
 	context.Context,
-	multicloudruntimedrift.MultiCloudRuntimeDriftWrite,
-) (multicloudruntimedrift.MultiCloudRuntimeDriftWriteResult, error) {
-	return multicloudruntimedrift.MultiCloudRuntimeDriftWriteResult{}, nil
+	drift.MultiCloudRuntimeDriftWrite,
+) (drift.MultiCloudRuntimeDriftWriteResult, error) {
+	return drift.MultiCloudRuntimeDriftWriteResult{}, nil
 }

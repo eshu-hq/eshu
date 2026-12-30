@@ -13,20 +13,22 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/divergence"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation"
 	kubeobjects "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
 	kubernetestopology "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/topology"
-	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
+	tfconfigstate "github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -52,12 +54,12 @@ import (
 // appendSecretsAndDriftAdditiveDomains's nil-adapter gate keeps the domain
 // unregistered rather than wiring a writer that would panic on first use.
 // Mirrors serviceMaterializationWriterFor.
-func awsCloudRuntimeDriftWriterFor(database db.ExecQueryer) awscloud.AWSCloudRuntimeDriftFindingWriter {
+func awsCloudRuntimeDriftWriterFor(database db.ExecQueryer) cloud.AWSCloudRuntimeDriftFindingWriter {
 	beginner := ReducerBeginner(database)
 	if beginner == nil {
 		return nil
 	}
-	return awscloud.PostgresAWSCloudRuntimeDriftWriter{
+	return cloud.PostgresAWSCloudRuntimeDriftWriter{
 		DB: drift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: beginner},
 	}
 }
@@ -115,7 +117,7 @@ func BuildDriftHandlers(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 	getenv func(string) string,
-) reducer.DriftHandlers {
+) registry.DriftHandlers {
 	// Multi-cloud runtime drift wiring (issues #1997, #1998); see
 	// multiCloudRuntimeDriftWiring for the uid-keyed join contract.
 	multiCloudRuntimeDriftEvidenceLoader, multiCloudRuntimeDriftWriter, multiCloudRuntimeDriftLogger := multiCloudRuntimeDriftWiring(database, tracer, instruments, logger)
@@ -146,19 +148,19 @@ func BuildDriftHandlers(
 	// The per-run incremental plan (#10878): this work item's previously
 	// recorded snapshot against the fresh load above plus the audit
 	// clock. Any unreadable signal fails open to a counted full run.
-	awsDriftIncrementalSource := &awscloud.AWSDriftIncrementalPlanner{
+	awsDriftIncrementalSource := &cloud.AWSDriftIncrementalPlanner{
 		Snapshots: awsDriftEvidenceLoader,
 		Recorded:  awsDriftIngestionStore,
 	}
 	// The shared evidence cache (#10878 AC5): one cache for the whole
 	// service, so concurrent workers on one input version share exactly
 	// one evidence load, keyed by the run's fresh snapshot fingerprint.
-	awsDriftEvidenceCache := awscloud.NewAWSDriftEvidenceCache(AWSDriftEvidenceCacheMaxBytes(getenv, logger))
+	awsDriftEvidenceCache := cloud.NewAWSDriftEvidenceCache(AWSDriftEvidenceCacheMaxBytes(getenv, logger))
 	var tfCatalogWriter *terraformcatalog.Writer
 	if beginner := ReducerBeginner(database); beginner != nil {
 		tfCatalogWriter = terraformcatalog.NewWriter(beginner)
 	}
-	return reducer.DriftHandlers{
+	return registry.DriftHandlers{
 		TerraformBackendResolver: tfstatebackend.NewResolver(driftOverlay),
 		TerraformCatalogWriter:   tfCatalogWriter,
 		DriftEvidenceLoader: pgtfstate.PostgresDriftEvidenceLoader{
@@ -186,7 +188,7 @@ func BuildDriftHandlers(
 		DriftedCandidateLoader: postgres.PostgresCodeDriftedEvidenceLoader{
 			DB: database, Tracer: tracer, Logger: logger,
 		},
-		DriftedFindingWriter: codedivergence.PostgresCodeDriftedWriter{DB: database},
+		DriftedFindingWriter: divergence.PostgresCodeDriftedWriter{DB: database},
 		DriftedLogger:        logger,
 		// AWS runtime drift joins current AWS resource facts to active
 		// Terraform-state resources by ARN, then resolves the state backend to
@@ -220,10 +222,10 @@ func BuildSearchDocumentHandlers(
 	instruments *telemetry.Instruments,
 	tracer trace.Tracer,
 	logger *slog.Logger,
-) reducer.SearchDocumentHandlers {
-	return reducer.SearchDocumentHandlers{
+) registry.SearchDocumentHandlers {
+	return registry.SearchDocumentHandlers{
 		EshuSearchDocumentSourceLoader: search.NewEshuSearchDocumentSourceLoader(database),
-		EshuSearchDocumentWriter: eshusearch.PostgresEshuSearchDocumentWriter{
+		EshuSearchDocumentWriter: documents.PostgresEshuSearchDocumentWriter{
 			DB:              database,
 			Instruments:     instruments,
 			Tracer:          tracer,
@@ -244,9 +246,9 @@ func BuildCloudInventoryHandlers(
 	database db.ExecQueryer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) (reducer.CloudInventoryHandlers, tfstatecloud.StateARNLookup) {
+) (registry.CloudInventoryHandlers, tfstatecloud.StateARNLookup) {
 	evidenceLoader, admissionWriter, generationCheck, tagEvidenceLoader, identityPolicyEvidenceLoader, resourceChangeEvidenceLoader := CloudInventoryAdmissionWiring(database, instruments, logger)
-	return reducer.CloudInventoryHandlers{
+	return registry.CloudInventoryHandlers{
 		CloudInventoryEvidenceLoader:               evidenceLoader,
 		CloudInventoryAdmissionWriter:              admissionWriter,
 		CloudInventoryGenerationCheck:              generationCheck,
@@ -266,7 +268,7 @@ func BuildKubernetesHandlers(
 	graphWriters graph.CanonicalWriters,
 	graphReader cyphertopology.WorkloadInstanceGraphReader,
 	instruments *telemetry.Instruments,
-) reducer.KubernetesHandlers {
+) registry.KubernetesHandlers {
 	bridges := kubernetestopology.BridgeDependencies{
 		ReopenEpochProber:   factStore,
 		ReopenEpochRecorder: postgres.NewIngestionStore(database),
@@ -280,9 +282,9 @@ func BuildKubernetesHandlers(
 		}
 		bridges.BridgeWriter = graphWriters.KubernetesTopology
 	}
-	return reducer.KubernetesHandlers{
+	return registry.KubernetesHandlers{
 		KubernetesTopologyBridges: bridges,
-		KubernetesCorrelationWriter: kubernetescorrelation.PostgresKubernetesCorrelationWriter{
+		KubernetesCorrelationWriter: correlation.PostgresKubernetesCorrelationWriter{
 			DB: database,
 		},
 		KubernetesWorkloadNodeWriter:        graphWriters.KubernetesWorkloadNode,
@@ -303,9 +305,9 @@ func BuildKubernetesHandlers(
 func BuildCrossplaneHandlers(
 	database db.ExecQueryer,
 	graphWriters graph.CanonicalWriters,
-	graphReader reducer.GraphQueryRunner,
-) reducer.CrossplaneHandlers {
-	return reducer.CrossplaneHandlers{
+	graphReader reducercontract.GraphQueryRunner,
+) registry.CrossplaneHandlers {
+	return registry.CrossplaneHandlers{
 		CrossplaneSatisfiedByEdgeWriter:          graphWriters.CrossplaneSatisfiedByEdge,
 		CrossplaneRedriveTargetLedger:            crossplanestore.NewCrossplaneRedriveTargetLedgerStore(database),
 		CrossplaneSatisfiedByEdgeExistenceReader: graphReader,
@@ -319,10 +321,10 @@ func BuildCrossplaneHandlers(
 func BuildSupplyChainSecurityHandlers(
 	database db.ExecQueryer,
 	factStore postgres.FactStore,
-	secretsIAMGraphWriter secretsiam.SecretsIAMGraphWriter,
+	secretsIAMGraphWriter access.SecretsIAMGraphWriter,
 	presence graph.EndpointPresenceWirings,
 	instruments *telemetry.Instruments,
-) reducer.SupplyChainSecurityHandlers {
+) registry.SupplyChainSecurityHandlers {
 	lsnReader := factStore.LSNFencedReader()
 	authorizedLoader := postgres.NewAuthorizedSupplyChainImpactEvidenceLoaderWithTelemetry(database, instruments, factStore.Logger())
 	if lsnReader != nil && authorizedLoader != nil {
@@ -341,8 +343,8 @@ func BuildSupplyChainSecurityHandlers(
 	if manifestReader, ok := fanOut.(supplychaincore.ManifestDependencyGenerationReader); ok {
 		catalogIndex = catalogIndex.WithManifestReader(manifestReader)
 	}
-	return reducer.SupplyChainSecurityHandlers{
-		SBOMAttestationAttachmentWriter: sbomattest.PostgresSBOMAttestationAttachmentWriter{
+	return registry.SupplyChainSecurityHandlers{
+		SBOMAttestationAttachmentWriter: sbom.PostgresSBOMAttestationAttachmentWriter{
 			DB: database,
 		},
 		SupplyChainImpactWriter:                          supplyChainImpactWriterFor(database, instruments),
@@ -374,7 +376,7 @@ func BuildSupplyChainSecurityHandlers(
 		// #11105: an impact pass waits on its own scope generation's
 		// sbom_attestation_attachment work without spending an attempt.
 		SupplyChainImpactAttachmentReadiness: producerreadiness.ImpactStore{DB: database},
-		SecurityAlertReconciliationWriter: securityalert.PostgresSecurityAlertReconciliationWriter{
+		SecurityAlertReconciliationWriter: alert.PostgresSecurityAlertReconciliationWriter{
 			DB:        database,
 			ReadModel: securityAlertReconciliationReadModelFor(database),
 		},
@@ -382,7 +384,7 @@ func BuildSupplyChainSecurityHandlers(
 		// supply_chain_impact work without spending an attempt.
 		SecurityAlertImpactProducerReadiness: producerreadiness.ImpactStore{DB: database},
 		SecretsIAMTrustChainEvidenceLoader:   factStore,
-		SecretsIAMTrustChainWriter: secretsiam.PostgresSecretsIAMTrustChainWriter{
+		SecretsIAMTrustChainWriter: access.PostgresSecretsIAMTrustChainWriter{
 			DB: database,
 		},
 		SecretsIAMGraphProjectionFollowUp: secretsIAMGraphProjectionFollowUpWriter(database, secretsIAMGraphWriter),
@@ -402,9 +404,9 @@ func BuildIncidentRoutingHandlers(
 	factStore postgres.FactStore,
 	graphWriters graph.CanonicalWriters,
 	instruments *telemetry.Instruments,
-) reducer.IncidentRoutingHandlers {
+) registry.IncidentRoutingHandlers {
 	incidentRepoCorrelationLoader, incidentRepoCorrelationResolver, incidentRepoCorrelationWriter := incidentRepositoryCorrelationWiring(database, instruments)
-	return reducer.IncidentRoutingHandlers{
+	return registry.IncidentRoutingHandlers{
 		IncidentRoutingEvidenceLoader:        factStore,
 		IncidentRoutingEvidenceWriter:        graphWriters.IncidentRoutingEvidence,
 		IncidentReadModelProjector:           incidentreadmodel.NewProjector(pgpd.NewStore(database), instruments),
@@ -424,7 +426,7 @@ func BuildCodeEvidenceHandlers(
 	graphWriters graph.CanonicalWriters,
 	graphReader readport.GraphQuery,
 	logger *slog.Logger,
-) reducer.CodeEvidenceHandlers {
+) registry.CodeEvidenceHandlers {
 	functionSummaryStore := postgres.NewFunctionSummaryStore(database)
 	functionSourceStore := postgres.NewFunctionSourceStore(database)
 	functionGraphIDStore := postgres.NewFunctionGraphIDStore(database)
@@ -441,7 +443,7 @@ func BuildCodeEvidenceHandlers(
 		logger,
 	)
 	valueFlowFixpointProjector.Ledger = codeInterprocLedger
-	return reducer.CodeEvidenceHandlers{
+	return registry.CodeEvidenceHandlers{
 		CodeTaintEvidenceLoader:              factStore,
 		CodeTaintEvidenceWriter:              graphWriters.CodeTaintEvidence,
 		RuntimeDeclarationWriter:             graphWriters.RuntimeDeclaration,
@@ -471,8 +473,8 @@ func BuildCrossScopeHandlers(
 	graphReader readport.GraphQuery,
 	cypherExec contractwrite.Executor,
 	logger *slog.Logger,
-) reducer.CrossScopeHandlers {
-	return reducer.CrossScopeHandlers{
+) registry.CrossScopeHandlers {
+	return registry.CrossScopeHandlers{
 		CrossScopeProducerReadiness:      completionstore.CrossScopeProducerReadinessStore{DB: database},
 		IAMCanPerformCrossScopeTargets:   iamCanPerformCrossScopeTargetsFor(database),
 		AWSRelationshipCrossScopeTargets: AWSRelationshipCrossScopeTargetsFor(database),

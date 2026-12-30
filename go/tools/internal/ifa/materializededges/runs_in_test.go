@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
 // runsInTestRow builds a minimal RUNS_IN upsert row carrying only the
 // payload fields runsInRowsToExpectedEdges reads.
-func runsInTestRow(functionID, repoID string) sharedintent.Row {
-	return sharedintent.Row{
+func runsInTestRow(functionID, repoID string) model.Row {
+	return model.Row{
 		ProjectionDomain: reducercontract.DomainRunsIn,
 		Payload: map[string]any{
 			"function_id": functionID,
@@ -49,7 +49,7 @@ func runsInTestRow(functionID, repoID string) sharedintent.Row {
 func TestRunsInRowsToExpectedEdgesFansOutOverMultipleWorkloads(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		runsInTestRow("content-entity:fn", "repo-1"),
 	}
 	workloadIDs := map[string][]string{
@@ -80,7 +80,7 @@ func TestRunsInRowsToExpectedEdgesFansOutOverMultipleWorkloads(t *testing.T) {
 func TestRunsInRowsToExpectedEdgesSingleWorkloadYieldsOneEdge(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		runsInTestRow("content-entity:fn", "repo-1"),
 	}
 	workloadIDs := map[string][]string{"repo-1": {"workload:api"}}
@@ -100,7 +100,7 @@ func TestRunsInRowsToExpectedEdgesSingleWorkloadYieldsOneEdge(t *testing.T) {
 func TestRunsInRowsToExpectedEdgesReportsUnresolvedRepo(t *testing.T) {
 	t.Parallel()
 
-	rows := []sharedintent.Row{
+	rows := []model.Row{
 		runsInTestRow("content-entity:fn", "repo-1"),
 	}
 	edges, unresolved := runsInRowsToExpectedEdges(rows, map[string][]string{}, "RUNS_IN")

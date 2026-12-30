@@ -9,9 +9,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 
 	scadvisory "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	supplychainmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // unlistedMissingEvidence is the missing evidence the binding #9806 ruling

@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - git-core
 reducer_bindings:
-    - codedep/reducer_handle_submodule
+    - dependency/reducer_handle_submodule
 declaration: go/internal/facts/submodule.go:63

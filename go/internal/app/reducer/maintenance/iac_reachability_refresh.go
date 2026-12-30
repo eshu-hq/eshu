@@ -11,11 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/trace"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (

@@ -9,9 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	dnscloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
 )
 
@@ -30,7 +30,7 @@ func (noopIAMCanPerformWriter) RetractIAMCanPerformEdges(context.Context, []stri
 // handlers fall back to the per-row anchor that supersession resets (R2-F1).
 func TestDefaultHandlersWireReadinessWaitLedger(t *testing.T) {
 	t.Parallel()
-	ledger := &usesWaitLedger{rows: map[string]crossscope.ReadinessWait{}}
+	ledger := &usesWaitLedger{rows: map[string]scope.ReadinessWait{}}
 	handlers := DefaultHandlers{
 		FactLoader:                          &stubFactLoader{},
 		DNSRecordStore:                      &clouddns.Store{},
@@ -40,16 +40,16 @@ func TestDefaultHandlersWireReadinessWaitLedger(t *testing.T) {
 	}
 	var sawCanPerform, sawUses, sawDNS bool
 	for _, definition := range appendCloudPostureEdgeAdditiveDomains(nil, handlers) {
-		if handler, ok := definition.Handler.(iamcan.IAMCanPerformMaterializationHandler); ok {
-			sawCanPerform = handler.ReadinessWaits == crossscope.ReadinessWaitLedger(ledger)
+		if handler, ok := definition.Handler.(permissions.IAMCanPerformMaterializationHandler); ok {
+			sawCanPerform = handler.ReadinessWaits == scope.ReadinessWaitLedger(ledger)
 		}
 	}
 	for _, definition := range appendCloudRelationshipAdditiveDomains(nil, handlers) {
 		if handler, ok := definition.Handler.(workload.WorkloadCloudRelationshipMaterializationHandler); ok {
-			sawUses = handler.ReadinessWaits == crossscope.ReadinessWaitLedger(ledger)
+			sawUses = handler.ReadinessWaits == scope.ReadinessWaitLedger(ledger)
 		}
 		if handler, ok := definition.Handler.(dnscloud.Handler); ok {
-			sawDNS = handler.ReadinessWaits == crossscope.ReadinessWaitLedger(ledger)
+			sawDNS = handler.ReadinessWaits == scope.ReadinessWaitLedger(ledger)
 		}
 	}
 	if !sawCanPerform || !sawUses || !sawDNS {

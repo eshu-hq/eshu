@@ -38,7 +38,7 @@ See each leaf's `doc.go` for its godoc-rendered contract.
 
 ## Dependencies
 
-Every leaf may import `reducer/sharedintent`, `internal/telemetry`,
+Every leaf may import `reducer/intents/shared/model`, `internal/telemetry`,
 and `pkg/log`. No leaf may import `internal/reducer`, directly or
 transitively.
 
@@ -75,6 +75,6 @@ parent-level instrument.
 ## Related docs
 
 - `go/internal/reducer/README.md`
-- `go/internal/reducer/recovery-runners.md`
-- `go/internal/reducer/sharedintent/README.md`
+- `go/internal/reducer/maintenance/recovery-runners.md`
+- `go/internal/reducer/intents/shared/model/README.md`
 - `docs/internal/observability/telemetry-coverage.md`

@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -25,7 +25,7 @@ import (
 //
 // Returning nil when a concern is disabled keeps its producers and gate at the
 // pre-gate behavior with zero extra write.
-func endpointPresenceWiring(enabled bool, database db.ExecQueryer) (gpphase.EndpointPresenceWriter, gpphase.EndpointPresenceLookup) {
+func endpointPresenceWiring(enabled bool, database db.ExecQueryer) (readiness.EndpointPresenceWriter, readiness.EndpointPresenceLookup) {
 	if !enabled {
 		return nil, nil
 	}
@@ -54,10 +54,10 @@ func handlesRouteEndpointPresenceGateEnabled(getenv func(string) string) bool {
 // gated separately: the secrets/IAM uid pair (#1380) and the handles_route
 // (repo_id, path) pair (#2809) must never be coupled.
 type EndpointPresenceWirings struct {
-	SecretsIAMWriter   gpphase.EndpointPresenceWriter
-	SecretsIAMLookup   gpphase.EndpointPresenceLookup
-	HandlesRouteWriter gpphase.EndpointPresenceWriter
-	HandlesRouteLookup gpphase.EndpointPresenceLookup
+	SecretsIAMWriter   readiness.EndpointPresenceWriter
+	SecretsIAMLookup   readiness.EndpointPresenceLookup
+	HandlesRouteWriter readiness.EndpointPresenceWriter
+	HandlesRouteLookup readiness.EndpointPresenceLookup
 }
 
 // NewEndpointPresenceWirings builds both presence pairs from their independent

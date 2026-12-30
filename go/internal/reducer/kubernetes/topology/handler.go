@@ -20,9 +20,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/readiness"
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -89,7 +89,7 @@ type AbsentNodeRetractor interface {
 // cluster_id is present and every warning is proven non-GitOps, they may still
 // retract absent KubernetesGitOpsApplication nodes fail-closed.
 type Handler struct {
-	FactLoader factload.FactLoader
+	FactLoader load.FactLoader
 	Writer     Writer
 	// ReadinessLookup reports whether the workload canonical-nodes phase is
 	// committed. Nil keeps the gate open (test wiring only).
@@ -133,7 +133,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		return reducercontract.Result{}, nodesNotReadyError{scopeID: intent.ScopeID, generationID: intent.GenerationID}
 	}
 
-	envelopes, err := factload.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, FactKinds())
+	envelopes, err := load.LoadFactsForKinds(ctx, h.FactLoader, intent.ScopeID, intent.GenerationID, FactKinds())
 	if err != nil {
 		return reducercontract.Result{}, fmt.Errorf("load facts for kubernetes topology: %w", err)
 	}
@@ -143,7 +143,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		// never deletes the prior generation's graph.
 		return reducercontract.Result{}, err
 	}
-	invalid := factdecode.RecordQuarantinedFacts(ctx, h.Instruments, domain, intent.ScopeID, intent.GenerationID, snapshot.Quarantined)
+	invalid := decode.RecordQuarantinedFacts(ctx, h.Instruments, domain, intent.ScopeID, intent.GenerationID, snapshot.Quarantined)
 	snapScope, err := resolveSnapshotScope(intent, snapshot, invalid)
 	if err != nil {
 		return reducercontract.Result{}, err
@@ -261,7 +261,7 @@ func (h Handler) Handle(ctx context.Context, intent reducercontract.Intent) (red
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: summary,
 		CanonicalWrites: nodeCount + len(snapshot.Edges) + bridgeCount,
-		SubSignals:      factdecode.InputInvalidSubSignals(invalid),
+		SubSignals:      decode.InputInvalidSubSignals(invalid),
 	}, nil
 }
 

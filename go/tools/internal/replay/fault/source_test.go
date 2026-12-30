@@ -7,8 +7,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/fault"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/schedule"
 )
@@ -19,8 +19,8 @@ import (
 func TestFaultingWorkSourceSatisfiesReducerInterfaces(t *testing.T) {
 	t.Parallel()
 
-	var _ reducer.WorkSource = (*faultreplay.FaultingWorkSource)(nil)
-	var _ reducer.BatchWorkSource = (*faultreplay.FaultingWorkSource)(nil)
+	var _ engine.WorkSource = (*faultreplay.FaultingWorkSource)(nil)
+	var _ engine.BatchWorkSource = (*faultreplay.FaultingWorkSource)(nil)
 }
 
 func afterClaimsScript(n int) faultreplay.Script {

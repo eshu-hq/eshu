@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
+	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 

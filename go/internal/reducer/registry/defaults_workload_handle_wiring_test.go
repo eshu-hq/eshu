@@ -7,11 +7,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/codedep"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/handle"
 )
@@ -94,7 +94,7 @@ func TestHandleLadderRegistrationCarriesSiblingLookup(t *testing.T) {
 			}
 			found[definition.Domain] = true
 		case reducercontract.DomainDocumentationMaterialization:
-			handler, ok := definition.Handler.(codedep.DocumentationEdgeMaterializationHandler)
+			handler, ok := definition.Handler.(dependency.DocumentationEdgeMaterializationHandler)
 			if !ok {
 				t.Fatalf("handler for %s = %T, want codedep.DocumentationEdgeMaterializationHandler", definition.Domain, definition.Handler)
 			}
@@ -113,7 +113,7 @@ func TestHandleLadderRegistrationCarriesSiblingLookup(t *testing.T) {
 			}
 			found[definition.Domain] = true
 		case reducercontract.DomainServiceCatalogCorrelation:
-			handler, ok := definition.Handler.(servicecatalog.ServiceCatalogCorrelationHandler)
+			handler, ok := definition.Handler.(service.ServiceCatalogCorrelationHandler)
 			if !ok {
 				t.Fatalf("handler for %s = %T, want ServiceCatalogCorrelationHandler", definition.Domain, definition.Handler)
 			}
@@ -172,12 +172,12 @@ func TestHandleLadderRegistrationKeepsLegacyPassThroughWithoutLookup(t *testing.
 				t.Fatal("cloud handler WorkloadLookup non-nil without the dep: legacy pass-through would silently become miss-everything")
 			}
 		case reducercontract.DomainDocumentationMaterialization:
-			handler := definition.Handler.(codedep.DocumentationEdgeMaterializationHandler)
+			handler := definition.Handler.(dependency.DocumentationEdgeMaterializationHandler)
 			if handler.WorkloadLookup != nil {
 				t.Fatal("documentation handler WorkloadLookup non-nil without the dep")
 			}
 		case reducercontract.DomainServiceCatalogCorrelation:
-			handler := definition.Handler.(servicecatalog.ServiceCatalogCorrelationHandler)
+			handler := definition.Handler.(service.ServiceCatalogCorrelationHandler)
 			if handler.WorkloadLookup != nil {
 				t.Fatal("service-catalog handler WorkloadLookup non-nil without the dep")
 			}

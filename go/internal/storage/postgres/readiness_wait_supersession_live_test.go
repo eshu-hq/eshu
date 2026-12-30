@@ -21,8 +21,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	iamcan "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

@@ -15,7 +15,7 @@ import (
 	runtimedeclarationv1 "github.com/eshu-hq/eshu-sdk/factschema/runtimedeclaration/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	cypherruntimedeclwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/runtime/declaration"
 )

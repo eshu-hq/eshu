@@ -9,7 +9,7 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // retryableShortfallError scripts the writer's #10938 park error: a shortfall
@@ -34,24 +34,24 @@ type shortfallCodeCallWriter struct {
 	err        error
 }
 
-func (w *shortfallCodeCallWriter) RetractEdges(_ context.Context, _ string, rows []sharedintent.Row, evidenceSource string) error {
+func (w *shortfallCodeCallWriter) RetractEdges(_ context.Context, _ string, rows []model.Row, evidenceSource string) error {
 	return nil
 }
 
-func (w *shortfallCodeCallWriter) WriteEdges(_ context.Context, _ string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (w *shortfallCodeCallWriter) WriteEdges(_ context.Context, _ string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	w.writeCalls = append(w.writeCalls, recordedProjectionCall{
-		rows:           append([]sharedintent.Row(nil), rows...),
+		rows:           append([]model.Row(nil), rows...),
 		evidenceSource: evidenceSource,
 	})
-	return sharedintent.WriteReport{SubmittedRows: len(rows)}, w.err
+	return model.WriteReport{SubmittedRows: len(rows)}, w.err
 }
 
-func shortfallTestRunner(writer sharedintent.EdgeWriter, reader *fakeCodeCallIntentStore) Runner {
+func shortfallTestRunner(writer model.EdgeWriter, reader *fakeCodeCallIntentStore) Runner {
 	return Runner{
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -69,10 +69,10 @@ func TestCodeCallProjectionShortfallFailsVisitBeforeCompletion(t *testing.T) {
 
 	now := time.Date(2026, time.April, 28, 17, 37, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-2", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-2", "gen-1", now),
 			},
@@ -105,10 +105,10 @@ func TestCodeCallProjectionFullMatchReportsCounts(t *testing.T) {
 
 	now := time.Date(2026, time.April, 28, 17, 37, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-2", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-2", "gen-1", now),
 			},

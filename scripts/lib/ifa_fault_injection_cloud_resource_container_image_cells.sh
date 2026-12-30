@@ -60,7 +60,7 @@
 # write: ACCESS EXCLUSIVE on fact_records blocks readers, and the claim/ack
 # path never touches that table, so the row stays claimed while the handler
 # is held. The handler struct embeds FactLoader
-# (go/internal/reducer/awscloud/aws_cloud_image_materialization.go:100) and
+# (go/internal/reducer/aws/cloud/image_materialization.go:100) and
 # Handle refuses to run without it (:134-136) before passing it to
 # factload.LoadFactsForKinds (:163) -- the pre-write window the lock needs.
 #

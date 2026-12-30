@@ -12,7 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // This file stayed in the reducer root rather than moving with the rest of
@@ -108,26 +108,26 @@ func TestBuildSecurityAlertReconciliationsUsesSupportedNpmLockfileEvidence(t *te
 	}
 	envelopes[len(envelopes)-1].ObservedAt = time.Date(2026, 5, 25, 11, 0, 0, 0, time.UTC)
 
-	decisions := securityalert.BuildSecurityAlertReconciliations(envelopes, correlation.ExtractSecurityAlertManifestConsumptions)
+	decisions := alert.BuildSecurityAlertReconciliations(envelopes, correlation.ExtractSecurityAlertManifestConsumptions)
 	got := securityAlertDecisionsByFactID(decisions)
 
-	if got["alert-matched"].Status != securityalert.SecurityAlertReconciliationMatched {
+	if got["alert-matched"].Status != alert.SecurityAlertReconciliationMatched {
 		t.Fatalf("matched status = %q, want matched", got["alert-matched"].Status)
 	}
 	lockfile := got["alert-lockfile"]
-	if lockfile.Status != securityalert.SecurityAlertReconciliationMatched {
+	if lockfile.Status != alert.SecurityAlertReconciliationMatched {
 		t.Fatalf("lockfile status = %q, want matched; reason=%q", lockfile.Status, lockfile.Reason)
 	}
 	if got, want := lockfile.DependencyEvidenceID, "manifest-dep:"+repoID+":lockfile-lib"; got != want {
 		t.Fatalf("lockfile DependencyEvidenceID = %q, want supported lockfile fact %q", got, want)
 	}
-	if got["alert-provider-only"].Status != securityalert.SecurityAlertReconciliationProviderOnly {
+	if got["alert-provider-only"].Status != alert.SecurityAlertReconciliationProviderOnly {
 		t.Fatalf("provider-only status = %q, want provider_only", got["alert-provider-only"].Status)
 	}
 	if !strings.Contains(got["alert-provider-only"].Reason, "no matching owned dependency evidence") {
 		t.Fatalf("provider-only reason = %q, want missing dependency evidence reason", got["alert-provider-only"].Reason)
 	}
-	if got["alert-stale"].Status != securityalert.SecurityAlertReconciliationStale {
+	if got["alert-stale"].Status != alert.SecurityAlertReconciliationStale {
 		t.Fatalf("stale status = %q, want stale", got["alert-stale"].Status)
 	}
 }
@@ -182,7 +182,7 @@ func TestSecurityAlertReconciliationHandlerDefersPackageTriggeredLockfileEvidenc
 		},
 	}
 	writer := &recordingSecurityAlertReconciliationWriter{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
 		Writer:                      writer,
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
@@ -258,7 +258,7 @@ func TestSecurityAlertReconciliationHandlerDefersProviderTriggeredPendingImpactE
 		},
 	}
 	writer := &recordingSecurityAlertReconciliationWriter{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
 		Writer:                      writer,
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
@@ -345,7 +345,7 @@ func TestSecurityAlertReconciliationHandlerUsesRepositoryFactsForLockfileScope(t
 		},
 	}
 	writer := &recordingSecurityAlertReconciliationWriter{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
 		Writer:                      writer,
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
@@ -365,7 +365,7 @@ func TestSecurityAlertReconciliationHandlerUsesRepositoryFactsForLockfileScope(t
 	if result.Status != ResultStatusSucceeded {
 		t.Fatalf("Handle() status = %q, want succeeded", result.Status)
 	}
-	if got, want := writer.write.Decisions[0].Status, securityalert.SecurityAlertReconciliationMatched; got != want {
+	if got, want := writer.write.Decisions[0].Status, alert.SecurityAlertReconciliationMatched; got != want {
 		t.Fatalf("decision status = %q, want %q; reason=%q", got, want, writer.write.Decisions[0].Reason)
 	}
 	if got, want := writer.write.Decisions[0].RepositoryID, canonicalRepoID; got != want {
@@ -535,7 +535,7 @@ func TestSecurityAlertReconciliationHandlerEnforcesCanonicalRepositoryFilterForS
 	}
 
 	writer := &recordingSecurityAlertReconciliationWriter{}
-	handler := securityalert.SecurityAlertReconciliationHandler{
+	handler := alert.SecurityAlertReconciliationHandler{
 		FactLoader:                  loader,
 		Writer:                      writer,
 		ExtractManifestConsumptions: correlation.ExtractSecurityAlertManifestConsumptions,
@@ -568,7 +568,7 @@ func TestSecurityAlertReconciliationHandlerEnforcesCanonicalRepositoryFilterForS
 
 	got := securityAlertDecisionsByFactID(writer.write.Decisions)
 	matched := got["alert-canonical-matched"]
-	if matched.Status != securityalert.SecurityAlertReconciliationMatched {
+	if matched.Status != alert.SecurityAlertReconciliationMatched {
 		t.Fatalf("alert-canonical-matched status = %q, want matched; reason=%q reason_code=%q", matched.Status, matched.Reason, matched.ReasonCode)
 	}
 	if matched.EshuImpactFindingID != "impact-nvd-consolidated" {
@@ -579,7 +579,7 @@ func TestSecurityAlertReconciliationHandlerEnforcesCanonicalRepositoryFilterForS
 	}
 
 	versionRange := got["alert-canonical-version-range"]
-	if versionRange.Status != securityalert.SecurityAlertReconciliationMatched {
+	if versionRange.Status != alert.SecurityAlertReconciliationMatched {
 		t.Fatalf("alert-canonical-version-range status = %q, want matched; reason=%q", versionRange.Status, versionRange.Reason)
 	}
 	if versionRange.EshuImpactFindingID != "impact-semver-affected" || versionRange.ObservedVersion != "7.5.1" {
@@ -587,7 +587,7 @@ func TestSecurityAlertReconciliationHandlerEnforcesCanonicalRepositoryFilterForS
 	}
 
 	unmatched := got["alert-canonical-unmatched"]
-	if unmatched.Status != securityalert.SecurityAlertReconciliationUnmatched {
+	if unmatched.Status != alert.SecurityAlertReconciliationUnmatched {
 		t.Fatalf("alert-canonical-unmatched status = %q, want unmatched (other repo's impact must not cross-match)", unmatched.Status)
 	}
 }
@@ -602,9 +602,9 @@ func stringSliceContains(values []string, target string) bool {
 }
 
 func securityAlertDecisionsByFactID(
-	decisions []securityalert.SecurityAlertReconciliationDecision,
-) map[string]securityalert.SecurityAlertReconciliationDecision {
-	out := make(map[string]securityalert.SecurityAlertReconciliationDecision, len(decisions))
+	decisions []alert.SecurityAlertReconciliationDecision,
+) map[string]alert.SecurityAlertReconciliationDecision {
+	out := make(map[string]alert.SecurityAlertReconciliationDecision, len(decisions))
 	for _, decision := range decisions {
 		out[decision.ProviderAlertFactID] = decision
 	}
@@ -620,7 +620,7 @@ type recordingSecurityAlertReconciliationFactLoader struct {
 	manifestPackageNames  []string
 	repositoryCalls       int
 	enforceSupportsFilter bool
-	lastFilter            securityalert.SecurityAlertReconciliationFactFilter
+	lastFilter            alert.SecurityAlertReconciliationFactFilter
 }
 
 func (l *recordingSecurityAlertReconciliationFactLoader) ListFacts(
@@ -642,7 +642,7 @@ func (l *recordingSecurityAlertReconciliationFactLoader) ListFactsByKind(
 
 func (l *recordingSecurityAlertReconciliationFactLoader) ListActiveSecurityAlertReconciliationFacts(
 	_ context.Context,
-	filter securityalert.SecurityAlertReconciliationFactFilter,
+	filter alert.SecurityAlertReconciliationFactFilter,
 ) ([]facts.Envelope, error) {
 	l.lastFilter = filter
 	if !l.enforceSupportsFilter {
@@ -658,7 +658,7 @@ func (l *recordingSecurityAlertReconciliationFactLoader) ListActiveSecurityAlert
 		if !stringSliceContains(filter.RepositoryIDs, repoID) {
 			continue
 		}
-		if !securityalert.SecurityAlertSupportsKeyMatches(filter, env.Payload) {
+		if !alert.SecurityAlertSupportsKeyMatches(filter, env.Payload) {
 			continue
 		}
 		out = append(out, env)
@@ -685,14 +685,14 @@ func (l *recordingSecurityAlertReconciliationFactLoader) ListActivePackageManife
 
 type recordingSecurityAlertReconciliationWriter struct {
 	calls int
-	write securityalert.SecurityAlertReconciliationWrite
+	write alert.SecurityAlertReconciliationWrite
 }
 
 func (w *recordingSecurityAlertReconciliationWriter) WriteSecurityAlertReconciliations(
 	_ context.Context,
-	write securityalert.SecurityAlertReconciliationWrite,
-) (securityalert.SecurityAlertReconciliationWriteResult, error) {
+	write alert.SecurityAlertReconciliationWrite,
+) (alert.SecurityAlertReconciliationWriteResult, error) {
 	w.calls++
 	w.write = write
-	return securityalert.SecurityAlertReconciliationWriteResult{CanonicalWrites: len(write.Decisions)}, nil
+	return alert.SecurityAlertReconciliationWriteResult{CanonicalWrites: len(write.Decisions)}, nil
 }

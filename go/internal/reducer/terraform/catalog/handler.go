@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -39,7 +39,7 @@ type Store interface {
 
 // Handler executes DomainTerraformCatalogProjection reducer intents (#12225).
 type Handler struct {
-	Facts           factload.FactLoader
+	Facts           load.FactLoader
 	Store           Store
 	BackendResolver *tfstatebackend.Resolver
 	Instruments     *telemetry.Instruments

@@ -8,8 +8,8 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
@@ -61,12 +61,12 @@ func BuildJSTSPackageReachabilityIndex(envelopes []facts.Envelope) JsTSPackageRe
 // both buildJSTSPackageReachabilityIndex and FileReachabilityFold.Add run, so
 // a folded file and a retained envelope read the same keys the same way.
 func (i JsTSPackageReachabilityIndex) addFile(envelope facts.Envelope) {
-	if envelope.IsTombstone || envelope.FactKind != factload.FactKindFile {
+	if envelope.IsTombstone || envelope.FactKind != load.FactKindFile {
 		return
 	}
-	repositoryID := payloadcore.FirstNonBlank(
-		payloadcore.PayloadStr(envelope.Payload, "repo_id"),
-		payloadcore.PayloadStr(envelope.Payload, "repository_id"),
+	repositoryID := payload.FirstNonBlank(
+		payload.PayloadStr(envelope.Payload, "repo_id"),
+		payload.PayloadStr(envelope.Payload, "repository_id"),
 		envelope.ScopeID,
 	)
 	if repositoryID == "" {
@@ -121,14 +121,14 @@ func (i JsTSPackageReachabilityIndex) repository(repositoryID string) *JsTSRepos
 
 func (r *JsTSRepositoryReachability) recordImports(fileData map[string]any, factID string) {
 	importAliases := map[string]string{}
-	for _, entry := range payloadcore.MapSlice(fileData["imports"]) {
-		source := payloadcore.PayloadStr(entry, "source")
+	for _, entry := range payload.MapSlice(fileData["imports"]) {
+		source := payload.PayloadStr(entry, "source")
 		packageRoot, ok := npmPackageRootFromImportSource(source)
 		if !ok {
 			continue
 		}
 		evidence := scfinding.JsTSPackageAPIImportEvidence
-		if strings.EqualFold(payloadcore.PayloadStr(entry, "import_type"), "reexport") {
+		if strings.EqualFold(payload.PayloadStr(entry, "import_type"), "reexport") {
 			evidence = scfinding.JsTSPackageAPIReExportEvidence
 		}
 		r.recordUsage(packageRoot, JsTSPackageAPIUsage{
@@ -140,8 +140,8 @@ func (r *JsTSRepositoryReachability) recordImports(fileData map[string]any, fact
 			importAliases[alias] = packageRoot
 		}
 	}
-	for _, call := range payloadcore.MapSlice(fileData["function_calls"]) {
-		callName := payloadcore.FirstNonBlank(payloadcore.PayloadStr(call, "full_name"), payloadcore.PayloadStr(call, "name"))
+	for _, call := range payload.MapSlice(fileData["function_calls"]) {
+		callName := payload.FirstNonBlank(payload.PayloadStr(call, "full_name"), payload.PayloadStr(call, "name"))
 		for alias, packageRoot := range importAliases {
 			if jsTSCallReferencesImportAlias(callName, alias) {
 				r.recordUsage(packageRoot, JsTSPackageAPIUsage{
@@ -155,9 +155,9 @@ func (r *JsTSRepositoryReachability) recordImports(fileData map[string]any, fact
 }
 
 func (r *JsTSRepositoryReachability) recordSCIPEdges(fileData map[string]any, factID string) {
-	for _, edge := range payloadcore.MapSlice(fileData["function_calls_scip"]) {
+	for _, edge := range payload.MapSlice(fileData["function_calls_scip"]) {
 		for _, key := range []string{"package", "package_name", "import_source", "callee_package", "callee_symbol"} {
-			packageRoot, ok := npmPackageRootFromSCIPValue(payloadcore.PayloadStr(edge, key))
+			packageRoot, ok := npmPackageRootFromSCIPValue(payload.PayloadStr(edge, key))
 			if !ok {
 				continue
 			}
@@ -185,9 +185,9 @@ func (r *JsTSRepositoryReachability) recordUsage(packageRoot string, usage JsTSP
 }
 
 func isJSTSParsedFile(fileData map[string]any) bool {
-	switch strings.ToLower(payloadcore.FirstNonBlank(
-		payloadcore.PayloadStr(fileData, "language"),
-		payloadcore.PayloadStr(fileData, "lang"),
+	switch strings.ToLower(payload.FirstNonBlank(
+		payload.PayloadStr(fileData, "language"),
+		payload.PayloadStr(fileData, "lang"),
 	)) {
 	case "javascript", "jsx", "typescript", "tsx":
 		return true
@@ -197,9 +197,9 @@ func isJSTSParsedFile(fileData map[string]any) bool {
 }
 
 func jsTSImportAliases(entry map[string]any) []string {
-	return payloadcore.UniqueSortedStrings([]string{
-		payloadcore.PayloadStr(entry, "alias"),
-		payloadcore.PayloadStr(entry, "name"),
+	return payload.UniqueSortedStrings([]string{
+		payload.PayloadStr(entry, "alias"),
+		payload.PayloadStr(entry, "name"),
 	})
 }
 

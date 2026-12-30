@@ -75,7 +75,7 @@ func loadKindSymbols(repoRoot, factschemaModDir string, knownKinds map[string]bo
 		required bool
 	}{
 		{path: filepath.Join(repoRoot, "go", "internal", "facts")},
-		{path: filepath.Join(repoRoot, "go", "internal", "reducer", "schemadecode")},
+		{path: filepath.Join(repoRoot, "go", "internal", "reducer", "facts", "schema")},
 	}
 	if strings.TrimSpace(factschemaModDir) != "" {
 		roots = append(roots, struct {
@@ -158,7 +158,7 @@ func collectReducerAliases(repoRoot string, knownKinds map[string]bool, symbols 
 }
 
 // aliasTarget returns the vocabulary name one alias var points at:
-// the selector of decodeX = schemadecode.DecodeX, or the identifier
+// the selector of decodeX = schema.DecodeX, or the identifier
 // of a chained decodeA = decodeB alias. Anything else is not an alias.
 func aliasTarget(expr ast.Expr) (string, bool) {
 	switch expr := expr.(type) {
@@ -291,13 +291,13 @@ func packageSymbols(dirAbs string) map[string]bool {
 // the distinction the disclosure ledger documents between a loaded
 // kind and a consumed kind.
 //
-// A directory named schemadecode is decode substrate, not a consumer:
+// The facts/schema directory is decode substrate, not a consumer:
 // it contributes no evidence itself, and consumption is attributed to
 // the handler packages that call its Decode seams (whose kind mapping
 // loadKindSymbols learns).
 func evidenceInDir(repoRoot, dirAbs string, symbols kindSymbols, knownKinds map[string]bool) map[string]sourcePos {
 	out := map[string]sourcePos{}
-	if filepath.Base(dirAbs) == "schemadecode" {
+	if strings.HasSuffix(filepath.ToSlash(dirAbs), "/internal/reducer/facts/schema") {
 		return out
 	}
 	entries, err := os.ReadDir(dirAbs)

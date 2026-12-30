@@ -7,7 +7,7 @@ import (
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // instantiatesTargetTypes are the entity types that can be the target of an
@@ -36,7 +36,7 @@ func appendInstantiatesRow(
 	callLine int,
 	edge map[string]any,
 ) []map[string]any {
-	if payloadcore.AnyToString(edge["call_kind"]) != "constructor_call" {
+	if payload.AnyToString(edge["call_kind"]) != "constructor_call" {
 		return rows
 	}
 	calleeType := shared.EndpointEntityType(entityIndex, repositoryID, calleeID)

@@ -15,9 +15,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []string {
@@ -47,7 +47,7 @@ func sbtManifestRow(name, cross, artifact string) facts.Envelope {
 func sbtAffectedIndex(name string) *evaluate.SupplyChainImpactIndex {
 	group, artifact, _ := strings.Cut(name, ":")
 	return &evaluate.SupplyChainImpactIndex{
-		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{
+		AffectedPackages: map[string][]model.AffectedPackage{
 			"CVE-2026-0001": {{
 				FactID:    "affected-" + name,
 				CVEID:     "CVE-2026-0001",
@@ -57,7 +57,7 @@ func sbtAffectedIndex(name string) *evaluate.SupplyChainImpactIndex {
 				Name:      artifact,
 			}},
 		},
-		Consumption: map[string][]supplychainmodel.PackageConsumption{},
+		Consumption: map[string][]model.PackageConsumption{},
 	}
 }
 

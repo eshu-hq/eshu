@@ -27,7 +27,7 @@ import (
 // reducer service (an import cycle: postgres tests already import the reducer
 // package). The owning constant is
 // reducer.HandlerTimeoutFailureClass in
-// go/internal/reducer/service_handler_timeout.go; the two must stay
+// go/internal/reducer/engine/service_handler_timeout.go; the two must stay
 // byte-identical.
 type timeoutClassReducerTestError struct {
 	message string
@@ -51,7 +51,7 @@ func TestTimeoutClassLiteralMatchesOwningConstant(t *testing.T) {
 	if !ok {
 		t.Fatal("runtime.Caller(0) = !ok, want caller file")
 	}
-	owner := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..", "reducer", "service_handler_timeout.go")
+	owner := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..", "reducer", "engine", "service_handler_timeout.go")
 	body, err := os.ReadFile(owner)
 	if err != nil {
 		t.Fatalf("os.ReadFile(%s) error = %v, want nil", owner, err)

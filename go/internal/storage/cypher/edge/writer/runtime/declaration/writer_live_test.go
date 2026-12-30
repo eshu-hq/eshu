@@ -20,7 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

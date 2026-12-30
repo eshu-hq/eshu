@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 // fileScopeBenchEnvelopes is one delta-generation repository with
@@ -21,17 +21,17 @@ func fileScopeBenchEnvelopes(deltaPaths, fullFiles int) []facts.Envelope {
 	}
 	envelopes := make([]facts.Envelope, 0, fullFiles+2)
 	envelopes = append(envelopes,
-		facts.Envelope{FactKind: factload.FactKindRepository, Payload: map[string]any{
+		facts.Envelope{FactKind: load.FactKindRepository, Payload: map[string]any{
 			"repo_id": "repo-delta", "path": "/repos/delta", "delta_generation": true,
 			"delta_relative_paths": changed,
 		}},
-		facts.Envelope{FactKind: factload.FactKindRepository, Payload: map[string]any{
+		facts.Envelope{FactKind: load.FactKindRepository, Payload: map[string]any{
 			"repo_id": "repo-full", "path": "/repos/full",
 		}},
 	)
 	for i := 0; i < fullFiles; i++ {
 		relativePath := fmt.Sprintf("lib/mod%03d/file%05d.py", i%100, i)
-		envelopes = append(envelopes, facts.Envelope{FactKind: factload.FactKindFile, Payload: map[string]any{
+		envelopes = append(envelopes, facts.Envelope{FactKind: load.FactKindFile, Payload: map[string]any{
 			"repo_id": "repo-full", "relative_path": relativePath,
 			"parsed_file_data": map[string]any{"path": relativePath},
 		}})

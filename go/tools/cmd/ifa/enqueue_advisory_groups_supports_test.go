@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
@@ -55,7 +55,7 @@ func (t *recordingImpactTx) Rollback() error {
 	return nil
 }
 
-func (t *recordingImpactTx) UpsertImpactSupportRows(_ context.Context, rows []factwrite.VersionedRow) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
+func (t *recordingImpactTx) UpsertImpactSupportRows(_ context.Context, rows []write.VersionedRow) (supplychaincore.SupplyChainImpactSupportsWrite, error) {
 	t.events = append(t.events, "upsert supports")
 	for _, row := range rows {
 		t.supportFactIDs = append(t.supportFactIDs, row.FactID)
@@ -76,8 +76,8 @@ func (b recordingImpactBeginner) BeginSupplyChainImpactTx(context.Context) (supp
 	return b.tx, nil
 }
 
-func findingRows() []factwrite.VersionedRow {
-	return []factwrite.VersionedRow{
+func findingRows() []write.VersionedRow {
+	return []write.VersionedRow{
 		{FactID: "fact-live-1", ScopeID: "s", GenerationID: "g", FactKind: "reducer_supply_chain_impact_finding"},
 		{FactID: "fact-tombstone", ScopeID: "s", GenerationID: "g", FactKind: "reducer_supply_chain_impact_finding", IsTombstone: true},
 		{FactID: "fact-live-2", ScopeID: "s", GenerationID: "g", FactKind: "reducer_supply_chain_impact_finding"},
@@ -163,7 +163,7 @@ func (t *stampingImpactTx) ClaimSupplyChainImpactFirstSeen(_ context.Context, cl
 func TestAdmitFindingRowsStampsReplayedPayloads(t *testing.T) {
 	t.Parallel()
 
-	rows := []factwrite.VersionedRow{
+	rows := []write.VersionedRow{
 		{FactID: "fact-stamped", StableFactKey: "stamped", Payload: `{"provenance":{"selected_publish_source":"osv"}}`},
 		{FactID: "fact-legacy", StableFactKey: "legacy", Payload: `{"provenance":{}}`},
 	}

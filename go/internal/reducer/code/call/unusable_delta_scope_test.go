@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // unusableDeltaScopeCases are delta-generation repository facts whose changed
@@ -44,8 +44,8 @@ func unusableDeltaScopeCases() map[string]map[string]any {
 	}
 }
 
-func unusableDeltaScopeContexts() map[string]sharedintent.ProjectionContext {
-	return map[string]sharedintent.ProjectionContext{
+func unusableDeltaScopeContexts() map[string]model.ProjectionContext {
+	return map[string]model.ProjectionContext{
 		"repo-a": {
 			ScopeID:          "scope:git:repo-a",
 			AcceptanceUnitID: "repository:repo-a",
@@ -64,9 +64,9 @@ func TestBuildFileScopesDoesNotReportFullGenerationFallbacks(t *testing.T) {
 	t.Parallel()
 
 	result := BuildFileScopesByRepoID([]facts.Envelope{
-		{FactKind: factload.FactKindRepository, Payload: map[string]any{"repo_id": "repo-full-no-path"}},
-		{FactKind: factload.FactKindRepository, Payload: map[string]any{"repo_id": "repo-full-bad-file", "path": "/repo"}},
-		{FactKind: factload.FactKindFile, Payload: map[string]any{
+		{FactKind: load.FactKindRepository, Payload: map[string]any{"repo_id": "repo-full-no-path"}},
+		{FactKind: load.FactKindRepository, Payload: map[string]any{"repo_id": "repo-full-bad-file", "path": "/repo"}},
+		{FactKind: load.FactKindFile, Payload: map[string]any{
 			"repo_id": "repo-full-bad-file", "relative_path": "../outside.py",
 			"parsed_file_data": map[string]any{"path": "../outside.py"},
 		}},
@@ -86,7 +86,7 @@ func TestBuildFileScopesKeepsDeletedOnlyDeltaUsable(t *testing.T) {
 	t.Parallel()
 
 	result := BuildFileScopesByRepoID([]facts.Envelope{{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		Payload: map[string]any{
 			"repo_id":                      "repo-a",
 			"path":                         "/repo",
@@ -115,7 +115,7 @@ func TestBuildRefreshIntentsKeepsWholeScopeForUnscopedFullGeneration(t *testing.
 
 	createdAt := time.Date(2026, time.November, 4, 12, 0, 0, 0, time.UTC)
 	scopes := BuildFileScopesByRepoID([]facts.Envelope{{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		Payload: map[string]any{
 			"repo_id": "repo-a",
 		},
@@ -150,9 +150,9 @@ func TestBuildFileScopesReportsUnusableDeltaScopes(t *testing.T) {
 			t.Parallel()
 
 			result := BuildFileScopesByRepoID([]facts.Envelope{
-				{FactKind: factload.FactKindRepository, Payload: payload},
+				{FactKind: load.FactKindRepository, Payload: payload},
 				{
-					FactKind: factload.FactKindRepository,
+					FactKind: load.FactKindRepository,
 					Payload: map[string]any{
 						"repo_id":              "repo-b",
 						"path":                 "/repo-b",
@@ -187,11 +187,11 @@ func TestCollectDeltaScopesPicksMostBasicReason(t *testing.T) {
 	t.Parallel()
 
 	got := collectCodeCallDeltaScopes([]facts.Envelope{
-		{FactKind: factload.FactKindRepository, Payload: map[string]any{
+		{FactKind: load.FactKindRepository, Payload: map[string]any{
 			"repo_id": "repo-a", "path": "/repo", "delta_generation": true,
 			"delta_relative_paths": []string{"../outside.go"},
 		}},
-		{FactKind: factload.FactKindRepository, Payload: map[string]any{
+		{FactKind: load.FactKindRepository, Payload: map[string]any{
 			"repo_id": "repo-a", "delta_generation": true,
 			"delta_relative_paths": []string{"src/caller.go"},
 		}},

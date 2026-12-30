@@ -30,8 +30,8 @@ Two consequences:
    Eshu also accepts third-party collectors through the SDK. An implicit contract
    held together by string literals duplicated across packages (see the
    intentional duplication comments in
-   `go/internal/reducer/iamcan/iam_can_assume_edge_rows.go`,
-   `ec2_uses_profile_edge_rows.go`, `s3_logs_to_edge_rows.go`, and siblings)
+   `go/internal/reducer/aws/iam/permissions/assume_edge_rows.go`,
+   `go/internal/reducer/aws/ec2/profile/edge_rows.go`, `go/internal/reducer/aws/s3/logging/edge_rows.go`, and siblings)
    cannot survive independent release cadences.
 
 This design makes the payload the contract, so that a change in one repository

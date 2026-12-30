@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // FileRootCallerID returns the file path identity for top-level calls in
@@ -15,9 +15,9 @@ import (
 // to dead-code reachability without treating every library module's
 // top-level expressions as roots.
 func FileRootCallerID(repositoryID string, relativePath string, fileData map[string]any) string {
-	language := payloadcore.AnyToString(fileData["language"])
+	language := payload.AnyToString(fileData["language"])
 	if language == "" {
-		language = payloadcore.AnyToString(fileData["lang"])
+		language = payload.AnyToString(fileData["lang"])
 	}
 	switch strings.ToLower(language) {
 	case "javascript", "jsx", "typescript", "tsx":
@@ -56,7 +56,7 @@ func SameFileTopLevelCallerID(
 	if shared.NormalizePath(callerFilePath) != shared.NormalizePath(calleeFilePath) {
 		return ""
 	}
-	if strings.TrimSpace(payloadcore.AnyToString(call["name"])) == "" {
+	if strings.TrimSpace(payload.AnyToString(call["name"])) == "" {
 		return ""
 	}
 	return repositoryID + ":" + shared.NormalizePath(callerFilePath)
@@ -74,7 +74,7 @@ func TopLevelReferenceCallerID(repositoryID string, callerFilePath string, call 
 	default:
 		return ""
 	}
-	switch strings.TrimSpace(payloadcore.AnyToString(call["call_kind"])) {
+	switch strings.TrimSpace(payload.AnyToString(call["call_kind"])) {
 	case "javascript.hapi_route_handler_reference", "javascript.function_value_reference", "typescript.type_reference":
 	default:
 		return ""

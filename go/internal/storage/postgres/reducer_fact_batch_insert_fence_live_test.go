@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 )
 
 // Real-Postgres proofs for reducerFactBatchInsertQuery's ON CONFLICT semantics

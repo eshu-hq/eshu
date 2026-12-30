@@ -11,8 +11,7 @@ import (
 	"testing"
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 )
 
 func TestRunMaterializePlatformPrerequisiteRedactsBackendConnectionTarget(t *testing.T) {
@@ -156,7 +155,7 @@ func TestPlatformPrerequisiteBuildsExactProductionRow(t *testing.T) {
 	if len(materializer.calls[0]) != 1 {
 		t.Fatalf("rows passed to Materialize = %d, want exactly 1", len(materializer.calls[0]))
 	}
-	want := reducer.InfrastructurePlatformRow{
+	want := cloud.InfrastructurePlatformRow{
 		RepoID:          "repo-ifa-repo-dependency-source",
 		PlatformID:      wantPlatformID,
 		PlatformName:    "prod-cluster",
@@ -358,7 +357,7 @@ func TestRunMaterializePlatformPrerequisiteReportsOutputFailureSafely(t *testing
 }
 
 type recordingPlatformPrerequisiteMaterializer struct {
-	calls [][]reducer.InfrastructurePlatformRow
+	calls [][]cloud.InfrastructurePlatformRow
 }
 
 type failingPlatformPrerequisiteWriter struct {
@@ -371,10 +370,10 @@ func (w failingPlatformPrerequisiteWriter) Write([]byte) (int, error) {
 
 func (m *recordingPlatformPrerequisiteMaterializer) Materialize(
 	_ context.Context,
-	rows []reducer.InfrastructurePlatformRow,
-) (reducer.InfrastructurePlatformResult, error) {
-	m.calls = append(m.calls, append([]reducer.InfrastructurePlatformRow(nil), rows...))
-	return reducer.InfrastructurePlatformResult{PlatformEdgesWritten: len(rows)}, nil
+	rows []cloud.InfrastructurePlatformRow,
+) (cloud.InfrastructurePlatformResult, error) {
+	m.calls = append(m.calls, append([]cloud.InfrastructurePlatformRow(nil), rows...))
+	return cloud.InfrastructurePlatformResult{PlatformEdgesWritten: len(rows)}, nil
 }
 
 type stubPlatformPrerequisiteVerifier struct {

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // TestCodeCallProjectionRunnerOrderlyStopDoesNotMisreportInFlightRenewalCancellation
@@ -24,8 +24,8 @@ func TestCodeCallProjectionRunnerOrderlyStopDoesNotMisreportInFlightRenewalCance
 	now := time.Date(2026, time.August, 7, 12, 0, 0, 0, time.UTC)
 	row := codeCallProjectionTestRow("intent-code-call-cancel", "gen-1", now)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain:     []sharedintent.Row{row},
-		pendingByAcceptance: map[string][]sharedintent.Row{"scope-a|repo-a|run-1": {row}},
+		pendingByDomain:     []model.Row{row},
+		pendingByAcceptance: map[string][]model.Row{"scope-a|repo-a|run-1": {row}},
 	}
 	leases := newInFlightCancellationLeaseManager()
 	runner := Runner{
@@ -33,7 +33,7 @@ func TestCodeCallProjectionRunnerOrderlyStopDoesNotMisreportInFlightRenewalCance
 		LeaseManager: leases,
 		EdgeWriter:   waitForLeaseRenewalWriter{renewalStarted: leases.renewalStarted, workCtxs: leases.workCtxs},
 		AcceptedGen:  acceptedGenerationFixed("gen-1", true),
-		ReadinessLookup: func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) {
+		ReadinessLookup: func(readiness.PhaseKey, readiness.Phase) (bool, bool) {
 			return true, true
 		},
 		Config: RunnerConfig{
@@ -139,7 +139,7 @@ type waitForLeaseRenewalWriter struct {
 func (w waitForLeaseRenewalWriter) RetractEdges(
 	context.Context,
 	string,
-	[]sharedintent.Row,
+	[]model.Row,
 	string,
 ) error {
 	return nil
@@ -148,17 +148,17 @@ func (w waitForLeaseRenewalWriter) RetractEdges(
 func (w waitForLeaseRenewalWriter) WriteEdges(
 	ctx context.Context,
 	_ string,
-	_ []sharedintent.Row,
+	_ []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	select {
 	case w.workCtxs <- ctx:
 	default:
 	}
 	select {
 	case <-w.renewalStarted:
-		return sharedintent.WriteReport{}, nil
+		return model.WriteReport{}, nil
 	case <-ctx.Done():
-		return sharedintent.WriteReport{}, ctx.Err()
+		return model.WriteReport{}, ctx.Err()
 	}
 }

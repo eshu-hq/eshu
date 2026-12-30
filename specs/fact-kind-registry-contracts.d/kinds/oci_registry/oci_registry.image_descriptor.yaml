@@ -8,5 +8,5 @@ payload_schema_registered: true
 producers:
     - collector-oci-registry
 reducer_bindings:
-    - kubernetescorrelation/kubernetescorrelation_build_source_image_digest_join_index
+    - correlation/kubernetescorrelation_build_source_image_digest_join_index
 declaration: go/internal/facts/supply/chain/oci_registry.go:96

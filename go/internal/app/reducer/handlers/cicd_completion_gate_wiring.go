@@ -4,7 +4,7 @@
 package handlers
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 )
@@ -15,8 +15,8 @@ import (
 // the completion-owed marker fenced on the work queue's lease owner. A
 // database without a beginner keeps the autocommit write and no verdict, so
 // every ack emits as before.
-func NewCICDRunCorrelationWriter(database db.ExecQueryer) cicdrun.PostgresCICDRunCorrelationWriter {
-	writer := cicdrun.PostgresCICDRunCorrelationWriter{DB: database}
+func NewCICDRunCorrelationWriter(database db.ExecQueryer) run.PostgresCICDRunCorrelationWriter {
+	writer := run.PostgresCICDRunCorrelationWriter{DB: database}
 	if beginner := ReducerBeginner(database); beginner != nil {
 		writer.Beginner = beginner
 		writer.CompletionOwed = reducerqueue.CICDCompletionOwedMarker{LeaseOwner: WorkQueueLeaseOwner}

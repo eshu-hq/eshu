@@ -14,10 +14,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -148,7 +148,7 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		}
 		return h.supersededResult(intent, "incident routing: generation superseded at the fenced read-model write; no graph write"), nil
 	}
-	quarantined = factdecode.DedupeQuarantined(quarantined, projectionQuarantined)
+	quarantined = decode.DedupeQuarantined(quarantined, projectionQuarantined)
 	if h.WorkItemTracking != nil {
 		if err := h.WorkItemTracking.ReconcileIncidentTracking(ctx, intent.ScopeID, intent.GenerationID, raw.Facts); err != nil {
 			return reducercontract.Result{}, fmt.Errorf("reconcile incident work item tracking: %w", err)
@@ -169,7 +169,7 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 	h.recordEvidenceCounter(ctx, rows, tally)
 	// Emit the visible per-fact dead-letter for every quarantined malformed fact
 	// (metric + structured log), and surface the count on the per-intent signal.
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx, h.Instruments, reducercontract.DomainIncidentRoutingMaterialization, intent.ScopeID, intent.GenerationID, quarantined,
 	)
 	slog.Info(
@@ -195,7 +195,7 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 		Status:          reducercontract.ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf("materialized %d incident-routing graph evidence row(s) from %d incident packet(s)", len(rows), len(inputs)),
 		CanonicalWrites: len(rows),
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -205,7 +205,7 @@ func (h IncidentRoutingMaterializationHandler) Handle(
 // git-declared scopes are complete only on a full snapshot.
 func incidentDeltaGeneration(envelopes []facts.Envelope) bool {
 	for _, env := range envelopes {
-		if env.FactKind == factload.FactKindRepository && payloadcore.DeltaPayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind == load.FactKindRepository && payload.DeltaPayloadBool(env.Payload, "delta_generation") {
 			return true
 		}
 	}
@@ -247,8 +247,8 @@ func (h IncidentRoutingMaterializationHandler) recordEvidenceCounter(
 	for _, row := range rows {
 		counts[key{
 			outcome: incidentRoutingTruthExact,
-			source:  payloadcore.FirstNonBlank(payloadcore.AnyToString(row["source_class"]), "unknown"),
-			kind:    payloadcore.FirstNonBlank(payloadcore.AnyToString(row["slot"]), "routing"),
+			source:  payload.FirstNonBlank(payload.AnyToString(row["source_class"]), "unknown"),
+			kind:    payload.FirstNonBlank(payload.AnyToString(row["slot"]), "routing"),
 		}]++
 	}
 	for outcome, count := range tally.skipped {
@@ -285,7 +285,7 @@ func (h IncidentRoutingMaterializationHandler) materializeGraph(
 	rawFacts []facts.Envelope,
 	inputs []IncidentRoutingEvidenceInput,
 	rows []map[string]any,
-) (routingGraphStats, []factdecode.QuarantinedFact, error) {
+) (routingGraphStats, []decode.QuarantinedFact, error) {
 	var stats routingGraphStats
 	skipRetract, err := h.shouldSkipRetract(ctx, intent)
 	if err != nil {

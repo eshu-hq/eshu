@@ -17,15 +17,17 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-)
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-// The #7597 activation-wake live proofs: every statement that activates a
-// relationship generation reopens, in the same transaction, the own-gate
-// consumers of that scope generation that dead-lettered in an own-gate
-// counting class. Gated on ESHU_REDUCER_FAIRNESS_PROOF_DSN or
-// ESHU_POSTGRES_DSN.
+	// The #7597 activation-wake live proofs: every statement that activates a
+	// relationship generation reopens, in the same transaction, the own-gate
+	// consumers of that scope generation that dead-lettered in an own-gate
+	// counting class. Gated on ESHU_REDUCER_FAIRNESS_PROOF_DSN or
+	// ESHU_POSTGRES_DSN.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+)
 
 // wakeFixture is the seeded queue state of one activation-wake proof.
 type wakeFixture struct {
@@ -99,7 +101,7 @@ func seedWakeFixture(t *testing.T, ctx context.Context, db *sql.DB, at time.Time
 		{"code-call-1", f.scope, f.gen, reducer.DomainCodeCallMaterialization, "dead_letter", "graph_write_timeout"},
 		{
 			"duc-retrying", f.scope, f.gen, reducer.DomainDeployableUnitCorrelation, "retrying",
-			reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+			correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 		},
 	} {
 		if row.id == f.wmID {
@@ -150,7 +152,7 @@ func TestReplayOfDeadLetteredProductionItemIsNotACollisionLive(t *testing.T) {
 		t.Fatalf("stored payload.entity_key = %q, %v, want %q", stored, err, f.wmEntity)
 	}
 	got, err := newOwnGateQueue(db, &clock).ReplayWorkloadMaterializationOutcome(ctx, f.scope, f.gen, f.wmEntity)
-	if err != nil || got != reducer.WorkloadMaterializationReplayDeadLettered {
+	if err != nil || got != dependency.WorkloadMaterializationReplayDeadLettered {
 		t.Fatalf("replay of the same dead-lettered intent = %v, %v; want DeadLettered with no collision", got, err)
 	}
 }
@@ -210,7 +212,7 @@ func TestActivationWakesOwnGateConsumersLive(t *testing.T) {
 			f := seedWakeFixture(t, ctx, db, clock.Add(-2*time.Hour))
 			q := newOwnGateQueue(db, &clock)
 			before, err := q.ReplayWorkloadMaterializationOutcome(ctx, f.scope, f.gen, f.wmEntity)
-			if err != nil || before != reducer.WorkloadMaterializationReplayDeadLettered {
+			if err != nil || before != dependency.WorkloadMaterializationReplayDeadLettered {
 				t.Fatalf("pre-activation workload replay = %v, %v; want DeadLettered", before, err)
 			}
 
@@ -238,7 +240,7 @@ func TestActivationWakesOwnGateConsumersLive(t *testing.T) {
 			// #7670: the wake commits with the activation, so by the time the
 			// repo-dependency lane replays the workload item it is pending.
 			after, err := q.ReplayWorkloadMaterializationOutcome(ctx, f.scope, f.gen, f.wmEntity)
-			if err != nil || after != reducer.WorkloadMaterializationReplayScheduled {
+			if err != nil || after != dependency.WorkloadMaterializationReplayScheduled {
 				t.Fatalf("post-activation workload replay = %v, %v; want Scheduled", after, err)
 			}
 			if dm.IntentID != "" {

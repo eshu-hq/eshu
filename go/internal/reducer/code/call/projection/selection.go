@@ -11,15 +11,15 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 type codeCallSelectionResult struct {
-	Key                         sharedintent.AcceptanceKey
+	Key                         model.AcceptanceKey
 	PartitionKey                string
 	BlockedReadiness            int
 	MaxBlockedIntentWaitSeconds float64
@@ -45,7 +45,7 @@ type readinessCacheEntry struct {
 	found bool
 }
 
-func (r *Runner) selectAcceptanceUnitWork(ctx context.Context) (sharedintent.AcceptanceKey, error) {
+func (r *Runner) selectAcceptanceUnitWork(ctx context.Context) (model.AcceptanceKey, error) {
 	result, err := r.selectAcceptanceUnitWorkWithStats(ctx, time.Now().UTC())
 	return result.Key, err
 }
@@ -74,14 +74,14 @@ func (r *Runner) selectAcceptanceUnitPartitionWorkWithStats(
 		scanLimit = acceptanceScanLimit
 	}
 
-	acceptedGenerationsByKey := make(map[sharedintent.AcceptanceKey]acceptedGenerationCacheEntry)
+	acceptedGenerationsByKey := make(map[model.AcceptanceKey]acceptedGenerationCacheEntry)
 	readinessByKey := make(map[gpphase.PhaseKey]readinessCacheEntry)
-	acceptanceRowsByKey := make(map[sharedintent.AcceptanceKey][]sharedintent.Row)
+	acceptanceRowsByKey := make(map[model.AcceptanceKey][]model.Row)
 	// absentRows accumulates the pending rows skipped for absent acceptance
 	// across widen rounds, keyed by intent id. The #7853 drain below marks
 	// the generation-gone subset completed and deletes them from this map,
 	// so a rescan after a cap-continue never re-marks them.
-	absentRows := make(map[string]sharedintent.Row)
+	absentRows := make(map[string]model.Row)
 	absentDrained := 0
 	// reportedTorn accumulates the torn-write ids already WARNed and
 	// counted this selection, and tornIDs carries them to the exit paths.
@@ -146,9 +146,9 @@ func (r *Runner) selectAcceptanceUnitPartitionWorkWithStats(
 		}
 
 		phase, gated := worker.ReadinessPhase(reducercontract.DomainCodeCalls)
-		acceptedByKey := make(map[sharedintent.AcceptanceKey]string, len(pending))
-		missingAcceptedRows := make([]sharedintent.Row, 0, len(pending))
-		seen := make(map[sharedintent.AcceptanceKey]struct{}, len(pending))
+		acceptedByKey := make(map[model.AcceptanceKey]string, len(pending))
+		missingAcceptedRows := make([]model.Row, 0, len(pending))
+		seen := make(map[model.AcceptanceKey]struct{}, len(pending))
 		for _, row := range pending {
 			key, ok := row.AcceptanceKey()
 			if !ok {
@@ -281,7 +281,7 @@ func (r *Runner) selectAcceptanceUnitPartitionWorkWithStats(
 				}
 				if !readiness.found || !readiness.ready {
 					blockedCount++
-					if wait := worker.MaxIntentWaitSeconds(now, []sharedintent.Row{row}); wait > maxBlockedWait {
+					if wait := worker.MaxIntentWaitSeconds(now, []model.Row{row}); wait > maxBlockedWait {
 						maxBlockedWait = wait
 					}
 					continue
@@ -428,7 +428,7 @@ func (r *Runner) listPendingPartitionCandidates(
 	partitionID int,
 	partitionCount int,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	if reader, ok := r.IntentReader.(PartitionCandidateReader); ok {
 		rows, err := reader.ListPendingDomainPartitionIntents(ctx, reducercontract.DomainCodeCalls, partitionID, partitionCount, limit)
 		if err != nil {
@@ -441,11 +441,11 @@ func (r *Runner) listPendingPartitionCandidates(
 
 func (r *Runner) appendUnhashedPartitionCandidates(
 	ctx context.Context,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	partitionID int,
 	partitionCount int,
 	limit int,
-) ([]sharedintent.Row, error) {
+) ([]model.Row, error) {
 	reader, ok := r.IntentReader.(UnhashedCandidateReader)
 	if !ok {
 		return rows, nil
@@ -481,10 +481,10 @@ func (r *Runner) appendUnhashedPartitionCandidates(
 
 func (r *Runner) codeCallProjectionRowBlockedByRepoFence(
 	ctx context.Context,
-	row sharedintent.Row,
-	pending []sharedintent.Row,
+	row model.Row,
+	pending []model.Row,
 	rowIndex int,
-	acceptanceRowsByKey map[sharedintent.AcceptanceKey][]sharedintent.Row,
+	acceptanceRowsByKey map[model.AcceptanceKey][]model.Row,
 ) (bool, error) {
 	if codeCallProjectionRowBlockedByRepoFence(row, pending, rowIndex) {
 		return true, nil
@@ -529,8 +529,8 @@ func (r *Runner) codeCallProjectionRowBlockedByRepoFence(
 }
 
 func codeCallProjectionRowBlockedByRepoFence(
-	row sharedintent.Row,
-	pending []sharedintent.Row,
+	row model.Row,
+	pending []model.Row,
 	rowIndex int,
 ) bool {
 	repositoryID := codeCallProjectionRowRepository(row)
@@ -568,7 +568,7 @@ func codeCallProjectionRowBlockedByRepoFence(
 	return false
 }
 
-func codeCallProjectionSameAcceptanceUnit(a sharedintent.Row, b sharedintent.Row) bool {
+func codeCallProjectionSameAcceptanceUnit(a model.Row, b model.Row) bool {
 	return a.ScopeID == b.ScopeID &&
 		a.AcceptanceUnitID == b.AcceptanceUnitID &&
 		a.SourceRunID == b.SourceRunID

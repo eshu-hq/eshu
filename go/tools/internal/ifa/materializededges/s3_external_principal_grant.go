@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/s3grant"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -95,7 +95,7 @@ func resolveS3ExternalPrincipalGrantMaterializedEdges(odu ifa.Odu, expectedEdges
 			grants = append(grants, env)
 		}
 	}
-	rows, _, quarantined, err := s3grant.ExtractS3ExternalPrincipalGrantRows(resources, grants)
+	rows, _, quarantined, err := grant.ExtractS3ExternalPrincipalGrantRows(resources, grants)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractS3ExternalPrincipalGrantRows failed: %v", odu.Name, err)
 	}

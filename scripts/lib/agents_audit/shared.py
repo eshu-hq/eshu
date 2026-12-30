@@ -30,19 +30,24 @@ class Member(NamedTuple):
     quote: str
 
 
-def _member(name: str, source: str, quote: str) -> Member:
-    return Member(f"{REDUCER}/{name}", f"{REDUCER}/{source}/AGENTS.md", quote)
+def _member(directory: str, source: str, quote: str) -> Member:
+    return Member(f"{REDUCER}/{directory}", f"{REDUCER}/{source}/AGENTS.md", quote)
 
 
 MEMBERS = (
-    *(_member(name, _CORE, _CORE_QUOTE) for name in
-      ("contract", "factload", "factdecode", "factwrite", "schemadecode", "crossscope", "payloadcore")),
-    _member("cloudjoin", "cloudjoin", "This package is a shared-core tier."),
-    _member("admissiondecision", "admissiondecision",
+    _member("contract", _CORE, _CORE_QUOTE),
+    _member("facts/load", _CORE, _CORE_QUOTE),
+    _member("facts/decode", _CORE, _CORE_QUOTE),
+    _member("facts/write", _CORE, _CORE_QUOTE),
+    _member("facts/schema", _CORE, _CORE_QUOTE),
+    _member("engine/cross/scope", _CORE, _CORE_QUOTE),
+    _member("facts/payload", _CORE, _CORE_QUOTE),
+    _member("aws/endpoint/join", "cloudjoin", "This package is a shared-core tier."),
+    _member("engine/admission/decision", "admissiondecision",
             "This package is a shared leaf, the same tier as `payloadcore` or `cloudjoin`."),
-    _member("gpphase", "gpphase",
+    _member("intents/readiness", "gpphase",
             "It exists so a domain family can gate a graph write on readiness without importing the reducer root."),
-    _member("sharedintent", "sharedintent",
+    _member("intents/shared/model", "sharedintent",
             "It exists so a domain family can construct and read an intent without importing the reducer root."),
 )
 

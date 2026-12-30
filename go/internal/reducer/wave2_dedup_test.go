@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 // TestExtractOverlayEnvironmentsReturnsSortedEnvironments pins the Wave 2
@@ -26,7 +27,7 @@ func TestExtractOverlayEnvironmentsReturnsSortedEnvironments(t *testing.T) {
 		{FactKind: "file", Payload: map[string]any{"repo_id": "", "relative_path": "overlays/zebra/svc.yaml"}},
 	}
 
-	got := ExtractOverlayEnvironmentsFromEnvelopes(envelopes)
+	got := workload.ExtractOverlayEnvironmentsFromEnvelopes(envelopes)
 	want := map[string][]string{"r1": {"apple", "zebra"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ExtractOverlayEnvironmentsFromEnvelopes = %v, want %v", got, want)
@@ -38,7 +39,7 @@ func TestExtractOverlayEnvironmentsReturnsSortedEnvironments(t *testing.T) {
 func TestExtractOverlayEnvironmentsEmptyInputReturnsNothing(t *testing.T) {
 	t.Parallel()
 
-	if got := ExtractOverlayEnvironmentsFromEnvelopes(nil); len(got) != 0 {
+	if got := workload.ExtractOverlayEnvironmentsFromEnvelopes(nil); len(got) != 0 {
 		t.Fatalf("ExtractOverlayEnvironmentsFromEnvelopes(nil) = %v, want empty", got)
 	}
 }

@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -64,9 +64,9 @@ func runsInExpectedEdgesPath(repoRoot string) string {
 // admission engine the LIVE workload-materialization handler routes every
 // candidate through -- CorrelatedWorkloadProjectionInputLoader.
 // LoadWorkloadProjectionInputs
-// (go/internal/reducer/correlation/correlated_workload_projection_input_loader.go) ->
+// (go/internal/reducer/workload/correlation/correlated_workload_projection_input_loader.go) ->
 // admittedCorrelatedWorkloadCandidates -> deployableUnitRulePack's rule-pack
-// selection (deployableUnitRulePack in go/internal/reducer/correlation/deployable_unit.go). A
+// selection (deployableUnitRulePack in go/internal/reducer/workload/correlation/deployable_unit.go). A
 // candidate this guard's pure projection sees as fully materialized can
 // still be REJECTED live if its provenance selects a rule pack whose
 // MinAdmissionConfidence or RequiredEvidence the candidate does not satisfy.
@@ -119,8 +119,8 @@ func resolveRunsInMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) (bool
 		return false, fmt.Sprintf("odù %q: ExtractIntentRows produced zero RUNS_IN upsert rows; this fixture cannot prove anything", odu.Name)
 	}
 
-	candidates, deploymentEnvironments := reducer.ExtractWorkloadCandidates(odu.Facts)
-	projection := reducer.BuildProjectionRows(candidates, deploymentEnvironments)
+	candidates, deploymentEnvironments := workload.ExtractWorkloadCandidates(odu.Facts)
+	projection := workload.BuildProjectionRows(candidates, deploymentEnvironments)
 	workloadIDs := runsInWorkloadIDsByRepo(projection.WorkloadRows)
 
 	actual, unresolved := runsInRowsToExpectedEdges(rows, workloadIDs, relType)
@@ -141,7 +141,7 @@ func resolveRunsInMaterializedEdges(odu ifa.Odu, expectedEdgesPath string) (bool
 // repo_id, preserving every Workload a repository DEFINES so
 // runsInRowsToExpectedEdges can reproduce the live Cypher's unbounded
 // fan-out exactly.
-func runsInWorkloadIDsByRepo(rows []reducer.WorkloadRow) map[string][]string {
+func runsInWorkloadIDsByRepo(rows []workload.WorkloadRow) map[string][]string {
 	out := make(map[string][]string, len(rows))
 	for _, row := range rows {
 		out[row.RepoID] = append(out[row.RepoID], row.WorkloadID)
@@ -169,7 +169,7 @@ func runsInWorkloadIDsByRepo(rows []reducer.WorkloadRow) map[string][]string {
 // the synthetic case defends a real capability of the MERGE, not a
 // hypothetical one.
 func runsInRowsToExpectedEdges(
-	rows []sharedintent.Row,
+	rows []model.Row,
 	workloadIDs map[string][]string,
 	relationshipType string,
 ) (edges []ExpectedEdge, unresolved []string) {

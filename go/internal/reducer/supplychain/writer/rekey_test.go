@@ -13,7 +13,7 @@ import (
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 )
 
@@ -77,7 +78,7 @@ EXECUTE FUNCTION block_cross_scope_schedule()
 	}()
 
 	type fanoutOutcome struct {
-		result reducer.CrossScopeCompletionResult
+		result engine.CrossScopeCompletionResult
 		err    error
 	}
 	completed := make(chan fanoutOutcome, 1)

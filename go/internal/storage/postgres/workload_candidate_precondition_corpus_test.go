@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+
+	factload "github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 
@@ -203,7 +204,7 @@ func probeDiffCases() []probeDiffCase {
 
 // extractProbeDiffCandidates runs production extraction on the case payloads,
 // decoded the way the fact loader decodes them.
-func extractProbeDiffCandidates(t *testing.T, c probeDiffCase) []reducer.WorkloadCandidate {
+func extractProbeDiffCandidates(t *testing.T, c probeDiffCase) []workload.WorkloadCandidate {
 	t.Helper()
 	var envelopes []facts.Envelope
 	decode := func(kind, raw string) {
@@ -219,7 +220,7 @@ func extractProbeDiffCandidates(t *testing.T, c probeDiffCase) []reducer.Workloa
 	for _, file := range c.files {
 		decode("file", file)
 	}
-	candidates, _ := reducer.ExtractWorkloadCandidates(envelopes)
+	candidates, _ := workload.ExtractWorkloadCandidates(envelopes)
 	return candidates
 }
 
@@ -335,8 +336,8 @@ INSERT INTO fact_records (
 	if len(gotCandFacts) != len(fullCandFacts) {
 		t.Fatalf("candidate row count = %d, want %d", len(gotCandFacts), len(fullCandFacts))
 	}
-	gotCands, gotEnvs := reducer.ExtractWorkloadCandidates(gotCandFacts)
-	wantCands, wantEnvs := reducer.ExtractWorkloadCandidates(fullCandFacts)
+	gotCands, gotEnvs := workload.ExtractWorkloadCandidates(gotCandFacts)
+	wantCands, wantEnvs := workload.ExtractWorkloadCandidates(fullCandFacts)
 	if !reflect.DeepEqual(gotCands, wantCands) {
 		t.Fatalf("ExtractWorkloadCandidates mismatch:\ngot:  %+v\nwant: %+v", gotCands, wantCands)
 	}
@@ -371,8 +372,8 @@ INSERT INTO fact_records (
 	if err != nil {
 		t.Fatalf("ListFactsByKind(file): %v", err)
 	}
-	gotOverlayEnvs := reducer.ExtractOverlayEnvironmentsFromEnvelopes(gotOverlayFacts)
-	wantOverlayEnvs := reducer.ExtractOverlayEnvironmentsFromEnvelopes(fullFiles)
+	gotOverlayEnvs := workload.ExtractOverlayEnvironmentsFromEnvelopes(gotOverlayFacts)
+	wantOverlayEnvs := workload.ExtractOverlayEnvironmentsFromEnvelopes(fullFiles)
 	if !reflect.DeepEqual(gotOverlayEnvs, wantOverlayEnvs) {
 		t.Fatalf("ExtractOverlayEnvironmentsFromEnvelopes mismatch:\ngot:  %+v\nwant: %+v", gotOverlayEnvs, wantOverlayEnvs)
 	}

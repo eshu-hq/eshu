@@ -6,8 +6,8 @@ package testutil_test
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
@@ -24,16 +24,16 @@ func TestLiteralPinsMatchOwnerConstants(t *testing.T) {
 		"pin-1", testutil.ImpactSubjectDigest, "registry.example/api@v1",
 		testutil.RepositoryID, testutil.ImpactEnv, "matched",
 	)
-	if cicd.FactKind != cicdrun.CICDRunCorrelationFactKind {
+	if cicd.FactKind != run.CICDRunCorrelationFactKind {
 		t.Fatalf("CICD fact kind literal = %q, want owner constant %q",
-			cicd.FactKind, cicdrun.CICDRunCorrelationFactKind)
+			cicd.FactKind, run.CICDRunCorrelationFactKind)
 	}
 
 	image := testutil.ContainerImageIdentityImpactFact(
 		"pin-2", testutil.ImpactSubjectDigest, testutil.RepositoryID,
 	)
-	if got := image.Payload["identity_format"]; got != containerimage.ContainerImageIdentityFormatImageRef {
+	if got := image.Payload["identity_format"]; got != identity.ContainerImageIdentityFormatImageRef {
 		t.Fatalf("identity_format literal = %v, want owner constant %q",
-			got, containerimage.ContainerImageIdentityFormatImageRef)
+			got, identity.ContainerImageIdentityFormatImageRef)
 	}
 }

@@ -46,7 +46,7 @@ Jira collector -> work_item.* facts -> projector/workitem intent builder
 - `eshu_dp_current_state_read_model_rows_total{table="work_items_current", outcome}`
   with `projected`, `stale_skipped`, `deleted`, `quarantined`, `superseded`.
 - `eshu_dp_reducer_input_invalid_facts_total` through
-  `factdecode.RecordQuarantinedFacts`.
+  `decode.RecordQuarantinedFacts`.
 - Span attributes on the intent span: `read_model.stale_skipped`,
   `read_model.fence_rejection_reason`, `read_model.orphan_links`.
 - Log `work item read model projection completed` (INFO; WARN when

@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/codeprovenance"
 )
@@ -50,5 +50,5 @@ type ResolveContext struct {
 
 // CallName returns the trimmed "name" field of the call/edge metadata.
 func (c ResolveContext) CallName() string {
-	return strings.TrimSpace(payloadcore.AnyToString(c.Call["name"]))
+	return strings.TrimSpace(payload.AnyToString(c.Call["name"]))
 }

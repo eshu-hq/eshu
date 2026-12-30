@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerReusesRefreshFenceRowsAcrossWidenedCandidateWindows(t *testing.T) {
@@ -40,8 +40,8 @@ func TestCodeCallProjectionRunnerReusesRefreshFenceRowsAcrossWidenedCandidateWin
 		now.Add(2*time.Millisecond),
 	)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{blockedRow, readyRow},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{blockedRow, readyRow},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {blockedRow, readyRow, refreshRow},
 		},
 	}
@@ -80,7 +80,7 @@ func TestCodeCallProjectionRunnerReusesReadinessAcrossWidenedCandidateWindows(t 
 
 	now := time.Date(2026, time.June, 16, 10, 30, 0, 0, time.UTC)
 	reader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			{
 				IntentID:         "blocked-1",
 				ProjectionDomain: reducercontract.DomainCodeCalls,
@@ -109,9 +109,9 @@ func TestCodeCallProjectionRunnerReusesReadinessAcrossWidenedCandidateWindows(t 
 	var readinessPrefetchCalls [][]string
 	runner := Runner{
 		IntentReader: reader,
-		AcceptedGenPrefetch: func(_ context.Context, rows []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
+		AcceptedGenPrefetch: func(_ context.Context, rows []model.Row) (model.AcceptedGenerationLookup, error) {
 			acceptedPrefetchCalls = append(acceptedPrefetchCalls, acceptanceUnitIDs(rows))
-			return func(key sharedintent.AcceptanceKey) (string, bool) {
+			return func(key model.AcceptanceKey) (string, bool) {
 				switch key.AcceptanceUnitID {
 				case "repo-blocked":
 					return "gen-1", true
@@ -122,16 +122,16 @@ func TestCodeCallProjectionRunnerReusesReadinessAcrossWidenedCandidateWindows(t 
 				}
 			}, nil
 		},
-		ReadinessPrefetch: func(_ context.Context, keys []gpphase.PhaseKey, phase gpphase.Phase) (gpphase.ReadinessLookup, error) {
-			if phase != gpphase.PhaseCanonicalNodesCommitted {
-				t.Fatalf("phase = %q, want %q", phase, gpphase.PhaseCanonicalNodesCommitted)
+		ReadinessPrefetch: func(_ context.Context, keys []readiness.PhaseKey, phase readiness.Phase) (readiness.ReadinessLookup, error) {
+			if phase != readiness.PhaseCanonicalNodesCommitted {
+				t.Fatalf("phase = %q, want %q", phase, readiness.PhaseCanonicalNodesCommitted)
 			}
 			unitIDs := make([]string, 0, len(keys))
 			for _, key := range keys {
 				unitIDs = append(unitIDs, key.AcceptanceUnitID)
 			}
 			readinessPrefetchCalls = append(readinessPrefetchCalls, unitIDs)
-			return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+			return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 				return key.AcceptanceUnitID == "repo-ready", true
 			}, nil
 		},
@@ -156,7 +156,7 @@ func TestCodeCallProjectionRunnerReusesReadinessAcrossWidenedCandidateWindows(t 
 	}
 }
 
-func acceptanceUnitIDs(rows []sharedintent.Row) []string {
+func acceptanceUnitIDs(rows []model.Row) []string {
 	unitIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		unitIDs = append(unitIDs, row.AcceptanceUnitID)

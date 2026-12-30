@@ -10,11 +10,10 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	eshusearch "github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // TestEshuSearchDocumentProjectionRoundTripLive proves the curated search

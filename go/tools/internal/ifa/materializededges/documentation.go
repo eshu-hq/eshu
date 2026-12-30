@@ -12,7 +12,8 @@ import (
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -93,7 +94,7 @@ func resolveDocumentationEdgeMaterializedEdges(odu ifa.Odu, expectedEdgesPath st
 		return false, fmt.Sprintf("odù %q: expected-edge set does not cover all registry types, missing: %v", odu.Name, missing)
 	}
 
-	rows, quarantined, extractErr := reducer.ExtractDocumentationEdgeRowsWithQuarantine(odu.Facts, ifa.DocumentationFamilyScopeID)
+	rows, quarantined, extractErr := dependency.ExtractDocumentationEdgeRowsWithQuarantine(odu.Facts, ifa.DocumentationFamilyScopeID)
 	if extractErr != nil {
 		return false, fmt.Sprintf("odù %q: ExtractDocumentationEdgeRowsWithQuarantine failed: %v", odu.Name, extractErr)
 	}

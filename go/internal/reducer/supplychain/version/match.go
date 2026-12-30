@@ -8,7 +8,7 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SupplyChainVersionReasonRangeOnlyManifest defines a supply-chain domain constant in the version package.
@@ -70,7 +70,7 @@ func EvaluateSupplyChainVersionMatch(
 	observed string,
 	requestedRange string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	return EvaluateSupplyChainVersionMatchForRow(ecosystem, observed, requestedRange, fixedVersion, pkgs, "")
 }
@@ -90,7 +90,7 @@ func NormalizedSupplyChainVersionEcosystem(ecosystem string) string {
 func evaluateNPMSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	return EvaluateSemverFamilyMatch(observed, fixedVersion, pkgs, true)
 }
@@ -101,7 +101,7 @@ func evaluateNPMSemverMatch(
 func evaluateScalarSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	return EvaluateSemverFamilyMatch(observed, fixedVersion, pkgs, false)
 }
@@ -110,7 +110,7 @@ func evaluateScalarSemverMatch(
 func EvaluateSemverFamilyMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	perLineKnownFixed bool,
 ) SupplyChainVersionMatchDecision {
 	if !validSupplyChainSemver(observed) {
@@ -142,7 +142,7 @@ func EvaluateSemverFamilyMatch(
 	return PossiblyAffectedDecision(SupplyChainVersionReasonNoAffectedMatch, nil)
 }
 
-func npmAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func npmAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := npmAffectedByPackage(observed, pkg); affected {
@@ -154,7 +154,7 @@ func npmAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPa
 	return false, malformed
 }
 
-func npmAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func npmAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)
@@ -191,7 +191,7 @@ func npmAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage)
 func EvaluateNuGetSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validNuGetVersion(observed) {
 		return malformedInstalledVersionDecision()
@@ -213,7 +213,7 @@ func EvaluateNuGetSemverMatch(
 	return PossiblyAffectedDecision(SupplyChainVersionReasonNoAffectedMatch, nil)
 }
 
-func nugetAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func nugetAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := NugetAffectedByPackage(observed, pkg); affected {
@@ -226,7 +226,7 @@ func nugetAffectedByAnyPackage(observed string, pkgs []supplychainmodel.Affected
 }
 
 // NugetAffectedByPackage executes supply-chain reducer logic in the version package.
-func NugetAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func NugetAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)
@@ -262,7 +262,7 @@ func NugetAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackag
 func evaluateCargoSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	decision := evaluateScalarSemverMatch(observed, fixedVersion, pkgs)
 	switch decision.Reason {
@@ -278,7 +278,7 @@ func evaluateCargoSemverMatch(
 func EvaluateGoSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validSupplyChainSemver(observed) {
 		return malformedInstalledVersionDecision()
@@ -303,7 +303,7 @@ func EvaluateGoSemverMatch(
 func evaluateHexSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	decision := evaluateScalarSemverMatch(observed, fixedVersion, pkgs)
 	switch decision.Reason {
@@ -318,7 +318,7 @@ func evaluateHexSemverMatch(
 func evaluateSwiftSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	decision := evaluateScalarSemverMatch(observed, fixedVersion, pkgs)
 	switch decision.Reason {
@@ -333,7 +333,7 @@ func evaluateSwiftSemverMatch(
 func evaluatePubSemverMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	decision := evaluateScalarSemverMatch(observed, fixedVersion, pkgs)
 	switch decision.Reason {
@@ -348,7 +348,7 @@ func evaluatePubSemverMatch(
 func evaluateMavenVersionMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 ) SupplyChainVersionMatchDecision {
 	if !validMavenVersion(observed) {
 		return malformedInstalledVersionDecision()
@@ -370,7 +370,7 @@ func evaluateMavenVersionMatch(
 	return PossiblyAffectedDecision(SupplyChainVersionReasonNoAffectedMatch, nil)
 }
 
-func mavenAffectedByAnyPackage(observed string, pkgs []supplychainmodel.AffectedPackage) (bool, bool) {
+func mavenAffectedByAnyPackage(observed string, pkgs []model.AffectedPackage) (bool, bool) {
 	malformed := false
 	for _, pkg := range pkgs {
 		if affected, valid := mavenAffectedByPackage(observed, pkg); affected {
@@ -382,7 +382,7 @@ func mavenAffectedByAnyPackage(observed string, pkgs []supplychainmodel.Affected
 	return false, malformed
 }
 
-func mavenAffectedByPackage(observed string, pkg supplychainmodel.AffectedPackage) (bool, bool) {
+func mavenAffectedByPackage(observed string, pkg model.AffectedPackage) (bool, bool) {
 	valid := true
 	for _, candidate := range pkg.AffectedVersions {
 		candidate = strings.TrimSpace(candidate)

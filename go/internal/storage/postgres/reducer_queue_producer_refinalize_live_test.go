@@ -19,7 +19,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 )
 
 // TestOwnGateWaitsThroughRefinalizeReResolutionLive is RED before the #7597
@@ -60,7 +61,7 @@ func TestOwnGateWaitsThroughRefinalizeReResolutionLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	setWakeRow(t, ctx, db, dmID, "succeeded", "", 1)
-	setWakeRow(t, ctx, db, wmID, "retrying", reducer.WorkloadMaterializationResolutionNotReadyFailureClass, 1)
+	setWakeRow(t, ctx, db, wmID, "retrying", correlation.WorkloadMaterializationResolutionNotReadyFailureClass, 1)
 	setWakeRow(t, ctx, db, ducID, "dead_letter", crossrepo.DeployableUnitCorrelationProducerDeadLetteredFailureClass, 3)
 	store := NewRelationshipStore(SQLDB{DB: db})
 	if err := store.ActivateResolutionGeneration(ctx, gen, scope); err != nil {
@@ -100,7 +101,7 @@ func TestOwnGateWaitsThroughRefinalizeReResolutionLive(t *testing.T) {
 		}
 		st, cls, msg, att, vis := readProducerTerminalRow(t, ctx, db, wmID)
 		t.Logf("cycle %d: status=%s class=%s attempts=%d", cycle, st, cls, att)
-		if st != "retrying" || cls != reducer.WorkloadMaterializationResolutionNotReadyFailureClass || att != 1 {
+		if st != "retrying" || cls != correlation.WorkloadMaterializationResolutionNotReadyFailureClass || att != 1 {
 			t.Fatalf("cycle %d during re-resolution: status=%s class=%s attempts=%d msg=%q; want non-counting retrying",
 				cycle, st, cls, att, msg)
 		}

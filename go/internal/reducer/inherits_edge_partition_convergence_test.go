@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/inheritance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 // inheritanceStateModelingEdgeWriter models the canonical inheritance edge STATE
@@ -49,7 +49,7 @@ func newInheritanceStateModelingEdgeWriter() *inheritanceStateModelingEdgeWriter
 func (w *inheritanceStateModelingEdgeWriter) RetractEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	deltaPaths, hasDelta := inheritanceTestDeltaFilePaths(rows)
@@ -72,11 +72,11 @@ func (w *inheritanceStateModelingEdgeWriter) RetractEdges(
 func (w *inheritanceStateModelingEdgeWriter) WriteEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	for _, row := range rows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -87,7 +87,7 @@ func (w *inheritanceStateModelingEdgeWriter) WriteEdges(
 		}
 		edges[inheritanceTestEdgeKey(row.Payload)] = payloadcore.AnyToString(row.Payload["child_path"])
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (w *inheritanceStateModelingEdgeWriter) edgeKeys(repoID string) []string {
@@ -108,7 +108,7 @@ func inheritanceTestEdgeKey(payload map[string]any) string {
 // inheritanceTestDeltaFilePaths mirrors collectDeltaFilePaths: a delta retract is
 // active when any row carries delta_projection=true, and the file set is the
 // union of every such row's delta_file_paths.
-func inheritanceTestDeltaFilePaths(rows []sharedintent.Row) (map[string]struct{}, bool) {
+func inheritanceTestDeltaFilePaths(rows []model.Row) (map[string]struct{}, bool) {
 	paths := make(map[string]struct{})
 	hasDelta := false
 	for _, row := range rows {
@@ -127,11 +127,11 @@ func inheritanceTestDeltaFilePaths(rows []sharedintent.Row) (map[string]struct{}
 	return paths, hasDelta
 }
 
-func inheritanceTestRepoIDs(rows []sharedintent.Row) []string {
+func inheritanceTestRepoIDs(rows []model.Row) []string {
 	seen := make(map[string]struct{}, len(rows))
 	var out []string
 	for _, row := range rows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -165,7 +165,7 @@ func inheritanceConvergenceFixture(repoID, repoPath string, delta bool, changedR
 	const scopeID = "scope-inh"
 	parentEnt := func(name, id, relPath string) facts.Envelope {
 		return facts.Envelope{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  scopeID,
 			Payload: map[string]any{
 				"repo_id":     repoID,
@@ -178,7 +178,7 @@ func inheritanceConvergenceFixture(repoID, repoPath string, delta bool, changedR
 	}
 	childEnt := func(name, id, relPath, base string) facts.Envelope {
 		return facts.Envelope{
-			FactKind: factload.FactKindContentEntity,
+			FactKind: load.FactKindContentEntity,
 			ScopeID:  scopeID,
 			Payload: map[string]any{
 				"repo_id":     repoID,
@@ -205,7 +205,7 @@ func inheritanceConvergenceFixture(repoID, repoPath string, delta bool, changedR
 	}
 
 	repository := facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  scopeID,
 		Payload: map[string]any{
 			"repo_id":       repoID,
@@ -233,10 +233,10 @@ func seedPriorInheritanceEdges(rows []map[string]any) *inheritanceStateModelingE
 // sharedintent.Row per extracted edge carrying the full payload
 // (including child_path), matching what the legacy direct EdgeWriter.WriteEdges
 // received. It is the reference write set the promoted path must reproduce.
-func inheritanceDirectWriteRows(rows []map[string]any) []sharedintent.Row {
-	intents := make([]sharedintent.Row, 0, len(rows))
+func inheritanceDirectWriteRows(rows []map[string]any) []model.Row {
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainInheritanceEdges,
 			RepositoryID:     payloadcore.AnyToString(row["repo_id"]),
 			Payload:          payloadcore.CopyPayload(row),
@@ -259,7 +259,7 @@ func TestInheritancePartitionConvergesFullReprojection(t *testing.T) {
 	envelopes := inheritanceConvergenceFixture(repoID, repoPath, false, nil)
 	repoIDs, rows := inheritance.ExtractRows(envelopes)
 	deltaScope := inheritance.BuildDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 
 	// DIRECT path: seed prior edges, then retract + write.
 	direct := seedPriorInheritanceEdges(rows)
@@ -306,7 +306,7 @@ func TestInheritancePartitionConvergesDelta(t *testing.T) {
 	envelopes := inheritanceConvergenceFixture(repoID, repoPath, true, []string{"a.py", "b.py"})
 	repoIDs, rows := inheritance.ExtractRows(envelopes)
 	deltaScope := inheritance.BuildDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 	if !deltaScope.HasDelta {
 		t.Fatal("fixture must produce a delta scope")
 	}
@@ -349,7 +349,7 @@ func TestInheritancePartitionConvergesDelta(t *testing.T) {
 func drainInheritanceInto(
 	t *testing.T,
 	edges *inheritanceStateModelingEdgeWriter,
-	intents []sharedintent.Row,
+	intents []model.Row,
 	partitionCount int,
 	now time.Time,
 ) *inheritanceStateModelingEdgeWriter {
@@ -390,13 +390,13 @@ func drainInheritanceInto(
 // partition keys and the refresh intent carries the whole-scope key, the keyspace
 // invariant that lets edges spread across partitions while one refresh owns the
 // repo-wide retract.
-func assertInheritanceIntentKeyShapes(t *testing.T, intents []sharedintent.Row) {
+func assertInheritanceIntentKeyShapes(t *testing.T, intents []model.Row) {
 	t.Helper()
 
 	sawRefresh := false
 	sawPerEdge := false
 	for _, intent := range intents {
-		if sharedintent.IsRepoRefreshRow(intent) {
+		if model.IsRepoRefreshRow(intent) {
 			sawRefresh = true
 			if intent.PartitionKey != inheritance.WholeScopePartitionKey(intent.RepositoryID) {
 				t.Fatalf("refresh intent partition key %q is not the whole-scope fence key", intent.PartitionKey)

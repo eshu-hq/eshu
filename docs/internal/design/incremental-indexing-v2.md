@@ -104,7 +104,7 @@ type FileEntry struct {
 **All nine Postgres delta-chain readers updated in lockstep (backed by leaf package `go/internal/storage/postgres/deltachain/`):**
 1. `delta_union.go` & `delta_union_base.go` (`listFactsUnion` folds `[F, D1, ..., Dk]` and synthesizes net `delta_deleted_relative_paths` onto the folded delta scope for rebuild/refinalize retract safety).
 2. `facts/overlay/overlay.go` & `facts/overlay/query.go` (resolves all incremental delta-active scopes in at most 2 batched SQL statements via `deltachain.ResolveBatch`, loads delta inputs for all `[D1, ..., Dk]`, and folds in chain order).
-3. `eshu_search_document.go` (folds per-link overrides, tombstones, and touched-path suppressions across `[F, D1, ..., Dk]`).
+3. `go/internal/reducer/search/documents/document.go` (folds per-link overrides, tombstones, and touched-path suppressions across `[F, D1, ..., Dk]`).
 4. `changed_since.go` & `changed_since_sql.go` (folds `[F, D1, ..., Dk]` instead of 2-generation `F ⊕ Dk`).
 5. `delta_union_completeness.go` (loads `[F, D1, ..., Dk]` and all `D1..Dk` delta path arrays).
 6. `successor_guard.go` & `facts.go` (`countGuardFacts` / `successorPriorForGuard` compute effective live anchor files over `[F, D1, ..., D(k-1)]`, including unfenced incremental filesystem deltas).
@@ -177,7 +177,7 @@ Inside one `READ ONLY REPEATABLE READ` transaction for each delta candidate:
 7. **Endpoint liveness and callee-change reconciliation:**
    - Run one primary-key lookup `SELECT entity_id FROM content_entities WHERE entity_id = ANY($1::text[])` over all surviving `source_entity_id`s and `target_entity_id`s (dropping edges whose source was deleted and validating same-repo, cross-repo, and `inheritance_edges` targets without requiring `parent_path`).
    - For any surviving edge whose `target_entity_id` is absent from `content_entities`: drop cross-repo targets without same-repo rebinding; drop intra-repo edges whose normalized `callee_file` is in `allDeletedPaths`; otherwise check fresh entities from `content_entities WHERE repo_id = $1 AND relative_path = ANY(allModifiedPaths)` and rebind ONLY on an unambiguous match by `metadata->>'scip_symbol'` (when `callee_symbol` is present) or `(relative_path, entity_name, entity_type)` (when `callee_file` is in `allModifiedPaths` and unique in that file); otherwise drop the stale edge.
-8. Deduplicate and sort edges deterministically by `(source_entity_id, target_entity_id, relationship_type)`. `CodeReachabilityProjectionRunner` (`go/internal/reducer/codeintel/`) projects the result and stamps `code_reachability_repository_watermarks` for `Dk.generation_id`, eliminating `no_snapshot_yet`.
+8. Deduplicate and sort edges deterministically by `(source_entity_id, target_entity_id, relationship_type)`. `CodeReachabilityProjectionRunner` (`go/internal/reducer/code/reachability/`) projects the result and stamps `code_reachability_repository_watermarks` for `Dk.generation_id`, eliminating `no_snapshot_yet`.
 
 ## 5. Bounded Reconciliation Policy
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 )
 
 // ---------------------------------------------------------------------------
@@ -207,7 +207,7 @@ func TestProjectedSourceEdgeBackfillerEnumerateGroupsAndRecords(t *testing.T) {
 				{EvidenceSource: awsRelationshipEvidenceSource, ScopeID: "scope-1", GenerationID: "gen-1", SourceUID: "uid-a"},
 				{EvidenceSource: awsRelationshipEvidenceSource, ScopeID: "scope-1", GenerationID: "gen-1", SourceUID: "uid-b"},
 				{EvidenceSource: awsRelationshipEvidenceSource, ScopeID: "scope-2", GenerationID: "gen-2", SourceUID: "uid-c"},
-				{EvidenceSource: obscoverage.ObservabilityCoverageEvidenceSource(), ScopeID: "scope-1", GenerationID: "gen-1", SourceUID: "uid-d"},
+				{EvidenceSource: coverage.ObservabilityCoverageEvidenceSource(), ScopeID: "scope-1", GenerationID: "gen-1", SourceUID: "uid-d"},
 			}, nil
 		},
 	}
@@ -218,7 +218,7 @@ func TestProjectedSourceEdgeBackfillerEnumerateGroupsAndRecords(t *testing.T) {
 		Reader:          reader,
 		Ledger:          ledger,
 		StateMarker:     marker,
-		EvidenceSources: []string{awsRelationshipEvidenceSource, obscoverage.ObservabilityCoverageEvidenceSource()},
+		EvidenceSources: []string{awsRelationshipEvidenceSource, coverage.ObservabilityCoverageEvidenceSource()},
 		Now:             time.Now,
 	}
 
@@ -232,9 +232,9 @@ func TestProjectedSourceEdgeBackfillerEnumerateGroupsAndRecords(t *testing.T) {
 	}
 	checkProjectedSourceEdgeCall(t, calls[0], awsRelationshipEvidenceSource, "scope-1", "gen-1", []string{"uid-a", "uid-b"})
 	checkProjectedSourceEdgeCall(t, calls[1], awsRelationshipEvidenceSource, "scope-2", "gen-2", []string{"uid-c"})
-	checkProjectedSourceEdgeCall(t, calls[2], obscoverage.ObservabilityCoverageEvidenceSource(), "scope-1", "gen-1", []string{"uid-d"})
+	checkProjectedSourceEdgeCall(t, calls[2], coverage.ObservabilityCoverageEvidenceSource(), "scope-1", "gen-1", []string{"uid-d"})
 
-	for _, src := range []string{awsRelationshipEvidenceSource, obscoverage.ObservabilityCoverageEvidenceSource()} {
+	for _, src := range []string{awsRelationshipEvidenceSource, coverage.ObservabilityCoverageEvidenceSource()} {
 		key := projectedSourceEdgeBackfillKey(src)
 		if _, ok := marker.markComplete[key]; !ok {
 			t.Fatalf("MarkComplete was NOT called for key %q", key)

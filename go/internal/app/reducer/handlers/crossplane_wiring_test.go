@@ -11,7 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
+	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -23,9 +24,9 @@ func TestBuildReducerCrossplaneHandlersWiresCompositionTargets(t *testing.T) {
 		t.Fatal("BuildCrossplaneHandlers().CrossplaneCompositionTargets = nil, want non-nil store")
 	}
 
-	reg, err := reducer.NewDefaultRegistry(reducer.DefaultHandlers{
+	reg, err := registry.NewDefaultRegistry(registry.DefaultHandlers{
 		FactLoader: noopCrossplaneFactLoader{},
-		CrossplaneHandlers: reducer.CrossplaneHandlers{
+		CrossplaneHandlers: registry.CrossplaneHandlers{
 			CrossplaneSatisfiedByEdgeWriter: noopCrossplaneEdgeWriter{},
 			CrossplaneCompositionTargets:    handlers.CrossplaneCompositionTargets,
 		},

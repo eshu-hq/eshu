@@ -9,5 +9,5 @@ producers:
     - collector-gcp-cloud
 reducer_bindings:
     - cloud/reducer_handle_gcp
-    - dns/dns_handle_gcp
+    - dns/handle_gcp
 declaration: go/internal/facts/cloud/gcp.go:112

@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/rollup"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"

@@ -6,7 +6,7 @@ package cloud
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 )
@@ -141,8 +141,8 @@ func CloudResourceServiceAnchorDecisionForPayload(resource awsv1.Resource) (Clou
 		source = explicitServiceAnchorSource(nil, serviceNames, "attributes")
 	}
 
-	workloadIDs = payloadcore.UniqueSortedStrings(workloadIDs)
-	serviceNames = payloadcore.UniqueSortedStrings(serviceNames)
+	workloadIDs = payload.UniqueSortedStrings(workloadIDs)
+	serviceNames = payload.UniqueSortedStrings(serviceNames)
 	if len(workloadIDs) == 0 && len(serviceNames) == 0 {
 		return CloudResourceServiceAnchorDecision{}, nil
 	}

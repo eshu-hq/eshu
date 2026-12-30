@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
@@ -63,7 +63,7 @@ func testMavenManifestDepEnvelope(factID, repoID, depName, version string) facts
 		FactID:       factID,
 		ScopeID:      repoID,
 		GenerationID: "gen-repo-1",
-		FactKind:     factload.FactKindContentEntity,
+		FactKind:     load.FactKindContentEntity,
 		ObservedAt:   time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC),
 		Payload: map[string]any{
 			"repo_id":       repoID,

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	reducerworkload "github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -73,16 +73,16 @@ func workloadDependencyFamilyExpectedEdgesPath(repoRoot string) string {
 // ReconcileWorkloadDependencyEdges also exercises is provably nil here --
 // nothing this guard asserts depends on retraction.
 type workloadDependencyFamilyGraphLookup struct {
-	repoEdges          []reducer.RepoDependencyEdge
-	persistedWorkloads []reducer.RepoWorkload
+	repoEdges          []reducerworkload.RepoDependencyEdge
+	persistedWorkloads []reducerworkload.RepoWorkload
 }
 
 // ListRepoDependencyEdges returns derived repo-to-repo DEPENDS_ON edges whose
 // source or target is one of repoIDs, matching neo4jWorkloadDependencyLookup's
 // two anchored query branches.
-func (l workloadDependencyFamilyGraphLookup) ListRepoDependencyEdges(_ context.Context, repoIDs []string) ([]reducer.RepoDependencyEdge, error) {
+func (l workloadDependencyFamilyGraphLookup) ListRepoDependencyEdges(_ context.Context, repoIDs []string) ([]reducerworkload.RepoDependencyEdge, error) {
 	requested := workloadDependencyRepoIDSet(repoIDs)
-	edges := make([]reducer.RepoDependencyEdge, 0, len(l.repoEdges))
+	edges := make([]reducerworkload.RepoDependencyEdge, 0, len(l.repoEdges))
 	for _, edge := range l.repoEdges {
 		_, sourceRequested := requested[edge.SourceRepoID]
 		_, targetRequested := requested[edge.TargetRepoID]
@@ -95,9 +95,9 @@ func (l workloadDependencyFamilyGraphLookup) ListRepoDependencyEdges(_ context.C
 
 // ListRepoWorkloads returns persisted workloads owned by repoIDs, matching the
 // production adapter's repo.id IN $repo_ids predicate.
-func (l workloadDependencyFamilyGraphLookup) ListRepoWorkloads(_ context.Context, repoIDs []string) ([]reducer.RepoWorkload, error) {
+func (l workloadDependencyFamilyGraphLookup) ListRepoWorkloads(_ context.Context, repoIDs []string) ([]reducerworkload.RepoWorkload, error) {
 	requested := workloadDependencyRepoIDSet(repoIDs)
-	workloads := make([]reducer.RepoWorkload, 0, len(l.persistedWorkloads))
+	workloads := make([]reducerworkload.RepoWorkload, 0, len(l.persistedWorkloads))
 	for _, workload := range l.persistedWorkloads {
 		if _, ok := requested[workload.RepoID]; ok {
 			workloads = append(workloads, workload)
@@ -108,7 +108,7 @@ func (l workloadDependencyFamilyGraphLookup) ListRepoWorkloads(_ context.Context
 
 // ListWorkloadDependencyEdges always returns empty: see this type's doc
 // comment.
-func (l workloadDependencyFamilyGraphLookup) ListWorkloadDependencyEdges(_ context.Context, _ []string, _ string) ([]reducer.ExistingWorkloadDependencyEdge, error) {
+func (l workloadDependencyFamilyGraphLookup) ListWorkloadDependencyEdges(_ context.Context, _ []string, _ string) ([]reducerworkload.ExistingWorkloadDependencyEdge, error) {
 	return nil, nil
 }
 
@@ -189,20 +189,20 @@ func resolveWorkloadDependencyMaterializedEdges(odu ifa.Odu, expectedEdgesPath s
 	if len(resolved) == 0 {
 		return false, fmt.Sprintf("odù %q: the production evidence/resolution seams (DiscoveredEvidence -> relationships.Resolve) found zero resolved relationships in its own facts; workload_dependency cannot admit any edge without at least one resolved repo-to-repo DEPENDS_ON relationship", odu.Name)
 	}
-	depRows, _ := crossrepo.ExtractRepoDependencyIntentRows(resolved, first.ScopeID, workloadDependencyGuardSourceRunID, first.GenerationID, workloadDependencyGuardClock)
+	depRows, _ := repo.ExtractRepoDependencyIntentRows(resolved, first.ScopeID, workloadDependencyGuardSourceRunID, first.GenerationID, workloadDependencyGuardClock)
 	repoEdges := workloadDependencyRepoEdgesFromRows(depRows)
 	if len(repoEdges) != 3 {
 		return false, fmt.Sprintf("odù %q: evidence resolution produced %d repo-to-repo DEPENDS_ON edge(s), want exactly 3 (two production-positive pairs and an orphan pair that the production-shaped lookup must filter out)", odu.Name, len(repoEdges))
 	}
 
 	// Seam 2: current-generation repo-to-workload map.
-	candidates, deploymentEnvs := reducer.ExtractWorkloadCandidates(odu.Facts)
+	candidates, deploymentEnvs := reducerworkload.ExtractWorkloadCandidates(odu.Facts)
 	if len(candidates) == 0 {
 		return false, fmt.Sprintf("odù %q: ExtractWorkloadCandidates admitted zero workload candidates from this Odù's own Kubernetes Deployment file facts", odu.Name)
 	}
 	// Nil tally: the Ifa edge check rebuilds the write path's rows read-only;
 	// the reducer handler's own build counts the drops.
-	projection := reducer.BuildProjectionRowsWithInfrastructurePlatforms(candidates, deploymentEnvs, nil, nil)
+	projection := reducerworkload.BuildProjectionRowsWithInfrastructurePlatforms(candidates, deploymentEnvs, nil, nil)
 	if projection == nil || len(projection.RepoDescriptors) != 4 {
 		got := 0
 		if projection != nil {
@@ -213,13 +213,13 @@ func resolveWorkloadDependencyMaterializedEdges(odu ifa.Odu, expectedEdgesPath s
 
 	lookup := workloadDependencyFamilyGraphLookup{
 		repoEdges: repoEdges,
-		persistedWorkloads: []reducer.RepoWorkload{
+		persistedWorkloads: []reducerworkload.RepoWorkload{
 			{RepoID: ifa.WorkloadDependencyFamilyOrphanSourceRepoID, WorkloadID: ifa.WorkloadDependencyFamilyOrphanSourcePersistedWorkloadID},
 			{RepoID: ifa.WorkloadDependencyFamilyOrphanTargetRepoID, WorkloadID: ifa.WorkloadDependencyFamilyOrphanTargetPersistedWorkloadID},
 		},
 	}
 
-	admitted, _, err := reducer.ReconcileWorkloadDependencyEdges(context.Background(), projection.RepoDescriptors, lookup)
+	admitted, _, err := reducerworkload.ReconcileWorkloadDependencyEdges(context.Background(), projection.RepoDescriptors, lookup)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ReconcileWorkloadDependencyEdges: %v", odu.Name, err)
 	}
@@ -227,7 +227,7 @@ func resolveWorkloadDependencyMaterializedEdges(odu ifa.Odu, expectedEdgesPath s
 		return false, detail
 	}
 
-	writeRows := reducer.BuildWorkloadDependencyIntentRowsFromEdges(admitted)
+	writeRows := reducerworkload.BuildWorkloadDependencyIntentRowsFromEdges(admitted)
 	if len(writeRows) != len(admitted) {
 		return false, fmt.Sprintf("odù %q: BuildWorkloadDependencyIntentRowsFromEdges dropped %d of %d admitted row(s)", odu.Name, len(admitted)-len(writeRows), len(admitted))
 	}
@@ -266,8 +266,8 @@ func workloadDependencyRepoIDSet(repoIDs []string) map[string]struct{} {
 // cares about (relationship_type "DEPENDS_ON"), projecting them onto
 // reducer.RepoDependencyEdge -- the exact input shape
 // reducer.WorkloadDependencyGraphLookup.ListRepoDependencyEdges returns.
-func workloadDependencyRepoEdgesFromRows(rows []sharedintent.Row) []reducer.RepoDependencyEdge {
-	var edges []reducer.RepoDependencyEdge
+func workloadDependencyRepoEdgesFromRows(rows []model.Row) []reducerworkload.RepoDependencyEdge {
+	var edges []reducerworkload.RepoDependencyEdge
 	for _, row := range rows {
 		if anyToStringValue(row.Payload["relationship_type"]) != workloadDependencyRelationshipType {
 			continue
@@ -277,7 +277,7 @@ func workloadDependencyRepoEdgesFromRows(rows []sharedintent.Row) []reducer.Repo
 		if sourceRepoID == "" || targetRepoID == "" {
 			continue
 		}
-		edges = append(edges, reducer.RepoDependencyEdge{SourceRepoID: sourceRepoID, TargetRepoID: targetRepoID})
+		edges = append(edges, reducerworkload.RepoDependencyEdge{SourceRepoID: sourceRepoID, TargetRepoID: targetRepoID})
 	}
 	return edges
 }
@@ -285,7 +285,7 @@ func workloadDependencyRepoEdgesFromRows(rows []sharedintent.Row) []reducer.Repo
 // workloadDependencyAssertSelectiveAdmission proves both current-repo pairs
 // admit and the neither-current orphan pair is not smuggled past the production
 // lookup's anchoring contract.
-func workloadDependencyAssertSelectiveAdmission(oduName string, admitted []reducer.WorkloadDependencyEdgeRow) string {
+func workloadDependencyAssertSelectiveAdmission(oduName string, admitted []reducerworkload.WorkloadDependencyEdgeRow) string {
 	admittedPairs := make(map[string]struct{}, len(admitted))
 	for _, row := range admitted {
 		admittedPairs[row.RepoID+"->"+row.TargetRepoID] = struct{}{}

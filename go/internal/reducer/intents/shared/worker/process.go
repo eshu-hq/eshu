@@ -10,15 +10,15 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
 // IntentReader reads and marks shared projection intents.
 type IntentReader interface {
-	ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]sharedintent.Row, error)
+	ListPendingDomainIntents(ctx context.Context, domain string, limit int) ([]model.Row, error)
 	// MarkIntentsCompleted marks intents completed and returns the rows
 	// matched, so the caller can log a batch whose rows vanished mid-cycle
 	// instead of reporting silent success (#7853).
@@ -128,7 +128,7 @@ type PartitionProcessResult struct {
 	// PrefetchStats accumulates this visit's selection prefetch
 	// behavior: per-kind keys, queries, rows, readiness cache hits, and
 	// durations (#7724 telemetry: per-visit prefetch stats).
-	PrefetchStats sharedintent.PrefetchStats
+	PrefetchStats model.PrefetchStats
 	// PartitionsVisited counts visits that ran and were neither
 	// backoff-skipped nor lease-held: successful visits plus every error
 	// visit, including lease-claim errors that acquired no lease and ran
@@ -152,14 +152,14 @@ func ProcessPartitionOnce(
 	ctx context.Context,
 	now time.Time,
 	cfg PartitionProcessorConfig,
-	leaseManager sharedintent.PartitionLeaseManager,
+	leaseManager model.PartitionLeaseManager,
 	reader IntentReader,
-	edgeWriter sharedintent.EdgeWriter,
-	acceptedGen sharedintent.AcceptedGenerationLookup,
-	prefetch sharedintent.AcceptedGenerationPrefetch,
-	readinessLookup gpphase.ReadinessLookup,
-	readinessPrefetch gpphase.ReadinessPrefetch,
-	endpointPresence gpphase.EndpointPresenceLookup,
+	edgeWriter model.EdgeWriter,
+	acceptedGen model.AcceptedGenerationLookup,
+	prefetch model.AcceptedGenerationPrefetch,
+	readinessLookup readiness.ReadinessLookup,
+	readinessPrefetch readiness.ReadinessPrefetch,
+	endpointPresence readiness.EndpointPresenceLookup,
 	refreshFence RefreshFenceLookup,
 	firstProjection FirstProjectionLookup,
 	unroutableWriter UnroutableWriter,
@@ -348,8 +348,8 @@ func idlePartitionProcessResult(
 // inflate ProcessedIntents and trip the marked-fewer-than-requested WARN
 // against the real store.
 func joinDeadLetteredForCompletion(
-	completedLatestRows, deadLettered []sharedintent.Row,
-) []sharedintent.Row {
+	completedLatestRows, deadLettered []model.Row,
+) []model.Row {
 	if len(deadLettered) == 0 {
 		return completedLatestRows
 	}
@@ -385,7 +385,7 @@ func markSelectedBatchCompleted(
 	reader IntentReader,
 	now time.Time,
 	batch PartitionBatchResult,
-	completedLatestRows []sharedintent.Row,
+	completedLatestRows []model.Row,
 ) (processedIDs []string, markCompletedDuration float64, err error) {
 	processedIDs = append(processedIDs, batch.StaleIDs...)
 	processedIDs = append(processedIDs, batch.SupersededIDs...)

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	materialized "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/materialized"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/graphdump"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa/materializededges"
@@ -70,7 +70,7 @@ func TestEndpointScopingPartitionsASharedEdgeType(t *testing.T) {
 
 	graph := fakeEdgeReader{edges: []graphdump.Edge{
 		labeledEdge("DEPENDS_ON", "Repository", "repo-a", "Repository", "repo-b"),
-		labeledOwnedEdge("DEPENDS_ON", "Workload", "wl-a", "Workload", "wl-b", reducer.EvidenceSourceWorkloads),
+		labeledOwnedEdge("DEPENDS_ON", "Workload", "wl-a", "Workload", "wl-b", workload.EvidenceSourceWorkloads),
 		labeledOwnedEdge("DEPENDS_ON", "Workload", "wl-other", "Workload", "wl-target", "another/writer"),
 	}}
 
@@ -369,8 +369,8 @@ func TestProvenancePartitionsRunsOnBetweenTwoLiveWriters(t *testing.T) {
 		}
 	}
 	graph := fakeEdgeReader{edges: []graphdump.Edge{
-		runsOn("inst-resolver", "plat-a", crossrepo.CrossRepoEvidenceSource),
-		runsOn("inst-workload", "plat-b", reducer.EvidenceSourceWorkloads),
+		runsOn("inst-resolver", "plat-a", repo.CrossRepoEvidenceSource),
+		runsOn("inst-workload", "plat-b", workload.EvidenceSourceWorkloads),
 	}}
 
 	types, err := materializededges.MaterializedEdgeDomainEdgeTypes("repo_dependency")
@@ -416,10 +416,10 @@ func TestEvidenceSourceConstraintTracksTheWriterConstant(t *testing.T) {
 	if !ok {
 		t.Fatal("repo_dependency carries no endpoint constraints")
 	}
-	if got := endpoints["RUNS_ON"].EvidenceSource; got != crossrepo.CrossRepoEvidenceSource {
-		t.Errorf("RUNS_ON evidence_source = %q, want the writer's own constant %q", got, crossrepo.CrossRepoEvidenceSource)
+	if got := endpoints["RUNS_ON"].EvidenceSource; got != repo.CrossRepoEvidenceSource {
+		t.Errorf("RUNS_ON evidence_source = %q, want the writer's own constant %q", got, repo.CrossRepoEvidenceSource)
 	}
-	if crossrepo.CrossRepoEvidenceSource == reducer.EvidenceSourceWorkloads {
+	if repo.CrossRepoEvidenceSource == workload.EvidenceSourceWorkloads {
 		t.Fatal("the two writers stamp the same evidence_source; provenance can no longer partition RUNS_ON")
 	}
 }

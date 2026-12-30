@@ -19,16 +19,17 @@ import (
 	apptelemetry "github.com/eshu-hq/eshu/go/internal/app/reducer/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
-	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/reachability"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
 	"github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted"
-	"github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/vectors"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -40,10 +41,12 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
+
+	// reducerClaimLeaseDuration is the lease the reducer work queue grants a claimed
+	// item.
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 )
 
-// reducerClaimLeaseDuration is the lease the reducer work queue grants a claimed
-// item.
 const reducerClaimLeaseDuration = handlers.ClaimLeaseDuration
 
 // reducerHeartbeatInterval is how often the reducer service heartbeats a
@@ -97,7 +100,7 @@ func configureGraphProjectionRepairQueue(
 }
 
 func graphProjectionPhaseRepairerFor(
-	queue gpphase.PhaseRepairQueue,
+	queue readiness.PhaseRepairQueue,
 	database db.ExecQueryer,
 	stateStore *postgres.GraphProjectionPhaseStateStore,
 	config repair.Config,
@@ -176,7 +179,7 @@ func registerReducerObservableGauges(
 	return graphRefresher, postgresRefresher, nil
 }
 
-func graphOrphanObserver(service reducer.Service) telemetry.GraphOrphanObserver {
+func graphOrphanObserver(service engine.Service) telemetry.GraphOrphanObserver {
 	if service.GraphOrphanSweepRunner == nil || service.GraphOrphanSweepRunner.Sweeper == nil {
 		return nil
 	}
@@ -205,15 +208,15 @@ func codeReachabilityProjectionRunnerFor(
 	getenv func(string) string,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) *codeintel.CodeReachabilityProjectionRunner {
+) *reachability.CodeReachabilityProjectionRunner {
 	store := reachabilitystore.NewCodeReachabilityStore(database)
 	store.Logger = logger
 	store.DeltaLoadObserver = instruments.RecordCodeReachabilityDeltaLoad
 	maxPollInterval, auditInterval, idleProbeDisabled := loadCodeReachabilityProjectionIdleTuning(getenv)
-	return &codeintel.CodeReachabilityProjectionRunner{
+	return &reachability.CodeReachabilityProjectionRunner{
 		InputLoader: store,
 		RowWriter:   store,
-		Config: codeintel.CodeReachabilityProjectionRunnerConfig{
+		Config: reachability.CodeReachabilityProjectionRunnerConfig{
 			PollInterval:     sharedCfg.PollInterval,
 			BatchLimit:       sharedCfg.BatchLimit,
 			Concurrency:      concurrency,
@@ -230,7 +233,7 @@ const searchVectorSeedTimeout = 5 * time.Minute
 
 func seedSearchVectorScopeState(
 	seedCtx context.Context,
-	runner *searchvector.SearchVectorBuildRunner,
+	runner *vectors.SearchVectorBuildRunner,
 	database db.ExecQueryer,
 	logger *slog.Logger,
 ) error {
@@ -274,21 +277,21 @@ func newRepoDependencyProjectionRunner(
 	edgeWriter *edgewriter.EdgeWriter,
 	workQueue reducerqueue.ReducerQueue,
 	relationshipGenerationActive accepted.RelationshipGenerationActiveLookup,
-	acceptedGenerationPrefetch sharedintent.AcceptedGenerationPrefetch,
-	workloadReadinessPrefetch gpphase.ReadinessPrefetch,
-	repoDependencyCfg reducer.RepoDependencyProjectionRunnerConfig,
+	acceptedGenerationPrefetch model.AcceptedGenerationPrefetch,
+	workloadReadinessPrefetch readiness.ReadinessPrefetch,
+	repoDependencyCfg dependency.RepoDependencyProjectionRunnerConfig,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-) *reducer.RepoDependencyProjectionRunner {
+) *dependency.RepoDependencyProjectionRunner {
 	gatedPrefetch := accepted.GatePrefetchOnActive(
-		func(ctx context.Context, intents []sharedintent.Row) (accepted.Lookup, error) {
+		func(ctx context.Context, intents []model.Row) (accepted.Lookup, error) {
 			return acceptedGenerationPrefetch(ctx, intents)
 		},
 		relationshipGenerationActive,
 		instruments,
 	)
-	return &reducer.RepoDependencyProjectionRunner{
+	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    intentStore,
 		LeaseManager:                    intentStore,
 		AcceptanceUnitGate:              postgres.NewRepoDependencyAcceptanceUnitGate(handlers.ReducerBeginner(database)),
@@ -301,7 +304,7 @@ func newRepoDependencyProjectionRunner(
 			relationshipGenerationActive,
 			instruments,
 		),
-		AcceptedGenPrefetch: func(ctx context.Context, intents []sharedintent.Row) (sharedintent.AcceptedGenerationLookup, error) {
+		AcceptedGenPrefetch: func(ctx context.Context, intents []model.Row) (model.AcceptedGenerationLookup, error) {
 			return gatedPrefetch(ctx, intents)
 		},
 		CanonicalQuiescence: postgres.NewReducerGraphDrain(database),

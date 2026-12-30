@@ -10,9 +10,9 @@ import (
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestOSVOSAdvisoryVersionListNeverExact pins ruling D on the exact-version
@@ -84,23 +84,23 @@ func TestOSVOSAdvisoryVersionListNeverExact(t *testing.T) {
 func TestOSPackageVerdictPrefersAmbiguousOverUnverified(t *testing.T) {
 	t.Parallel()
 
-	osvRange := func(introduced, fixed string) supplychainmodel.AffectedRange {
-		return supplychainmodel.AffectedRange{Kind: "ECOSYSTEM", Events: []supplychainmodel.AffectedRangeEvent{
+	osvRange := func(introduced, fixed string) model.AffectedRange {
+		return model.AffectedRange{Kind: "ECOSYSTEM", Events: []model.AffectedRangeEvent{
 			{Introduced: introduced}, {Fixed: fixed},
 		}}
 	}
-	unverified := supplychainmodel.AffectedPackage{
+	unverified := model.AffectedPackage{
 		Source: "osv", AdvisoryID: "DEBIAN-CVE-2099-0013",
-		AffectedRanges: []supplychainmodel.AffectedRange{osvRange("0", "7.88.1-10+deb12u3")},
+		AffectedRanges: []model.AffectedRange{osvRange("0", "7.88.1-10+deb12u3")},
 	}
-	ambiguous := supplychainmodel.AffectedPackage{
+	ambiguous := model.AffectedPackage{
 		Source: "osv", AdvisoryID: "UBUNTU-CVE-2099-0013",
-		AffectedRanges: []supplychainmodel.AffectedRange{
+		AffectedRanges: []model.AffectedRange{
 			osvRange("0", "7.88.1-10+deb12u3"),
 			osvRange("0", "7.74.0-1.3+deb11u7"),
 		},
 	}
-	for _, pkgs := range [][]supplychainmodel.AffectedPackage{{unverified, ambiguous}, {ambiguous, unverified}} {
+	for _, pkgs := range [][]model.AffectedPackage{{unverified, ambiguous}, {ambiguous, unverified}} {
 		decision := scversion.EvaluateOSPackageVersionMatch(
 			"7.88.1-10+deb12u2", "", pkgs,
 			finding.SupplyChainVersionReasonDPKGExactAffected, finding.SupplyChainVersionReasonDPKGExactKnownFixed,

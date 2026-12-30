@@ -9,7 +9,7 @@
 # reading the citations inline; it is never sourced, generated, or read back
 # out of the registry.
 
-# go/internal/reducer/rationale_edge_materialization.go:26 declares
+# go/internal/reducer/code/dependency/rationale_edge_materialization.go:26 declares
 # RationaleEdgeIntentWriter; :39 embeds it as IntentWriter; :98 calls
 # h.IntentWriter.UpsertIntents(...) inside Handle(). Same shape as
 # code_calls => blocker_kind=shared_intent_lock. Confirmed live, one hop

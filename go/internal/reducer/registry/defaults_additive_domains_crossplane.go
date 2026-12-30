@@ -3,7 +3,7 @@
 
 package registry
 
-import "github.com/eshu-hq/eshu/go/internal/reducer/crossplane"
+import "github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 
 // appendCrossplaneAdditiveDomains registers the Crossplane Claim -> XRD
 // SATISFIED_BY edge domain (issue #5347). Gated on the fact loader plus the

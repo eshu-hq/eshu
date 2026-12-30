@@ -5,11 +5,11 @@ package objects
 
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 func buildService(env facts.Envelope) (built, error) {
-	svc, err := schemadecode.DecodeKubernetesLiveService(env)
+	svc, err := schema.DecodeKubernetesLiveService(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -42,7 +42,7 @@ func buildService(env facts.Envelope) (built, error) {
 }
 
 func buildIngress(env facts.Envelope) (built, error) {
-	ing, err := schemadecode.DecodeKubernetesLiveIngress(env)
+	ing, err := schema.DecodeKubernetesLiveIngress(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -74,7 +74,7 @@ func buildIngress(env facts.Envelope) (built, error) {
 }
 
 func buildGatewayRoute(env facts.Envelope) (built, error) {
-	r, err := schemadecode.DecodeKubernetesLiveGatewayRoute(env)
+	r, err := schema.DecodeKubernetesLiveGatewayRoute(env)
 	if err != nil {
 		return built{}, err
 	}
@@ -125,7 +125,7 @@ func buildGatewayRoute(env facts.Envelope) (built, error) {
 }
 
 func buildNetworkPolicy(env facts.Envelope) (built, error) {
-	np, err := schemadecode.DecodeKubernetesLiveNetworkPolicy(env)
+	np, err := schema.DecodeKubernetesLiveNetworkPolicy(env)
 	if err != nil {
 		return built{}, err
 	}

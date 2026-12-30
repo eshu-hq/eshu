@@ -12,15 +12,18 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+
+	// absentEdgeTargetExecutor reports every target-presence probe as a miss, the
+	// state a deployment Repository node is in until another scope's
+	// materialization commits it. Writes are counted so a test can prove the
+	// guard ran no edge statement.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// absentEdgeTargetExecutor reports every target-presence probe as a miss, the
-// state a deployment Repository node is in until another scope's
-// materialization commits it. Writes are counted so a test can prove the
-// guard ran no edge statement.
 type absentEdgeTargetExecutor struct {
 	writes int
 }
@@ -116,7 +119,7 @@ func TestReducerQueueFailDefersSharedEdgeTargetMissPastAttemptBudget(t *testing.
 			t.Fatalf("deferred retry query missing %q (the intent was dead-lettered at the retry budget):\n%s", want, query)
 		}
 	}
-	if got, want := database.queries[0].args[1], reducer.SharedEdgeTargetNotReadyFailureClass; got != want {
+	if got, want := database.queries[0].args[1], workload.SharedEdgeTargetNotReadyFailureClass; got != want {
 		t.Fatalf("failure class = %v, want %v", got, want)
 	}
 }
@@ -129,12 +132,12 @@ func TestReducerQueueFailDefersSharedEdgeTargetMissPastAttemptBudget(t *testing.
 func TestReducerQueueClaimKeepsSharedEdgeTargetDeferralAttemptCount(t *testing.T) {
 	t.Parallel()
 
-	want := "work.failure_class = '" + reducer.SharedEdgeTargetNotReadyFailureClass + "'"
+	want := "work.failure_class = '" + workload.SharedEdgeTargetNotReadyFailureClass + "'"
 	if got := ReducerClaimAttemptCountCaseSQL(); !strings.Contains(got, want) {
 		t.Fatalf("claim attempt-count CASE missing %q, so a reclaimed target miss increments attempt_count:\n%s", want, got)
 	}
-	if !IsNonCountingReducerRetryFailureClass(reducer.SharedEdgeTargetNotReadyFailureClass) {
-		t.Fatalf("IsNonCountingReducerRetryFailureClass(%q) = false, want true", reducer.SharedEdgeTargetNotReadyFailureClass)
+	if !IsNonCountingReducerRetryFailureClass(workload.SharedEdgeTargetNotReadyFailureClass) {
+		t.Fatalf("IsNonCountingReducerRetryFailureClass(%q) = false, want true", workload.SharedEdgeTargetNotReadyFailureClass)
 	}
 }
 
@@ -163,8 +166,8 @@ func TestReducerQueueFailDeadLettersUnverifiedDeployableUnitEdgeAtBudget(t *test
 	if verifyErr == nil {
 		t.Fatal("VerifyDeployableUnitEdges() = nil, want the unverified-edge error")
 	}
-	if IsNonCountingReducerRetryFailureClass(reducer.DeployableUnitEdgeWriteUnverifiedFailureClass) {
-		t.Fatalf("IsNonCountingReducerRetryFailureClass(%q) = true, want counting", reducer.DeployableUnitEdgeWriteUnverifiedFailureClass)
+	if IsNonCountingReducerRetryFailureClass(correlation.DeployableUnitEdgeWriteUnverifiedFailureClass) {
+		t.Fatalf("IsNonCountingReducerRetryFailureClass(%q) = true, want counting", correlation.DeployableUnitEdgeWriteUnverifiedFailureClass)
 	}
 	now := time.Date(2026, time.October, 17, 9, 0, 0, 0, time.UTC)
 	database := &fakeExecQueryer{}

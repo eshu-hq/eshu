@@ -6,7 +6,7 @@ package incident
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // singleValuedPagerDutyEdges are the PagerDuty bridge types whose target is
@@ -77,7 +77,7 @@ func cleanPagerDutyDerivedPages(edges []map[string]any, byUID map[string]map[str
 		values[key][value] = struct{}{}
 	}
 	for _, edge := range edges {
-		incidentUID := payloadcore.AnyToString(edge["source_uid"])
+		incidentUID := payload.AnyToString(edge["source_uid"])
 		if incidentUID == "" {
 			continue
 		}
@@ -86,15 +86,15 @@ func cleanPagerDutyDerivedPages(edges []map[string]any, byUID map[string]map[str
 		}
 		switch edge["relationship_type"] {
 		case "TRIGGERED_BY_RULE":
-			add(rulesByIncident, incidentUID, payloadcore.AnyToString(edge["target_key"]))
+			add(rulesByIncident, incidentUID, payload.AnyToString(edge["target_key"]))
 		case "AFFECTS_SERVICE":
 			serviceID := ""
-			if node, ok := byUID[payloadcore.AnyToString(edge["target_key"])]; ok {
-				serviceID = payloadcore.AnyToString(node["provider_id"])
+			if node, ok := byUID[payload.AnyToString(edge["target_key"])]; ok {
+				serviceID = payload.AnyToString(node["provider_id"])
 			}
 			if serviceID == "" {
 				if node, ok := byUID[incidentUID]; ok {
-					serviceID = payloadcore.AnyToString(node["service_id"])
+					serviceID = payload.AnyToString(node["service_id"])
 				}
 			}
 			add(servicesByIncident, incidentUID, serviceID)
@@ -118,12 +118,12 @@ func cleanPagerDutyDerivedPages(edges []map[string]any, byUID map[string]map[str
 // pagerdutyPageKey renders the exact rule and service pair of a
 // PAGES_SERVICE edge.
 func pagerdutyPageKey(edge map[string]any) string {
-	return payloadcore.AnyToString(edge["source_key"]) + "|" + payloadcore.AnyToString(edge["target_key"])
+	return payload.AnyToString(edge["source_key"]) + "|" + payload.AnyToString(edge["target_key"])
 }
 
 // pagerdutyEdgeGroupKey groups one source's edges of one relationship type.
 func pagerdutyEdgeGroupKey(edge map[string]any) string {
-	return payloadcore.AnyToString(edge["source_uid"]) + "|" + payloadcore.AnyToString(edge["relationship_type"])
+	return payload.AnyToString(edge["source_uid"]) + "|" + payload.AnyToString(edge["relationship_type"])
 }
 
 // pagerdutyEdgeTargetKey renders an edge's full target identity.
@@ -131,7 +131,7 @@ func pagerdutyEdgeTargetKey(edge map[string]any) string {
 	parts := []string{"target_label", "target_key", "repo_id", "cluster", "namespace"}
 	out := make([]string, 0, len(parts))
 	for _, key := range parts {
-		out = append(out, payloadcore.AnyToString(edge[key]))
+		out = append(out, payload.AnyToString(edge[key]))
 	}
 	return strings.Join(out, "|")
 }
@@ -141,7 +141,7 @@ func pagerdutyEdgeKey(edge map[string]any) string {
 	parts := []string{"relationship_type", "source_label", "target_label", "source_uid", "source_key", "target_key", "repo_id"}
 	out := make([]string, 0, len(parts))
 	for _, key := range parts {
-		out = append(out, payloadcore.AnyToString(edge[key]))
+		out = append(out, payload.AnyToString(edge[key]))
 	}
 	return strings.Join(out, "|")
 }

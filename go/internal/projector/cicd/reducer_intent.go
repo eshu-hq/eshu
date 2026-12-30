@@ -51,7 +51,7 @@ var triggerFactKinds = []string{
 // The correlation also reads reducer_container_image_identity rows across
 // scopes (the CI scope's run/artifact evidence joins against the OCI/cloud
 // scope's identity decision — see
-// go/internal/reducer/crossscope/dependencies.go's
+// go/internal/reducer/engine/cross/scope/dependencies.go's
 // crossscope.dependencyCatalog). That cross-scope read races the identity
 // generation's activation exactly the way #5423 documented for
 // container_image_identity's own OCI-manifest join.

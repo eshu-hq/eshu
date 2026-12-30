@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 )
 
@@ -39,7 +39,7 @@ const codeownersOwnershipCostEvidenceSource = "reducer/codeowners"
 // route). The pattern/owner values reuse the real golden-corpus fixture at
 // tests/fixtures/ecosystems/go_comprehensive/.github/CODEOWNERS (issue #5419
 // Phase 5) instead of inventing unrelated ones.
-func codeownersOwnershipEdgeFixtureRows() []sharedintent.Row {
+func codeownersOwnershipEdgeFixtureRows() []model.Row {
 	rows := []map[string]any{
 		{
 			"repo_id":       "repo-1",
@@ -58,9 +58,9 @@ func codeownersOwnershipEdgeFixtureRows() []sharedintent.Row {
 			"generation_id": "gen-1",
 		},
 	}
-	intents := make([]sharedintent.Row, 0, len(rows))
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainCodeownersOwnershipEdges,
 			PartitionKey: fmt.Sprintf(
 				"%s->%s->%s->%s", row["repo_id"], row["source_path"], row["pattern"], row["owner_ref"],
@@ -212,7 +212,7 @@ func TestCostBudget_CodeownersOwnership_N1_ExceedsBudget(t *testing.T) {
 		if _, err := writer.WriteEdges(
 			context.Background(),
 			reducercontract.DomainCodeownersOwnershipEdges,
-			[]sharedintent.Row{row},
+			[]model.Row{row},
 			codeownersOwnershipCostEvidenceSource,
 		); err != nil {
 			t.Fatalf("N+1 WriteEdges() error = %v", err)

@@ -9,9 +9,9 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	gcpiam "github.com/eshu-hq/eshu/go/internal/reducer/gcp/iam"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workitem"
 	pggcpiam "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel"
 	pgworkitem "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel"
@@ -31,7 +31,7 @@ func (nopGCPIAMBindingWriter) Replace(context.Context, pggcpiam.Write) (pggcpiam
 
 type nopVaultInventoryProjector struct{}
 
-func (nopVaultInventoryProjector) ProjectVaultInventory(context.Context, string, string) ([]factdecode.QuarantinedFact, error) {
+func (nopVaultInventoryProjector) ProjectVaultInventory(context.Context, string, string) ([]decode.QuarantinedFact, error) {
 	return nil, nil
 }
 
@@ -75,7 +75,7 @@ func TestDefaultDomainsWireVaultInventoryProjector(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name      string
-		projector secretsiam.VaultInventoryProjector
+		projector access.VaultInventoryProjector
 	}{{"wired", nopVaultInventoryProjector{}}, {"nil", nil}} {
 		defs := appendSecretsAndDriftAdditiveDomains(nil, DefaultHandlers{
 			VaultInventoryProjector: tc.projector,
@@ -88,7 +88,7 @@ func TestDefaultDomainsWireVaultInventoryProjector(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: secrets_iam_trust_chain not registered", tc.name)
 		}
-		handler := def.Handler.(secretsiam.SecretsIAMTrustChainHandler)
+		handler := def.Handler.(access.SecretsIAMTrustChainHandler)
 		if (handler.VaultInventory != nil) != (tc.projector != nil) {
 			t.Fatalf("%s: VaultInventory = %#v", tc.name, handler.VaultInventory)
 		}

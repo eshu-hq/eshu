@@ -22,9 +22,9 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -169,24 +169,24 @@ func TestRepoDependencyIfaQuarantineLive(t *testing.T) {
 }
 
 type repoDependencyLostResponseWriter struct {
-	inner                sharedintent.EdgeWriter
+	inner                model.EdgeWriter
 	faultAcceptanceUnit  string
 	injectedFailureCount atomic.Int32
 	once                 sync.Once
 }
 
-func newRepoDependencyLostResponseWriter(inner sharedintent.EdgeWriter, faultAcceptanceUnit string) *repoDependencyLostResponseWriter {
+func newRepoDependencyLostResponseWriter(inner model.EdgeWriter, faultAcceptanceUnit string) *repoDependencyLostResponseWriter {
 	return &repoDependencyLostResponseWriter{inner: inner, faultAcceptanceUnit: faultAcceptanceUnit}
 }
 
-func (w *repoDependencyLostResponseWriter) RetractEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) error {
+func (w *repoDependencyLostResponseWriter) RetractEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) error {
 	return w.inner.RetractEdges(ctx, domain, rows, evidenceSource)
 }
 
-func (w *repoDependencyLostResponseWriter) WriteEdges(ctx context.Context, domain string, rows []sharedintent.Row, evidenceSource string) (sharedintent.WriteReport, error) {
+func (w *repoDependencyLostResponseWriter) WriteEdges(ctx context.Context, domain string, rows []model.Row, evidenceSource string) (model.WriteReport, error) {
 	report, err := w.inner.WriteEdges(ctx, domain, rows, evidenceSource)
 	if err != nil {
-		return sharedintent.WriteReport{}, err
+		return model.WriteReport{}, err
 	}
 	for _, row := range rows {
 		if row.AcceptanceUnitID != w.faultAcceptanceUnit {
@@ -198,7 +198,7 @@ func (w *repoDependencyLostResponseWriter) WriteEdges(ctx context.Context, domai
 			injected = true
 		})
 		if injected {
-			return sharedintent.WriteReport{}, errRepoDependencyGraphResponseLost
+			return model.WriteReport{}, errRepoDependencyGraphResponseLost
 		}
 	}
 	// Preserve the inner report so unroutable rows are not silently completed (#5984).
@@ -216,7 +216,7 @@ type repoDependencyQuarantinedLease struct {
 	expiresAt      time.Time
 }
 
-func prepareRepoDependencyQuarantinePhase(ctx context.Context, t *testing.T, database *sql.DB, store *postgres.SharedIntentStore, exec liveExecutor, odu ifa.Odu, artifactIDs []string, rows []sharedintent.Row) {
+func prepareRepoDependencyQuarantinePhase(ctx context.Context, t *testing.T, database *sql.DB, store *postgres.SharedIntentStore, exec liveExecutor, odu ifa.Odu, artifactIDs []string, rows []model.Row) {
 	t.Helper()
 	repoDependencyQuarantineDatabases.Store(store, postgres.SQLDB{DB: database})
 	t.Cleanup(func() { repoDependencyQuarantineDatabases.Delete(store) })
@@ -232,14 +232,14 @@ func prepareRepoDependencyQuarantinePhase(ctx context.Context, t *testing.T, dat
 	}
 }
 
-func repoDependencyIfaAcceptedGeneration(rows []sharedintent.Row) sharedintent.AcceptedGenerationLookup {
-	accepted := make(map[sharedintent.AcceptanceKey]string, len(rows))
+func repoDependencyIfaAcceptedGeneration(rows []model.Row) model.AcceptedGenerationLookup {
+	accepted := make(map[model.AcceptanceKey]string, len(rows))
 	for _, row := range rows {
 		if key, ok := row.AcceptanceKey(); ok {
 			accepted[key] = row.GenerationID
 		}
 	}
-	return func(key sharedintent.AcceptanceKey) (string, bool) {
+	return func(key model.AcceptanceKey) (string, bool) {
 		generationID, ok := accepted[key]
 		return generationID, ok
 	}
@@ -249,8 +249,8 @@ func startRepoDependencyQuarantineRunner(
 	ctx context.Context,
 	store *postgres.SharedIntentStore,
 	gate *postgres.RepoDependencyAcceptanceUnitGate,
-	writer sharedintent.EdgeWriter,
-	acceptedGeneration sharedintent.AcceptedGenerationLookup,
+	writer model.EdgeWriter,
+	acceptedGeneration model.AcceptedGenerationLookup,
 	owner string,
 	workers int,
 ) <-chan error {
@@ -269,7 +269,7 @@ func startRepoDependencyQuarantineRunner(
 		}
 		database = postgres.SQLDB{DB: sqlDB}
 	}
-	runner := reducer.RepoDependencyProjectionRunner{
+	runner := dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,
 		AcceptanceUnitGate:              gate,
@@ -277,7 +277,7 @@ func startRepoDependencyQuarantineRunner(
 		WorkloadMaterializationReplayer: reducerqueue.NewReducerQueue(database.(db.ExecQueryer), owner+"-workload-replay", time.Minute),
 		WorkloadReadinessPrefetch:       repoDependencyIfaWorkloadReady,
 		AcceptedGen:                     acceptedGeneration,
-		Config: reducer.RepoDependencyProjectionRunnerConfig{
+		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            owner,
 			PollInterval:          time.Second,
 			LeaseTTL:              36 * time.Second,
@@ -298,8 +298,8 @@ func runRepoDependencyQuarantineUntil(
 	t *testing.T,
 	store *postgres.SharedIntentStore,
 	gate *postgres.RepoDependencyAcceptanceUnitGate,
-	writer sharedintent.EdgeWriter,
-	acceptedGeneration sharedintent.AcceptedGenerationLookup,
+	writer model.EdgeWriter,
+	acceptedGeneration model.AcceptedGenerationLookup,
 	owner string,
 	workers int,
 	condition func() bool,
@@ -444,14 +444,14 @@ func repoDependencyQuarantineShard(acceptanceUnitID string, shardCount int) int 
 
 func repoDependencyQuarantineContainsFaultEdge(
 	snapshot repoDependencyIfaSnapshot,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	faultAcceptanceUnit string,
 ) bool {
 	for _, row := range rows {
 		if row.AcceptanceUnitID != faultAcceptanceUnit {
 			continue
 		}
-		want := repoDependencyIfaExpectedEdges([]sharedintent.Row{row})
+		want := repoDependencyIfaExpectedEdges([]model.Row{row})
 		if len(want) == 1 {
 			for _, got := range snapshot.typedEdges {
 				if got == want[0] {

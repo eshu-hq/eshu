@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // #9053: once the impact producer has settled (every supply_chain_impact work
@@ -26,7 +26,7 @@ func TestSecurityAlertReconciliationSettledProducerWritesOnTheFirstAttempt(t *te
 	for _, attempt := range []int{1, 2} {
 		t.Run(fmt.Sprintf("attempt-%d", attempt), func(t *testing.T) {
 			t.Parallel()
-			readiness := &stubImpactProducerReadiness{state: securityalert.ImpactProducerState{Succeeded: 2, Total: 2}}
+			readiness := &stubImpactProducerReadiness{state: alert.ImpactProducerState{Succeeded: 2, Total: 2}}
 			var logs bytes.Buffer
 			handler, writer := pendingImpactFenceHandler(readiness, &logs)
 
@@ -37,7 +37,7 @@ func TestSecurityAlertReconciliationSettledProducerWritesOnTheFirstAttempt(t *te
 			if writer.calls != 1 || len(writer.write.Decisions) != 1 {
 				t.Fatalf("attempt %d: writer calls = %d decisions = %d, want one write of one decision", attempt, writer.calls, len(writer.write.Decisions))
 			}
-			if got := writer.write.Decisions[0].Status; got != securityalert.SecurityAlertReconciliationUnmatched {
+			if got := writer.write.Decisions[0].Status; got != alert.SecurityAlertReconciliationUnmatched {
 				t.Fatalf("attempt %d: decision status = %q, want unmatched", attempt, got)
 			}
 			if got := writer.write.ImpactWaitOutcome; got != "" {
@@ -74,38 +74,38 @@ func TestSecurityAlertReconciliationUnsettledProducerKeepsTodaysWait(t *testing.
 
 	cases := []struct {
 		name       string
-		state      securityalert.ImpactProducerState
+		state      alert.ImpactProducerState
 		deferClass string
 		giveUp     string
 	}{
 		{
 			name:       "producer pending",
-			state:      securityalert.ImpactProducerState{Pending: 1, Total: 1, NewestInFlightWorkableAt: impactFenceNow.Add(-2 * time.Minute)},
-			deferClass: securityalert.ImpactNotReadyFailureClass,
+			state:      alert.ImpactProducerState{Pending: 1, Total: 1, NewestInFlightWorkableAt: impactFenceNow.Add(-2 * time.Minute)},
+			deferClass: alert.ImpactNotReadyFailureClass,
 		},
 		{
 			name:       "producer never enqueued",
-			state:      securityalert.ImpactProducerState{},
+			state:      alert.ImpactProducerState{},
 			deferClass: "security_alert_reconciliation_waiting_for_impact",
-			giveUp:     securityalert.ImpactWaitGaveUpUnmatched,
+			giveUp:     alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name:       "producer dead-lettered",
-			state:      securityalert.ImpactProducerState{Failed: 1, Total: 1},
+			state:      alert.ImpactProducerState{Failed: 1, Total: 1},
 			deferClass: "security_alert_reconciliation_waiting_for_impact",
-			giveUp:     securityalert.ImpactWaitGaveUpUnmatched,
+			giveUp:     alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name:       "producer failed",
-			state:      securityalert.ImpactProducerState{Failed: 2, Total: 2},
+			state:      alert.ImpactProducerState{Failed: 2, Total: 2},
 			deferClass: "security_alert_reconciliation_waiting_for_impact",
-			giveUp:     securityalert.ImpactWaitGaveUpUnmatched,
+			giveUp:     alert.ImpactWaitGaveUpUnmatched,
 		},
 		{
 			name:       "producer superseded",
-			state:      securityalert.ImpactProducerState{Succeeded: 1, Total: 2},
+			state:      alert.ImpactProducerState{Succeeded: 1, Total: 2},
 			deferClass: "security_alert_reconciliation_waiting_for_impact",
-			giveUp:     securityalert.ImpactWaitGaveUpUnmatched,
+			giveUp:     alert.ImpactWaitGaveUpUnmatched,
 		},
 	}
 	for _, tc := range cases {

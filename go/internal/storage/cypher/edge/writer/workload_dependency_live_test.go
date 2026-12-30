@@ -12,9 +12,9 @@ import (
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
 const batchCanonicalWorkloadDependencyUnkeyedCypher = `UNWIND $rows AS row
@@ -116,7 +116,7 @@ CREATE (source)-[:DEPENDS_ON {evidence_source: $evidence_source}]->(target)
 CREATE (source)-[:DEPENDS_ON {evidence_source: $evidence_source}]->(target)`, Parameters: map[string]any{
 		"source_id":       sourceID,
 		"target_id":       targetID,
-		"evidence_source": reducer.EvidenceSourceWorkloads,
+		"evidence_source": workload.EvidenceSourceWorkloads,
 	}}); err != nil {
 		t.Fatalf("seed legacy workload dependency edges: %v", err)
 	}
@@ -126,7 +126,7 @@ CREATE (source)-[:DEPENDS_ON {evidence_source: $evidence_source}]->(target)`, Pa
 	if err := writer.RetractEdges(ctx, reducercontract.DomainWorkloadDependency, []sharedintent.Row{{
 		IntentID:     "pr6634-workload-dependency-legacy-retract",
 		RepositoryID: repoID,
-	}}, reducer.EvidenceSourceWorkloads); err != nil {
+	}}, workload.EvidenceSourceWorkloads); err != nil {
 		t.Fatalf("retract legacy workload dependency identities: %v", err)
 	}
 	if rows := readWorkloadDependencyRows(t, ctx, runner, sourceID, targetID); len(rows) != 0 {
@@ -137,7 +137,7 @@ CREATE (source)-[:DEPENDS_ON {evidence_source: $evidence_source}]->(target)`, Pa
 	}
 	rows := readWorkloadDependencyRows(t, ctx, runner, sourceID, targetID)
 	if len(rows) != 1 || rows[0]["identity_key"] != "canonical" ||
-		rows[0]["evidence_source"] != reducer.EvidenceSourceWorkloads {
+		rows[0]["evidence_source"] != workload.EvidenceSourceWorkloads {
 		t.Fatalf("replayed workload dependency rows = %#v, want one canonical current edge", rows)
 	}
 }
@@ -232,7 +232,7 @@ func writeWorkloadDependency(
 				"target_workload_id": targetID,
 			},
 		}},
-		reducer.EvidenceSourceWorkloads,
+		workload.EvidenceSourceWorkloads,
 	)
 	return err
 }
@@ -303,7 +303,7 @@ func workloadDependencyBatchRows(nonce string, count int) ([]map[string]any, []s
 		rows = append(rows, map[string]any{
 			"workload_id":        sourceID,
 			"target_workload_id": targetID,
-			"evidence_source":    reducer.EvidenceSourceWorkloads,
+			"evidence_source":    workload.EvidenceSourceWorkloads,
 		})
 		ids = append(ids, sourceID, targetID)
 	}

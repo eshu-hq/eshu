@@ -12,12 +12,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
+
+	// auditTestFailure is a self-classifying Retryable failure for testing
+	// ReducerQueue.Fail/FailBatch scheduling across wake sites.
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// auditTestFailure is a self-classifying Retryable failure for testing
-// ReducerQueue.Fail/FailBatch scheduling across wake sites.
 type auditTestFailure struct {
 	class   string
 	message string
@@ -93,8 +98,8 @@ func TestAuditWaitBackoffEscalatesAndCapsAtBackstop(t *testing.T) {
 		gotClass, _ := args[1].(string)
 		gotMessage, _ := args[2].(string)
 		gotDetails, _ := args[3].(string)
-		if gotClass != reducer.SharedEdgeTargetNotReadyFailureClass {
-			t.Fatalf("deferral %d: failure_class = %q, want %q", step+1, gotClass, reducer.SharedEdgeTargetNotReadyFailureClass)
+		if gotClass != workload.SharedEdgeTargetNotReadyFailureClass {
+			t.Fatalf("deferral %d: failure_class = %q, want %q", step+1, gotClass, workload.SharedEdgeTargetNotReadyFailureClass)
 		}
 		// Feed the durable failure record back as Claim would on the next try,
 		// with AttemptCount still frozen at 1 (non-counting class).
@@ -178,8 +183,8 @@ func TestAuditWaitBackoffCoversEveryAuditWakeSiteClassAndLeavesOtherSitesUnchang
 	// 10-minute backstop and write no audit deferral marker.
 	for _, class := range []string{
 		reducercontract.GenerationActivationNotReadyFailureClass,
-		reducer.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
-		reducer.CloudAdmissionNotReadyFailureClass,
+		dependency.DeployableUnitCorrelationCanonicalNodesNotReadyFailureClass,
+		cloud.CloudAdmissionNotReadyFailureClass,
 	} {
 		delay, details := runFail(t, class)
 		if delay != WaitingBackstopDelay {
@@ -228,7 +233,7 @@ func TestAuditWaitBackoffResetsOnNewCycleClassChangeOrCorruptMarker(t *testing.T
 				IntentID: "i1", Domain: reducer.DomainDeployableUnitCorrelation,
 				AttemptCount: 1, CycleStartedAt: cycleA,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.DeployableUnitCorrelationResolutionNotReadyFailureClass,
+					FailureClass: correlation.DeployableUnitCorrelationResolutionNotReadyFailureClass,
 					Details:      "audit-wait-deferral: deferrals=8 cycle-started-at=" + cycleA.UTC().Format(time.RFC3339Nano),
 				},
 			},
@@ -240,7 +245,7 @@ func TestAuditWaitBackoffResetsOnNewCycleClassChangeOrCorruptMarker(t *testing.T
 				IntentID: "i2", Domain: reducer.DomainDeployableUnitCorrelation,
 				AttemptCount: 1, CycleStartedAt: cycleB,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      "prior\naudit-wait-deferral: deferrals=8 cycle-started-at=" + cycleA.UTC().Format(time.RFC3339Nano),
 				},
 			},
@@ -252,7 +257,7 @@ func TestAuditWaitBackoffResetsOnNewCycleClassChangeOrCorruptMarker(t *testing.T
 				IntentID: "i3", Domain: reducer.DomainDeployableUnitCorrelation,
 				AttemptCount: 1, CycleStartedAt: cycleA,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      "legacy failure details without marker",
 				},
 			},
@@ -264,7 +269,7 @@ func TestAuditWaitBackoffResetsOnNewCycleClassChangeOrCorruptMarker(t *testing.T
 				IntentID: "i4", Domain: reducer.DomainDeployableUnitCorrelation,
 				AttemptCount: 1, CycleStartedAt: cycleA,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      "prior\naudit-wait-deferral: deferrals=-3 cycle-started-at=not-a-time",
 				},
 			},
@@ -276,7 +281,7 @@ func TestAuditWaitBackoffResetsOnNewCycleClassChangeOrCorruptMarker(t *testing.T
 				IntentID: "i5", Domain: reducer.DomainDeployableUnitCorrelation,
 				AttemptCount: 1, CycleStartedAt: cycleA,
 				Failure: &reducercontract.FailureRecord{
-					FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+					FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 					Details:      "prior\naudit-wait-deferral: deferrals=3 cycle-started-at=" + cycleA.UTC().Format(time.RFC3339Nano),
 				},
 			},
@@ -319,7 +324,7 @@ func TestAuditWaitBackoffPreservesMarkerWithinMaxFailureDetailsBytes(t *testing.
 	// Multi-byte UTF-8 runes exceeding the 4096-byte failure_details cap.
 	hugeDetails := strings.Repeat("é", 3000)
 	cause := auditTestFailure{
-		class:   reducer.SharedEdgeTargetNotReadyFailureClass,
+		class:   workload.SharedEdgeTargetNotReadyFailureClass,
 		message: "missing target",
 		details: hugeDetails,
 	}
@@ -350,7 +355,7 @@ func TestAuditWaitBackoffPreservesMarkerWithinMaxFailureDetailsBytes(t *testing.
 
 	// A second deferral fed the stored details must escalate to 4s.
 	intent.Failure = &reducercontract.FailureRecord{
-		FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+		FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 		Details:      stored,
 	}
 	database2 := &fakeExecQueryer{}
@@ -390,7 +395,7 @@ func TestAuditWaitBackoffFailBatchAndJitter(t *testing.T) {
 			IntentID: "batch-audit-capped", Domain: reducer.DomainDeployableUnitCorrelation,
 			AttemptCount: 1, CycleStartedAt: cycleStart,
 			Failure: &reducercontract.FailureRecord{
-				FailureClass: reducer.SharedEdgeTargetNotReadyFailureClass,
+				FailureClass: workload.SharedEdgeTargetNotReadyFailureClass,
 				Details:      "audit-wait-deferral: deferrals=12 cycle-started-at=" + cycleStart.UTC().Format(time.RFC3339Nano),
 			},
 		},

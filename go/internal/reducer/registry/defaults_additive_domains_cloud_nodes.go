@@ -4,9 +4,9 @@
 package registry
 
 import (
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance"
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2instance"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 // appendCloudResourceNodeAdditiveDomains registers the cloud-resource node
@@ -41,8 +41,8 @@ func appendCloudResourceNodeAdditiveDomains(definitions []DomainDefinition, hand
 	definitions = appendAzureResourceMaterializationDomain(definitions, handlers)
 	definitions = appendAzureRelationshipMaterializationDomain(definitions, handlers)
 	if handlers.FactLoader != nil && handlers.EC2InstanceNodeWriter != nil {
-		ec2Instances := ec2instance.NodeMaterializationDomainDefinition()
-		ec2Instances.Handler = ec2instance.EC2InstanceNodeMaterializationHandler{
+		ec2Instances := instance.NodeMaterializationDomainDefinition()
+		ec2Instances.Handler = instance.EC2InstanceNodeMaterializationHandler{
 			FactLoader:      handlers.FactLoader,
 			NodeWriter:      handlers.EC2InstanceNodeWriter,
 			PhasePublisher:  handlers.GraphProjectionPhasePublisher,

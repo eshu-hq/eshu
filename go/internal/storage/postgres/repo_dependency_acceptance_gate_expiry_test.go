@@ -13,17 +13,19 @@ import (
 	"testing"
 	"time"
 
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -75,7 +77,7 @@ func TestReducerContentionGateRepoDependencyAcceptanceUnitGateRejectsLeaseExpire
 		inner:         SQLDB{DB: database},
 		lockAttempted: lockAttempted,
 	})
-	key := reducer.RepoDependencyAcceptanceUnitGateKey{
+	key := dependency.RepoDependencyAcceptanceUnitGateKey{
 		Domain: domain, AcceptanceUnitID: repoID,
 		PartitionID: 0, PartitionCount: 4, LeaseOwner: owner,
 	}
@@ -86,7 +88,7 @@ func TestReducerContentionGateRepoDependencyAcceptanceUnitGateRejectsLeaseExpire
 	callbackRan := make(chan struct{}, 1)
 	result := make(chan gateResult, 1)
 	go func() {
-		ran, gateErr := gate.WithAcceptanceUnit(ctx, key, func(context.Context, reducer.RepoDependencyProjectionIntentReader) error {
+		ran, gateErr := gate.WithAcceptanceUnit(ctx, key, func(context.Context, dependency.RepoDependencyProjectionIntentReader) error {
 			callbackRan <- struct{}{}
 			return nil
 		})
@@ -241,14 +243,14 @@ func TestRepoDependencyRunsOnFenceComposesQueuePhaseAndProjectionLive(t *testing
 				t.Fatalf("stale ACK status = %q, want pending", state.status)
 			}
 			fresh, ok, err := queue.Claim(ctx)
-			if err != nil || !ok || fresh.Payload[reducer.RepoDependencyReadinessFencePayloadKey] != fence || fresh.Payload[reducer.RepoDependencyReadinessRepoIDPayloadKey] != repoID {
+			if err != nil || !ok || fresh.Payload[dependency.RepoDependencyReadinessFencePayloadKey] != fence || fresh.Payload[dependency.RepoDependencyReadinessRepoIDPayloadKey] != repoID {
 				t.Fatalf("reclaimed fenced payload = (%v, %v, %v), want token %q repo %q", fresh.Payload, ok, err, fence, repoID)
 			}
-			handler := reducer.WorkloadMaterializationHandler{
+			handler := correlation.WorkloadMaterializationHandler{
 				FactLoader: causalFenceFactLoader{repoID: repoID},
 				// The #7285 stale-edge retract runs after the workload write
 				// and needs an executor; a nil one fails Handle (#7479).
-				Materializer:   reducer.NewWorkloadMaterializer(discardCypherExecutor{}),
+				Materializer:   workload.NewWorkloadMaterializer(discardCypherExecutor{}),
 				PhasePublisher: phaseStore,
 			}
 			if _, err := handler.Handle(ctx, fresh); err != nil {
@@ -304,11 +306,11 @@ func (w *causalFenceEdgeWriter) retractCount() int {
 	return w.retracts
 }
 
-func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer sharedintent.EdgeWriter, suffix string) *reducer.RepoDependencyProjectionRunner {
+func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer sharedintent.EdgeWriter, suffix string) *dependency.RepoDependencyProjectionRunner {
 	store := NewSharedIntentStore(SQLDB{DB: database})
 	const partitionCount = 1_000_000_000
 	partitionID := int(crc32.ChecksumIEEE([]byte(suffix)) % partitionCount)
-	return &reducer.RepoDependencyProjectionRunner{
+	return &dependency.RepoDependencyProjectionRunner{
 		IntentReader:                    store,
 		LeaseManager:                    store,
 		AcceptanceUnitGate:              NewRepoDependencyAcceptanceUnitGate(SQLDB{DB: database}),
@@ -317,7 +319,7 @@ func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer
 		WorkloadReadinessPrefetch:       NewGraphProjectionReadinessPrefetch(SQLDB{DB: database}),
 		AcceptedGen:                     NewAcceptedGenerationLookup(SQLDB{DB: database}),
 		AcceptedGenPrefetch:             NewAcceptedGenerationPrefetch(SQLDB{DB: database}),
-		Config: reducer.RepoDependencyProjectionRunnerConfig{
+		Config: dependency.RepoDependencyProjectionRunnerConfig{
 			LeaseOwner:            "fence-runner-" + suffix,
 			PollInterval:          time.Millisecond,
 			LeaseTTL:              35 * time.Second,
@@ -330,7 +332,7 @@ func causalFenceRunner(database *sql.DB, queue reducerqueue.ReducerQueue, writer
 	}
 }
 
-func startCausalFenceRunner(ctx context.Context, t *testing.T, runner *reducer.RepoDependencyProjectionRunner) func() {
+func startCausalFenceRunner(ctx context.Context, t *testing.T, runner *dependency.RepoDependencyProjectionRunner) func() {
 	t.Helper()
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)

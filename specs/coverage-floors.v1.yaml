@@ -273,13 +273,13 @@ packages:
   github.com/eshu-hq/eshu/go/internal/contract/queue: 79
   github.com/eshu-hq/eshu/go/internal/recovery: 77
   github.com/eshu-hq/eshu/go/internal/security/redact: 84
-  github.com/eshu-hq/eshu/go/internal/reducer/admissiondecision: 0
-  github.com/eshu-hq/eshu/go/internal/reducer/advisory/group: 96
-  github.com/eshu-hq/eshu/go/internal/reducer/awscloud: 79
-  github.com/eshu-hq/eshu/go/internal/reducer/cicdrun: 90
-  github.com/eshu-hq/eshu/go/internal/reducer/cloudasset: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory: 75
-  github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin: 94
+  github.com/eshu-hq/eshu/go/internal/reducer/engine/admission/decision: 0
+  github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group: 96
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud: 79
+  github.com/eshu-hq/eshu/go/internal/reducer/cicd/run: 90
+  github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset: 85
+  github.com/eshu-hq/eshu/go/internal/reducer/cloud/inventory: 75
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join: 94
   github.com/eshu-hq/eshu/go/internal/reducer/code/call/dart: 91
   github.com/eshu-hq/eshu/go/internal/reducer/code/call/elixir: 0
   github.com/eshu-hq/eshu/go/internal/reducer/code/call/golang: 92
@@ -307,33 +307,33 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/code/value/cleanup: 69
   github.com/eshu-hq/eshu/go/internal/reducer/code/value/refresh: 96
   github.com/eshu-hq/eshu/go/internal/reducer/code/value: 83
-  github.com/eshu-hq/eshu/go/internal/reducer/codedivergence: 83
-  github.com/eshu-hq/eshu/go/internal/reducer/codeintel: 88
-  github.com/eshu-hq/eshu/go/internal/reducer/containerimage: 84
+  github.com/eshu-hq/eshu/go/internal/reducer/code/divergence: 83
+  github.com/eshu-hq/eshu/go/internal/reducer/code/reachability: 88
+  github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity: 84
   github.com/eshu-hq/eshu/go/internal/reducer/contract: 94
-  github.com/eshu-hq/eshu/go/internal/reducer/crossplane: 63
-  github.com/eshu-hq/eshu/go/internal/reducer/crossrepo: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/crossscope: 84
-  github.com/eshu-hq/eshu/go/internal/reducer/ec2blockkms: 75
-  github.com/eshu-hq/eshu/go/internal/reducer/ec2instance: 81
-  github.com/eshu-hq/eshu/go/internal/reducer/ec2usesprofile: 72
-  github.com/eshu-hq/eshu/go/internal/reducer/eshusearch: 87
-  github.com/eshu-hq/eshu/go/internal/reducer/factdecode: 70
-  github.com/eshu-hq/eshu/go/internal/reducer/factload: 82
-  github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil: 0
-  github.com/eshu-hq/eshu/go/internal/reducer/factwrite: 95
+  github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane: 63
+  github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo: 85
+  github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope: 84
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/encryption: 75
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/instance: 81
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile: 72
+  github.com/eshu-hq/eshu/go/internal/reducer/search/documents: 87
+  github.com/eshu-hq/eshu/go/internal/reducer/facts/decode: 70
+  github.com/eshu-hq/eshu/go/internal/reducer/facts/load: 82
+  github.com/eshu-hq/eshu/go/internal/reducer/facts/write/testutil: 0
+  github.com/eshu-hq/eshu/go/internal/reducer/facts/write: 95
   github.com/eshu-hq/eshu/go/internal/reducer/freshness/links: 84
-  github.com/eshu-hq/eshu/go/internal/reducer/gpphase: 49
-  github.com/eshu-hq/eshu/go/internal/reducer/iamcan: 84
-  github.com/eshu-hq/eshu/go/internal/reducer/iamescalation: 87
-  github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile: 69
-  github.com/eshu-hq/eshu/go/internal/reducer/iampolicy: 96
+  github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness: 49
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions: 84
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/escalation: 87
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile: 69
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/policy: 96
   github.com/eshu-hq/eshu/go/internal/reducer/incident: 82
-  github.com/eshu-hq/eshu/go/internal/reducer/inheritance: 79
+  github.com/eshu-hq/eshu/go/internal/reducer/code/inheritance: 79
   github.com/eshu-hq/eshu/go/internal/reducer/intents/phase/repair: 0
   github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker: 82
-  github.com/eshu-hq/eshu/go/internal/reducer/internetexposure: 74
-  github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation: 84
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/exposure: 74
+  github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/correlation: 84
   github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted: 77
   github.com/eshu-hq/eshu/go/internal/reducer/maintenance/census: 83
   github.com/eshu-hq/eshu/go/internal/reducer/maintenance/config/artifacts: 85
@@ -346,37 +346,37 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/maintenance/producer: 75
   github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention: 93
   github.com/eshu-hq/eshu/go/internal/reducer/maintenance/testutil: 0
-  github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift: 80
-  github.com/eshu-hq/eshu/go/internal/reducer/obscoverage: 75
+  github.com/eshu-hq/eshu/go/internal/reducer/cloud/drift: 80
+  github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage: 75
   github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation: 79
   github.com/eshu-hq/eshu/go/internal/reducer/packages/source: 69
-  github.com/eshu-hq/eshu/go/internal/reducer/payloadcore: 35
-  github.com/eshu-hq/eshu/go/internal/reducer/platformfam: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/rdsposture: 77
+  github.com/eshu-hq/eshu/go/internal/reducer/facts/payload: 35
+  github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family: 85
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/rds/posture: 77
   github.com/eshu-hq/eshu/go/internal/reducer/retirement: 100
-  github.com/eshu-hq/eshu/go/internal/reducer/runtime/declaration: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/s3grant: 80
-  github.com/eshu-hq/eshu/go/internal/reducer/s3logsto: 75
-  github.com/eshu-hq/eshu/go/internal/reducer/sbomattest: 80
-  github.com/eshu-hq/eshu/go/internal/reducer/schemadecode: 99
-  github.com/eshu-hq/eshu/go/internal/reducer/searchvector: 73
-  github.com/eshu-hq/eshu/go/internal/reducer/secgroup: 83
-  github.com/eshu-hq/eshu/go/internal/reducer/secretsiam: 82
-  github.com/eshu-hq/eshu/go/internal/reducer/securityalert: 67
-  github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog: 87
-  github.com/eshu-hq/eshu/go/internal/reducer/sharedintent: 48
-  github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/ssmhost: 86
+  github.com/eshu-hq/eshu/go/internal/reducer/workload/runtime/declaration: 85
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/grant: 80
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/s3/logging: 75
+  github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom: 80
+  github.com/eshu-hq/eshu/go/internal/reducer/facts/schema: 99
+  github.com/eshu-hq/eshu/go/internal/reducer/search/vectors: 73
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group: 83
+  github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access: 82
+  github.com/eshu-hq/eshu/go/internal/reducer/security/alert: 67
+  github.com/eshu-hq/eshu/go/internal/reducer/catalog/service: 87
+  github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model: 48
+  github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship: 85
+  github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host: 86
   github.com/eshu-hq/eshu/go/internal/reducer/status/summary: 91
   github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core/cvss: 98
   github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core: 91
-  github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel: 50
-  github.com/eshu-hq/eshu/go/internal/reducer/tags: 78
-  github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate: 85
+  github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model: 50
+  github.com/eshu-hq/eshu/go/internal/reducer/cloud/tags: 78
+  github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift: 85
   github.com/eshu-hq/eshu/go/internal/reducer/workload/handle: 88
   github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire: 94
   github.com/eshu-hq/eshu/go/internal/reducer/workload/retract: 96
-  github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance: 76
+  github.com/eshu-hq/eshu/go/internal/reducer/workload/instance: 76
   github.com/eshu-hq/eshu/go/internal/reducer: 85
   github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend/canonicalwriter: 90
   github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend: 90
@@ -395,7 +395,7 @@ packages:
   github.com/eshu-hq/eshu/go/tools/internal/replaycoverage: 91
   github.com/eshu-hq/eshu/go/internal/scope/membership: 95
   github.com/eshu-hq/eshu/go/internal/contract/repo/identity: 65
-  github.com/eshu-hq/eshu/go/internal/reducer/codeintel/ruby: 92
+  github.com/eshu-hq/eshu/go/internal/reducer/code/reachability/ruby: 92
   github.com/eshu-hq/eshu/go/internal/runtime/postgres: 73
   github.com/eshu-hq/eshu/go/internal/runtime: 79
   github.com/eshu-hq/eshu/go/internal/scope/org/shard: 89

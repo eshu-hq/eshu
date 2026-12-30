@@ -12,14 +12,14 @@ import (
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/cpe"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SupplyChainManifestDependencyBucket pairs one normalized ecosystem with its
@@ -99,7 +99,7 @@ func (h EvidenceLoader) LoadManifestDependencyBuckets(
 			return nil, true, nil
 		}
 		if err != nil {
-			return nil, false, factload.ClassifyFactLoadError(err)
+			return nil, false, load.ClassifyFactLoadError(err)
 		}
 		return dependencies, false, nil
 	}
@@ -116,7 +116,7 @@ func (h EvidenceLoader) LoadManifestDependencyBuckets(
 			return nil, true, nil
 		}
 		if err != nil {
-			return nil, false, factload.ClassifyFactLoadError(err)
+			return nil, false, load.ClassifyFactLoadError(err)
 		}
 		for _, dep := range dependencies {
 			if dep.FactID != "" {
@@ -139,7 +139,7 @@ func supplyChainImpactManifestDependencyNamesByEcosystem(envelopes []facts.Envel
 func supplyChainImpactManifestDependencyParts(envelopes []facts.Envelope) (map[string]map[string]struct{}, []string) {
 	byEcosystem := map[string]map[string]struct{}{}
 	var packageIDs []string
-	var affectedProducts []supplychainmodel.AffectedProduct
+	var affectedProducts []model.AffectedProduct
 	for _, envelope := range envelopes {
 		if envelope.IsTombstone {
 			continue
@@ -228,9 +228,9 @@ func SupplyChainImpactManifestDependencyFilter(envelopes []facts.Envelope) corre
 		}
 	}
 	return correlation.PackageManifestDependencyFactFilter{
-		Ecosystems:   payloadcore.UniqueSortedStrings(ecosystems),
-		PackageNames: payloadcore.UniqueSortedStrings(names),
-		PackageIDs:   payloadcore.UniqueSortedStrings(packageIDs),
+		Ecosystems:   payload.UniqueSortedStrings(ecosystems),
+		PackageNames: payload.UniqueSortedStrings(names),
+		PackageIDs:   payload.UniqueSortedStrings(packageIDs),
 	}
 }
 
@@ -241,36 +241,36 @@ func SupplyChainImpactManifestDependencyFilter(envelopes []facts.Envelope) corre
 // "not usable as a filter hint" (ok=false) rather than quarantining; the
 // authoritative index build still quarantines and reports it as an
 // input_invalid dead-letter.
-func SupplyChainImpactManifestDependencyPackage(envelope facts.Envelope) (supplychainmodel.AffectedPackage, bool) {
+func SupplyChainImpactManifestDependencyPackage(envelope facts.Envelope) (model.AffectedPackage, bool) {
 	switch envelope.FactKind {
 	case chain.VulnerabilityAffectedPackageFactKind:
 		pkg, err := advisory.SupplyChainAffectedPackageFromEnvelope(envelope)
 		if err != nil {
-			return supplychainmodel.AffectedPackage{}, false
+			return model.AffectedPackage{}, false
 		}
 		return pkg, true
 	case facts.SecurityAlertRepositoryAlertFactKind:
-		providerState := strings.ToLower(payloadcore.PayloadStr(envelope.Payload, "provider_state"))
+		providerState := strings.ToLower(payload.PayloadStr(envelope.Payload, "provider_state"))
 		if evaluate.SecurityAlertIsClosedProviderState(providerState) {
-			return supplychainmodel.AffectedPackage{}, false
+			return model.AffectedPackage{}, false
 		}
-		return evaluate.SupplyChainAffectedPackageFromSecurityAlert(securityalert.ProviderSecurityAlert{
-			SecurityAlertReconciliationDecision: securityalert.SecurityAlertReconciliationDecision{
+		return evaluate.SupplyChainAffectedPackageFromSecurityAlert(alert.ProviderSecurityAlert{
+			SecurityAlertReconciliationDecision: alert.SecurityAlertReconciliationDecision{
 				ProviderAlertFactID: envelope.FactID,
-				Provider:            payloadcore.PayloadStr(envelope.Payload, "provider"),
-				ProviderAlertID:     payloadcore.PayloadStr(envelope.Payload, "provider_alert_id"),
+				Provider:            payload.PayloadStr(envelope.Payload, "provider"),
+				ProviderAlertID:     payload.PayloadStr(envelope.Payload, "provider_alert_id"),
 				ProviderState:       providerState,
-				RepositoryID:        payloadcore.PayloadStr(envelope.Payload, "repository_id"),
-				PackageID:           payloadcore.PayloadStr(envelope.Payload, "package_id"),
-				Ecosystem:           payloadcore.PayloadStr(envelope.Payload, "ecosystem"),
-				PackageName:         payloadcore.PayloadStr(envelope.Payload, "package_name"),
-				GHSAIDs:             payloadcore.PayloadStrings(envelope.Payload, "ghsa_id", "ghsa_ids"),
-				CVEIDs:              payloadcore.PayloadStrings(envelope.Payload, "cve_id", "cve_ids"),
-				VulnerableRange:     payloadcore.PayloadStr(envelope.Payload, "vulnerable_range"),
-				PatchedVersion:      payloadcore.PayloadStr(envelope.Payload, "patched_version"),
+				RepositoryID:        payload.PayloadStr(envelope.Payload, "repository_id"),
+				PackageID:           payload.PayloadStr(envelope.Payload, "package_id"),
+				Ecosystem:           payload.PayloadStr(envelope.Payload, "ecosystem"),
+				PackageName:         payload.PayloadStr(envelope.Payload, "package_name"),
+				GHSAIDs:             payload.PayloadStrings(envelope.Payload, "ghsa_id", "ghsa_ids"),
+				CVEIDs:              payload.PayloadStrings(envelope.Payload, "cve_id", "cve_ids"),
+				VulnerableRange:     payload.PayloadStr(envelope.Payload, "vulnerable_range"),
+				PatchedVersion:      payload.PayloadStr(envelope.Payload, "patched_version"),
 			},
 		}), true
 	default:
-		return supplychainmodel.AffectedPackage{}, false
+		return model.AffectedPackage{}, false
 	}
 }

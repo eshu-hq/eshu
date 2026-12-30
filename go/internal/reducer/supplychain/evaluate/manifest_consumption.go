@@ -11,11 +11,11 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // AddManifestDependencySupplyChainConsumption executes supply-chain reducer logic in the evaluate package.
@@ -84,11 +84,11 @@ type manifestConsumptionJoin struct {
 	// ecosystem names the affected ecosystem per package, the same
 	// representativeAffectedPackage(pkg).Ecosystem the split reads.
 	ecosystem map[string]string
-	best      map[manifestConsumptionGroup]supplychainmodel.PackageConsumption
+	best      map[manifestConsumptionGroup]model.PackageConsumption
 	// versionless keeps the first preferred row in arrival order per
 	// (package, repository), else the first row, mirroring what
 	// firstConsumption reads from an unsorted versionless group.
-	versionless map[manifestConsumptionRepo]supplychainmodel.PackageConsumption
+	versionless map[manifestConsumptionRepo]model.PackageConsumption
 	// versioned marks the (package, repository) pairs a versioned best
 	// already covers, so a versionless row beside versioned ones is dropped.
 	versioned map[manifestConsumptionRepo]bool
@@ -122,8 +122,8 @@ func newManifestConsumptionJoin(affected []ManifestAffectedPackageMatch) *manife
 		affected:    affected,
 		byKey:       make(map[string][]int),
 		ecosystem:   make(map[string]string),
-		best:        make(map[manifestConsumptionGroup]supplychainmodel.PackageConsumption),
-		versionless: make(map[manifestConsumptionRepo]supplychainmodel.PackageConsumption),
+		best:        make(map[manifestConsumptionGroup]model.PackageConsumption),
+		versionless: make(map[manifestConsumptionRepo]model.PackageConsumption),
 		versioned:   make(map[manifestConsumptionRepo]bool),
 		passthrough: make(map[string]bool),
 	}
@@ -146,7 +146,7 @@ func newManifestConsumptionJoin(affected []ManifestAffectedPackageMatch) *manife
 // the unbounded append produced. A seeded package with no affected package
 // passes through verbatim instead: no group reads it, and there is no
 // ecosystem to key its versions by.
-func (join *manifestConsumptionJoin) seed(pkg string, rows []supplychainmodel.PackageConsumption) {
+func (join *manifestConsumptionJoin) seed(pkg string, rows []model.PackageConsumption) {
 	if _, known := join.ecosystem[pkg]; !known {
 		join.passthrough[pkg] = true
 		return
@@ -189,7 +189,7 @@ func (join *manifestConsumptionJoin) addDependency(dependency correlation.Packag
 // the versioned argmin per (repository, version), or the versionless
 // first-preferred-else-first per (repository). Blank-repository rows are
 // dropped: every downstream reader skips them.
-func (join *manifestConsumptionJoin) consider(pkg string, row supplychainmodel.PackageConsumption) {
+func (join *manifestConsumptionJoin) consider(pkg string, row model.PackageConsumption) {
 	repository := strings.TrimSpace(row.RepositoryID)
 	if repository == "" {
 		return
@@ -224,8 +224,8 @@ func (join *manifestConsumptionJoin) consider(pkg string, row supplychainmodel.P
 // repository then version for determinism; no reader depends on the order
 // (groups re-sort versions, repositories sort explicitly, direct readers
 // take representatives and sets).
-func (join *manifestConsumptionJoin) materialize(into map[string][]supplychainmodel.PackageConsumption) map[string][]supplychainmodel.PackageConsumption {
-	out := make(map[string][]supplychainmodel.PackageConsumption, len(into))
+func (join *manifestConsumptionJoin) materialize(into map[string][]model.PackageConsumption) map[string][]model.PackageConsumption {
+	out := make(map[string][]model.PackageConsumption, len(into))
 	ordered := make([]manifestConsumptionGroup, 0, len(join.best))
 	for key := range join.best {
 		ordered = append(ordered, key)
@@ -237,7 +237,7 @@ func (join *manifestConsumptionJoin) materialize(into map[string][]supplychainmo
 			strings.Compare(a.version, b.version),
 		)
 	})
-	byPackage := make(map[string][]supplychainmodel.PackageConsumption)
+	byPackage := make(map[string][]model.PackageConsumption)
 	for _, key := range ordered {
 		byPackage[key.pkg] = append(byPackage[key.pkg], join.best[key])
 	}
@@ -284,12 +284,12 @@ func ManifestDependencyKeySet(dependency correlation.PackageManifestDependency) 
 
 // ManifestAffectedPackageMatch defines a supply-chain domain type in the evaluate package.
 type ManifestAffectedPackageMatch struct {
-	pkg  supplychainmodel.AffectedPackage
+	pkg  model.AffectedPackage
 	Keys []string
 }
 
 // ManifestAffectedPackageMatches executes supply-chain reducer logic in the evaluate package.
-func ManifestAffectedPackageMatches(groups map[string][]supplychainmodel.AffectedPackage) []ManifestAffectedPackageMatch {
+func ManifestAffectedPackageMatches(groups map[string][]model.AffectedPackage) []ManifestAffectedPackageMatch {
 	out := make([]ManifestAffectedPackageMatch, 0)
 	for _, pkgs := range groups {
 		for _, pkg := range pkgs {
@@ -307,7 +307,7 @@ func ManifestAffectedPackageMatches(groups map[string][]supplychainmodel.Affecte
 }
 
 // AffectedPackageConsumptionKeys executes supply-chain reducer logic in the evaluate package.
-func AffectedPackageConsumptionKeys(pkg supplychainmodel.AffectedPackage) []string {
+func AffectedPackageConsumptionKeys(pkg model.AffectedPackage) []string {
 	ecosystem := packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(pkg.Ecosystem))
 	if ecosystem == "" {
 		return nil
@@ -334,11 +334,11 @@ func ManifestDependencyMatchesAffectedPackage(
 
 func supplyChainConsumptionFromManifestDependency(
 	dependency correlation.PackageManifestDependency,
-	pkg supplychainmodel.AffectedPackage,
-) supplychainmodel.PackageConsumption {
-	return supplychainmodel.PackageConsumption{
+	pkg model.AffectedPackage,
+) model.PackageConsumption {
+	return model.PackageConsumption{
 		FactID:                    dependency.FactID,
-		EvidenceKind:              factload.FactKindContentEntity,
+		EvidenceKind:              load.FactKindContentEntity,
 		PackageID:                 pkg.PackageID,
 		RepositoryID:              strings.TrimSpace(dependency.RepositoryID),
 		DependencyRange:           strings.TrimSpace(dependency.DependencyRange),
@@ -352,7 +352,7 @@ func supplyChainConsumptionFromManifestDependency(
 		VersionEvidence:           strings.TrimSpace(dependency.VersionEvidence),
 		UnresolvedMSBuildProperty: strings.TrimSpace(dependency.UnresolvedMSBuildProperty),
 		AmbiguousMSBuildProperty:  strings.TrimSpace(dependency.AmbiguousMSBuildProperty),
-		PackageAPIPackages:        payloadcore.UniqueSortedStrings(dependency.PackageAPIPackages),
+		PackageAPIPackages:        payload.UniqueSortedStrings(dependency.PackageAPIPackages),
 		PackageAPIIdentitySource:  strings.TrimSpace(dependency.PackageAPIIdentitySource),
 		DependencyResolutionState: strings.TrimSpace(dependency.DependencyResolutionState),
 		SourceSet:                 strings.TrimSpace(dependency.SourceSet),
@@ -364,12 +364,12 @@ func supplyChainConsumptionFromManifestDependency(
 
 // stringSet forwards to [payloadcore.StringSet].
 func stringSet(values []string) map[string]struct{} {
-	return payloadcore.StringSet(values)
+	return payload.StringSet(values)
 }
 
 // cloneBoolPointer forwards to [payloadcore.CloneBoolPointer].
 func cloneBoolPointer(value *bool) *bool {
-	return payloadcore.CloneBoolPointer(value)
+	return payload.CloneBoolPointer(value)
 }
 
 // ConsumptionObservedVersion is the observed version a consumption row gives
@@ -378,7 +378,7 @@ func cloneBoolPointer(value *bool) *bool {
 // observed_version (applySupplyChainConsumptionEvidence) and the per-version
 // split below read, so a split group and the finding it yields cannot name
 // different versions.
-func ConsumptionObservedVersion(ecosystem string, consumption supplychainmodel.PackageConsumption) string {
+func ConsumptionObservedVersion(ecosystem string, consumption model.PackageConsumption) string {
 	if version := strings.TrimSpace(consumption.ObservedVersion); version != "" {
 		return version
 	}
@@ -404,22 +404,22 @@ func ConsumptionObservedVersion(ecosystem string, consumption supplychainmodel.P
 // left as it was.
 func splitRepositoryConsumptionByVersion(
 	ecosystem string,
-	rows []supplychainmodel.PackageConsumption,
-) [][]supplychainmodel.PackageConsumption {
+	rows []model.PackageConsumption,
+) [][]model.PackageConsumption {
 	if len(rows) < 2 {
-		return [][]supplychainmodel.PackageConsumption{rows}
+		return [][]model.PackageConsumption{rows}
 	}
-	byVersion := make(map[string][]supplychainmodel.PackageConsumption)
+	byVersion := make(map[string][]model.PackageConsumption)
 	for _, row := range rows {
 		if version := ConsumptionObservedVersion(ecosystem, row); version != "" {
 			byVersion[version] = append(byVersion[version], row)
 		}
 	}
 	if len(byVersion) == 0 {
-		return [][]supplychainmodel.PackageConsumption{rows}
+		return [][]model.PackageConsumption{rows}
 	}
 	versions := slices.Sorted(maps.Keys(byVersion))
-	out := make([][]supplychainmodel.PackageConsumption, 0, len(versions))
+	out := make([][]model.PackageConsumption, 0, len(versions))
 	for _, version := range versions {
 		group := byVersion[version]
 		slices.SortStableFunc(group, compareConsumptionRows)
@@ -430,14 +430,14 @@ func splitRepositoryConsumptionByVersion(
 
 // compareConsumptionRows orders rows of one version: a row firstConsumption
 // prefers (installed version or lockfile) first, then by fact ID.
-func compareConsumptionRows(a, b supplychainmodel.PackageConsumption) int {
+func compareConsumptionRows(a, b model.PackageConsumption) int {
 	return cmp.Or(
 		-cmpBool(consumptionRowPreferred(a), consumptionRowPreferred(b)),
 		cmp.Compare(a.FactID, b.FactID),
 	)
 }
 
-func consumptionRowPreferred(row supplychainmodel.PackageConsumption) bool {
+func consumptionRowPreferred(row model.PackageConsumption) bool {
 	return strings.TrimSpace(row.InstalledVersion) != "" || row.Lockfile
 }
 

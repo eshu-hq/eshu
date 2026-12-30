@@ -23,13 +23,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
@@ -387,10 +388,10 @@ func TestBuildReducerServiceWiresCrossScopeProducerReadiness(t *testing.T) {
 	if !errors.As(execErr, &classified) {
 		t.Fatalf("execution error = %v, want an error carrying a failure class", execErr)
 	}
-	if got := classified.FailureClass(); got != crossscope.ProducerNotReadyFailureClass {
+	if got := classified.FailureClass(); got != scope.ProducerNotReadyFailureClass {
 		t.Fatalf(
 			"failure class = %q, want %q",
-			got, crossscope.ProducerNotReadyFailureClass,
+			got, scope.ProducerNotReadyFailureClass,
 		)
 	}
 	if !database.probedProducerQuiescence {
@@ -475,10 +476,10 @@ func TestBuildReducerServiceWiresCrossScopeProducerReadinessForSupplyChainImpact
 	if !errors.As(execErr, &classified) {
 		t.Fatalf("execution error = %v, want an error carrying a failure class", execErr)
 	}
-	if got := classified.FailureClass(); got != crossscope.ProducerNotReadyFailureClass {
+	if got := classified.FailureClass(); got != scope.ProducerNotReadyFailureClass {
 		t.Fatalf(
 			"failure class = %q, want %q",
-			got, crossscope.ProducerNotReadyFailureClass,
+			got, scope.ProducerNotReadyFailureClass,
 		)
 	}
 	if !database.probedProducerQuiescence {
@@ -817,7 +818,7 @@ func TestBuildReducerServiceWiresAWSRelationshipSiblingAndECSTfstate(t *testing.
 	t.Parallel()
 
 	database := &awsECSWiringDB{}
-	ecsUID := cloudjoin.CloudResourceUID("123456789012", "us-east-1", "aws_ecs_service", "orders-service")
+	ecsUID := join.CloudResourceUID("123456789012", "us-east-1", "aws_ecs_service", "orders-service")
 	reader := &recordingCypherReader{provenanceCloudUID: ecsUID}
 	exec := &recordingCypherExecutor{}
 	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
@@ -1275,8 +1276,8 @@ func (e *recordingGraphExecutor) sawQuerySubstring(sub string) bool {
 }
 
 var (
-	_ workloadinstance.ProvenanceWorkloadLookup = handlers.ProvenanceWorkloadsFor(stubCypherReader{})
-	_ workloadinstance.ProvenanceInstanceWriter = handlers.ProvenanceInstanceWriterFor(stubCypherExecutor{}, stubCypherReader{})
+	_ instance.ProvenanceWorkloadLookup = handlers.ProvenanceWorkloadsFor(stubCypherReader{})
+	_ instance.ProvenanceInstanceWriter = handlers.ProvenanceInstanceWriterFor(stubCypherExecutor{}, stubCypherReader{})
 )
 
 // TestBuildReducerSupplyChainSecurityHandlersWiresTheImpactProducerReadiness
@@ -1303,7 +1304,7 @@ func TestBuildReducerSupplyChainSecurityHandlersWiresTheImpactProducerReadiness(
 func TestReducerFactStoreOffersTheSecurityAlertPartitionRead(t *testing.T) {
 	t.Parallel()
 
-	var loader factload.FactLoader = newReducerFactStore(nil, nil, nil, nil)
+	var loader load.FactLoader = newReducerFactStore(nil, nil, nil, nil)
 	if _, ok := loader.(interface {
 		ListSecurityAlertPartitionFacts(context.Context, string, string, []string) ([]facts.Envelope, error)
 	}); !ok {
@@ -1432,7 +1433,7 @@ func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 // supplyChainImpactRegisteredHandler walks the service's executor chain to the
 // reducer runtime and returns the registered supply_chain_impact handler as a
 // read-only reflected value (the registry is unexported).
-func supplyChainImpactRegisteredHandler(t *testing.T, service reducer.Service) reflect.Value {
+func supplyChainImpactRegisteredHandler(t *testing.T, service engine.Service) reflect.Value {
 	t.Helper()
 	executor := service.Executor
 	for {
@@ -1442,7 +1443,7 @@ func supplyChainImpactRegisteredHandler(t *testing.T, service reducer.Service) r
 		}
 		executor = unwrapped
 	}
-	runtime, ok := executor.(*reducer.Runtime)
+	runtime, ok := executor.(*engine.Runtime)
 	if !ok {
 		t.Fatalf("service.Executor chain reaches %T, want *reducer.Runtime", executor)
 	}

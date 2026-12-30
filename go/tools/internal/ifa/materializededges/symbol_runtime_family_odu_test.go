@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -179,8 +180,8 @@ func TestSymbolRuntimeFamilyWorkloadAndEndpointIDLiterals(t *testing.T) {
 	t.Parallel()
 
 	odu := ifa.SymbolRuntimeFamilyOdu().Odu
-	candidates, deploymentEnvironments := reducer.ExtractWorkloadCandidates(odu.Facts)
-	projection := reducer.BuildProjectionRows(candidates, deploymentEnvironments)
+	candidates, deploymentEnvironments := workload.ExtractWorkloadCandidates(odu.Facts)
+	projection := workload.BuildProjectionRows(candidates, deploymentEnvironments)
 
 	if len(projection.WorkloadRows) != 1 {
 		t.Fatalf("expected exactly 1 WorkloadRow, got %d: %+v", len(projection.WorkloadRows), projection.WorkloadRows)

@@ -36,7 +36,7 @@ const gcpResourceCostEvidenceSource = "reducer/gcp-resources"
 // GCP fixture source-order keys, mirroring the EC2/Azure scenarios: each row's
 // source_order_key is what the production row builder stamps
 // (go/internal/reducer/cloud/gcp_resource_materialization.go gcpCloudResourceNodeRow,
-// sourceOrderKeyField / go/internal/reducer/payloadcore/sourceorder.go).
+// sourceOrderKeyField / go/internal/reducer/facts/payload/sourceorder.go).
 const (
 	gcpOrderKeyRowA          = "2026-07-01T00:00:00.000000000Z|gcp-fact-a"
 	gcpOrderKeyRowB          = "2026-07-01T00:00:00.000000000Z|gcp-fact-b"

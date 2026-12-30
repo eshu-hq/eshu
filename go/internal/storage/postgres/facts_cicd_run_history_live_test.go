@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 

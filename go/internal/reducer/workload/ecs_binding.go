@@ -10,8 +10,8 @@ import (
 	reducerrootcontract "github.com/eshu-hq/eshu/go/internal/contract/reducer"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 )
 
 // ECS→workload binding edge metadata. Rows reuse the shared
@@ -136,11 +136,11 @@ func ExtractWorkloadECSBindingRows(
 	envelopes []facts.Envelope,
 	census ECSBindingCensusResult,
 	instances map[string][]string,
-) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, workloadCloudRelationshipTally, []decode.QuarantinedFact, error) {
 	return ExtractWorkloadECSBindingRowsWithTfstate(
 		envelopes,
 		census,
-		cloudjoin.ECSTfstateResult{Complete: true},
+		join.ECSTfstateResult{Complete: true},
 		instances,
 	)
 }
@@ -152,9 +152,9 @@ func ExtractWorkloadECSBindingRows(
 func ExtractWorkloadECSBindingRowsWithTfstate(
 	envelopes []facts.Envelope,
 	census ECSBindingCensusResult,
-	tfstate cloudjoin.ECSTfstateResult,
+	tfstate join.ECSTfstateResult,
 	instances map[string][]string,
-) ([]map[string]any, workloadCloudRelationshipTally, []factdecode.QuarantinedFact, error) {
+) ([]map[string]any, workloadCloudRelationshipTally, []decode.QuarantinedFact, error) {
 	tally := newWorkloadCloudRelationshipTally()
 	services := ecsBindingLiveServices(envelopes, &tally)
 	if len(services) == 0 {
@@ -173,7 +173,7 @@ func ExtractWorkloadECSBindingRowsWithTfstate(
 	}
 	services = unique
 	tasks := ecsBindingTaskCorroboration(envelopes, &tally)
-	var tfstateClaims []cloudjoin.ECSTfstateClaim
+	var tfstateClaims []join.ECSTfstateClaim
 	if !tfstate.Complete {
 		tally.skipped[ecsBindingSkipTfstateIncomplete]++
 	} else {
@@ -272,7 +272,7 @@ func ecsBindingReadService(env facts.Envelope) (ecsBindingService, bool) {
 		clusterARN:     anyToString(attrs["cluster_arn"]),
 		environment:    anyToString(env.Payload["environment"]),
 		anchorIDs:      ecsBindingPayloadWorkloadIDs(env.Payload),
-		cloudUID:       cloudjoin.CloudResourceUID(accountID, region, "aws_ecs_service", resourceID),
+		cloudUID:       join.CloudResourceUID(accountID, region, "aws_ecs_service", resourceID),
 	}, true
 }
 

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // providerServiceCandidate groups all applied routing rows that share one
@@ -187,7 +187,7 @@ func classifyProviderServiceCandidate(
 		ProviderServiceID: candidate.providerID,
 		BackendKind:       candidate.backendKind,
 		LocatorHash:       candidate.locatorHash,
-		EvidenceFactIDs:   payloadcore.UniqueSortedStrings(candidate.factIDs),
+		EvidenceFactIDs:   payload.UniqueSortedStrings(candidate.factIDs),
 		ProvenanceOnly:    true,
 	}
 	if candidate.backendKind == "" || candidate.locatorHash == "" {
@@ -200,7 +200,7 @@ func classifyProviderServiceCandidate(
 		base.Outcome = IncidentRepositoryCorrelationAmbiguous
 		base.Reason = "more than one config repository owns the applied Terraform backend locator"
 		if resolution.Ambiguous && strings.TrimSpace(resolution.RepositoryID) != "" {
-			base.CandidateRepositoryIDs = payloadcore.UniqueSortedStrings([]string{resolution.RepositoryID})
+			base.CandidateRepositoryIDs = payload.UniqueSortedStrings([]string{resolution.RepositoryID})
 		}
 		return base
 	}

@@ -22,8 +22,8 @@ against it.
 
 | stage | file:line | required metric name(s) | category |
 | --- | --- | --- | --- |
-| queue claim | go/internal/reducer/service.go:1 | ` + "`eshu_dp_queue_claim_duration_seconds`" + ` | reducer runtime |
-| reducer run | go/internal/reducer/service.go:2 | ` + "`eshu_dp_reducer_run_duration_seconds`" + ` | reducer runtime |
+| queue claim | go/internal/reducer/engine/service.go:1 | ` + "`eshu_dp_queue_claim_duration_seconds`" + ` | reducer runtime |
+| reducer run | go/internal/reducer/engine/service.go:2 | ` + "`eshu_dp_reducer_run_duration_seconds`" + ` | reducer runtime |
 `
 
 const fixtureDocNoChange = `# Telemetry Coverage Contract
@@ -36,8 +36,8 @@ against it.
 
 | stage | file:line | required metric name(s) | category |
 | --- | --- | --- | --- |
-| queue claim | go/internal/reducer/service.go:1 | ` + "`eshu_dp_queue_claim_duration_seconds`" + ` | reducer runtime |
-| reducer run | go/internal/reducer/service.go:2 | ` + "`eshu_dp_reducer_run_duration_seconds`" + ` | reducer runtime |
+| queue claim | go/internal/reducer/engine/service.go:1 | ` + "`eshu_dp_queue_claim_duration_seconds`" + ` | reducer runtime |
+| reducer run | go/internal/reducer/engine/service.go:2 | ` + "`eshu_dp_reducer_run_duration_seconds`" + ` | reducer runtime |
 | content re-read | go/internal/telemetry/instruments.go:1 | ` + "`No-Observability-Change: eshu_dp_content_rereads_total and eshu_dp_content_reread_skips_total counters are registered but no longer emit; facts emitted/fact batches committed cover the path`" + ` | reducer fact commit |
 `
 
@@ -116,7 +116,7 @@ func initTestRepoAt(t *testing.T, dir string) {
 	testGit(t, dir, "init", "-q")
 	writeTestFile(t, filepath.Join(dir, coverageIndexTarget), fixtureDoc)
 	writeTestFile(t, filepath.Join(dir, instrumentsRelPath), fixtureInstruments)
-	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n")
+	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n")
 	commitAll(t, dir, "initial")
 }
 
@@ -165,7 +165,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case02_doc_references_unregistered_metric",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| ghost stage | go/internal/reducer/service.go:3 | `eshu_dp_ghost_metric_total` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| ghost stage | go/internal/reducer/engine/service.go:3 | `eshu_dp_ghost_metric_total` | reducer runtime |\n")
 				commitAll(t, dir, "add ghost stage")
 			},
 			wantErr:    true,
@@ -371,16 +371,16 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case16_deleted_instrumented_file_leaves_stale_rows",
 			setup: func(t *testing.T, dir string) {
-				testGit(t, dir, "rm", "-q", "go/internal/reducer/service.go")
+				testGit(t, dir, "rm", "-q", "go/internal/reducer/engine/service.go")
 				commitAll(t, dir, "delete instrumented file")
 			},
 			wantErr:    true,
-			wantStderr: "names go/internal/reducer/service.go, which does not exist",
+			wantStderr: "names go/internal/reducer/engine/service.go, which does not exist",
 		},
 		{
 			name: "case17_glob_target_matches_existing_file",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| glob stage | go/internal/reducer/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| glob stage | go/internal/reducer/engine/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add matching glob row")
 			},
 			wantErr: false,
@@ -397,12 +397,12 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "caseR1_rename_with_lockstep_doc_repoint_passes",
 			setup: func(t *testing.T, dir string) {
-				testGit(t, dir, "mv", "go/internal/reducer/service.go", "go/internal/reducer/service_renamed.go")
+				testGit(t, dir, "mv", "go/internal/reducer/engine/service.go", "go/internal/reducer/service_renamed.go")
 				raw, err := os.ReadFile(filepath.Join(dir, coverageIndexTarget))
 				if err != nil {
 					t.Fatal(err)
 				}
-				updated := strings.ReplaceAll(string(raw), "go/internal/reducer/service.go", "go/internal/reducer/service_renamed.go")
+				updated := strings.ReplaceAll(string(raw), "go/internal/reducer/engine/service.go", "go/internal/reducer/service_renamed.go")
 				writeTestFile(t, filepath.Join(dir, coverageIndexTarget), updated)
 				commitAll(t, dir, "rename with repoint")
 			},
@@ -411,11 +411,11 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "caseR2_rename_without_doc_repoint_fails",
 			setup: func(t *testing.T, dir string) {
-				testGit(t, dir, "mv", "go/internal/reducer/service.go", "go/internal/reducer/service_renamed.go")
+				testGit(t, dir, "mv", "go/internal/reducer/engine/service.go", "go/internal/reducer/service_renamed.go")
 				commitAll(t, dir, "rename without repoint")
 			},
 			wantErr:    true,
-			wantStderr: "names go/internal/reducer/service.go, which does not exist",
+			wantStderr: "names go/internal/reducer/engine/service.go, which does not exist",
 		},
 	}
 
@@ -483,7 +483,7 @@ func TestCase10MergeBaseFallback(t *testing.T) {
 	testGit(t, dir, "update-ref", "refs/remotes/origin/main", head)
 	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/branchstage/materialization.go"), "package branchstage\n")
 	commitAll(t, dir, "B: uncovered stage")
-	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n// trailing\n")
+	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n// trailing\n")
 	commitAll(t, dir, "C: unrelated change")
 
 	_, stderr, err := runGate(dir, map[string]string{

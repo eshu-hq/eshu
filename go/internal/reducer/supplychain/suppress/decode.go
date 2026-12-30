@@ -13,8 +13,8 @@ import (
 	environment "github.com/eshu-hq/eshu/go/internal/env/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // BuildVulnerabilitySuppressions decodes vulnerability.suppression fact
@@ -22,16 +22,16 @@ import (
 // ignored so callers can pass mixed fact batches without filtering first.
 func BuildVulnerabilitySuppressions(
 	envelopes []facts.Envelope,
-) ([]VulnerabilitySuppression, []factdecode.QuarantinedFact, error) {
+) ([]VulnerabilitySuppression, []decode.QuarantinedFact, error) {
 	out := make([]VulnerabilitySuppression, 0)
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 	for _, envelope := range envelopes {
 		if envelope.FactKind != chain.VulnerabilitySuppressionFactKind {
 			continue
 		}
 		suppression, err := decodeVulnerabilitySuppression(envelope)
 		if err != nil {
-			q, ok, fatal := factdecode.PartitionDecodeFailures(envelope, err)
+			q, ok, fatal := decode.PartitionDecodeFailures(envelope, err)
 			if fatal != nil {
 				return nil, quarantined, fatal
 			}
@@ -52,9 +52,9 @@ func BuildVulnerabilitySuppressions(
 }
 
 func decodeVulnerabilitySuppression(envelope facts.Envelope) (VulnerabilitySuppression, error) {
-	value, err := factschema.DecodeVulnerabilitySuppression(schemadecode.FactschemaEnvelope(envelope))
+	value, err := factschema.DecodeVulnerabilitySuppression(schema.FactschemaEnvelope(envelope))
 	if err != nil {
-		return VulnerabilitySuppression{}, factdecode.NewFactDecodeError(factschema.FactKindVulnerabilitySuppression, err)
+		return VulnerabilitySuppression{}, decode.NewFactDecodeError(factschema.FactKindVulnerabilitySuppression, err)
 	}
 	for field, raw := range map[string]string{
 		"suppression_id": value.SuppressionID,
@@ -153,7 +153,7 @@ func decodeVulnerabilitySuppressionScope(
 }
 
 func invalidVulnerabilitySuppressionField(field string) error {
-	return factdecode.NewFactDecodeError(
+	return decode.NewFactDecodeError(
 		factschema.FactKindVulnerabilitySuppression,
 		&factschema.DecodeError{
 			FactKind:       factschema.FactKindVulnerabilitySuppression,

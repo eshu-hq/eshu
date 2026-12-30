@@ -4,8 +4,8 @@
 package registry
 
 import (
-	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 // appendAdditiveDomainDefinitions registers the source-neutral and graph-write
@@ -69,10 +69,10 @@ func serviceCatalogDeploymentRelationshipLoader(
 // drifted local declaration would satisfy only test stubs while the
 // production store satisfies neither, silently disabling the reopen gate.
 var (
-	_ servicecatalog.RestrictedCorpusFencedResolvedRelationshipLoader              = reducercorr.RestrictedCorpusFencedResolvedRelationshipLoader(nil)
-	_ reducercorr.RestrictedCorpusFencedResolvedRelationshipLoader                 = servicecatalog.RestrictedCorpusFencedResolvedRelationshipLoader(nil)
-	_ servicecatalog.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader = reducercorr.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader(nil)
-	_ reducercorr.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader    = servicecatalog.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader(nil)
+	_ service.RestrictedCorpusFencedResolvedRelationshipLoader                  = reducercorr.RestrictedCorpusFencedResolvedRelationshipLoader(nil)
+	_ reducercorr.RestrictedCorpusFencedResolvedRelationshipLoader              = service.RestrictedCorpusFencedResolvedRelationshipLoader(nil)
+	_ service.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader     = reducercorr.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader(nil)
+	_ reducercorr.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader = service.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader(nil)
 )
 
 // serviceCatalogRuntimeInstanceLoader returns the repository-scoped runtime
@@ -87,7 +87,7 @@ var (
 // nothing repairs.
 func serviceCatalogRuntimeInstanceLoader(
 	handlers DefaultHandlers,
-) servicecatalog.RepositoryScopedRuntimeInstanceLoader {
+) service.RepositoryScopedRuntimeInstanceLoader {
 	if handlers.ServiceMaterializationWriter == nil || handlers.ServiceRuntimeInstanceLoader == nil ||
 		handlers.ServiceRuntimeProducerReadiness == nil {
 		return nil
@@ -104,7 +104,7 @@ func serviceCatalogRuntimeInstanceLoader(
 // lineage.
 func serviceCatalogDocumentationEvidenceLoader(
 	handlers DefaultHandlers,
-) servicecatalog.ServiceScopedDocumentationEvidenceLoader {
+) service.ServiceScopedDocumentationEvidenceLoader {
 	if handlers.ServiceMaterializationWriter == nil || handlers.ServiceDocumentationEvidenceLoader == nil {
 		return nil
 	}
@@ -120,7 +120,7 @@ func serviceCatalogDocumentationEvidenceLoader(
 // docs lineage.
 func serviceCatalogVulnerabilityEvidenceLoader(
 	handlers DefaultHandlers,
-) servicecatalog.ServiceVulnerabilityAdvisoryLoader {
+) service.ServiceVulnerabilityAdvisoryLoader {
 	if handlers.ServiceMaterializationWriter == nil || handlers.ServiceVulnerabilityAdvisoryLoader == nil {
 		return nil
 	}

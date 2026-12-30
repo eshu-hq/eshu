@@ -7,7 +7,7 @@
 # first -- it explains the table_lock shape this row shares.
 #
 # This family is WINNERS-FED, unlike every sibling direct family: its
-# handler (go/internal/reducer/advisory/group/handler.go) loads no
+# handler (go/internal/reducer/supplychain/advisory/group/handler.go) loads no
 # facts of its own scope. It reads the canonical winners read model
 # through FactStore.QualifyingAdvisoryGroupWinners
 # (go/internal/storage/postgres/supply/winners/advisory_group_reader.go),
@@ -67,6 +67,6 @@ IFA_FAMILY_RETRY_BASELINE_VAR[advisory_group]=""
 # drive it through the advisory_group live lib instead.
 IFA_FAMILY_FAULT_SHARED_DRIVE[advisory_group]="0"
 
-IFA_FAMILY_HANDLER_GO_FILE[advisory_group]="go/internal/reducer/advisory/group/handler.go"
+IFA_FAMILY_HANDLER_GO_FILE[advisory_group]="go/internal/reducer/supplychain/advisory/group/handler.go"
 
 IFA_FAMILY_NAMES+=(advisory_group)

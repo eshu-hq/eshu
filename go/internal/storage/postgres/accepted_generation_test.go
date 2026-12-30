@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 )
 
 func TestNewAcceptedGenerationLookupUsesAcceptanceTable(t *testing.T) {

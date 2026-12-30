@@ -9,7 +9,7 @@ import (
 	"time"
 
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallProjectionRunnerSkipsRetractForDurableFirstProjection(t *testing.T) {
@@ -17,10 +17,10 @@ func TestCodeCallProjectionRunnerSkipsRetractForDurableFirstProjection(t *testin
 
 	now := time.Date(2026, time.April, 28, 17, 30, 0, 0, time.UTC)
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-1", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-1", "gen-1", now),
 			},
@@ -33,7 +33,7 @@ func TestCodeCallProjectionRunnerSkipsRetractForDurableFirstProjection(t *testin
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -62,10 +62,10 @@ func TestCodeCallProjectionRunnerRetractsWhenDurableHistoryExists(t *testing.T) 
 
 	now := time.Date(2026, time.April, 28, 17, 35, 0, 0, time.UTC)
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-1", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-1", "gen-1", now),
 			},
@@ -81,7 +81,7 @@ func TestCodeCallProjectionRunnerRetractsWhenDurableHistoryExists(t *testing.T) 
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -104,10 +104,10 @@ func TestCodeCallProjectionRunnerSkipsRetractForCurrentRunChunkAfterFirstChunk(t
 
 	now := time.Date(2026, time.April, 28, 17, 37, 0, 0, time.UTC)
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{
+		pendingByDomain: []model.Row{
 			codeCallProjectionTestRow("edge-2", "gen-1", now),
 		},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {
 				codeCallProjectionTestRow("edge-2", "gen-1", now),
 			},
@@ -124,7 +124,7 @@ func TestCodeCallProjectionRunnerSkipsRetractForCurrentRunChunkAfterFirstChunk(t
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -156,8 +156,8 @@ func TestCodeCallProjectionRunnerRetractsForDifferentCurrentRunPartition(t *test
 		now,
 	)
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{active},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{active},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {active},
 		},
 		leaseGranted: true,
@@ -173,7 +173,7 @@ func TestCodeCallProjectionRunnerRetractsForDifferentCurrentRunPartition(t *test
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -205,8 +205,8 @@ func TestCodeCallProjectionRunnerSkipsRetractAfterCompletedCoveringRefresh(t *te
 		now,
 	)
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{active},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{active},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {active},
 		},
 		leaseGranted: true,
@@ -223,7 +223,7 @@ func TestCodeCallProjectionRunnerSkipsRetractAfterCompletedCoveringRefresh(t *te
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},
@@ -251,8 +251,8 @@ func TestCodeCallProjectionRunnerRetractsWhenStaleRowsExistWithoutDurableHistory
 	active := codeCallProjectionTestRow("edge-1", "gen-1", now)
 	stale := codeCallProjectionTestRow("stale-1", "gen-old", now.Add(-time.Second))
 	baseReader := &fakeCodeCallIntentStore{
-		pendingByDomain: []sharedintent.Row{stale, active},
-		pendingByAcceptance: map[string][]sharedintent.Row{
+		pendingByDomain: []model.Row{stale, active},
+		pendingByAcceptance: map[string][]model.Row{
 			"scope-a|repo-a|run-1": {stale, active},
 		},
 		leaseGranted: true,
@@ -263,7 +263,7 @@ func TestCodeCallProjectionRunnerRetractsWhenStaleRowsExistWithoutDurableHistory
 		IntentReader: reader,
 		LeaseManager: reader,
 		EdgeWriter:   writer,
-		AcceptedGen: func(key sharedintent.AcceptanceKey) (string, bool) {
+		AcceptedGen: func(key model.AcceptanceKey) (string, bool) {
 			return "gen-1", key.ScopeID == "scope-a" && key.AcceptanceUnitID == "repo-a" && key.SourceRunID == "run-1"
 		},
 		Config: RunnerConfig{BatchLimit: 10},

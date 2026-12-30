@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 func TestCodeCallMaterializationHandlerAlignsDeltaEdgePartitions(t *testing.T) {
@@ -130,13 +130,13 @@ func TestCodeCallMaterializationHandlerAlignsDeltaEdgePartitions(t *testing.T) {
 		t.Fatalf("len(writer.rows) = %d, want %d", got, want)
 	}
 
-	var refreshRows []sharedintent.Row
+	var refreshRows []model.Row
 	for _, row := range writer.rows {
 		if row.Payload["intent_type"] != "repo_refresh" {
 			continue
 		}
 		refreshRows = append(refreshRows, row)
-		gotPaths := payloadcore.SemanticPayloadStringSlice(row.Payload, "delta_file_paths")
+		gotPaths := payload.SemanticPayloadStringSlice(row.Payload, "delta_file_paths")
 		wantPaths := []string{"/repo/caller.py", "/repo/models.py"}
 		if !reflect.DeepEqual(gotPaths, wantPaths) {
 			t.Fatalf("refresh delta_file_paths = %#v, want %#v", gotPaths, wantPaths)
@@ -146,7 +146,7 @@ func TestCodeCallMaterializationHandlerAlignsDeltaEdgePartitions(t *testing.T) {
 		t.Fatalf("len(refreshRows) = %d, want %d", got, want)
 	}
 
-	var codeCallRow, metaclassRow sharedintent.Row
+	var codeCallRow, metaclassRow model.Row
 	for _, row := range writer.rows {
 		switch row.Payload["evidence_source"] {
 		case codecall.EvidenceSource:
@@ -160,14 +160,14 @@ func TestCodeCallMaterializationHandlerAlignsDeltaEdgePartitions(t *testing.T) {
 	if got, want := codeCallRow.PartitionKey, wantCallerPartition; got != want {
 		t.Fatalf("code-call PartitionKey = %q, want caller partition %q", got, want)
 	}
-	if gotPaths := payloadcore.SemanticPayloadStringSlice(codeCallRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/caller.py"}) {
+	if gotPaths := payload.SemanticPayloadStringSlice(codeCallRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/caller.py"}) {
 		t.Fatalf("code-call delta_file_paths = %#v, want [/repo/caller.py]", gotPaths)
 	}
 	wantModelsPartition := codecall.RefreshPartitionKeyForDelta("repo-a", []string{"models.py"})
 	if got, want := metaclassRow.PartitionKey, wantModelsPartition; got != want {
 		t.Fatalf("metaclass PartitionKey = %q, want models partition %q", got, want)
 	}
-	if gotPaths := payloadcore.SemanticPayloadStringSlice(metaclassRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/models.py"}) {
+	if gotPaths := payload.SemanticPayloadStringSlice(metaclassRow.Payload, "delta_file_paths"); !reflect.DeepEqual(gotPaths, []string{"/repo/models.py"}) {
 		t.Fatalf("metaclass delta_file_paths = %#v, want [/repo/models.py]", gotPaths)
 	}
 }

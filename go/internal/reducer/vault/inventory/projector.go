@@ -14,8 +14,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 	pgvault "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
@@ -31,7 +31,7 @@ type Writer interface {
 // vault_inventory_current. The secrets_iam_trust_chain handler calls it after
 // its own read-model write commits.
 type Projector struct {
-	FactLoader  factload.FactLoader
+	FactLoader  load.FactLoader
 	Writer      Writer
 	Instruments *telemetry.Instruments
 	// Clock times each projection for the completion log. Nil falls back to
@@ -45,7 +45,7 @@ var (
 )
 
 // NewProjector builds a Projector.
-func NewProjector(loader factload.FactLoader, writer Writer, instruments *telemetry.Instruments) *Projector {
+func NewProjector(loader load.FactLoader, writer Writer, instruments *telemetry.Instruments) *Projector {
 	return &Projector{FactLoader: loader, Writer: writer, Instruments: instruments}
 }
 
@@ -60,7 +60,7 @@ func NewProjector(loader factload.FactLoader, writer Writer, instruments *teleme
 // Postgres transaction, no advisory lock, and no completion log. A load or
 // write error is returned so the hosting intent fails and retries; the write
 // is idempotent.
-func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generationID string) ([]factdecode.QuarantinedFact, error) {
+func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generationID string) ([]decode.QuarantinedFact, error) {
 	if p == nil || p.FactLoader == nil {
 		return nil, errFactLoaderRequired
 	}
@@ -68,7 +68,7 @@ func (p *Projector) ProjectVaultInventory(ctx context.Context, scopeID, generati
 		return nil, errWriterRequired
 	}
 	start := p.now()
-	envelopes, err := factload.LoadFactsForKinds(ctx, p.FactLoader, scopeID, generationID, factKinds)
+	envelopes, err := load.LoadFactsForKinds(ctx, p.FactLoader, scopeID, generationID, factKinds)
 	if err != nil {
 		return nil, fmt.Errorf("load vault inventory facts: %w", err)
 	}

@@ -4,7 +4,7 @@
 
 ## Purpose and ownership boundary
 
-This package owns readiness gating against `gpphase.KeyspaceCloudResourceUID` (`canonical_nodes_committed`), candidate extraction from `aws_resource` and `ec2_instance_posture` envelopes, exact-only arbitration over active state matches, `:TerraformStateResource` node-existence verification (`StateNodeExistenceLookup` / `GraphStateNodeExistenceLookup`), and per-generation retract/write orchestration. Graph Cypher generation lives in `internal/storage/cypher/cloud/tfstate`; Postgres state lookup lives in `internal/storage/postgres`.
+This package owns readiness gating against `readiness.KeyspaceCloudResourceUID` (`canonical_nodes_committed`), candidate extraction from `aws_resource` and `ec2_instance_posture` envelopes, exact-only arbitration over active state matches, `:TerraformStateResource` node-existence verification (`StateNodeExistenceLookup` / `GraphStateNodeExistenceLookup`), and per-generation retract/write orchestration. Graph Cypher generation lives in `internal/storage/cypher/cloud/tfstate`; Postgres state lookup lives in `internal/storage/postgres`.
 
 ## Exported surface
 
@@ -15,7 +15,7 @@ This package owns readiness gating against `gpphase.KeyspaceCloudResourceUID` (`
 
 ## Dependencies
 
-Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/reducer/contract`, `internal/reducer/cloudjoin`, `internal/reducer/ec2instance`, `internal/reducer/factdecode`, `internal/reducer/factload`, `internal/reducer/gpphase`, `internal/reducer/payloadcore`, `internal/reducer/schemadecode`, `internal/telemetry`, and `internal/truth`.
+Depends on `internal/facts`, `internal/facts/cloud`, `internal/facts/contract`, `internal/reducer/contract`, `internal/reducer/aws/endpoint/join`, `internal/reducer/aws/ec2/instance`, `internal/reducer/facts/decode`, `internal/reducer/facts/load`, `internal/reducer/intents/readiness`, `internal/reducer/facts/payload`, `internal/reducer/facts/schema`, `internal/telemetry`, and `internal/truth`.
 
 ## Telemetry
 

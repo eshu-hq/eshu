@@ -15,10 +15,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/ssm"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 
 	ssmhostfacts "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/ssmhost"
 )
@@ -54,32 +54,32 @@ import (
 // dragging them into supplychainmodel; see
 // supplychainmodel/README.md#ownership-boundary.
 type SupplyChainImpactIndex struct {
-	Cves             []supplychainmodel.ImpactCVE
-	AffectedPackages map[string][]supplychainmodel.AffectedPackage
-	AffectedProducts map[string][]supplychainmodel.AffectedProduct
-	Consumption      map[string][]supplychainmodel.PackageConsumption
-	OsPackages       map[string][]supplychainmodel.OSPackage
+	Cves             []model.ImpactCVE
+	AffectedPackages map[string][]model.AffectedPackage
+	AffectedProducts map[string][]model.AffectedProduct
+	Consumption      map[string][]model.PackageConsumption
+	OsPackages       map[string][]model.OSPackage
 	// hostApps holds the admitted aws_ssm_host_application observations
 	// the CPE product path joins against (#12310).
-	hostApps []supplychainmodel.HostApplication
+	hostApps []model.HostApplication
 	// hosts holds the admitted aws_ssm_host_platform observations by instance ID (#12310).
-	hosts map[string][]supplychainmodel.HostInstance
+	hosts map[string][]model.HostInstance
 	// cpeIndex materializes the CPE bridge rows once per pass
 	// (cpe_consumption_index.go).
 	cpeIndex            cpeConsumptionRowIndex
-	components          []supplychainmodel.SBOMComponent
-	attachments         map[string]supplychainmodel.Attachment
+	components          []model.SBOMComponent
+	attachments         map[string]model.Attachment
 	attachmentConflicts map[string]bool
 	Images              map[string]advisory.SupplyChainImageIdentity
-	deployments         []supplychainmodel.DeploymentContext
-	deploymentLanes     []supplychainmodel.DeploymentLaneContext
-	workloads           []supplychainmodel.WorkloadContext
-	services            []supplychainmodel.ServiceContext
+	deployments         []model.DeploymentContext
+	deploymentLanes     []model.DeploymentLaneContext
+	workloads           []model.WorkloadContext
+	services            []model.ServiceContext
 	// kubernetesRuntime holds reducer_kubernetes_correlation image decisions,
 	// the runtime proof that a digest is observed running (applyKubernetesRuntimeProof).
 	kubernetesRuntime        []kubernetesRuntimeContext
-	RiskSignals              map[string]supplychainmodel.RiskSignals
-	scannerAnalyses          map[string]supplychainmodel.ScannerAnalysis
+	RiskSignals              map[string]model.RiskSignals
+	scannerAnalyses          map[string]model.ScannerAnalysis
 	scannerAnalysisConflicts map[string]bool
 	GoReachability           map[string]reach.GoVulnerabilityFinding
 	jsTSPackageReachability  reach.JsTSPackageReachabilityIndex
@@ -134,7 +134,7 @@ type SupplyChainImpactIndex struct {
 
 func classifySupplyChainImpactPackage(
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
 	narrowPerShard bool,
 ) scfinding.SupplyChainImpactFinding {
@@ -146,7 +146,7 @@ func classifySupplyChainImpactPackage(
 	component, attachment, image, hasComponentPath, imagePathMissing := firstSBOMImpactPath(pkg, index)
 	consumption := firstConsumption(pkg.PackageID, index.Consumption)
 	osPackage, hasOSPackage, _ := firstOSPackageImpactPath(pkg, index)
-	var subjectOSRows []supplychainmodel.OSPackage
+	var subjectOSRows []model.OSPackage
 	if hasComponentPath && hasOSPackage {
 		// The caller scoped these OS rows to this attachment's resolved digest.
 		// Inspect every matching version before choosing a representative row.
@@ -165,7 +165,7 @@ func classifySupplyChainImpactPackage(
 		// vendor boundary with the zero row so such a fact takes the unknown
 		// arm: no release evidence and no fix of its own (#9945). Tagged OSV
 		// facts need the line and are left as they were.
-		pkgs = version.SelectOSAdvisoryRelease(pkgs, supplychainmodel.OSPackage{})
+		pkgs = version.SelectOSAdvisoryRelease(pkgs, model.OSPackage{})
 		pkg = advisory.RepresentativeAffectedPackage(pkgs)
 	}
 	osVersionConflict := hasComponentPath && conflictingOSPackageVersions(pkg.Ecosystem, component.Version, subjectOSRows)
@@ -181,8 +181,8 @@ func classifySupplyChainImpactPackage(
 	var reconciliationMissing []string
 	applySupplyChainConsumptionEvidence(&finding, consumption)
 	if hasComponentPath {
-		finding.PURL = payloadcore.FirstNonBlank(component.PURL, finding.PURL)
-		finding.ObservedVersion = payloadcore.FirstNonBlank(component.Version, finding.ObservedVersion)
+		finding.PURL = payload.FirstNonBlank(component.PURL, finding.PURL)
+		finding.ObservedVersion = payload.FirstNonBlank(component.Version, finding.ObservedVersion)
 		applySBOMAnchorBase(&finding, attachment, image, component.FactID, attachment.FactID, image.FactID)
 		if image.RepositoryID != "" && !repoFromConsumption && (!isHostSBOMAttachment(attachment) || attachment.SubjectDigest != "") {
 			finding.RepositoryID = image.RepositoryID
@@ -190,8 +190,8 @@ func classifySupplyChainImpactPackage(
 	}
 	if hasOSPackage {
 		if !osVersionConflict {
-			finding.PURL = payloadcore.FirstNonBlank(osPackage.PURL, finding.PURL)
-			finding.ObservedVersion = payloadcore.FirstNonBlank(osPackage.InstalledVersion, finding.ObservedVersion)
+			finding.PURL = payload.FirstNonBlank(osPackage.PURL, finding.PURL)
+			finding.ObservedVersion = payload.FirstNonBlank(osPackage.InstalledVersion, finding.ObservedVersion)
 		}
 		finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, osPackage.FactID)
 		finding.EvidencePath = append(finding.EvidencePath, chain.VulnerabilityOSPackageFactKind)
@@ -203,10 +203,10 @@ func classifySupplyChainImpactPackage(
 		// no sibling analysis is indexed (or it decoded with a blank digest),
 		// SubjectDigest stays whatever it already was (empty, or an SBOM-derived
 		// digest set earlier) rather than falling back to the scope_id.
-		analysisKey := supplychainmodel.ScopeGenerationKey(osPackage.ScopeID, osPackage.GenerationID)
+		analysisKey := model.ScopeGenerationKey(osPackage.ScopeID, osPackage.GenerationID)
 		if analysis, ok := index.scannerAnalyses[analysisKey]; ok && analysis.ImageDigest != "" {
 			finding.SubjectDigest = analysis.ImageDigest
-			finding.ImageRef = payloadcore.FirstNonBlank(analysis.ImageReference, finding.ImageRef)
+			finding.ImageRef = payload.FirstNonBlank(analysis.ImageReference, finding.ImageRef)
 			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, analysis.FactID)
 			finding.EvidencePath = append(finding.EvidencePath, facts.ScannerWorkerAnalysisFactKind)
 		}
@@ -286,7 +286,7 @@ func classifySupplyChainImpactPackage(
 		// in provenance after the version conflict check.
 		for _, row := range subjectOSRows {
 			finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, row.FactID)
-			analysis := index.scannerAnalyses[supplychainmodel.ScopeGenerationKey(row.ScopeID, row.GenerationID)]
+			analysis := index.scannerAnalyses[model.ScopeGenerationKey(row.ScopeID, row.GenerationID)]
 			if analysis.ImageDigest == attachment.SubjectDigest {
 				finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, analysis.FactID)
 			}
@@ -380,13 +380,13 @@ func classifySupplyChainImpactPackage(
 // their order are unchanged.
 func applySupplyChainConsumptionEvidence(
 	finding *scfinding.SupplyChainImpactFinding,
-	consumption supplychainmodel.PackageConsumption,
+	consumption model.PackageConsumption,
 ) {
 	if consumption.FactID == "" {
 		return
 	}
 	finding.RepositoryID = consumption.RepositoryID
-	finding.RequestedRange = payloadcore.FirstNonBlank(
+	finding.RequestedRange = payload.FirstNonBlank(
 		strings.TrimSpace(consumption.RequestedRange),
 		strings.TrimSpace(consumption.DependencyRange),
 	)
@@ -398,7 +398,7 @@ func applySupplyChainConsumptionEvidence(
 		finding.DirectDependency = &value
 	}
 	finding.EvidenceFactIDs = append(finding.EvidenceFactIDs, consumption.FactID)
-	finding.EvidencePath = append(finding.EvidencePath, payloadcore.FirstNonBlank(consumption.EvidenceKind, correlation.PackageConsumptionFactKind))
+	finding.EvidencePath = append(finding.EvidencePath, payload.FirstNonBlank(consumption.EvidenceKind, correlation.PackageConsumptionFactKind))
 	finding.ObservedVersion = ConsumptionObservedVersion(finding.Ecosystem, consumption)
 }
 
@@ -409,8 +409,8 @@ func applySupplyChainConsumptionEvidence(
 // finding's join.
 func bakeSupplyChainOSPackageDerivation(
 	finding *scfinding.SupplyChainImpactFinding,
-	osPackage supplychainmodel.OSPackage,
-	pkg supplychainmodel.AffectedPackage,
+	osPackage model.OSPackage,
+	pkg model.AffectedPackage,
 ) {
 	matched, derivation := osPackageMatchOutcome(osPackage, pkg, version.ClassifyAffectedPackageAdvisorySource(pkg))
 	if !matched {

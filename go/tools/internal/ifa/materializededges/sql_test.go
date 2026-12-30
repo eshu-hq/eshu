@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
@@ -68,7 +68,7 @@ func TestSQLRelationshipPureDerivationMatchesExpectedEdgesExactly(t *testing.T) 
 	}
 	expectedSet := sqlRelationshipEdgeSet(expected)
 
-	_, rows, stats := sqlrelationship.ExtractSQLRelationshipRows(odu.Facts)
+	_, rows, stats := relationship.ExtractSQLRelationshipRows(odu.Facts)
 	actual := sqlRelationshipRowsToExpectedEdges(rows)
 	actualSet := sqlRelationshipEdgeSet(actual)
 
@@ -119,7 +119,7 @@ func TestSQLRelationshipDeltaPureDerivationMatchesExpectedEdgesExactly(t *testin
 	}
 	expectedSet := sqlRelationshipEdgeSet(expected)
 
-	_, rows, _ := sqlrelationship.ExtractSQLRelationshipRows(odu.Facts)
+	_, rows, _ := relationship.ExtractSQLRelationshipRows(odu.Facts)
 	actual := sqlRelationshipRowsToExpectedEdges(rows)
 	actualSet := sqlRelationshipEdgeSet(actual)
 

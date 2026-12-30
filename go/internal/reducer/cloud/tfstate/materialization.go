@@ -17,9 +17,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -104,14 +104,14 @@ func MaterializationDomainDefinition() reducercontract.DomainDefinition {
 // Handler materializes exact APPLIED_AS edges from active Terraform state
 // resources to already-committed CloudResource nodes.
 type Handler struct {
-	FactLoader           factload.FactLoader
+	FactLoader           load.FactLoader
 	StateARNLookup       StateARNLookup
 	StateNodeExistence   StateNodeExistenceLookup
 	EdgeWriter           AppliedAsEdgeWriter
 	CrossStackLookup     CrossStackLookup
 	TargetNodeExistence  TargetNodeExistenceLookup
 	CrossStackEdgeWriter CrossStackEdgeWriter
-	ReadinessLookup      gpphase.ReadinessLookup
+	ReadinessLookup      readiness.ReadinessLookup
 	PriorGenerationCheck reducercontract.PriorGenerationCheck
 	Tracer               trace.Tracer
 	Instruments          *telemetry.Instruments
@@ -178,7 +178,7 @@ func (h Handler) Handle(
 	}
 
 	loadStart := time.Now()
-	envelopes, err := factload.LoadFactsForKinds(
+	envelopes, err := load.LoadFactsForKinds(
 		ctx,
 		h.FactLoader,
 		intent.ScopeID,
@@ -201,7 +201,7 @@ func (h Handler) Handle(
 			generationID: intent.GenerationID,
 		}
 	}
-	inputInvalidCount := factdecode.RecordQuarantinedFacts(
+	inputInvalidCount := decode.RecordQuarantinedFacts(
 		ctx,
 		h.Instruments,
 		reducercontract.DomainTerraformStateCloudMaterialization,
@@ -286,7 +286,7 @@ func (h Handler) Handle(
 			phase2Summary.tagMatchedUnambiguous,
 		),
 		CanonicalWrites: len(rows) + phase2Writes,
-		SubSignals:      factdecode.InputInvalidSubSignals(inputInvalidCount),
+		SubSignals:      decode.InputInvalidSubSignals(inputInvalidCount),
 	}, nil
 }
 
@@ -340,11 +340,11 @@ func (h Handler) primaryTargetNodesReady(intent reducercontract.Intent) bool {
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, gpphase.KeyspaceCloudResourceUID)
+	key, ok := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, intent.EntityKeys, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -353,14 +353,14 @@ func (h Handler) ec2InstanceNodesReady(intent reducercontract.Intent) bool {
 		return true
 	}
 	ec2EntityKey := ec2InstanceNodeEntityKeyPrefix + strings.TrimSpace(intent.ScopeID)
-	if gpphase.AcceptanceUnitID(intent.ScopeID, intent.EntityKeys) == ec2EntityKey {
+	if readiness.AcceptanceUnitID(intent.ScopeID, intent.EntityKeys) == ec2EntityKey {
 		return true
 	}
-	key, ok := gpphase.KeyFromScope(intent.ScopeID, intent.GenerationID, []string{ec2EntityKey}, gpphase.KeyspaceCloudResourceUID)
+	key, ok := readiness.KeyFromScope(intent.ScopeID, intent.GenerationID, []string{ec2EntityKey}, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 

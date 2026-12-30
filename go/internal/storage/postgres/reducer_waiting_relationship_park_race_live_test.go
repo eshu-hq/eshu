@@ -20,6 +20,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
 type relationshipResolutionWaitCause struct {
@@ -30,7 +31,7 @@ type relationshipResolutionWaitCause struct {
 func (relationshipResolutionWaitCause) Error() string   { return "relationship resolution not ready" }
 func (relationshipResolutionWaitCause) Retryable() bool { return true }
 func (relationshipResolutionWaitCause) FailureClass() string {
-	return reducer.WorkloadMaterializationResolutionNotReadyFailureClass
+	return correlation.WorkloadMaterializationResolutionNotReadyFailureClass
 }
 
 type narrowedRelationshipResolutionWaitCause struct {

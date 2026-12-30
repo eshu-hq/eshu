@@ -11,9 +11,9 @@ import sys
 # This closed mapping is reviewed with the ledger. It is intentionally not a
 # configurable list: adding a proof also requires a real B-7 helper invocation.
 PROOFS = {
-    "go/internal/reducer/containerimage/"
-    "container_image_identity_support_writer_demotion_postgres_live_test.go": (
-        "github.com/eshu-hq/eshu/go/internal/reducer/containerimage",
+    "go/internal/reducer/container/image/identity/"
+    "support_writer_demotion_postgres_live_test.go": (
+        "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity",
         "TestContainerImageIdentitySupportWriterRetiresPromotedDecisionOnDemotionLive",
         "run_container_image_identity_demotion_proof",
     ),

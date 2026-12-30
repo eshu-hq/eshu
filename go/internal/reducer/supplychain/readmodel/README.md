@@ -22,8 +22,8 @@ non-nil:
 
 | Handler | Hook field | Method | When |
 | --- | --- | --- | --- |
-| `sbomattest` attachment | `ComponentProjector` | `ProjectSBOMComponents` | After the attachment write, with the attached documents' subject digest, repositories, and workloads. |
-| `securityalert` reconciliation | `ScanningAlertProjector` | `ProjectScanningAlerts` | Before evaluation, on an unpartitioned intent or partition 0, from its own kind load. |
+| `supplychain/sbom` attachment | `ComponentProjector` | `ProjectSBOMComponents` | After the attachment write, with the attached documents' subject digest, repositories, and workloads. |
+| `security/alert` reconciliation | `ScanningAlertProjector` | `ProjectScanningAlerts` | Before evaluation, on an unpartitioned intent or partition 0, from its own kind load. |
 | `cicdrun` correlation | `ReadModelProjector` | `ProjectCICD` | After the correlation write, with the generation's own facts and, for a run-less delta, the rebuilt run snapshot. |
 
 A projection error fails the intent. The handler records the projector's
@@ -48,7 +48,7 @@ quarantined facts once, deduplicated with its own list.
 
 - Only facts of the request's own scope and generation are projected.
   Tombstones become deletions.
-- Every fact is decoded through a `schemadecode` seam. A malformed fact, a
+- Every fact is decoded through a `facts/schema` seam. A malformed fact, a
   blank identity, or an unparseable timestamp is quarantined as
   input_invalid; the rest of the batch still projects.
 - An SBOM document is listed for prune only when it was decoded in this
@@ -135,6 +135,6 @@ non-retirement generation) with `scope_id`, `generation_id`, `deleted_alerts`,
 
 ```bash
 go -C go test -race -count=1 ./internal/reducer/supplychain/readmodel \
-  ./internal/reducer/sbomattest ./internal/reducer/securityalert \
-  ./internal/reducer/cicdrun
+  ./internal/reducer/supplychain/sbom ./internal/reducer/security/alert \
+  ./internal/reducer/cicd/run
 ```

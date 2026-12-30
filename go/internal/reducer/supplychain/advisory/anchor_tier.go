@@ -6,7 +6,7 @@ package advisory
 import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SupplyChainImageIdentity defines a supply-chain domain type in the advisory package.
@@ -35,8 +35,8 @@ type SupplyChainImageIdentity struct {
 func SupplyChainImageIdentityFromEnvelope(envelope facts.Envelope) SupplyChainImageIdentity {
 	return SupplyChainImageIdentity{
 		FactID:   envelope.FactID,
-		Digest:   payloadcore.PayloadStr(envelope.Payload, "digest"),
-		ImageRef: payloadcore.PayloadStr(envelope.Payload, "image_ref"),
+		Digest:   payload.PayloadStr(envelope.Payload, "digest"),
+		ImageRef: payload.PayloadStr(envelope.Payload, "image_ref"),
 		// repositoryID is the OCI/container-registry's OWN repository
 		// identifier (e.g. "oci-registry://ghcr.io/org/repo") — see
 		// payloadcore.OCIRepositoryID in container_image_identity_registry.go. It lives in
@@ -44,7 +44,7 @@ func SupplyChainImageIdentityFromEnvelope(envelope facts.Envelope) SupplyChainIm
 		// (always "repository:..."), so callers that need a repository a
 		// workload/service/deployment-lane record can join against MUST use
 		// sourceRepositoryIDs below, never this field (issue #5464 STEP 1).
-		RepositoryID: payloadcore.PayloadStr(envelope.Payload, "repository_id"),
+		RepositoryID: payload.PayloadStr(envelope.Payload, "repository_id"),
 		// sourceRepositoryIDs are the git Repository entity ids
 		// (decision.SourceRepositoryIDs, container_image_identity.go) the
 		// identity decision attributed the image to. This set is deliberately
@@ -61,9 +61,9 @@ func SupplyChainImageIdentityFromEnvelope(envelope facts.Envelope) SupplyChainIm
 		// disagree, and preferSupplyChainImageIdentity's cross-row tier A >
 		// tier B > tier C (#5813) never lets one row's build provenance alone
 		// outrank multiple rows that already agree by sourceRepositoryIDs.
-		SourceRepositoryIDs:          payloadcore.PayloadOrderedStrings(envelope.Payload, "source_repository_ids"),
-		buildProvenanceRepositoryIDs: payloadcore.PayloadOrderedStrings(envelope.Payload, "build_provenance_repository_ids"),
-		Outcome:                      payloadcore.PayloadStr(envelope.Payload, "outcome"),
+		SourceRepositoryIDs:          payload.PayloadOrderedStrings(envelope.Payload, "source_repository_ids"),
+		buildProvenanceRepositoryIDs: payload.PayloadOrderedStrings(envelope.Payload, "build_provenance_repository_ids"),
+		Outcome:                      payload.PayloadStr(envelope.Payload, "outcome"),
 		CanonicalWrites:              supplyChainInt(envelope.Payload, "canonical_writes"),
 	}
 }

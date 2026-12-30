@@ -26,7 +26,7 @@ var HandleBinding = contract.Bind(contract.Binding{
 // aws_service_attempt facts mark a source service as covered for retraction.
 // Build-time metadata only.
 var AWSHandleBinding = contract.Bind(contract.Binding{
-	ID:         "finding/finding_handle_aws",
+	ID:         "finding/handle_aws",
 	FamilyID:   "aws",
 	ReducerDir: "go/internal/reducer/security/finding",
 	Symbol:     "Handler",

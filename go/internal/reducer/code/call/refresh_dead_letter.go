@@ -9,9 +9,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // DeltaGenerationRepoIDs returns the repository IDs whose repository fact
@@ -25,10 +25,10 @@ import (
 func DeltaGenerationRepoIDs(envelopes []facts.Envelope) map[string]struct{} {
 	var ids map[string]struct{}
 	for _, env := range envelopes {
-		if env.FactKind != factload.FactKindRepository || !PayloadBool(env.Payload, "delta_generation") {
+		if env.FactKind != load.FactKindRepository || !PayloadBool(env.Payload, "delta_generation") {
 			continue
 		}
-		repository, err := schemadecode.DecodeCodegraphRepository(env)
+		repository, err := schema.DecodeCodegraphRepository(env)
 		if err != nil {
 			continue
 		}
@@ -55,19 +55,19 @@ func DeltaGenerationRepoIDs(envelopes []facts.Envelope) map[string]struct{} {
 // unchanged file's edge with nothing left to restore it.
 func buildCodeCallDeltaDeadLetterRefreshIntent(
 	repositoryID string,
-	context sharedintent.ProjectionContext,
+	context model.ProjectionContext,
 	createdAt time.Time,
-) sharedintent.Row {
+) model.Row {
 	payload := map[string]any{
 		"repo_id":          repositoryID,
 		"action":           "refresh",
-		"intent_type":      sharedintent.RepoRefreshIntentType,
+		"intent_type":      model.RepoRefreshIntentType,
 		"evidence_source":  RepoRefreshEvidenceSource,
 		"delta_projection": true,
 		"delta_file_paths": []string{},
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     RefreshPartitionKey(repositoryID),
 		ScopeID:          context.ScopeID,

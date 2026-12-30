@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // SupplyChainVersionReasonDPKGKnownFixed defines a supply-chain domain constant in the version package.
@@ -70,7 +70,7 @@ SupplyChainMissingOSReleaseNotListed = "advisory does not list the installed rel
 func EvaluateOSPackageVersionMatch(
 	observed string,
 	fixedVersion string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	affectedReason string,
 	knownFixedReason string,
 	rangeAffectedReason string,
@@ -178,7 +178,7 @@ func EvaluateOSPackageVersionMatch(
 // typed ECOSYSTEM range, the OSV OS advisory shape the release-aware verdict
 // reads. Facts with only exact-version lists or scalar fixes keep their
 // family matcher.
-func hasOSPackageECOSYSTEMRanges(pkgs []supplychainmodel.AffectedPackage) bool {
+func hasOSPackageECOSYSTEMRanges(pkgs []model.AffectedPackage) bool {
 	for _, pkg := range pkgs {
 		for _, affectedRange := range pkg.AffectedRanges {
 			if strings.EqualFold(affectedRange.Kind, "ECOSYSTEM") {
@@ -217,7 +217,7 @@ type osRangesVerdict struct {
 
 func osPackageRangesVerdict(
 	observed string,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	compare VersionCompareFunc,
 ) osRangesVerdict {
 	var out osRangesVerdict
@@ -275,7 +275,7 @@ func osPackageRangesVerdict(
 // another release or unreadable, an untagged OSV fact (the union of every
 // release's ranges, #9847, #9848 ruling D) and a blank-source fact all carry
 // none, so the answer never depends on selection having run first.
-func OsAffectedFactCarriesReleaseEvidence(pkg supplychainmodel.AffectedPackage) bool {
+func OsAffectedFactCarriesReleaseEvidence(pkg model.AffectedPackage) bool {
 	return pkg.ReleaseLine != ""
 }
 
@@ -283,7 +283,7 @@ func OsAffectedFactCarriesReleaseEvidence(pkg supplychainmodel.AffectedPackage) 
 // fact (any non-OSV source) that no join verified against the host's line and
 // that is not marked as another release's: it describes one release of unknown
 // identity, so neither its ranges nor its fixes may decide the host.
-func OsAffectedFactIsUnverifiedVendor(pkg supplychainmodel.AffectedPackage) bool {
+func OsAffectedFactIsUnverifiedVendor(pkg model.AffectedPackage) bool {
 	return pkg.ReleaseLine == "" && !pkg.ReleaseUnlisted &&
 		ClassifyAdvisorySource(pkg.Source, pkg.AdvisoryID) != "osv"
 }
@@ -296,7 +296,7 @@ func OsAffectedFactIsUnverifiedVendor(pkg supplychainmodel.AffectedPackage) bool
 // contains-or-not answer.
 func OsPackageRangeSignals(
 	observed string,
-	pkg supplychainmodel.AffectedPackage,
+	pkg model.AffectedPackage,
 	compare VersionCompareFunc,
 ) (contains bool, fixedBelow bool, malformed bool) {
 	for _, affectedRange := range pkg.AffectedRanges {
@@ -324,7 +324,7 @@ func OsPackageRangeSignals(
 // rangeFixedAtOrBelow reports whether a range names a fixed version at or
 // below observed.
 func rangeFixedAtOrBelow(
-	affectedRange supplychainmodel.AffectedRange,
+	affectedRange model.AffectedRange,
 	observed string,
 	compare VersionCompareFunc,
 ) (bool, bool) {

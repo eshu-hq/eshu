@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // BenchmarkAppendSupplyChainImpactManifestFindings10972 measures the real
@@ -27,7 +27,7 @@ func BenchmarkAppendSupplyChainImpactManifestFindings10972(b *testing.B) {
 		{repos: 813, rows: 8130},
 	} {
 		b.Run(fmt.Sprintf("repos_%d_rows_%d", shape.repos, shape.rows), func(b *testing.B) {
-			pkg := supplychainmodel.AffectedPackage{
+			pkg := model.AffectedPackage{
 				FactID:    "affected-bench-10972",
 				CVEID:     "CVE-2026-0001",
 				PackageID: "pkg:npm/lodash",
@@ -35,23 +35,23 @@ func BenchmarkAppendSupplyChainImpactManifestFindings10972(b *testing.B) {
 				Name:      "lodash",
 			}
 			cves := advisory.SupplyChainCVEGroup{CveID: "CVE-2026-0001"}
-			rows := make([]supplychainmodel.PackageConsumption, 0, shape.rows)
+			rows := make([]model.PackageConsumption, 0, shape.rows)
 			for i := range shape.rows {
-				rows = append(rows, supplychainmodel.PackageConsumption{
+				rows = append(rows, model.PackageConsumption{
 					FactID:       fmt.Sprintf("consume-bench-10972-%d", i),
 					PackageID:    pkg.PackageID,
 					RepositoryID: fmt.Sprintf("repository:bench-%d", i%shape.repos),
 				})
 			}
 			index := SupplyChainImpactIndex{
-				Consumption: map[string][]supplychainmodel.PackageConsumption{
+				Consumption: map[string][]model.PackageConsumption{
 					pkg.PackageID: rows,
 				},
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				findings := appendSupplyChainImpactManifestFindings(nil, cves, []supplychainmodel.AffectedPackage{pkg}, index, false)
+				findings := appendSupplyChainImpactManifestFindings(nil, cves, []model.AffectedPackage{pkg}, index, false)
 				if len(findings) != shape.repos {
 					b.Fatalf("findings=%d, want %d", len(findings), shape.repos)
 				}

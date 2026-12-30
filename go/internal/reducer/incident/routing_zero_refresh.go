@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	incidentreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/incident/readmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -101,7 +101,7 @@ func (h IncidentRoutingMaterializationHandler) projectReadModelAndGraph(
 	rawFacts []facts.Envelope,
 	inputs []IncidentRoutingEvidenceInput,
 	rows []map[string]any,
-) (graph routingGraphStats, quarantined []factdecode.QuarantinedFact, superseded bool, err error) {
+) (graph routingGraphStats, quarantined []decode.QuarantinedFact, superseded bool, err error) {
 	if h.ReadModelProjector != nil {
 		rmResult, projectErr := h.ReadModelProjector.Project(ctx, incidentreadmodel.Request{
 			ScopeID:      intent.ScopeID,
@@ -121,13 +121,13 @@ func (h IncidentRoutingMaterializationHandler) projectReadModelAndGraph(
 		// The projector decodes the same envelopes
 		// buildIncidentRoutingEvidenceInputs already decoded, so one
 		// malformed fact can arrive twice; count it once.
-		quarantined = factdecode.DedupeQuarantined(quarantined, rmResult.Quarantined)
+		quarantined = decode.DedupeQuarantined(quarantined, rmResult.Quarantined)
 	}
 	graph, graphQuarantined, err := h.materializeGraph(ctx, intent, rawFacts, inputs, rows)
 	if err != nil {
 		return routingGraphStats{}, nil, false, err
 	}
-	return graph, factdecode.DedupeQuarantined(quarantined, graphQuarantined), false, nil
+	return graph, decode.DedupeQuarantined(quarantined, graphQuarantined), false, nil
 }
 
 // supersededResult is the zero-write result for an intent whose generation

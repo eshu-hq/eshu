@@ -6,7 +6,7 @@ package shared
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SpanMatchesAnyName reports whether span's candidate names include any of
@@ -50,12 +50,12 @@ func uniqueCodeCallNamesByDirectory(
 // the normalized calleeFilePath. It never consults a bare file name or
 // another repository's path (#7642).
 func ResolveConstructorMethodCalleeID(index EntityIndex, repositoryID string, calleeFilePath string, edge map[string]any) string {
-	if payloadcore.AnyToString(edge["call_kind"]) != "constructor_call" {
+	if payload.AnyToString(edge["call_kind"]) != "constructor_call" {
 		return ""
 	}
-	className := strings.TrimSpace(payloadcore.AnyToString(edge["name"]))
+	className := strings.TrimSpace(payload.AnyToString(edge["name"]))
 	if className == "" {
-		className = strings.TrimSpace(payloadcore.AnyToString(edge["full_name"]))
+		className = strings.TrimSpace(payload.AnyToString(edge["full_name"]))
 	}
 	if className == "" {
 		return ""

@@ -23,14 +23,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	containerimage "github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+
+	// TestContainerImageIdentityFirstGenerationServiceDispatchLive drives actual
+	// sequential and batch Service.Run loops against a pending first generation
+	// and an unrelated already-active scope on disposable PostgreSQL.
+	reducerregistry "github.com/eshu-hq/eshu/go/internal/reducer/registry"
 )
 
-// TestContainerImageIdentityFirstGenerationServiceDispatchLive drives actual
-// sequential and batch Service.Run loops against a pending first generation
-// and an unrelated already-active scope on disposable PostgreSQL.
 func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) {
 	if dsn := strings.TrimSpace(os.Getenv("ESHU_CONTAINER_IMAGE_IDENTITY_EPOCH_PROOF_DSN")); dsn != "" {
 		if os.Getenv("ESHU_CONTAINER_IMAGE_IDENTITY_EPOCH_PROOF_DISPOSABLE") != "1" {
@@ -83,7 +86,7 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 				GenerationCheck: NewGenerationFreshnessCheck(SQLDB{DB: db}),
 			}
 			var pendingHandlerCalls, readyHandlerCalls atomic.Int32
-			spy := reducer.HandlerFunc(func(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
+			spy := reducerregistry.HandlerFunc(func(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
 				switch intent.ScopeID {
 				case pendingScope:
 					pendingHandlerCalls.Add(1)
@@ -92,22 +95,22 @@ func TestContainerImageIdentityFirstGenerationServiceDispatchLive(t *testing.T) 
 				}
 				return handler.Handle(ctx, intent)
 			})
-			registry := reducer.NewRegistry()
-			if err := registry.Register(reducer.DomainDefinition{
+			registry := reducerregistry.NewRegistry()
+			if err := registry.Register(reducerregistry.DomainDefinition{
 				Domain:        reducer.DomainContainerImageIdentity,
 				Summary:       "first-generation service proof",
-				Ownership:     reducer.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
+				Ownership:     reducerregistry.OwnershipShape{CrossSource: true, CrossScope: true, CanonicalWrite: true},
 				TruthContract: testReducerTruthContract("container_image_identity"),
 				Handler:       spy,
 			}); err != nil {
 				t.Fatalf("register identity handler: %v", err)
 			}
-			runtime, err := reducer.NewRuntime(registry)
+			runtime, err := engine.NewRuntime(registry)
 			if err != nil {
 				t.Fatalf("new reducer runtime: %v", err)
 			}
 			runtime.GenerationCheck = NewGenerationFreshnessCheck(SQLDB{DB: db})
-			service := reducer.Service{
+			service := engine.Service{
 				PollInterval: time.Second, WorkSource: queue, WorkSink: queue, Executor: runtime,
 				Workers: mode.workers, BatchClaimSize: 2,
 				Wait: func(context.Context, time.Duration) error { return context.Canceled },

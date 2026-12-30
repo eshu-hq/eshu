@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
-	reducercodedivergence "github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
+	reducercodedivergence "github.com/eshu-hq/eshu/go/internal/reducer/code/divergence"
 )
 
 // TestPostgresCodeDriftedEvidenceLoaderAssemblesPairs proves the loader

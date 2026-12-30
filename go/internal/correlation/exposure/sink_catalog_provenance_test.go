@@ -12,8 +12,8 @@ import (
 
 // provenanceRootDir is the go/internal directory, relative to this package
 // directory, that sink Provenance file paths are written against. A Provenance
-// path such as "reducer/iamcan/iam_can_perform_materialization.go" resolves to
-// go/internal/reducer/iamcan/iam_can_perform_materialization.go.
+// path such as "reducer/aws/iam/permissions/materialization.go" resolves to
+// go/internal/reducer/aws/iam/permissions/materialization.go.
 const provenanceRootDir = "../.."
 
 // TestSinkCatalogProvenancePathsExist proves every Go file a sink spec cites in

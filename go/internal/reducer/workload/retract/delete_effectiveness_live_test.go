@@ -23,8 +23,8 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
+	workloadinstance "github.com/eshu-hq/eshu/go/internal/reducer/workload/instance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	relationship "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/relationship"

@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // TestSupplyChainDecodedTokensKeepLookalikesApart pins #9584 where the
@@ -76,8 +76,8 @@ func TestSupplyChainDecodedTokensKeepLookalikesApart(t *testing.T) {
 		t.Fatalf("evaluateSupplyChainVersionMatch(lookalike) = %+v, want the unknown-ecosystem decision %+v", got, want)
 	}
 
-	candidates := func(ecosystem string) []supplychainmodel.AffectedPackage {
-		return []supplychainmodel.AffectedPackage{
+	candidates := func(ecosystem string) []model.AffectedPackage {
+		return []model.AffectedPackage{
 			{Ecosystem: ecosystem, Source: "debian", AdvisoryID: "DSA-0001-1"},
 			{Ecosystem: ecosystem, Source: "osv", AdvisoryID: "GHSA-aaaa-bbbb-cccc"},
 		}

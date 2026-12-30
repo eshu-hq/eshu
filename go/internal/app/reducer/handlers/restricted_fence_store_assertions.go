@@ -4,8 +4,8 @@
 package handlers
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -18,8 +18,8 @@ import (
 // fall back to the non-fingerprinted branch and the reopen gate reopens
 // every succeeded item on every pass.
 var (
-	_ reducer.RestrictedCorpusFencedResolvedRelationshipLoader                     = (*postgres.RelationshipStore)(nil)
-	_ reducer.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader        = (*postgres.RelationshipStore)(nil)
-	_ servicecatalog.RestrictedCorpusFencedResolvedRelationshipLoader              = (*postgres.RelationshipStore)(nil)
-	_ servicecatalog.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader = (*postgres.RelationshipStore)(nil)
+	_ correlation.RestrictedCorpusFencedResolvedRelationshipLoader              = (*postgres.RelationshipStore)(nil)
+	_ correlation.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader = (*postgres.RelationshipStore)(nil)
+	_ service.RestrictedCorpusFencedResolvedRelationshipLoader                  = (*postgres.RelationshipStore)(nil)
+	_ service.FingerprintedRestrictedCorpusFencedResolvedRelationshipLoader     = (*postgres.RelationshipStore)(nil)
 )

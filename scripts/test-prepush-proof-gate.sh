@@ -496,4 +496,5 @@ run_equiv_test_suite
 test_ifa_family_registry_row_companion_test
 test_ifa_family_registry_pin_companion_test
 test_lockstep_generated_path_points_to_dorny
+test_agents_audit_and_ifa_companion_tests
 echo "test-prepush-proof-gate: all RED/GREEN tests passed"

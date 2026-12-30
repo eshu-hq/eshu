@@ -13,8 +13,8 @@ import (
 
 	codecallcontract "github.com/eshu-hq/eshu/go/internal/contract/code/call"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // PartitionKeyVersion prefixes the code-call refresh partition keys
@@ -62,12 +62,12 @@ type DeltaFileScope struct {
 // has no matching entry in contextByRepoID is dropped.
 func BuildSharedIntentRows(
 	rows []map[string]any,
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	createdAt time.Time,
 	evidenceSource string,
 	deltaScopesByRepoID map[string]DeltaFileScope,
-) []sharedintent.Row {
-	intents := make([]sharedintent.Row, 0, len(rows))
+) []model.Row {
+	intents := make([]model.Row, 0, len(rows))
 	deltaPartitionsByRepoID := buildCodeCallDeltaPartitionIndexByRepoID(deltaScopesByRepoID)
 	for _, row := range rows {
 		repositoryID := payloadcore.AnyToString(row["repo_id"])
@@ -111,7 +111,7 @@ func BuildSharedIntentRows(
 			payload["delta_file_paths"] = []string{deltaPartition.filePath}
 		}
 
-		intents = append(intents, sharedintent.Build(sharedintent.Input{
+		intents = append(intents, model.Build(model.Input{
 			ProjectionDomain: reducercontract.DomainCodeCalls,
 			PartitionKey:     partitionKey,
 			IdentityKey:      identityKey,
@@ -154,11 +154,11 @@ func BuildSharedIntentRows(
 // write (#10023), so the dead-letter leg above is defense in depth for other
 // builder callers rather than the handler path.
 func BuildRefreshIntentsWithDeltaFileScopes(
-	contextByRepoID map[string]sharedintent.ProjectionContext,
+	contextByRepoID map[string]model.ProjectionContext,
 	deltaScopesByRepoID map[string]DeltaFileScope,
 	deltaGenerationRepoIDs map[string]struct{},
 	createdAt time.Time,
-) []sharedintent.Row {
+) []model.Row {
 	if len(contextByRepoID) == 0 {
 		return nil
 	}
@@ -169,7 +169,7 @@ func BuildRefreshIntentsWithDeltaFileScopes(
 	}
 	sort.Strings(repositoryIDs)
 
-	intents := make([]sharedintent.Row, 0, len(repositoryIDs))
+	intents := make([]model.Row, 0, len(repositoryIDs))
 	for _, repositoryID := range repositoryIDs {
 		context := contextByRepoID[repositoryID]
 		deltaScope := deltaScopesByRepoID[repositoryID]
@@ -215,9 +215,9 @@ func buildCodeCallRefreshIntent(
 	repositoryID string,
 	partitionKey string,
 	deltaFilePaths []string,
-	context sharedintent.ProjectionContext,
+	context model.ProjectionContext,
 	createdAt time.Time,
-) sharedintent.Row {
+) model.Row {
 	// action="refresh" and intent_type="repo_refresh" MUST stay co-defined: the DB
 	// fences rank by the generated column is_refresh_intent (= action='refresh')
 	// while the in-memory fence/selection key off intent_type='repo_refresh'.
@@ -234,7 +234,7 @@ func buildCodeCallRefreshIntent(
 		payload["delta_file_paths"] = append([]string(nil), deltaFilePaths...)
 	}
 
-	return sharedintent.Build(sharedintent.Input{
+	return model.Build(model.Input{
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     partitionKey,
 		ScopeID:          context.ScopeID,
@@ -340,7 +340,7 @@ func WholeScopePartitionKey(repositoryID string) string {
 	return PartitionKeyVersion + ":whole:" + strings.TrimSpace(repositoryID)
 }
 
-func deduplicateCodeCallIntentRows(intents []sharedintent.Row) []sharedintent.Row {
+func deduplicateCodeCallIntentRows(intents []model.Row) []model.Row {
 	if len(intents) < 2 {
 		return intents
 	}

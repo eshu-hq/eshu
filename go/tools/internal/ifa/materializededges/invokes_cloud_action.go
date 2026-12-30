@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -79,7 +79,7 @@ func resolveInvokesCloudActionMaterializedEdges(odu ifa.Odu, expectedEdgesPath s
 // go/internal/reducer/code/call/materialization/cloud_actions.go's own comment). No
 // dedupe is needed here: the extractor's own (function_id, action) dedupe
 // key already equals the edge identity.
-func invokesCloudActionRowsToExpectedEdges(rows []sharedintent.Row, relationshipType string) []ExpectedEdge {
+func invokesCloudActionRowsToExpectedEdges(rows []model.Row, relationshipType string) []ExpectedEdge {
 	edges := make([]ExpectedEdge, 0, len(rows))
 	for _, row := range rows {
 		edges = append(edges, ExpectedEdge{

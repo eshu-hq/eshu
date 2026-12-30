@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 // TestAWSRelationshipMaterializationLedgerRecordsBeforeWrite proves the
@@ -51,7 +51,7 @@ func TestAWSRelationshipMaterializationLedgerRecordsBeforeWrite(t *testing.T) {
 	if ledger.recordCalls != 1 {
 		t.Fatalf("record calls = %d, want 1", ledger.recordCalls)
 	}
-	wantUID := cloudjoin.CloudResourceUID("111122223333", "us-east-1", "aws_lambda_function",
+	wantUID := join.CloudResourceUID("111122223333", "us-east-1", "aws_lambda_function",
 		"arn:aws:lambda:us-east-1:111122223333:function:fn")
 	if len(ledger.recordedUIDs) != 1 || ledger.recordedUIDs[0] != wantUID {
 		t.Fatalf("recorded uids = %v, want [%s]", ledger.recordedUIDs, wantUID)
@@ -235,8 +235,8 @@ func TestAWSRelationshipMaterializationLedgerLeakSafetyAcrossGenerations(t *test
 		"source_resource_id": fnB, "source_arn": fnB,
 		"target_resource_id": kmsKey, "target_arn": kmsKey, "target_type": "aws_kms_key",
 	})
-	uidA := cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", fnA)
-	uidB := cloudjoin.CloudResourceUID(account, region, "aws_lambda_function", fnB)
+	uidA := join.CloudResourceUID(account, region, "aws_lambda_function", fnA)
+	uidB := join.CloudResourceUID(account, region, "aws_lambda_function", fnB)
 
 	writer := &recordingCloudResourceEdgeWriter{}
 	ledger := newStatefulProjectedSourceLedger()

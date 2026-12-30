@@ -82,7 +82,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(path, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / path).is_file(), f"missing file: {path}")
         self.assert_enrolled_globs(
-            "go/internal/reducer/crossrepo/*.go",
+            "go/internal/reducer/workload/cross/repo/*.go",
             "go/internal/reducer/maintenance/backstop/*.go",
             "go/internal/storage/postgres/backfill/argocd_scope_index*.go",
             "go/internal/storage/postgres/backfill/targeted/*.go",
@@ -337,7 +337,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         self.assert_enrolled_globs("go/internal/storage/postgres/status/store/*.go")
         for target in ("go/internal/storage/postgres/status/store/generation_lifecycle.go", "go/internal/storage/postgres/status/store/generation_lifecycle_sql.go", "go/internal/storage/postgres/status/store/aws_cloud.go"):
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
-        for target in ("go/internal/storage/postgres/generation_pair_facts.go", "go/internal/reducer/factload/loader.go", "go/internal/reducer/supplychain/core/scanner_analysis_load.go"):
+        for target in ("go/internal/storage/postgres/generation_pair_facts.go", "go/internal/reducer/facts/load/loader.go", "go/internal/reducer/supplychain/core/scanner_analysis_load.go"):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
         readiness = readiness_rows()

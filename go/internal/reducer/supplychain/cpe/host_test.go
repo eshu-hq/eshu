@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestHostWildcardProbesAndPrefixLookup(t *testing.T) {
@@ -41,7 +41,7 @@ func TestHostWildcardProbesAndPrefixLookup(t *testing.T) {
 		t.Fatalf("WildcardProbesForHostApplication(apache-tomcat, \"\") = %v, want wildcard probe only", unversionedProbes)
 	}
 
-	prefixes := CandidateHostApplicationNamePrefixes([]supplychainmodel.AffectedProduct{
+	prefixes := CandidateHostApplicationNamePrefixes([]model.AffectedProduct{
 		{Criteria: "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*", Vulnerable: true},
 		{Criteria: "cpe:2.3:a:amazon:corretto:*:*:*:*:*:*:*:*", Vulnerable: true},
 		{Criteria: "cpe:2.3:a:oracle:jdk:*:*:*:*:*:*:*:*", Vulnerable: true},
@@ -52,7 +52,7 @@ func TestHostWildcardProbesAndPrefixLookup(t *testing.T) {
 		}
 	}
 
-	got, ok := MatchHostApplication("jdk-8", "8u382", supplychainmodel.AffectedProduct{
+	got, ok := MatchHostApplication("jdk-8", "8u382", model.AffectedProduct{
 		FactID:              "prod-jdk8",
 		CVEID:               "CVE-2024-0008",
 		Criteria:            "cpe:2.3:a:oracle:jdk:*:*:*:*:*:*:*:*",
@@ -63,7 +63,7 @@ func TestHostWildcardProbesAndPrefixLookup(t *testing.T) {
 		t.Fatalf("MatchHostApplication(8u382 < 1.8.0_391) = (%+v, %v), want affected_exact", got, ok)
 	}
 
-	corretto, ok := MatchHostApplication("java-1.8.0-amazon-corretto", "8u382-1.amzn2", supplychainmodel.AffectedProduct{
+	corretto, ok := MatchHostApplication("java-1.8.0-amazon-corretto", "8u382-1.amzn2", model.AffectedProduct{
 		FactID:                "prod-corretto8",
 		CVEID:                 "CVE-2024-0009",
 		Criteria:              "cpe:2.3:a:amazon:corretto:*:*:*:*:*:*:*:*",
@@ -83,7 +83,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 		name           string
 		appName        string
 		appVersion     string
-		product        supplychainmodel.AffectedProduct
+		product        model.AffectedProduct
 		wantMatch      bool
 		wantStatus     string
 		wantConfidence string
@@ -92,7 +92,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 			name:       "positive apache-tomcat host package mapped to apache:tomcat",
 			appName:    "apache-tomcat",
 			appVersion: "8.5.50",
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:              "prod-tomcat",
 				CVEID:               "CVE-2020-1938",
 				Criteria:            "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
@@ -107,7 +107,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 			name:       "positive tomcat9 host package mapped",
 			appName:    "tomcat9",
 			appVersion: "9.0.31",
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:                "prod-tomcat9",
 				CVEID:                 "CVE-2020-9484",
 				Criteria:              "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*",
@@ -123,7 +123,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 			name:       "positive amazon-corretto java package",
 			appName:    "java-11-amazon-corretto",
 			appVersion: "11.0.20.8.1",
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:                "prod-corretto",
 				CVEID:                 "CVE-2024-20918",
 				Criteria:              "cpe:2.3:a:amazon:corretto:*:*:*:*:*:*:*:*",
@@ -139,7 +139,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 			name:       "negative unrelated custom server package does not match apache:tomcat",
 			appName:    "custom-app-server",
 			appVersion: "8.5.50",
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-tomcat",
 				CVEID:      "CVE-2020-1938",
 				Criteria:   "cpe:2.3:a:apache:tomcat:8.5.50:*:*:*:*:*:*:*",
@@ -151,7 +151,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 			name:       "negative contradicting vendor corretto package rejected against oracle weblogic",
 			appName:    "java-11-amazon-corretto",
 			appVersion: "11.0.20",
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-weblogic",
 				CVEID:      "CVE-2023-21839",
 				Criteria:   "cpe:2.3:a:oracle:weblogic_server:*:*:*:*:*:*:*:*",
@@ -163,7 +163,7 @@ func TestMatchHostApplicationPositiveNegativeAndAmbiguous(t *testing.T) {
 			name:       "ambiguous unmapped generic binary name rejected",
 			appName:    "server",
 			appVersion: "1.0.0",
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-server",
 				CVEID:      "CVE-2024-0001",
 				Criteria:   "cpe:2.3:a:vendor:server:1.0.0:*:*:*:*:*:*:*",

@@ -15,16 +15,16 @@ import (
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/orphan"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/scoperetire"
+	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retire"
 	"github.com/eshu-hq/eshu/go/internal/reducer/retirement/graphadapter"
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	cypherretirement "github.com/eshu-hq/eshu/go/internal/storage/cypher/retirement"
@@ -58,7 +58,7 @@ type graphOrphanSweeper struct {
 func OrphanSweepRunnerFor(
 	executor sourcecypher.Executor,
 	reader readport.GraphQuery,
-	leaseManager sharedintent.PartitionLeaseManager,
+	leaseManager model.PartitionLeaseManager,
 	cfg OrphanSweepConfig,
 	fingerprints deployableUnitGapPostgres,
 ) *orphan.Runner {
@@ -134,12 +134,12 @@ func (r neo4jScopeRetractor) RetractScope(
 	ctx context.Context,
 	scopeID string,
 	batchSize int,
-) (scoperetire.GraphResult, error) {
+) (retire.GraphResult, error) {
 	res, err := cypherretirement.RetractStandaloneScope(ctx, scopeRetireCypherAdapter(r), scopeID, batchSize)
 	if err != nil {
-		return scoperetire.GraphResult{}, err
+		return retire.GraphResult{}, err
 	}
-	return scoperetire.GraphResult{
+	return retire.GraphResult{
 		RelationshipsDeleted: res.RelationshipsDeleted,
 		NodesDeleted:         res.NodesDeleted,
 		NodesDemoted:         res.NodesDemoted,
@@ -155,12 +155,12 @@ func (a pgScopeRetireStoreAdapter) ClaimNextPending(
 	ctx context.Context,
 	leaseOwner string,
 	leaseTTL time.Duration,
-) (*scoperetire.PendingRetirement, error) {
+) (*retire.PendingRetirement, error) {
 	rec, err := a.store.ClaimNextPending(ctx, leaseOwner, leaseTTL)
 	if err != nil || rec == nil {
 		return nil, err
 	}
-	return &scoperetire.PendingRetirement{
+	return &retire.PendingRetirement{
 		RetirementID:  rec.RetirementID,
 		ScopeID:       rec.ScopeID,
 		ScopeIDHash:   rec.ScopeIDHash,
@@ -181,15 +181,15 @@ func (a pgScopeRetireStoreAdapter) RecordGraphRetracted(
 func (a pgScopeRetireStoreAdapter) PurgeStandaloneScope(
 	ctx context.Context,
 	retirementID, leaseOwner string,
-) (scoperetire.PurgeResult, error) {
+) (retire.PurgeResult, error) {
 	rec, err := a.store.PurgeStandaloneScope(ctx, retirementID, leaseOwner)
 	if err != nil {
 		if errors.Is(err, postgres.ErrScopeRetirementLiveWorkAdmitted) {
-			return scoperetire.PurgeResult{}, fmt.Errorf("%w: %w", scoperetire.ErrLiveWorkAdmitted, err)
+			return retire.PurgeResult{}, fmt.Errorf("%w: %w", retire.ErrLiveWorkAdmitted, err)
 		}
-		return scoperetire.PurgeResult{}, err
+		return retire.PurgeResult{}, err
 	}
-	return scoperetire.PurgeResult{RowsDeleted: rec.RowsDeleted}, nil
+	return retire.PurgeResult{RowsDeleted: rec.RowsDeleted}, nil
 }
 
 func (a pgScopeRetireStoreAdapter) ScheduleRetry(
@@ -206,9 +206,9 @@ func (a pgScopeRetireStoreAdapter) ScheduleRetry(
 func ScopeRetirementRunnerFor(
 	database db.ExecQueryer,
 	graphWriteCandidate any,
-	gate scoperetire.MaintenanceGate,
+	gate retire.MaintenanceGate,
 	logger *slog.Logger,
-) *scoperetire.Runner {
+) *retire.Runner {
 	beginner, ok := database.(db.Beginner)
 	if !ok {
 		return nil
@@ -225,10 +225,10 @@ func ScopeRetirementRunnerFor(
 	if hostname == "" {
 		hostname = "reducer"
 	}
-	return &scoperetire.Runner{
+	return &retire.Runner{
 		Store:          pgScopeRetireStoreAdapter{store: postgres.NewScopeRetirementStore(database, beginner)},
 		GraphRetractor: retractor,
-		Config: scoperetire.Config{
+		Config: retire.Config{
 			LeaseOwner: fmt.Sprintf("scope-retire-runner:%s:%d", hostname, os.Getpid()),
 		},
 		Gate:   gate,
@@ -302,7 +302,7 @@ func RepositoryRetirementGraphDepsFor(
 		RuntimeDeclaration: graphWriters.RuntimeDeclaration,
 		IncidentRouting:    graphWriters.IncidentRoutingEvidence,
 		Provenance:         graphWriters.ProvenanceEdge,
-		Platform:           reducer.NewInfrastructurePlatformMaterializer(cypherExec),
+		Platform:           cloud.NewInfrastructurePlatformMaterializer(cypherExec),
 		SharedEvidence:     sharedEvidence,
 	}, nil
 }

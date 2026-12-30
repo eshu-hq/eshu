@@ -5,39 +5,25 @@
 // queued repair, and reducer-owned fact publication.
 //
 // The contract subpackage owns dependency-neutral domain, intent, result, and
-// handler types plus the domain constant catalog. The payloadcore subpackage
-// owns the generic payload accessors and string helpers that both this package
-// and the domain-family subpackages need; add a new generic helper there, not
-// here. The factdecode subpackage owns decode-failure classification and the
-// per-fact quarantine mechanism; the per-fact-kind decode wrappers themselves
-// live in the schemadecode subpackage described below. The factload subpackage owns how a
-// handler reads the facts for one scope generation and the retry
-// classification for that read; per-domain fact-kind filtering stays with the
-// family that calls it. The factwrite subpackage owns the batched fact-write
-// row shapes, statements, chunking, and its Execer port. The schemadecode
-// subpackage owns the per-fact-kind decode seams themselves, which import the
-// per-domain factschema packages and so cannot live in factdecode. The
-// packages/source subpackage owns the package-source hint and repository
-// shapes plus their extraction, matching, and canonical-URL keying. The
-// codeintel subpackage is the first that is a domain rather than a shared
-// helper: it owns the code-reachability projection and the code-root verdicts
-// that gate it, which depend on each other in both directions and so move as
-// one unit. This package
-// re-exports the contract surface and retains registry composition, runtime
-// execution, queue behavior, adapters, and telemetry. Most root call sites
-// reach a helper subpackage through an unexported forwarder of the same
-// lowercase name; some call it directly, either because the symbol has no
-// forwarder or because the forwarder hop would cost the calling function its
-// own inlinability. Read the call site rather than assuming which form it
-// takes: an enumeration here has been wrong in four separate revisions, and
-// the compiler, not this comment, is the authority on the second case. The
-// contract package is not covered by that rule at all: the root deliberately
-// re-exports its surface. Separately, this package historically kept a
-// compat_*.go alias surface (compat_cloud.go, compat_correlation.go,
-// compat_decode.go, compat_projection.go) for callers outside it while families
-// moved to leaf packages. That surface was fully retired in #8733 once the
-// last caller moved; the retired stanzas live on only in the dated evidence
-// notes under evidence-6626-*.md.
+// handler types plus the domain constant catalog. The facts/ tree owns generic
+// payload helpers (facts/payload), decode-failure classification and
+// quarantine (facts/decode), generation fact loading (facts/load), batched
+// fact writing (facts/write), and per-fact-kind typed decode seams
+// (facts/schema). The intents/ tree owns shared projection intent models
+// (intents/shared/model), the shared projection worker (intents/shared/worker),
+// phase readiness (intents/readiness), and phase repair (intents/phase/repair).
+// The engine/ tree owns Runtime, Service, work-queue claiming, heartbeating,
+// batch prefetch/ack orchestration, side-runner supervision, admission
+// prechecks (engine/admission, engine/admission/decision), and cross-scope
+// readiness (engine/cross/scope). Domain materializers are grouped under
+// plain-English domain trees (aws/, cloud/, cloudflare/, gcp/, kubernetes/,
+// terraform/, code/, supplychain/, security/, container/, packages/,
+// workload/, observability/, incident/, catalog/, cicd/, search/,
+// maintenance/, retirement/, status/, freshness/, documentation/, vault/,
+// workitem/), wired through registry/. This root package re-exports the
+// contract domain/intent surface, worker-lane partitioning, and direct
+// materialized-edge family catalogs; legacy root compat_*.go and aliases_*.go
+// shims have been fully retired.
 // ParseDomain accepts the known reducer validation identifiers, including the
 // three reserved non-registrable identifiers. Shared-projection constants
 // remain runner names and are not admitted into the durable queue.

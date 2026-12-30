@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 )
 
 // TestReducerQueueReplayWorkloadMaterializationOutcome pins the closed outcome
@@ -27,17 +27,17 @@ func TestReducerQueueReplayWorkloadMaterializationOutcome(t *testing.T) {
 		name         string
 		schedule     [][]any
 		probe        [][]any
-		wantOutcome  reducer.WorkloadMaterializationReplayOutcome
+		wantOutcome  dependency.WorkloadMaterializationReplayOutcome
 		wantReplayed bool
 	}{
-		{name: "pending", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "claimed", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "running", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "retrying", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "succeeded", schedule: [][]any{{true}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "superseded", schedule: nil, probe: [][]any{{"superseded"}}, wantOutcome: reducer.WorkloadMaterializationReplaySuperseded},
-		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: reducer.WorkloadMaterializationReplayDeadLettered},
-		{name: "failed", schedule: nil, probe: [][]any{{"failed"}}, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled},
+		{name: "pending", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "claimed", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "running", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "retrying", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "succeeded", schedule: [][]any{{true}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "superseded", schedule: nil, probe: [][]any{{"superseded"}}, wantOutcome: dependency.WorkloadMaterializationReplaySuperseded},
+		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: dependency.WorkloadMaterializationReplayDeadLettered},
+		{name: "failed", schedule: nil, probe: [][]any{{"failed"}}, wantOutcome: dependency.WorkloadMaterializationReplayNotScheduled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,7 +87,7 @@ func TestReducerQueueReplayWorkloadMaterializationOutcomeMissingItemIsNotSchedul
 	outcome, err := queue.ReplayWorkloadMaterializationOutcome(
 		context.Background(), "scope-1", "gen-1", "repo:service-gha",
 	)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayNotScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayNotScheduled {
 		t.Fatalf("outcome = (%q, %v), want (not_scheduled, nil)", outcome, err)
 	}
 }
@@ -100,7 +100,7 @@ func TestReducerQueueReplayWorkloadMaterializationOutcomeScheduledByUpdate(t *te
 	outcome, err := queue.ReplayWorkloadMaterializationOutcome(
 		context.Background(), "scope-1", "gen-1", "repo:service-gha",
 	)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 		t.Fatalf("outcome = (%q, %v), want (scheduled, nil)", outcome, err)
 	}
 	if got := len(db.queries); got != 1 {
@@ -167,17 +167,17 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceOutcome(t *testing.T) 
 		schedule     [][]any
 		retry        [][]any
 		probe        [][]any
-		wantOutcome  reducer.WorkloadMaterializationReplayOutcome
+		wantOutcome  dependency.WorkloadMaterializationReplayOutcome
 		wantReplayed bool
 	}{
-		{name: "pending", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "claimed", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "running", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "retrying", schedule: [][]any{{false}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "succeeded", schedule: [][]any{{true}}, probe: nil, wantOutcome: reducer.WorkloadMaterializationReplayScheduled, wantReplayed: true},
-		{name: "superseded", schedule: nil, probe: [][]any{{"superseded"}}, wantOutcome: reducer.WorkloadMaterializationReplaySuperseded},
-		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: reducer.WorkloadMaterializationReplayDeadLettered},
-		{name: "failed", schedule: nil, probe: [][]any{{"failed"}}, wantOutcome: reducer.WorkloadMaterializationReplayNotScheduled},
+		{name: "pending", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "claimed", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "running", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "retrying", schedule: [][]any{{false}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "succeeded", schedule: [][]any{{true}}, probe: nil, wantOutcome: dependency.WorkloadMaterializationReplayScheduled, wantReplayed: true},
+		{name: "superseded", schedule: nil, probe: [][]any{{"superseded"}}, wantOutcome: dependency.WorkloadMaterializationReplaySuperseded},
+		{name: "dead letter", schedule: nil, probe: [][]any{{"dead_letter"}}, wantOutcome: dependency.WorkloadMaterializationReplayDeadLettered},
+		{name: "failed", schedule: nil, probe: [][]any{{"failed"}}, wantOutcome: dependency.WorkloadMaterializationReplayNotScheduled},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,7 +231,7 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceOutcomeMissingItemIsNo
 	outcome, err := queue.ReplayWorkloadMaterializationForFenceOutcome(
 		context.Background(), "scope-1", "gen-1", "repo:service-gha", "repository:service-gha", "fence-1",
 	)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayNotScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayNotScheduled {
 		t.Fatalf("outcome = (%q, %v), want (not_scheduled, nil)", outcome, err)
 	}
 }
@@ -244,7 +244,7 @@ func TestReducerQueueReplayWorkloadMaterializationForFenceOutcomeScheduledByUpda
 	outcome, err := queue.ReplayWorkloadMaterializationForFenceOutcome(
 		context.Background(), "scope-1", "gen-1", "repo:service-gha", "repository:service-gha", "fence-1",
 	)
-	if err != nil || outcome != reducer.WorkloadMaterializationReplayScheduled {
+	if err != nil || outcome != dependency.WorkloadMaterializationReplayScheduled {
 		t.Fatalf("outcome = (%q, %v), want (scheduled, nil)", outcome, err)
 	}
 	if got := len(db.queries); got != 1 {

@@ -10,7 +10,7 @@ import (
 	packageregistryv1 "github.com/eshu-hq/eshu-sdk/factschema/packageregistry/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 const (
@@ -180,7 +180,7 @@ func PublishesFamilyOdu() CatalogOdu {
 		factsForOdu = append(factsForOdu, facts.Envelope{
 			ScopeID:          publishesFamilyScopeID,
 			GenerationID:     publishesFamilyGenerationID,
-			FactKind:         factload.FactKindRepository,
+			FactKind:         load.FactKindRepository,
 			StableFactKey:    "repository:" + repository.RepositoryID,
 			SchemaVersion:    publishesFamilySchemaVersion,
 			CollectorKind:    publishesFamilyGitCollectorKind,

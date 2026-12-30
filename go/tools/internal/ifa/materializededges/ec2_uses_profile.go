@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ec2usesprofile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/ec2/profile"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -101,7 +101,7 @@ func resolveEC2UsesProfileMaterializedEdges(odu ifa.Odu, expectedEdgesPath strin
 			postures = append(postures, env)
 		}
 	}
-	rows, _, quarantined, err := ec2usesprofile.ExtractEC2UsesProfileEdgeRows(resources, postures)
+	rows, _, quarantined, err := profile.ExtractEC2UsesProfileEdgeRows(resources, postures)
 	if err != nil {
 		return false, fmt.Sprintf("odù %q: ExtractEC2UsesProfileEdgeRows failed: %v", odu.Name, err)
 	}

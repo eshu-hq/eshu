@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	codeevidence "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/code/evidence"
 )
 

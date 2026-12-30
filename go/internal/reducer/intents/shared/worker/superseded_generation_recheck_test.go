@@ -10,8 +10,8 @@ import (
 	"time"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 )
 
 // publishingReader is a superseded-generation reader whose lookup publishes the
@@ -46,12 +46,12 @@ func TestSelectPartitionBatchKeepsRowThatTurnedReadyAfterReadinessRead(t *testin
 	published := false
 	reader := &publishingReader{
 		supersededReader: supersededReader{
-			stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{row}},
+			stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{row}},
 			superseded:             map[string]struct{}{"gen-old": {}},
 		},
 		publish: func() { published = true },
 	}
-	lookup := func(gpphase.PhaseKey, gpphase.Phase) (bool, bool) { return published, published }
+	lookup := func(readiness.PhaseKey, readiness.Phase) (bool, bool) { return published, published }
 
 	batch, err := SelectPartitionBatch(
 		context.Background(), reader, reducercontract.DomainRunsIn,
@@ -85,21 +85,21 @@ func TestSelectPartitionBatchRecheckUsesFreshPrefetch(t *testing.T) {
 	stays := runsInRow("repo-stays", "run-stays", "gen-stays", now)
 	turns := runsInRow("repo-turns", "run-turns", "gen-turns", now)
 	published := map[string]bool{}
-	var prefetchKeys [][]gpphase.PhaseKey
-	prefetch := func(_ context.Context, keys []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	var prefetchKeys [][]readiness.PhaseKey
+	prefetch := func(_ context.Context, keys []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		prefetchKeys = append(prefetchKeys, slices.Clone(keys))
 		snapshot := make(map[string]bool, len(published))
 		for id, ok := range published {
 			snapshot[id] = ok
 		}
-		return func(key gpphase.PhaseKey, _ gpphase.Phase) (bool, bool) {
+		return func(key readiness.PhaseKey, _ readiness.Phase) (bool, bool) {
 			ok := snapshot[key.GenerationID]
 			return ok, ok
 		}, nil
 	}
 	reader := &publishingReader{
 		supersededReader: supersededReader{
-			stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{stays, turns}},
+			stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{stays, turns}},
 			superseded:             map[string]struct{}{"gen-stays": {}, "gen-turns": {}},
 		},
 		publish: func() { published["gen-turns"] = true },
@@ -137,11 +137,11 @@ func TestSelectPartitionBatchSkipsRecheckWhenNothingDrains(t *testing.T) {
 	now := time.Date(2026, time.September, 25, 12, 0, 0, 0, time.UTC)
 	live := runsInRow("repo-live", "run-live", "gen-live", now)
 	prefetches := 0
-	prefetch := func(_ context.Context, _ []gpphase.PhaseKey, _ gpphase.Phase) (gpphase.ReadinessLookup, error) {
+	prefetch := func(_ context.Context, _ []readiness.PhaseKey, _ readiness.Phase) (readiness.ReadinessLookup, error) {
 		prefetches++
 		return readinessLookupFixed(false, false), nil
 	}
-	reader := &supersededReader{stubSharedIntentReader: stubSharedIntentReader{pending: []sharedintent.Row{live}}}
+	reader := &supersededReader{stubSharedIntentReader: stubSharedIntentReader{pending: []model.Row{live}}}
 
 	batch, err := SelectPartitionBatch(
 		context.Background(), reader, reducercontract.DomainRunsIn,

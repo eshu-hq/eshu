@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value/affected"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -146,8 +147,8 @@ func TestSplitValueFlowRefreshAckIntentsRoutesAWSResourceForDNSAndRefresh(t *tes
 	zeroRetractRes := reducercontract.Result{
 		CanonicalWrites: 0,
 		SubSignals: map[string]float64{
-			affected.RefreshAffectedReposSignal:     0,
-			reducer.AWSResourceRetractedNodesSignal: 0,
+			affected.RefreshAffectedReposSignal:   0,
+			cloud.AWSResourceRetractedNodesSignal: 0,
 		},
 	}
 	if shouldEmitAWSResourceCompletion(zeroRetractRes) {
@@ -161,8 +162,8 @@ func TestSplitValueFlowRefreshAckIntentsRoutesAWSResourceForDNSAndRefresh(t *tes
 	retractOnlyRes := reducercontract.Result{
 		CanonicalWrites: 0,
 		SubSignals: map[string]float64{
-			affected.RefreshAffectedReposSignal:     0,
-			reducer.AWSResourceRetractedNodesSignal: 2,
+			affected.RefreshAffectedReposSignal:   0,
+			cloud.AWSResourceRetractedNodesSignal: 2,
 		},
 	}
 	if !shouldEmitAWSResourceCompletion(retractOnlyRes) {
@@ -204,7 +205,7 @@ func TestSplitValueFlowRefreshAckIntentsRoutesAWSResourceForDNSAndRefresh(t *tes
 			[]reducercontract.Intent{intent("cloud-retract-"+string(domain), domain)},
 			map[string]reducercontract.Result{"cloud-retract-" + string(domain): {
 				CanonicalWrites: 0,
-				SubSignals:      map[string]float64{reducer.AWSResourceRetractedNodesSignal: 1},
+				SubSignals:      map[string]float64{cloud.AWSResourceRetractedNodesSignal: 1},
 			}},
 		)
 		if len(cloudRetractGroups) != 1 || len(cloudRetractGroups[0].emitIDs) != 1 {

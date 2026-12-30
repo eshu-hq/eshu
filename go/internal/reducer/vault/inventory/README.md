@@ -43,7 +43,7 @@ completion log. Quarantined facts in such a generation are still returned.
 `ProjectVaultInventory` returns its quarantined facts without recording them.
 The `secrets_iam_trust_chain` handler decodes the same `vault_auth_role`,
 `vault_acl_policy`, and `vault_kv_metadata` facts, so it merges both lists
-with `factdecode.DedupeQuarantined` and records each malformed fact once.
+with `decode.DedupeQuarantined` and records each malformed fact once.
 
 ## Security
 

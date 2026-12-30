@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
+	cicdrun "github.com/eshu-hq/eshu/go/internal/reducer/cicd/run"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"

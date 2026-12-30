@@ -6,8 +6,8 @@ package registry
 import (
 	"github.com/eshu-hq/eshu/go/internal/contract/truth"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/search/documents"
 )
 
 // configStateDriftDomainDefinition returns the additive DomainDefinition for
@@ -112,7 +112,7 @@ func codeDriftedDomainDefinition() DomainDefinition {
 // and exposes bounded operator counters and logs.
 func eshuSearchDocumentDomainDefinition() DomainDefinition {
 	return DomainDefinition{
-		Domain:  eshusearch.DomainEshuSearchDocument,
+		Domain:  documents.DomainEshuSearchDocument,
 		Summary: "project curated EshuSearchDocument records from indexed content for the search lane",
 		Ownership: OwnershipShape{
 			CrossSource:    true,
@@ -227,7 +227,7 @@ func cicdRunCorrelationDomainDefinition() DomainDefinition {
 		// The correlation reads container_image_identity output across scopes;
 		// carrying this dependency on the registered definition keeps declared
 		// truth and completion fanout in lockstep.
-		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainCICDRunCorrelation),
+		CrossScopeDependencies: scope.DependenciesForRegistration(reducercontract.DomainCICDRunCorrelation),
 	}
 }
 
@@ -302,7 +302,7 @@ func supplyChainImpactDomainDefinition() DomainDefinition {
 		// deployment context and environment evidence (#5426). Completion fanout
 		// consumes the registered declaration, so leaving it unwired here would
 		// let the early empty-join execution stand.
-		CrossScopeDependencies: crossscope.DependenciesForRegistration(reducercontract.DomainSupplyChainImpact),
+		CrossScopeDependencies: scope.DependenciesForRegistration(reducercontract.DomainSupplyChainImpact),
 	}
 }
 

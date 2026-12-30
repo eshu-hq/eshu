@@ -14,10 +14,10 @@ import (
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // The typed-contracts-seam extraction functions for vulnerability.cve,
@@ -29,12 +29,12 @@ import (
 // (split out to keep this file under the repo's 500-line cap).
 
 // SupplyChainConsumptionFromEnvelope executes supply-chain reducer logic in the evaluate package.
-func SupplyChainConsumptionFromEnvelope(envelope facts.Envelope) (supplychainmodel.PackageConsumption, error) {
-	consumption, err := schemadecode.DecodeReducerPackageConsumptionCorrelation(envelope)
+func SupplyChainConsumptionFromEnvelope(envelope facts.Envelope) (model.PackageConsumption, error) {
+	consumption, err := schema.DecodeReducerPackageConsumptionCorrelation(envelope)
 	if err != nil {
-		return supplychainmodel.PackageConsumption{}, err
+		return model.PackageConsumption{}, err
 	}
-	return supplychainmodel.PackageConsumption{
+	return model.PackageConsumption{
 		FactID:                    envelope.FactID,
 		EvidenceKind:              correlation.PackageConsumptionFactKind,
 		PackageID:                 strings.TrimSpace(consumption.PackageID),
@@ -64,15 +64,15 @@ func SupplyChainConsumptionFromEnvelope(envelope facts.Envelope) (supplychainmod
 // factdecode.PartitionDecodeFailures so it dead-letters as a per-fact
 // input_invalid quarantine; the dirty-trigger and criteria probes skip the
 // fact, because the index build owns its operator signal.
-func SupplyChainSBOMComponentFromEnvelope(envelope facts.Envelope) (supplychainmodel.SBOMComponent, error) {
-	component, err := schemadecode.DecodeSBOMComponent(envelope)
+func SupplyChainSBOMComponentFromEnvelope(envelope facts.Envelope) (model.SBOMComponent, error) {
+	component, err := schema.DecodeSBOMComponent(envelope)
 	if err != nil {
-		return supplychainmodel.SBOMComponent{}, err
+		return model.SBOMComponent{}, err
 	}
 	purl := strings.TrimSpace(payloadcore.DerefString(component.PURL))
 	payloadVersion := strings.TrimSpace(payloadcore.DerefString(component.Version))
 	purlVersion := scversion.VersionFromPURL(purl)
-	return supplychainmodel.SBOMComponent{
+	return model.SBOMComponent{
 		FactID:     envelope.FactID,
 		DocumentID: strings.TrimSpace(component.DocumentID),
 		PURL:       purl,
@@ -88,8 +88,8 @@ func SupplyChainSBOMComponentFromEnvelope(envelope facts.Envelope) (supplychainm
 	}, nil
 }
 
-func supplyChainAttachmentFromEnvelope(envelope facts.Envelope) supplychainmodel.Attachment {
-	return supplychainmodel.Attachment{
+func supplyChainAttachmentFromEnvelope(envelope facts.Envelope) model.Attachment {
+	return model.Attachment{
 		FactID:        envelope.FactID,
 		DocumentID:    payloadcore.PayloadStr(envelope.Payload, "document_id"),
 		SubjectDigest: payloadcore.PayloadStr(envelope.Payload, "subject_digest"),
@@ -103,15 +103,15 @@ func supplyChainAttachmentFromEnvelope(envelope facts.Envelope) supplychainmodel
 // and singleSupplyChainRepositoryID live in anchor_tier.go
 // (split out to keep this file under the repo's 500-line cap).
 
-func supplyChainWorkloadContextsFromEnvelope(envelope facts.Envelope) []supplychainmodel.WorkloadContext {
+func supplyChainWorkloadContextsFromEnvelope(envelope facts.Envelope) []model.WorkloadContext {
 	repositoryID := finding.SupplyChainWorkloadRepositoryID(envelope)
 	workloadIDs := supplyChainWorkloadIDsFromPayload(envelope.Payload)
 	if repositoryID == "" || len(workloadIDs) == 0 {
 		return nil
 	}
-	out := make([]supplychainmodel.WorkloadContext, 0, len(workloadIDs))
+	out := make([]model.WorkloadContext, 0, len(workloadIDs))
 	for _, workloadID := range workloadIDs {
-		out = append(out, supplychainmodel.WorkloadContext{
+		out = append(out, model.WorkloadContext{
 			FactID:       envelope.FactID,
 			RepositoryID: repositoryID,
 			WorkloadID:   workloadID,
@@ -125,8 +125,8 @@ func supplyChainWorkloadIDsFromPayload(payload map[string]any) []string {
 	return payloadcore.SupplyChainWorkloadIDsFromPayload(payload)
 }
 
-func supplyChainServiceContextFromEnvelope(envelope facts.Envelope) supplychainmodel.ServiceContext {
-	return supplychainmodel.ServiceContext{
+func supplyChainServiceContextFromEnvelope(envelope facts.Envelope) model.ServiceContext {
+	return model.ServiceContext{
 		FactID:         envelope.FactID,
 		RepositoryID:   SupplyChainServiceRepositoryID(envelope),
 		ServiceID:      payloadcore.PayloadStr(envelope.Payload, "service_id"),
@@ -159,9 +159,9 @@ func supplyChainDependencyScopeFromCorrelation(dependencyScope, manifestSection 
 
 func firstConsumption(
 	packageID string,
-	consumption map[string][]supplychainmodel.PackageConsumption,
-) supplychainmodel.PackageConsumption {
-	var fallback supplychainmodel.PackageConsumption
+	consumption map[string][]model.PackageConsumption,
+) model.PackageConsumption {
+	var fallback model.PackageConsumption
 	for _, row := range consumption[packageID] {
 		if row.RepositoryID == "" {
 			continue
@@ -177,9 +177,9 @@ func firstConsumption(
 }
 
 func firstSBOMImpactPath(
-	pkg supplychainmodel.AffectedPackage,
+	pkg model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) (supplychainmodel.SBOMComponent, supplychainmodel.Attachment, advisory.SupplyChainImageIdentity, bool, []string) {
+) (model.SBOMComponent, model.Attachment, advisory.SupplyChainImageIdentity, bool, []string) {
 	var missing []string
 	for _, component := range index.components {
 		if !scversion.ComponentMatchesAffectedPackage(component, pkg) {
@@ -203,16 +203,16 @@ func firstSBOMImpactPath(
 		}
 		return component, attachment, image, true, nil
 	}
-	return supplychainmodel.SBOMComponent{}, supplychainmodel.Attachment{}, advisory.SupplyChainImageIdentity{}, false, payloadcore.UniqueSortedStrings(missing)
+	return model.SBOMComponent{}, model.Attachment{}, advisory.SupplyChainImageIdentity{}, false, payloadcore.UniqueSortedStrings(missing)
 }
 
 func firstOSPackageImpactPath(
-	pkg supplychainmodel.AffectedPackage,
+	pkg model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) (supplychainmodel.OSPackage, bool, bool) {
+) (model.OSPackage, bool, bool) {
 	vendorSource := scversion.ClassifyAffectedPackageAdvisorySource(pkg)
 	if vendorSource == "" {
-		return supplychainmodel.OSPackage{}, false, false
+		return model.OSPackage{}, false, false
 	}
 	var rowsUnderKeys bool
 	for _, key := range scversion.AffectedOSPackageLookupKeys(pkg) {
@@ -224,20 +224,20 @@ func firstOSPackageImpactPath(
 			return installed, true, true
 		}
 	}
-	return supplychainmodel.OSPackage{}, false, rowsUnderKeys
+	return model.OSPackage{}, false, rowsUnderKeys
 }
 
 // MatchingOSPackageImpactPaths returns every vendor row for the advisory in a
 // stable order so a conflicting installed version cannot win by input order.
 func MatchingOSPackageImpactPaths(
-	pkg supplychainmodel.AffectedPackage,
+	pkg model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) []supplychainmodel.OSPackage {
+) []model.OSPackage {
 	vendorSource := scversion.ClassifyAffectedPackageAdvisorySource(pkg)
 	if vendorSource == "" {
 		return nil
 	}
-	var matches []supplychainmodel.OSPackage
+	var matches []model.OSPackage
 	seen := make(map[string]struct{})
 	for _, key := range scversion.AffectedOSPackageLookupKeys(pkg) {
 		for _, installed := range index.OsPackages[key] {
@@ -258,7 +258,7 @@ func MatchingOSPackageImpactPaths(
 	return matches
 }
 
-func conflictingOSPackageVersions(ecosystem, sbomVersion string, rows []supplychainmodel.OSPackage) bool {
+func conflictingOSPackageVersions(ecosystem, sbomVersion string, rows []model.OSPackage) bool {
 	reference := strings.TrimSpace(sbomVersion)
 	for _, row := range rows {
 		version := strings.TrimSpace(row.InstalledVersion)
@@ -300,8 +300,8 @@ const OsPackageMatchDerivationSource = "source_package"
 // class, and ecosystem gates above apply to every arm, so a debian advisory
 // can never join an ubuntu row that happens to share a source name.
 func osPackageMatchOutcome(
-	installed supplychainmodel.OSPackage,
-	pkg supplychainmodel.AffectedPackage,
+	installed model.OSPackage,
+	pkg model.AffectedPackage,
 	vendorSource string,
 ) (bool, string) {
 	if !supportedOSPackageImpactManager(installed.PackageManager) ||
@@ -342,8 +342,8 @@ func osPackageMatchOutcome(
 }
 
 func osPackageMatchesAffectedPackage(
-	installed supplychainmodel.OSPackage,
-	pkg supplychainmodel.AffectedPackage,
+	installed model.OSPackage,
+	pkg model.AffectedPackage,
 	vendorSource string,
 ) bool {
 	matched, _ := osPackageMatchOutcome(installed, pkg, vendorSource)

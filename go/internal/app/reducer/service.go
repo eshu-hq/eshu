@@ -21,10 +21,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	"github.com/eshu-hq/eshu/go/internal/graph/readport"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	maintgate "github.com/eshu-hq/eshu/go/internal/reducer/maintenance/gate"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -95,8 +96,8 @@ type reducerProjectionStores struct {
 	factStore                        *postgres.FactStore
 	graphProjectionStateStore        *postgres.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
-	graphProjectionReadinessLookup   gpphase.ReadinessLookup
-	graphProjectionReadinessPrefetch gpphase.ReadinessPrefetch
+	graphProjectionReadinessLookup   readiness.ReadinessLookup
+	graphProjectionReadinessPrefetch readiness.ReadinessPrefetch
 }
 
 func newReducerProjectionStores(
@@ -136,15 +137,15 @@ func buildReducerServiceWithLSNReader(
 	identityCache *postgres.IdentityEpochCache,
 	lsnReader db.LSNFencedReader,
 	gate *maintgate.Gate,
-) (reducer.Service, error) {
+) (engine.Service, error) {
 	boot, err := loadReducerServiceBootstrapConfig(ctx, database, getenv, logger, instruments, gate)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 
 	graphChain, err := ifa.BuildGraphWriteChain(neo4jExec, cypherExec, getenv, instruments, logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	rawNeo4jExec := graphChain.Raw
 	neo4jExec = graphChain.Canonical
@@ -156,7 +157,7 @@ func buildReducerServiceWithLSNReader(
 	graphWriters := appgraph.NewCanonicalWriters(neo4jExec, graphReader, appgraph.Neo4jBatchSize(getenv), database, instruments, boot.searchKey)
 	secretsIAMGraphWriter, err := handlers.SecretsIAMGraphProjectionWriter(getenv, neo4jExec, appgraph.Neo4jBatchSize(getenv), logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	presence := appgraph.NewEndpointPresenceWirings(getenv, secretsIAMGraphWriter != nil, database)
 	clk := clock.System()
@@ -169,28 +170,28 @@ func buildReducerServiceWithLSNReader(
 			intentStore, stores.relationshipStore, graphWriters, tracer, instruments, logger, gate,
 		)
 		if err != nil {
-			return reducer.Service{}, err
+			return engine.Service{}, err
 		}
 	}
 	projectedSourceEdgeStore, err := appgraph.SeedProjectedSourceLedgers(database, graphReader)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	semanticEntityExecutor := graphChain.Gate.BoundSemanticEntityExecutor(rawNeo4jExec, appgraph.TransactionTimeout(getenv))
 	semanticEntityWriter, err := appgraph.SemanticEntityWriterForBackend(semanticEntityExecutor, appgraph.Neo4jBatchSize(getenv), postgres.NewGenerationFreshnessCheck(database))
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	retryCfg, projectorDrainGate, handlerTimeout, handlerTimeoutOverrides, err := loadRuntimeClaimSettings(getenv, boot.graphBackend, boot.claimDomains, logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	workQueue, err := configureReducerQueue(database, retryCfg, boot.claimDomains, getenv, clk, instruments, logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 
-	executor, err := reducer.NewDefaultRuntime(buildDefaultHandlers(defaultHandlersInput{
+	executor, err := engine.NewDefaultRuntime(buildDefaultHandlers(defaultHandlersInput{
 		database:                         database,
 		cypherExec:                       cypherExec,
 		graphReader:                      graphReader,
@@ -214,7 +215,7 @@ func buildReducerServiceWithLSNReader(
 		logger:                           logger,
 	}))
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 
 	edgeWriter := appgraph.NewSharedProjectionEdgeWriter(neo4jExec, appgraph.Neo4jBatchSize(getenv),
@@ -323,7 +324,7 @@ type baseServiceInput struct {
 	database                db.ExecQueryer
 	intentStore             *postgres.SharedIntentStore
 	workQueue               reducerqueue.ReducerQueue
-	serviceExecutor         reducer.Executor
+	serviceExecutor         engine.Executor
 	edgeWriter              *edgewriter.EdgeWriter
 	retryCfg                runtimecfg.RetryPolicyConfig
 	claimDomains            []reducercontract.Domain
@@ -337,10 +338,10 @@ type baseServiceInput struct {
 	logger                  *slog.Logger
 }
 
-func buildBaseReducerService(in baseServiceInput) (reducer.Service, error) {
+func buildBaseReducerService(in baseServiceInput) (engine.Service, error) {
 	winnersMaintainer, err := maintenance.SupplyChainImpactWinnersMaintainerFor(in.database, in.intentStore, in.getenv, in.tracer, in.instruments, in.logger)
 	if err != nil {
-		return reducer.Service{}, err
+		return engine.Service{}, err
 	}
 	batchClaimSize := loadReducerBatchClaimSize(in.getenv, in.workers, in.graphBackend)
 	var workWakeDSN string
@@ -353,13 +354,13 @@ func buildBaseReducerService(in baseServiceInput) (reducer.Service, error) {
 		in.instruments, in.logger,
 	)
 	if err != nil {
-		return reducer.Service{}, fmt.Errorf("configure reducer work wake: %w", err)
+		return engine.Service{}, fmt.Errorf("configure reducer work wake: %w", err)
 	}
-	var workWake reducer.WorkWakeSource
+	var workWake engine.WorkWakeSource
 	if workWakeListener != nil {
 		workWake = workWakeListener
 	}
-	return reducer.Service{
+	return engine.Service{
 		PollInterval:                       time.Second,
 		WorkWake:                           workWake,
 		FallbackPollInterval:               fallbackPoll,

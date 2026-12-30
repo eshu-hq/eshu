@@ -11,7 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
+	"github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 )
 
 // securityAlertReconciliationBudgetRelPath is the committed cost budget for
@@ -29,14 +29,14 @@ const securityAlertReconciliationCostIntentID = "intent-security-alert-reconcili
 // securityAlertReconciliationFixtureDecisions is the deterministic input for
 // this scenario: two matched-status decisions for distinct provider alerts in
 // one scope. WriteSecurityAlertReconciliations
-// (go/internal/reducer/securityalert/reconciliation_writer.go)
+// (go/internal/reducer/security/alert/reconciliation_writer.go)
 // now calls the shared
 // factwrite.BatchInsertFacts bounded chunked bulk insert (issue #5317), so two
 // decisions fit in one 1000-row chunk and cost exactly one ExecContext
 // round-trip.
-func securityAlertReconciliationFixtureDecisions() []securityalert.SecurityAlertReconciliationDecision {
-	row := func(id string) securityalert.SecurityAlertReconciliationDecision {
-		return securityalert.SecurityAlertReconciliationDecision{
+func securityAlertReconciliationFixtureDecisions() []alert.SecurityAlertReconciliationDecision {
+	row := func(id string) alert.SecurityAlertReconciliationDecision {
+		return alert.SecurityAlertReconciliationDecision{
 			Provider:             "github_dependabot",
 			ProviderAlertID:      "alert-" + id,
 			ProviderAlertNumber:  1,
@@ -46,11 +46,11 @@ func securityAlertReconciliationFixtureDecisions() []securityalert.SecurityAlert
 			Ecosystem:            "npm",
 			PackageName:          "left-pad",
 			CVEIDs:               []string{"CVE-2026-" + id},
-			Status:               securityalert.SecurityAlertReconciliationMatched,
+			Status:               alert.SecurityAlertReconciliationMatched,
 			ObservedVersion:      "1.0." + id,
 		}
 	}
-	return []securityalert.SecurityAlertReconciliationDecision{row("1"), row("2")}
+	return []alert.SecurityAlertReconciliationDecision{row("1"), row("2")}
 }
 
 // TestCostBudget_SecurityAlertReconciliation is the positive cost-counting
@@ -74,12 +74,12 @@ func TestCostBudget_SecurityAlertReconciliation(t *testing.T) {
 	budget := loadBudgetFrom(t, securityAlertReconciliationBudgetRelPath)
 	fake := &countingExecQueryer{}
 	db, reader := newInstrumentedReducerDB(t, fake)
-	writer := securityalert.PostgresSecurityAlertReconciliationWriter{
+	writer := alert.PostgresSecurityAlertReconciliationWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 
-	result, err := writer.WriteSecurityAlertReconciliations(context.Background(), securityalert.SecurityAlertReconciliationWrite{
+	result, err := writer.WriteSecurityAlertReconciliations(context.Background(), alert.SecurityAlertReconciliationWrite{
 		IntentID:     securityAlertReconciliationCostIntentID,
 		ScopeID:      "repo:team-api",
 		GenerationID: "generation-security-alert-reconciliation-cost",
@@ -152,19 +152,19 @@ func TestCostBudget_SecurityAlertReconciliation_N1_ExceedsBudget(t *testing.T) {
 
 	fake := &countingExecQueryer{}
 	db, reader := newInstrumentedReducerDB(t, fake)
-	writer := securityalert.PostgresSecurityAlertReconciliationWriter{
+	writer := alert.PostgresSecurityAlertReconciliationWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 
 	for _, decision := range decisions {
-		if _, err := writer.WriteSecurityAlertReconciliations(context.Background(), securityalert.SecurityAlertReconciliationWrite{
+		if _, err := writer.WriteSecurityAlertReconciliations(context.Background(), alert.SecurityAlertReconciliationWrite{
 			IntentID:     securityAlertReconciliationCostIntentID,
 			ScopeID:      "repo:team-api",
 			GenerationID: "generation-security-alert-reconciliation-cost",
 			SourceSystem: "github_dependabot",
 			Cause:        "reducer/security_alert_reconciliation",
-			Decisions:    []securityalert.SecurityAlertReconciliationDecision{decision},
+			Decisions:    []alert.SecurityAlertReconciliationDecision{decision},
 		}); err != nil {
 			t.Fatalf("N+1 WriteSecurityAlertReconciliations() error = %v", err)
 		}

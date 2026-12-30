@@ -9,16 +9,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+
+	// TestResolvedByReposWithCorpusFenceSQLFusesFenceAndRead pins the #6740
+	// shape: ONE statement carries the shipped fence predicate in a materialized
+	// CTE and the shipped by-repos filter, so the verdict and the rows share a
+	// statement snapshot. Both halves are derived from the shipped constants, not
+	// copied, so the fence here cannot drift from the boolean and holder queries.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 )
 
-// TestResolvedByReposWithCorpusFenceSQLFusesFenceAndRead pins the #6740
-// shape: ONE statement carries the shipped fence predicate in a materialized
-// CTE and the shipped by-repos filter, so the verdict and the rows share a
-// statement snapshot. Both halves are derived from the shipped constants, not
-// copied, so the fence here cannot drift from the boolean and holder queries.
 func TestResolvedByReposWithCorpusFenceSQLFusesFenceAndRead(t *testing.T) {
 	t.Parallel()
 
@@ -133,11 +135,11 @@ func TestScanCorpusFencedResolvedRowsRejectsEmptyResult(t *testing.T) {
 func TestRelationshipStoreSatisfiesCorpusFencedResolvedRelationshipLoader(t *testing.T) {
 	t.Parallel()
 
-	var loader reducer.ResolvedRelationshipLoader = NewRelationshipStore(newRelationshipTestDB())
-	if _, ok := loader.(reducer.CorpusFencedResolvedRelationshipLoader); !ok {
+	var loader workload.ResolvedRelationshipLoader = NewRelationshipStore(newRelationshipTestDB())
+	if _, ok := loader.(correlation.CorpusFencedResolvedRelationshipLoader); !ok {
 		t.Fatal("RelationshipStore does not implement reducer.CorpusFencedResolvedRelationshipLoader")
 	}
-	if _, ok := loader.(reducer.RepositoryScopedResolvedRelationshipLoader); !ok {
+	if _, ok := loader.(workload.RepositoryScopedResolvedRelationshipLoader); !ok {
 		t.Fatal("RelationshipStore does not implement reducer.RepositoryScopedResolvedRelationshipLoader")
 	}
 	// #7258: the service catalog handler requires the fenced read through its

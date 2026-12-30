@@ -60,7 +60,7 @@ Alerts (`observability/alerts.yaml`, `id-anchor-census-prometheus-rule.yaml`): `
 ## Code Divergence
 
 - **Fingerprint stage (`go/internal/parser/fingerprint`):** `eshu_dp_code_fingerprint_entities_total` (`language`, `outcome`: `fingerprinted`|`skipped`, `reason`: `below_floor`|`has_error`|`no_body`; absent keys mean "not fingerprinted", never "unique") and `eshu_dp_code_fingerprint_duration_seconds` (`language`). A `has_error` or p99 duration spike is a parser regression; `below_floor` is corpus shape.
-- **Drifted-pair reducer (`go/internal/reducer/codedivergence`, `pack="code_drifted"`):** publishes `reducer_code_drifted_finding` facts, emitting `eshu_dp_correlation_rule_matches_total` (`admit_drifted`, `similarity_below_threshold`, `candidate_budget_exhausted`) and `eshu_dp_correlation_drift_detected_total` (`rule="admit_drifted"`, `drift_kind="drifted"`). Matches without detects means verification threshold rejected candidates; neither means candidate pipeline stalled (check `no_shingles` / `equality_duplicate`).
+- **Drifted-pair reducer (`go/internal/reducer/code/divergence`, `pack="code_drifted"`):** publishes `reducer_code_drifted_finding` facts, emitting `eshu_dp_correlation_rule_matches_total` (`admit_drifted`, `similarity_below_threshold`, `candidate_budget_exhausted`) and `eshu_dp_correlation_drift_detected_total` (`rule="admit_drifted"`, `drift_kind="drifted"`). Matches without detects means verification threshold rejected candidates; neither means candidate pipeline stalled (check `no_shingles` / `equality_duplicate`).
 
 ## Advisory Group Projection
 

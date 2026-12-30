@@ -10,9 +10,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/objects"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 )
 
 // FactKinds returns the kubernetes_live fact kinds the domain reads.
@@ -49,7 +49,7 @@ type Snapshot struct {
 	// Skipped counts references that produced no edge, by skip reason.
 	Skipped map[string]int
 	// Quarantined lists malformed facts that projected nothing.
-	Quarantined []factdecode.QuarantinedFact
+	Quarantined []decode.QuarantinedFact
 	// Warnings lists distinct decoded collection warnings in deterministic order.
 	Warnings []CollectionWarning
 	// Bridge carries the per-generation identity the cross-domain bridge
@@ -90,7 +90,7 @@ type builder struct {
 	targets             map[string]nsName
 	relationships       []relationship
 	pvByName            map[string][]pvInfo
-	quarantined         []factdecode.QuarantinedFact
+	quarantined         []decode.QuarantinedFact
 	warnings            map[CollectionWarning]struct{}
 
 	// Latest-observation trackers for the facts that are not node rows;
@@ -134,7 +134,7 @@ func Build(envelopes []facts.Envelope) (Snapshot, error) {
 			continue
 		}
 		if err := b.add(env); err != nil {
-			q, isQuarantine, fatal := factdecode.PartitionDecodeFailures(env, err)
+			q, isQuarantine, fatal := decode.PartitionDecodeFailures(env, err)
 			if fatal != nil {
 				return Snapshot{}, fatal
 			}
@@ -183,7 +183,7 @@ func (b *builder) add(env facts.Envelope) error {
 }
 
 func (b *builder) addPodTemplate(env facts.Envelope) error {
-	p, err := schemadecode.DecodeKubernetesLivePodTemplate(env)
+	p, err := schema.DecodeKubernetesLivePodTemplate(env)
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func (b *builder) addPodTemplate(env facts.Envelope) error {
 }
 
 func (b *builder) addService(env facts.Envelope) error {
-	svc, err := schemadecode.DecodeKubernetesLiveService(env)
+	svc, err := schema.DecodeKubernetesLiveService(env)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (b *builder) addService(env facts.Envelope) error {
 }
 
 func (b *builder) addIngress(env facts.Envelope) error {
-	ing, err := schemadecode.DecodeKubernetesLiveIngress(env)
+	ing, err := schema.DecodeKubernetesLiveIngress(env)
 	if err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func (b *builder) addIngress(env facts.Envelope) error {
 }
 
 func (b *builder) addGatewayRoute(env facts.Envelope) error {
-	r, err := schemadecode.DecodeKubernetesLiveGatewayRoute(env)
+	r, err := schema.DecodeKubernetesLiveGatewayRoute(env)
 	if err != nil {
 		return err
 	}
@@ -290,7 +290,7 @@ func (b *builder) addGatewayRoute(env facts.Envelope) error {
 }
 
 func (b *builder) addNode(env facts.Envelope) error {
-	n, err := schemadecode.DecodeKubernetesLiveNode(env)
+	n, err := schema.DecodeKubernetesLiveNode(env)
 	if err != nil {
 		return err
 	}
@@ -306,7 +306,7 @@ func (b *builder) addNode(env facts.Envelope) error {
 }
 
 func (b *builder) addPVC(env facts.Envelope) error {
-	pvc, err := schemadecode.DecodeKubernetesLivePersistentVolumeClaim(env)
+	pvc, err := schema.DecodeKubernetesLivePersistentVolumeClaim(env)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func (b *builder) addPVC(env facts.Envelope) error {
 }
 
 func (b *builder) addSecret(env facts.Envelope) error {
-	sec, err := schemadecode.DecodeKubernetesLiveSecretMetadata(env)
+	sec, err := schema.DecodeKubernetesLiveSecretMetadata(env)
 	if err != nil {
 		return err
 	}
@@ -333,7 +333,7 @@ func (b *builder) addSecret(env facts.Envelope) error {
 }
 
 func (b *builder) addExternalSecret(env facts.Envelope) error {
-	es, err := schemadecode.DecodeKubernetesLiveExternalSecret(env)
+	es, err := schema.DecodeKubernetesLiveExternalSecret(env)
 	if err != nil {
 		return err
 	}
@@ -361,7 +361,7 @@ func (b *builder) addExternalSecret(env facts.Envelope) error {
 }
 
 func (b *builder) addGitOpsApplication(env facts.Envelope) error {
-	app, err := schemadecode.DecodeKubernetesLiveGitOpsApplication(env)
+	app, err := schema.DecodeKubernetesLiveGitOpsApplication(env)
 	if err != nil {
 		return err
 	}
@@ -417,7 +417,7 @@ func (b *builder) addGitOpsApplication(env facts.Envelope) error {
 }
 
 func (b *builder) addRelationship(env facts.Envelope) error {
-	rel, err := schemadecode.DecodeKubernetesLiveRelationship(env)
+	rel, err := schema.DecodeKubernetesLiveRelationship(env)
 	if err != nil {
 		return err
 	}

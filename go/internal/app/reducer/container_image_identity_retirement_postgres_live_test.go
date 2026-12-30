@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -93,7 +93,7 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 
 	cutoverStore := postgres.NewContainerImageIdentityCutoverStore(storeDB)
 	seedRetirementLiveScopeState(t, ctx, db, retirementLiveRepoScope, retirementLiveRepoGen)
-	writer := containerimage.PostgresContainerImageIdentityWriter{
+	writer := identity.PostgresContainerImageIdentityWriter{
 		DB:                  storeDB,
 		ActivationLookup:    postgres.NewContainerImageIdentityScopeStateStore(storeDB),
 		CutoverLookup:       cutoverStore,
@@ -104,7 +104,7 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 		},
 	}
 	handlerClock := now.Add(time.Second)
-	handler := containerimage.ContainerImageIdentityHandler{
+	handler := identity.ContainerImageIdentityHandler{
 		FactLoader: factStore,
 		Writer:     writer,
 		Now: func() time.Time {

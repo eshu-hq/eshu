@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	reducerworkload "github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -157,14 +157,14 @@ func raceRunsOnWriters(t *testing.T, runner Neo4jSessionRunner, writers CypherRu
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	pairs := seedRunsOnRacePairs(t, ctx, runner, mode, trials)
-	materializer := reducer.NewWorkloadMaterializer(NewReducerCypherExecutor(writers, nil))
+	materializer := reducerworkload.NewWorkloadMaterializer(NewReducerCypherExecutor(writers, nil))
 	edgeWriter := edgewriter.NewEdgeWriter(NewReducerNeo4jExecutor(writers, nil), 1)
 	started := time.Now()
 	var slowest time.Duration
 	for index, pair := range pairs {
 		writeWorkload := func() error {
-			_, err := materializer.Materialize(ctx, &reducer.ProjectionResult{
-				RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+			_, err := materializer.Materialize(ctx, &reducerworkload.ProjectionResult{
+				RuntimePlatformRows: []reducerworkload.RuntimePlatformRow{{
 					Confidence:   0.42,
 					InstanceID:   pair.instance,
 					PlatformID:   pair.platform,
@@ -176,7 +176,7 @@ func raceRunsOnWriters(t *testing.T, runner Neo4jSessionRunner, writers CypherRu
 			return err
 		}
 		writeCrossRepo := func() error {
-			_, err := edgeWriter.WriteEdges(ctx, reducercontract.DomainRepoDependency, []sharedintent.Row{{
+			_, err := edgeWriter.WriteEdges(ctx, reducercontract.DomainRepoDependency, []model.Row{{
 				IntentID:     pair.repo + "-runs-on",
 				RepositoryID: pair.repo,
 				Payload: map[string]any{

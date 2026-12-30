@@ -12,9 +12,9 @@ import (
 	vulnerabilityv1 "github.com/eshu-hq/eshu-sdk/factschema/vulnerability/v1"
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 // This file holds the typed-contracts-seam extraction functions for the
@@ -29,25 +29,25 @@ import (
 // any other malformed/unsupported-major payload) is returned so the caller
 // routes it through factdecode.PartitionDecodeFailures rather than silently producing a
 // blank-identity row.
-func SupplyChainCVEFromEnvelope(envelope facts.Envelope) (supplychainmodel.ImpactCVE, error) {
-	cve, err := schemadecode.DecodeVulnerabilityCVE(envelope)
+func SupplyChainCVEFromEnvelope(envelope facts.Envelope) (model.ImpactCVE, error) {
+	cve, err := schema.DecodeVulnerabilityCVE(envelope)
 	if err != nil {
-		return supplychainmodel.ImpactCVE{}, err
+		return model.ImpactCVE{}, err
 	}
-	return supplychainmodel.ImpactCVE{
+	return model.ImpactCVE{
 		FactID:          envelope.FactID,
-		CVEID:           SupplyChainCVEGroupKey(payloadcore.DerefString(cve.CVEID), cve.AdvisoryID),
+		CVEID:           SupplyChainCVEGroupKey(payload.DerefString(cve.CVEID), cve.AdvisoryID),
 		AdvisoryID:      cve.AdvisoryID,
-		Source:          payloadcore.DerefString(cve.Source),
+		Source:          payload.DerefString(cve.Source),
 		ScopeID:         envelope.ScopeID,
 		GenerationID:    envelope.GenerationID,
 		CVSSScore:       derefFloat64(cve.CVSSScore),
-		CVSSVector:      payloadcore.DerefString(cve.CVSSVector),
-		SeverityLabel:   payloadcore.DerefString(cve.SeverityLabel),
-		PublishedAt:     payloadcore.DerefString(cve.PublishedAt),
-		SourceUpdatedAt: payloadcore.DerefString(cve.ModifiedAt),
-		WithdrawnAt:     payloadcore.DerefString(cve.WithdrawnAt),
-		Status:          payloadcore.DerefString(cve.Status),
+		CVSSVector:      payload.DerefString(cve.CVSSVector),
+		SeverityLabel:   payload.DerefString(cve.SeverityLabel),
+		PublishedAt:     payload.DerefString(cve.PublishedAt),
+		SourceUpdatedAt: payload.DerefString(cve.ModifiedAt),
+		WithdrawnAt:     payload.DerefString(cve.WithdrawnAt),
+		Status:          payload.DerefString(cve.Status),
 		ReplacedBy:      cve.ReplacedBy,
 		Upstream:        cve.Upstream,
 		Aliases:         supplyChainAliasIDs(cve.Aliases),
@@ -79,26 +79,26 @@ func supplyChainAliasIDs(aliases []string) []string {
 // decode error (missing required advisory_id, or any other malformed/
 // unsupported-major payload) is returned so the caller routes it through
 // factdecode.PartitionDecodeFailures rather than silently producing a blank-identity row.
-func SupplyChainAffectedPackageFromEnvelope(envelope facts.Envelope) (supplychainmodel.AffectedPackage, error) {
-	pkg, err := schemadecode.DecodeVulnerabilityAffectedPackage(envelope)
+func SupplyChainAffectedPackageFromEnvelope(envelope facts.Envelope) (model.AffectedPackage, error) {
+	pkg, err := schema.DecodeVulnerabilityAffectedPackage(envelope)
 	if err != nil {
-		return supplychainmodel.AffectedPackage{}, err
+		return model.AffectedPackage{}, err
 	}
-	purl := payloadcore.DerefString(pkg.PURL)
-	return supplychainmodel.AffectedPackage{
+	purl := payload.DerefString(pkg.PURL)
+	return model.AffectedPackage{
 		FactID:           envelope.FactID,
-		CVEID:            payloadcore.FirstNonBlank(payloadcore.DerefString(pkg.CVEID), pkg.AdvisoryID),
-		Source:           payloadcore.DerefString(pkg.Source),
+		CVEID:            payload.FirstNonBlank(payload.DerefString(pkg.CVEID), pkg.AdvisoryID),
+		Source:           payload.DerefString(pkg.Source),
 		AdvisoryID:       pkg.AdvisoryID,
 		ScopeID:          envelope.ScopeID,
 		GenerationID:     envelope.GenerationID,
-		PackageID:        CanonicalSupplyChainAffectedPackageID(payloadcore.DerefString(pkg.PackageID), purl),
-		Ecosystem:        packageidentity.LowerASCII(payloadcore.DerefString(pkg.Ecosystem)),
-		Name:             payloadcore.DerefString(pkg.PackageName),
+		PackageID:        CanonicalSupplyChainAffectedPackageID(payload.DerefString(pkg.PackageID), purl),
+		Ecosystem:        packageidentity.LowerASCII(payload.DerefString(pkg.Ecosystem)),
+		Name:             payload.DerefString(pkg.PackageName),
 		PURL:             purl,
 		AffectedVersions: pkg.AffectedVersions,
 		AffectedRanges:   SupplyChainAffectedRangesFromTyped(pkg.AffectedRanges),
-		AffectedRangeRaw: payloadcore.DerefString(pkg.AffectedRangeRaw),
+		AffectedRangeRaw: payload.DerefString(pkg.AffectedRangeRaw),
 		FixedVersions:    pkg.FixedVersions,
 	}, nil
 }
@@ -128,29 +128,29 @@ func CanonicalSupplyChainAffectedPackageID(packageID string, purl string) string
 // optional on the typed struct. An absent negate flag decodes to false, so a
 // fact from before the collector kept the flag, or from a non-NVD source, is
 // never read as negated. Negated() on the returned row decides the downgrade.
-func SupplyChainAffectedProductFromEnvelope(envelope facts.Envelope) (supplychainmodel.AffectedProduct, error) {
-	product, err := schemadecode.DecodeVulnerabilityAffectedProduct(envelope)
+func SupplyChainAffectedProductFromEnvelope(envelope facts.Envelope) (model.AffectedProduct, error) {
+	product, err := schema.DecodeVulnerabilityAffectedProduct(envelope)
 	if err != nil {
-		return supplychainmodel.AffectedProduct{}, err
+		return model.AffectedProduct{}, err
 	}
-	return supplychainmodel.AffectedProduct{
+	return model.AffectedProduct{
 		FactID:          envelope.FactID,
-		CVEID:           payloadcore.DerefString(product.CVEID),
+		CVEID:           payload.DerefString(product.CVEID),
 		ScopeID:         envelope.ScopeID,
 		GenerationID:    envelope.GenerationID,
-		Criteria:        payloadcore.DerefString(product.Criteria),
-		MatchCriteriaID: payloadcore.DerefString(product.MatchCriteriaID),
+		Criteria:        payload.DerefString(product.Criteria),
+		MatchCriteriaID: payload.DerefString(product.MatchCriteriaID),
 		Vulnerable:      product.Vulnerable != nil && *product.Vulnerable,
 
-		ConfigurationOperator: payloadcore.DerefString(product.SourceConfigurationOperator),
+		ConfigurationOperator: payload.DerefString(product.SourceConfigurationOperator),
 		ConfigurationNegate:   product.SourceConfigurationNegate != nil && *product.SourceConfigurationNegate,
-		NodeOperator:          payloadcore.DerefString(product.SourceNodeOperator),
+		NodeOperator:          payload.DerefString(product.SourceNodeOperator),
 		NodeNegate:            product.SourceNodeNegate != nil && *product.SourceNodeNegate,
 
-		VersionStartIncluding: strings.TrimSpace(payloadcore.DerefString(product.VersionStartIncluding)),
-		VersionStartExcluding: strings.TrimSpace(payloadcore.DerefString(product.VersionStartExcluding)),
-		VersionEndIncluding:   strings.TrimSpace(payloadcore.DerefString(product.VersionEndIncluding)),
-		VersionEndExcluding:   strings.TrimSpace(payloadcore.DerefString(product.VersionEndExcluding)),
+		VersionStartIncluding: strings.TrimSpace(payload.DerefString(product.VersionStartIncluding)),
+		VersionStartExcluding: strings.TrimSpace(payload.DerefString(product.VersionStartExcluding)),
+		VersionEndIncluding:   strings.TrimSpace(payload.DerefString(product.VersionEndIncluding)),
+		VersionEndExcluding:   strings.TrimSpace(payload.DerefString(product.VersionEndExcluding)),
 	}, nil
 }
 
@@ -159,18 +159,18 @@ func SupplyChainAffectedProductFromEnvelope(envelope facts.Envelope) (supplychai
 // supplychainmodel.AffectedRange rows, mirroring the pre-typing
 // supplyChainAffectedRangesFromPayload's own drop rules: a range with no type
 // or no events is dropped rather than emitted empty.
-func SupplyChainAffectedRangesFromTyped(ranges []vulnerabilityv1.AffectedRange) []supplychainmodel.AffectedRange {
+func SupplyChainAffectedRangesFromTyped(ranges []vulnerabilityv1.AffectedRange) []model.AffectedRange {
 	if len(ranges) == 0 {
 		return nil
 	}
-	out := make([]supplychainmodel.AffectedRange, 0, len(ranges))
+	out := make([]model.AffectedRange, 0, len(ranges))
 	for _, r := range ranges {
-		kind := payloadcore.DerefString(r.Type)
+		kind := payload.DerefString(r.Type)
 		events := supplyChainAffectedRangeEventsFromTyped(r.Events)
 		if kind == "" || len(events) == 0 {
 			continue
 		}
-		out = append(out, supplychainmodel.AffectedRange{Kind: kind, Events: events, Releases: append([]string(nil), r.Releases...)})
+		out = append(out, model.AffectedRange{Kind: kind, Events: events, Releases: append([]string(nil), r.Releases...)})
 	}
 	return out
 }
@@ -178,17 +178,17 @@ func SupplyChainAffectedRangesFromTyped(ranges []vulnerabilityv1.AffectedRange) 
 // supplyChainAffectedRangeEventsFromTyped converts the typed
 // vulnerabilityv1.AffectedRangeEvent slice into the reducer's internal
 // supplychainmodel.AffectedRangeEvent rows.
-func supplyChainAffectedRangeEventsFromTyped(events []vulnerabilityv1.AffectedRangeEvent) []supplychainmodel.AffectedRangeEvent {
+func supplyChainAffectedRangeEventsFromTyped(events []vulnerabilityv1.AffectedRangeEvent) []model.AffectedRangeEvent {
 	if len(events) == 0 {
 		return nil
 	}
-	out := make([]supplychainmodel.AffectedRangeEvent, 0, len(events))
+	out := make([]model.AffectedRangeEvent, 0, len(events))
 	for _, e := range events {
-		out = append(out, supplychainmodel.AffectedRangeEvent{
-			Introduced:   payloadcore.DerefString(e.Introduced),
-			Fixed:        payloadcore.DerefString(e.Fixed),
-			LastAffected: payloadcore.DerefString(e.LastAffected),
-			Limit:        payloadcore.DerefString(e.Limit),
+		out = append(out, model.AffectedRangeEvent{
+			Introduced:   payload.DerefString(e.Introduced),
+			Fixed:        payload.DerefString(e.Fixed),
+			LastAffected: payload.DerefString(e.LastAffected),
+			Limit:        payload.DerefString(e.Limit),
 		})
 	}
 	return out
@@ -210,13 +210,13 @@ func supplyChainAffectedRangeEventsFromTyped(events []vulnerabilityv1.AffectedRa
 // on the typed struct, so a present-but-empty value here (a legitimate "no
 // vendor evidence" observation) decodes to "" exactly as the pre-typing
 // payloadcore.PayloadStr lookup did.
-func SupplyChainOSPackageFromEnvelope(envelope facts.Envelope) (supplychainmodel.OSPackage, error) {
-	pkg, err := schemadecode.DecodeVulnerabilityOSPackage(envelope)
+func SupplyChainOSPackageFromEnvelope(envelope facts.Envelope) (model.OSPackage, error) {
+	pkg, err := schema.DecodeVulnerabilityOSPackage(envelope)
 	if err != nil {
-		return supplychainmodel.OSPackage{}, err
+		return model.OSPackage{}, err
 	}
-	purl := payloadcore.DerefString(pkg.PURL)
-	return supplychainmodel.OSPackage{
+	purl := payload.DerefString(pkg.PURL)
+	return model.OSPackage{
 		FactID:               envelope.FactID,
 		ScopeID:              envelope.ScopeID,
 		GenerationID:         envelope.GenerationID,
@@ -228,12 +228,12 @@ func SupplyChainOSPackageFromEnvelope(envelope facts.Envelope) (supplychainmodel
 		Name:                 pkg.Name,
 		Arch:                 pkg.Arch,
 		InstalledVersion:     pkg.InstalledVersion,
-		RepositoryClass:      packageidentity.LowerASCII(payloadcore.DerefString(pkg.RepositoryClass)),
-		VendorAdvisorySource: packageidentity.LowerASCII(payloadcore.DerefString(pkg.VendorAdvisorySource)),
+		RepositoryClass:      packageidentity.LowerASCII(payload.DerefString(pkg.RepositoryClass)),
+		VendorAdvisorySource: packageidentity.LowerASCII(payload.DerefString(pkg.VendorAdvisorySource)),
 		// Source decodes verbatim: the join compares it byte-for-byte
 		// against the advisory purl's last segment, and any fold must be
 		// identical in the SQL mirror (osPackageSourcePURLPrefixExpression).
-		SourcePackage: strings.TrimSpace(payloadcore.DerefString(pkg.SourcePackage)),
+		SourcePackage: strings.TrimSpace(payload.DerefString(pkg.SourcePackage)),
 	}, nil
 }
 
@@ -247,12 +247,12 @@ func SupplyChainOSPackageFromEnvelope(envelope facts.Envelope) (supplychainmodel
 // target_kind, image_reference, or image_digest, or any other malformed/
 // unsupported-major payload) is returned so the caller routes it through
 // factdecode.PartitionDecodeFailures rather than silently producing a blank-identity row.
-func SupplyChainScannerAnalysisFromEnvelope(envelope facts.Envelope) (supplychainmodel.ScannerAnalysis, error) {
-	analysis, err := schemadecode.DecodeScannerWorkerAnalysis(envelope)
+func SupplyChainScannerAnalysisFromEnvelope(envelope facts.Envelope) (model.ScannerAnalysis, error) {
+	analysis, err := schema.DecodeScannerWorkerAnalysis(envelope)
 	if err != nil {
-		return supplychainmodel.ScannerAnalysis{}, err
+		return model.ScannerAnalysis{}, err
 	}
-	return supplychainmodel.ScannerAnalysis{
+	return model.ScannerAnalysis{
 		FactID:         envelope.FactID,
 		ScopeID:        envelope.ScopeID,
 		GenerationID:   envelope.GenerationID,

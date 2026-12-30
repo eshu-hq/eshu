@@ -67,8 +67,8 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 			sourceFile:   "package.json",
 		},
 		{
-			pkg:          "internal/reducer/manifestdep",
-			fixturePath:  "../../reducer/manifestdep/testdata/recorded/manifest_owner_npm_sdk.fixture.json",
+			pkg:          "internal/reducer/packages/manifest",
+			fixturePath:  "../../reducer/packages/manifest/testdata/recorded/manifest_owner_npm_sdk.fixture.json",
 			wantLanguage: "json",
 			inlineName:   "package.json",
 			inlineSource: `{"name": "@acme/shared-sdk", "version": "1.0.0"}`,
@@ -81,7 +81,7 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 			inlineSource: "module example.com/app\n\ngo 1.22\n\nrequire (\n\tgolang.org/x/text v0.3.7\n\tgolang.org/x/sys v0.10.0 // indirect\n)\n",
 		},
 		{
-			pkg:          "internal/reducer/correlation",
+			pkg:          "internal/reducer/workload/correlation",
 			fixturePath:  "../../reducer/testdata/recorded/env_compare_application_prod.fixture.json",
 			wantLanguage: "yaml",
 			sourceDir:    "../../../../tests/fixtures/ecosystems/deployable-config",
@@ -97,8 +97,8 @@ func recordedLiveCases() ([]liveFileCase, []liveTreeCase) {
 			requiredExts: []string{".java"},
 		},
 		{
-			pkg:         "internal/reducer/codeintel",
-			fixturePath: "../../reducer/codeintel/testdata/recorded/ruby_absolute_reference.tree.fixture.json",
+			pkg:         "internal/reducer/code/reachability",
+			fixturePath: "../../reducer/code/reachability/testdata/recorded/ruby_absolute_reference.tree.fixture.json",
 			inlineFiles: map[string]string{
 				"app/controllers/admin/orders_controller.rb": "module Admin\n  class OrdersController < ::Base\n    def index\n      true\n    end\n  end\nend\n",
 				"app/controllers/admin/base.rb":              "module Admin\n  class Base < ActiveRecord::Base\n  end\nend\n",

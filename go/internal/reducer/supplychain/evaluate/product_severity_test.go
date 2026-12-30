@@ -11,8 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	scevaluate "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // cvssV31Critical is a valid CVSS v3.1 vector whose base score is 9.8.
@@ -244,7 +244,7 @@ func BenchmarkProductSeverityObservation(b *testing.B) {
 			b.Run(fmt.Sprintf("%s/observations=%d", shape, n), func(b *testing.B) {
 				group := advisory.SupplyChainCVEGroup{}
 				for i := 0; i < n; i++ {
-					observation := supplychainmodel.ImpactCVE{
+					observation := model.ImpactCVE{
 						FactID:     fmt.Sprintf("cve-%03d", i),
 						AdvisoryID: "CVE-2026-0110",
 						Source:     "cve_list",
@@ -277,13 +277,13 @@ func BenchmarkProductSeverityObservation(b *testing.B) {
 func TestProductAllRejectedGroupKeepsIdentityButLendsNoSeverity(t *testing.T) {
 	t.Parallel()
 
-	rejected := func(factID, source string, score float64) supplychainmodel.ImpactCVE {
-		return supplychainmodel.ImpactCVE{
+	rejected := func(factID, source string, score float64) model.ImpactCVE {
+		return model.ImpactCVE{
 			FactID: factID, AdvisoryID: "CVE-2026-0111", Source: source,
 			Status: "Rejected", CVSSScore: score,
 		}
 	}
-	group := advisory.SupplyChainCVEGroup{Observations: []supplychainmodel.ImpactCVE{
+	group := advisory.SupplyChainCVEGroup{Observations: []model.ImpactCVE{
 		rejected("cve-a", "cve_list", 9.9),
 		rejected("cve-b", "nvd", 7.5),
 	}}
@@ -308,7 +308,7 @@ func TestProductAllRejectedGroupKeepsIdentityButLendsNoSeverity(t *testing.T) {
 func TestProductRetractedSiblingNeverOutranksRetractedRepresentative(t *testing.T) {
 	t.Parallel()
 
-	group := advisory.SupplyChainCVEGroup{Observations: []supplychainmodel.ImpactCVE{
+	group := advisory.SupplyChainCVEGroup{Observations: []model.ImpactCVE{
 		{FactID: "cve-a", AdvisoryID: "CVE-2026-0112", Source: "cve_list", Status: "Rejected", CVSSScore: 9.9},
 		{FactID: "ghsa-b", AdvisoryID: "CVE-2026-0112", Source: "ghsa", WithdrawnAt: "2026-11-01T00:00:00Z", CVSSScore: 2.0},
 	}}

@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 )
 
@@ -174,7 +174,7 @@ func RetractionFromObservations(observations []AdvisoryProvenanceObservation) *f
 	default:
 		retraction.ReasonCode = AdvisoryRetractionWithdrawn
 	}
-	retraction.ReplacedBy = payloadcore.UniqueSortedStrings(replaced)
+	retraction.ReplacedBy = payload.UniqueSortedStrings(replaced)
 	retraction.Reason = advisoryRetractionReason(retraction)
 	return retraction
 }

@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-cloudflare
 reducer_bindings:
-    - cloudflare/cloudflare_handle
-    - internetexposure/indirect_exposure_cloudflare_waf
+    - cloudflare/handle
+    - exposure/indirect_cloudflare_waf
 declaration: go/internal/facts/cloud/cloudflare.go:142

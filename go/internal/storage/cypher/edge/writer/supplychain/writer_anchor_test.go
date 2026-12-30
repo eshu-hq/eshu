@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/group"
+	advisorygroup "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory/group"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )

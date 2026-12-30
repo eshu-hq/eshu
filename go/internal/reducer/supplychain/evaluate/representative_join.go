@@ -9,8 +9,8 @@ import (
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // OsRepresentativeJoined defines a supply-chain domain constant in the evaluate package.
@@ -128,10 +128,10 @@ type OsRepresentativeOutcomeKey struct {
 // mark rides on the returned slice, so a later representativeAffectedPackage call on
 // it, or on selectOSAdvisoryRelease's narrowed copy of it, agrees.
 func WithJoinableOSRepresentative(
-	pkgs []supplychainmodel.AffectedPackage,
-	representative supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
+	representative model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) (joining []supplychainmodel.AffectedPackage, reselected, ok bool, decided string) {
+) (joining []model.AffectedPackage, reselected, ok bool, decided string) {
 	if len(pkgs) < 2 || len(index.OsPackages) == 0 {
 		return pkgs, false, false, ""
 	}
@@ -168,7 +168,7 @@ func WithJoinableOSRepresentative(
 		// reports no rows under keys for it, while the walked count checks
 		// keys regardless. Deciding no_installed_row here would disagree with
 		// the walked no_joinable_representative, so the walked count stands.
-		if best < 0 && slices.ContainsFunc(pkgs, func(pkg supplychainmodel.AffectedPackage) bool {
+		if best < 0 && slices.ContainsFunc(pkgs, func(pkg model.AffectedPackage) bool {
 			return version.ClassifyAffectedPackageAdvisorySource(pkg) == ""
 		}) {
 			return pkgs, false, false, ""
@@ -207,9 +207,9 @@ func decidedOutcome(shaped bool, outcome string) string {
 // (#10034, the different-vendor group limit). The mark stays on this scope's
 // slice, which the verdict ranks.
 func narrowShardToJoinableOSRepresentative(
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) []supplychainmodel.AffectedPackage {
+) []model.AffectedPackage {
 	if joining, _, ok, _ := WithJoinableOSRepresentative(pkgs, advisory.RepresentativeAffectedPackage(pkgs), index); ok {
 		return joining
 	}
@@ -225,9 +225,9 @@ func narrowShardToJoinableOSRepresentative(
 // SBOM path never calls this.
 func liveShardPackages(
 	cves advisory.SupplyChainCVEGroup,
-	pkgs []supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
 	index SupplyChainImpactIndex,
-) (advisory.SupplyChainCVEGroup, []supplychainmodel.AffectedPackage) {
+) (advisory.SupplyChainCVEGroup, []model.AffectedPackage) {
 	cves, pkgs = LiveAdvisoryPackages(cves, pkgs, index)
 	return cves, narrowShardToJoinableOSRepresentative(pkgs, index)
 }
@@ -258,8 +258,8 @@ func liveShardPackages(
 // The input index and its maps are not modified. The cheap tests run first, so a spelled
 // ecosystem, which no producer leaves blank, costs one string trim.
 func SplitDirectBlankGroupByRowVersion(
-	pkgs []supplychainmodel.AffectedPackage,
-	representative supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
+	representative model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) (versioned, versionless SupplyChainImpactIndex, split bool) {
 	if len(pkgs) < 2 || len(index.OsPackages) == 0 || strings.TrimSpace(representative.Ecosystem) != "" {
@@ -279,8 +279,8 @@ func SplitDirectBlankGroupByRowVersion(
 	if !anyVersioned || !anyVersionless {
 		return index, index, false
 	}
-	withVersion := map[string][]supplychainmodel.OSPackage{}
-	withoutVersion := map[string][]supplychainmodel.OSPackage{}
+	withVersion := map[string][]model.OSPackage{}
+	withoutVersion := map[string][]model.OSPackage{}
 	seen := map[string]bool{}
 	for _, pkg := range pkgs {
 		for _, key := range version.AffectedOSPackageLookupKeys(pkg) {
@@ -300,7 +300,7 @@ func SplitDirectBlankGroupByRowVersion(
 	versioned, versionless = index, index
 	versioned.OsPackages, versionless.OsPackages = withVersion, withoutVersion
 	versionless.OsRepresentativeOutcomes = nil
-	if !slices.ContainsFunc(pkgs, func(pkg supplychainmodel.AffectedPackage) bool {
+	if !slices.ContainsFunc(pkgs, func(pkg model.AffectedPackage) bool {
 		return !HasMatchingOSPackage(pkg, versioned)
 	}) {
 		return index, index, false
@@ -314,7 +314,7 @@ func SplitDirectBlankGroupByRowVersion(
 // ecosystem test runs before any row is collected, so a spelled ecosystem, which no
 // producer leaves blank, costs one string trim.
 func blankEcosystemJoinsOnlyVersionedRows(
-	representative supplychainmodel.AffectedPackage,
+	representative model.AffectedPackage,
 	index SupplyChainImpactIndex,
 ) bool {
 	if strings.TrimSpace(representative.Ecosystem) != "" {
@@ -336,9 +336,9 @@ func blankEcosystemJoinsOnlyVersionedRows(
 // must outrank OSV on those rows as it does on the others.
 func joinableRepresentativeBefore(
 	rankA int,
-	a supplychainmodel.AffectedPackage,
+	a model.AffectedPackage,
 	rankB int,
-	b supplychainmodel.AffectedPackage,
+	b model.AffectedPackage,
 ) bool {
 	if rankA != rankB {
 		return rankA < rankB
@@ -354,8 +354,8 @@ func joinableRepresentativeBefore(
 // index built with no outcome map records nothing, and a language group never
 // counts: it cannot reach an installed OS row.
 func (idx SupplyChainImpactIndex) RecordOSRepresentativeOutcome(
-	pkgs []supplychainmodel.AffectedPackage,
-	pkg supplychainmodel.AffectedPackage,
+	pkgs []model.AffectedPackage,
+	pkg model.AffectedPackage,
 	reselected bool,
 	hasSBOMPath bool,
 	decided string,
@@ -397,7 +397,7 @@ func (idx SupplyChainImpactIndex) RecordOSRepresentativeOutcome(
 // through the PackageID equality arm. An os:// package id with no purl, or a
 // fact with neither, names neither, and rows key by purl, so such an identity
 // can meet no row even when the package is installed.
-func affectedPackageIdentityCanMeetInstalledRow(pkg supplychainmodel.AffectedPackage) bool {
+func affectedPackageIdentityCanMeetInstalledRow(pkg model.AffectedPackage) bool {
 	if strings.TrimSpace(pkg.PURL) != "" {
 		return true
 	}
@@ -406,7 +406,7 @@ func affectedPackageIdentityCanMeetInstalledRow(pkg supplychainmodel.AffectedPac
 
 // hasInstalledRowUnderLookupKeys reports whether any installed row is indexed
 // under one of pkg's lookup keys, before the join's vendor and shape gates.
-func (idx SupplyChainImpactIndex) hasInstalledRowUnderLookupKeys(pkg supplychainmodel.AffectedPackage) bool {
+func (idx SupplyChainImpactIndex) hasInstalledRowUnderLookupKeys(pkg model.AffectedPackage) bool {
 	for _, key := range version.AffectedOSPackageLookupKeys(pkg) {
 		if len(idx.OsPackages[key]) > 0 {
 			return true

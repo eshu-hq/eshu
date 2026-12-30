@@ -15,17 +15,19 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-)
 
-// Proof 2 of the #7285 retract-scope ruling (arbiter option B). Two
-// workload_materialization intents reach the same scope generation: one keyed
-// to the scope's repository, one keyed to a foreign repository (a
-// repo_dependency or deployment_mapping replay). Both run the real
-// CorrelatedWorkloadProjectionInputLoader over repository and file facts.
-// Whatever their order, and when they race, the repository keeps its DEFINES
-// and repository-side EXPOSES_ENDPOINT edges, because the retract keep-list is
-// the scope generation's admitted set rather than the intent's filtered one.
+	// Proof 2 of the #7285 retract-scope ruling (arbiter option B). Two
+	// workload_materialization intents reach the same scope generation: one keyed
+	// to the scope's repository, one keyed to a foreign repository (a
+	// repo_dependency or deployment_mapping replay). Both run the real
+	// CorrelatedWorkloadProjectionInputLoader over repository and file facts.
+	// Whatever their order, and when they race, the repository keeps its DEFINES
+	// and repository-side EXPOSES_ENDPOINT edges, because the retract keep-list is
+	// the scope generation's admitted set rather than the intent's filtered one.
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
+)
 
 // liveScopeFactLoader serves one scope generation's facts.
 type liveScopeFactLoader struct{ envelopes []facts.Envelope }
@@ -62,9 +64,9 @@ func (l *repoRetryLive) scopeKeepFacts(repo string, withWorkload bool) []facts.E
 // generation gen through the real correlated input loader.
 func (l *repoRetryLive) handleScopeIntent(ctx context.Context, repo, gen string, withWorkload bool, keys ...string) error {
 	factLoader := liveScopeFactLoader{envelopes: l.scopeKeepFacts(repo, withWorkload)}
-	handler := reducer.WorkloadMaterializationHandler{
+	handler := correlation.WorkloadMaterializationHandler{
 		FactLoader:           factLoader,
-		InputLoader:          reducer.CorrelatedWorkloadProjectionInputLoader{FactLoader: factLoader},
+		InputLoader:          correlation.CorrelatedWorkloadProjectionInputLoader{FactLoader: factLoader},
 		Materializer:         l.materializer(),
 		RepositoryEdgeReader: l.edgeReader(),
 	}
@@ -86,7 +88,7 @@ func (l *repoRetryLive) handleScopeIntent(ctx context.Context, repo, gen string,
 // EXPOSES_ENDPOINT targets as one comparable string.
 func (l *repoRetryLive) scopeKeepEdges(ctx context.Context, t *testing.T, repo string) string {
 	t.Helper()
-	own := reducer.EvidenceSourceWorkloads
+	own := workload.EvidenceSourceWorkloads
 	return fmt.Sprintf("DEFINES=%v EXPOSES_ENDPOINT=%v",
 		l.ownEdgeTargets(ctx, t, repo, "DEFINES", own), l.ownEdgeTargets(ctx, t, repo, "EXPOSES_ENDPOINT", own))
 }

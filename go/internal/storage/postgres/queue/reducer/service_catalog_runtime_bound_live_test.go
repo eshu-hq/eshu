@@ -17,8 +17,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -49,7 +50,7 @@ type runtimeFenceCorpusNotReadyError struct{}
 func (runtimeFenceCorpusNotReadyError) Error() string   { return "relationship corpus not ready" }
 func (runtimeFenceCorpusNotReadyError) Retryable() bool { return true }
 func (runtimeFenceCorpusNotReadyError) FailureClass() string {
-	return reducer.WorkloadMaterializationResolutionNotReadyFailureClass
+	return reducercorr.WorkloadMaterializationResolutionNotReadyFailureClass
 }
 
 // setRuntimeFenceProducerCreated moves the producer row's enqueue time

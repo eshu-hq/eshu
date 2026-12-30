@@ -269,7 +269,7 @@ func f(scopeID, generationID, key string) { _ = factwrite.Row{FactID: ` + hashed
 func f(key string) { _ = factwrite.VersionedRow{FactID: key} }`, 1},
 		{"factwrite.VersionedRow hashed id", "r/w.go", `package r
 func f(scopeID, generationID, key string) { _ = factwrite.VersionedRow{FactID: ` + hashed + `} }`, 0},
-		{"bare Row inside the factwrite package", "internal/reducer/factwrite/x.go", `package factwrite
+		{"bare Row inside the factwrite package", "internal/reducer/facts/write/x.go", `package write
 func f(key string) Row { return Row{FactID: key} }`, 1},
 		{"a Row type elsewhere is not a fact row", "r/w.go", `package r
 func f(key string) { _ = Row{FactID: key} ; _ = facts.Envelope{FactID: ` + hashed + `} }`, 0},
@@ -317,13 +317,13 @@ func TestFactIDProducerGuardSeededReducerViolations(t *testing.T) {
 	}{
 		{
 			"FactID helper without the identity call",
-			"internal/reducer/servicecatalog/", "internal/reducer/servicecatalog/service_catalog_correlation_writer.go",
+			"internal/reducer/catalog/service/", "internal/reducer/catalog/service/correlation_writer.go",
 			"serviceCatalogCorrelationIdentity(write, decision),\n\t)\n}\n\nfunc serviceCatalogCorrelationStableFactKey",
 			"map[string]any{\"k\": decision},\n\t)\n}\n\nfunc serviceCatalogCorrelationStableFactKey",
 		},
 		{
 			"VersionedRow id without its scope_id key",
-			"internal/reducer/codedivergence/", "internal/reducer/codedivergence/writer.go",
+			"internal/reducer/code/divergence/", "internal/reducer/code/divergence/writer.go",
 			"\t\t\t\"scope_id\":      strings.TrimSpace(write.ScopeID),\n\t\t\t\"generation_id\": strings.TrimSpace(write.GenerationID),\n\t\t\t\"finding_id\":    findingID,",
 			"\t\t\t\"generation_id\": strings.TrimSpace(write.GenerationID),\n\t\t\t\"finding_id\":    findingID,",
 		},

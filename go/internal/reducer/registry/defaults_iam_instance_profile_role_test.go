@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/iaminstprofile"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/instance/profile"
 )
 
 // stubIAMInstanceProfileRoleEdgeWriter is a minimal root-side fake satisfying
@@ -52,7 +52,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesIAMInstanceProfileRoleWhenWi
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(iaminstprofile.IAMInstanceProfileRoleMaterializationHandler)
+		handler, ok := def.Handler.(profile.IAMInstanceProfileRoleMaterializationHandler)
 		if !ok {
 			t.Fatalf("handler type = %T, want iaminstprofile.IAMInstanceProfileRoleMaterializationHandler", def.Handler)
 		}

@@ -420,5 +420,13 @@ run_ifa_family_registry_fixture_wiring_cases() {
 	rg -q 'go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer\.go' "${repo_root}/scripts/lib/ifa_family_registry/rows/20_kubernetes_correlation.sh" \
 		|| fail "kubernetes_correlation row does not cite go/internal/storage/cypher/edge/writer/kubernetes/correlation/writer.go"
 
+	# Confirm every go/internal/reducer/*.{go,md} citation across rows and pins resolves on disk.
+	local cited_path
+	while IFS= read -r cited_path; do
+		[[ -n "${cited_path}" ]] || continue
+		[[ -f "${repo_root}/${cited_path}" ]] \
+			|| fail "fixture wiring: stale reducer path citation in rows/pins does not exist on disk: ${cited_path}"
+	done < <(rg -o --no-filename 'go/internal/reducer/[A-Za-z0-9_./-]+\.(go|md)' "${repo_root}/scripts/lib/ifa_family_registry/rows" "${ifa_family_registry_pins_dir}" 2>/dev/null | sort -u)
+
 	printf 'fixture wiring: %d family/ies confirmed CASSETTE_VAR/EXPECTED_VAR resolve to an existing on-disk fixture\n' "${checked}"
 }

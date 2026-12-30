@@ -21,42 +21,42 @@ func TestMarkerScopeCases(t *testing.T) {
 	}{
 		{
 			name:    "M1_mid_cell_marker_with_bogus_metric",
-			row:     "| mixed stage | go/internal/reducer/service.go:3 | `eshu_dp_queue_claim_duration_seconds` plus No-Observability-Change: helper moved verbatim, still counted by `eshu_dp_ghost_metric_total` | reducer runtime |\n",
+			row:     "| mixed stage | go/internal/reducer/engine/service.go:3 | `eshu_dp_queue_claim_duration_seconds` plus No-Observability-Change: helper moved verbatim, still counted by `eshu_dp_ghost_metric_total` | reducer runtime |\n",
 			wantErr: true,
 		},
 		{
 			name:    "M2_marker_in_category_cell_with_bogus_metric",
-			row:     "| other-cell stage | go/internal/reducer/service.go:3 | `eshu_dp_ghost_metric_total` | No-Observability-Change: reducer runtime |\n",
+			row:     "| other-cell stage | go/internal/reducer/engine/service.go:3 | `eshu_dp_ghost_metric_total` | No-Observability-Change: reducer runtime |\n",
 			wantErr: true,
 		},
 		{
 			name:    "M3_mid_cell_marker_with_registered_metrics_only",
-			row:     "| mixed clean stage | go/internal/reducer/service.go:3 | `eshu_dp_queue_claim_duration_seconds` plus No-Observability-Change: helper moved verbatim, still counted by `eshu_dp_reducer_run_duration_seconds` | reducer runtime |\n",
+			row:     "| mixed clean stage | go/internal/reducer/engine/service.go:3 | `eshu_dp_queue_claim_duration_seconds` plus No-Observability-Change: helper moved verbatim, still counted by `eshu_dp_reducer_run_duration_seconds` | reducer runtime |\n",
 			wantErr: false,
 		},
 		{
 			name:    "M4_bare_marker_without_backtick_retiring_metric",
-			row:     "| bare marker stage | go/internal/reducer/service.go:3 | No-Observability-Change: retired eshu_dp_retired_counter_total no longer emits | reducer runtime |\n",
+			row:     "| bare marker stage | go/internal/reducer/engine/service.go:3 | No-Observability-Change: retired eshu_dp_retired_counter_total no longer emits | reducer runtime |\n",
 			wantErr: false,
 		},
 		{
 			name:    "M5_marker_first_with_bogus_metric_in_category_cell",
-			row:     "| marker-first stage | go/internal/reducer/service.go:3 | `No-Observability-Change: retired counter prose only` | reducer runtime (see eshu_dp_ghost_metric_total) |\n",
+			row:     "| marker-first stage | go/internal/reducer/engine/service.go:3 | `No-Observability-Change: retired counter prose only` | reducer runtime (see eshu_dp_ghost_metric_total) |\n",
 			wantErr: true,
 		},
 		{
 			name:    "M6_marker_first_retires_unregistered_name_in_metric_cell",
-			row:     "| marker-first retired | go/internal/reducer/service.go:3 | `No-Observability-Change: eshu_dp_retired_counter_total was removed; eshu_dp_queue_claim_duration_seconds still covers the path` | reducer runtime |\n",
+			row:     "| marker-first retired | go/internal/reducer/engine/service.go:3 | `No-Observability-Change: eshu_dp_retired_counter_total was removed; eshu_dp_queue_claim_duration_seconds still covers the path` | reducer runtime |\n",
 			wantErr: false,
 		},
 		{
 			name:    "M7_marker_first_with_registered_metric_in_category_cell",
-			row:     "| marker-first clean | go/internal/reducer/service.go:3 | `No-Observability-Change: no new signal` | reducer runtime (see eshu_dp_reducer_run_duration_seconds) |\n",
+			row:     "| marker-first clean | go/internal/reducer/engine/service.go:3 | `No-Observability-Change: no new signal` | reducer runtime (see eshu_dp_reducer_run_duration_seconds) |\n",
 			wantErr: false,
 		},
 		{
 			name:    "M8_glued_row_after_marker_first_has_bogus_metric",
-			row:     "| glued first | go/internal/reducer/service.go:3 | `No-Observability-Change: prose only` | reducer runtime || glued second | go/internal/reducer/service.go:4 | `eshu_dp_ghost_metric_total` | reducer runtime |\n",
+			row:     "| glued first | go/internal/reducer/engine/service.go:3 | `No-Observability-Change: prose only` | reducer runtime || glued second | go/internal/reducer/engine/service.go:4 | `eshu_dp_ghost_metric_total` | reducer runtime |\n",
 			wantErr: true,
 		},
 	}
@@ -126,7 +126,7 @@ func TestPartsCases(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		part := makePartsRepoAt(t, dir)
-		appendTestFile(t, part, "| ghost stage | go/internal/reducer/service.go | `eshu_dp_ghost_part_metric_total` | reducer runtime |\n")
+		appendTestFile(t, part, "| ghost stage | go/internal/reducer/engine/service.go | `eshu_dp_ghost_part_metric_total` | reducer runtime |\n")
 		commitAll(t, dir, "seed bogus metric")
 		_, stderr, err := runGate(dir, nil)
 		if err == nil || !strings.Contains(stderr, "eshu_dp_ghost_part_metric_total") {
@@ -262,8 +262,8 @@ func RegisterSync(meter metric.Meter) (*Instruments, error) {
 	return inst, nil
 }
 `)
-	appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "| sync claim | go/internal/reducer/service.go:1 | `eshu_dp_sync_claim_total` | reducer runtime |\n| sync run | go/internal/reducer/service.go:2 | `eshu_dp_sync_run_total` | reducer runtime |\n")
-	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit(claim, run any) (any, any) { _ = \"ClaimCount\"; _ = \"RunCount\"; return claim, run }\n")
+	appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "| sync claim | go/internal/reducer/engine/service.go:1 | `eshu_dp_sync_claim_total` | reducer runtime |\n| sync run | go/internal/reducer/engine/service.go:2 | `eshu_dp_sync_run_total` | reducer runtime |\n")
+	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n\nfunc Emit(claim, run any) (any, any) { _ = \"ClaimCount\"; _ = \"RunCount\"; return claim, run }\n")
 	commitAll(t, dir, "add sync instruments with references")
 }
 
@@ -285,7 +285,7 @@ func TestEmissionCases(t *testing.T) {
 		{
 			name: "E2_dead_sync_instrument",
 			mutate: func(t *testing.T, dir string) {
-				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit() { _ = \"ClaimCount\" }\n")
+				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n\nfunc Emit() { _ = \"ClaimCount\" }\n")
 				commitAll(t, dir, "drop RunCount")
 			},
 			wantErr:    true,
@@ -294,8 +294,8 @@ func TestEmissionCases(t *testing.T) {
 		{
 			name: "E3_referenced_only_in_test_file",
 			mutate: func(t *testing.T, dir string) {
-				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit() { _ = \"ClaimCount\" }\n")
-				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service_test.go"), "package reducer\n\nfunc TestEmit() { _ = \"RunCount\" }\n")
+				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n\nfunc Emit() { _ = \"ClaimCount\" }\n")
+				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service_test.go"), "package reducer\n\nfunc TestEmit() { _ = \"RunCount\" }\n")
 				commitAll(t, dir, "move RunCount to test file")
 			},
 			wantErr:    true,
@@ -304,7 +304,7 @@ func TestEmissionCases(t *testing.T) {
 		{
 			name: "E4_prefix_collision_not_whole_word",
 			mutate: func(t *testing.T, dir string) {
-				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit() { _ = \"ClaimCount\"; _ = \"RunCountExtra\" }\n")
+				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n\nfunc Emit() { _ = \"ClaimCount\"; _ = \"RunCountExtra\" }\n")
 				commitAll(t, dir, "prefix collision")
 			},
 			wantErr:    true,
@@ -313,7 +313,7 @@ func TestEmissionCases(t *testing.T) {
 		{
 			name: "E5_zero_matches_search_failure_guard",
 			mutate: func(t *testing.T, dir string) {
-				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit() {}\n")
+				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/engine/service.go"), "package reducer\n\nfunc Emit() {}\n")
 				commitAll(t, dir, "remove all refs")
 			},
 			wantErr:    true,

@@ -4,7 +4,7 @@
 package finding
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // SupplyChainReachabilityPayload executes supply-chain reducer logic in the finding package.
@@ -21,7 +21,7 @@ func SupplyChainReachabilityPayload(reachability *SupplyChainReachability) map[s
 		"language_maturity": reachability.LanguageMaturity,
 	}
 	if len(reachability.MissingEvidence) > 0 {
-		out["missing_evidence"] = payloadcore.UniqueSortedStrings(reachability.MissingEvidence)
+		out["missing_evidence"] = payload.UniqueSortedStrings(reachability.MissingEvidence)
 	}
 	// Scan provenance is opt-in per key so facts written before #10028
 	// (and non-Go findings) keep the exact prior shape.

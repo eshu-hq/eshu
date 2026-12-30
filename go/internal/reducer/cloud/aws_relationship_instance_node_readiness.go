@@ -17,12 +17,12 @@ import (
 	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	crossscope "github.com/eshu-hq/eshu/go/internal/reducer/engine/cross/scope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
@@ -84,7 +84,7 @@ func (awsRelationshipEC2InstanceNodesNotReadyError) FailureClass() string {
 // loadSiblingTargetResources rather than gating on a nonexistent local phase.
 func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts.Envelope) bool {
 	for _, env := range relationshipEnvelopes {
-		resource, err := schemadecode.DecodeAWSRelationship(env)
+		resource, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
 			continue
 		}
@@ -94,7 +94,7 @@ func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts
 			return true
 		}
 		if strings.EqualFold(relType, relationshipTypeECSTaskRunsOnEC2Instance) &&
-			strings.EqualFold(strings.TrimSpace(payloadcore.DerefString(resource.TargetType)), awsv1.ResourceTypeEC2Instance) {
+			strings.EqualFold(strings.TrimSpace(payload.DerefString(resource.TargetType)), awsv1.ResourceTypeEC2Instance) {
 			return true
 		}
 	}
@@ -102,7 +102,7 @@ func batchNeedsEC2InstanceNodes(resourceEnvelopes, relationshipEnvelopes []facts
 		return false
 	}
 	for _, env := range relationshipEnvelopes {
-		relationship, err := schemadecode.DecodeAWSRelationship(env)
+		relationship, err := schema.DecodeAWSRelationship(env)
 		if err != nil {
 			continue
 		}
@@ -122,7 +122,7 @@ func scopeHasLiveEC2InstanceResource(resourceEnvelopes []facts.Envelope) bool {
 		if env.FactKind != cloud.AWSResourceFactKind || env.IsTombstone {
 			continue
 		}
-		resource, err := schemadecode.DecodeAWSResource(env)
+		resource, err := schema.DecodeAWSResource(env)
 		if err != nil {
 			// Undecodable here is dead-lettered downstream by the ordinary
 			// extract path; it is never evidence of live EC2 work.
@@ -141,8 +141,8 @@ func scopeHasLiveEC2InstanceResource(resourceEnvelopes []facts.Envelope) bool {
 func relationshipReferencesEC2Instance(relationship awsv1.Relationship) bool {
 	return isEC2InstanceIdentity(relationship.SourceResourceID) ||
 		isEC2InstanceIdentity(relationship.TargetResourceID) ||
-		isEC2InstanceIdentity(payloadcore.DerefString(relationship.SourceARN)) ||
-		isEC2InstanceIdentity(payloadcore.DerefString(relationship.TargetARN))
+		isEC2InstanceIdentity(payload.DerefString(relationship.SourceARN)) ||
+		isEC2InstanceIdentity(payload.DerefString(relationship.TargetARN))
 }
 
 // isEC2InstanceIdentity reports whether one endpoint identity names an EC2
@@ -188,22 +188,22 @@ func (h AWSRelationshipMaterializationHandler) ec2InstanceNodesReady(intent redu
 	if h.ReadinessLookup == nil {
 		return true
 	}
-	state, ok := gpphase.StateForIntentValue(
+	state, ok := readiness.StateForIntentValue(
 		intent,
-		gpphase.KeyspaceCloudResourceUID,
-		gpphase.PhaseCanonicalNodesCommitted,
+		readiness.KeyspaceCloudResourceUID,
+		readiness.PhaseCanonicalNodesCommitted,
 		time.Now().UTC(),
 	)
 	if !ok {
 		return false
 	}
 	state.Key.AcceptanceUnitID = ec2InstanceNodeAcceptanceUnitPrefix + strings.TrimSpace(intent.ScopeID)
-	ready, found := h.ReadinessLookup(state.Key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(state.Key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
 func isSplitSliceNonEC2AWSScope(scopeID string) bool {
-	_, _, slice, isAWS := cloudjoin.ParseAWSScopeID(scopeID)
+	_, _, slice, isAWS := join.ParseAWSScopeID(scopeID)
 	return isAWS && slice != "" && slice != "ec2"
 }
 
@@ -228,16 +228,16 @@ func (h AWSRelationshipMaterializationHandler) checkEC2InstanceReadiness(intent 
 	return false, nil
 }
 
-func (h AWSRelationshipMaterializationHandler) siblingEC2InstanceNodesReady(scope cloudjoin.SiblingTargetScope) bool {
+func (h AWSRelationshipMaterializationHandler) siblingEC2InstanceNodesReady(scope join.SiblingTargetScope) bool {
 	if h.ReadinessLookup == nil {
 		return true
 	}
 	unit := fmt.Sprintf("%s%s", ec2InstanceNodeAcceptanceUnitPrefix, strings.TrimSpace(scope.ScopeID))
-	key, ok := gpphase.KeyFromScope(scope.ScopeID, scope.ActiveGenerationID, []string{unit}, gpphase.KeyspaceCloudResourceUID)
+	key, ok := readiness.KeyFromScope(scope.ScopeID, scope.ActiveGenerationID, []string{unit}, readiness.KeyspaceCloudResourceUID)
 	if !ok {
 		return false
 	}
-	ready, found := h.ReadinessLookup(key, gpphase.PhaseCanonicalNodesCommitted)
+	ready, found := h.ReadinessLookup(key, readiness.PhaseCanonicalNodesCommitted)
 	return found && ready
 }
 
@@ -276,15 +276,15 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 	if h.CrossScopeTargets == nil {
 		return nil, nil, nil
 	}
-	accountID, region, _, ok := cloudjoin.ParseAWSScopeID(intentScopeID)
+	accountID, region, _, ok := join.ParseAWSScopeID(intentScopeID)
 	if !ok {
 		return nil, nil, nil
 	}
-	keys := cloudjoin.CollectSiblingTargetKeys(localResources, relationshipEnvelopes, intentScopeID)
+	keys := join.CollectSiblingTargetKeys(localResources, relationshipEnvelopes, intentScopeID)
 	if len(keys) == 0 {
 		return nil, nil, nil
 	}
-	snapshot, err := h.CrossScopeTargets.LoadSiblingTargets(ctx, cloudjoin.SiblingTargetRequest{
+	snapshot, err := h.CrossScopeTargets.LoadSiblingTargets(ctx, join.SiblingTargetRequest{
 		AccountID:      accountID,
 		Region:         region,
 		ExcludeScopeID: intentScopeID,
@@ -300,7 +300,7 @@ func (h AWSRelationshipMaterializationHandler) loadSiblingTargetResources(
 	ec2SiblingReady, hasActiveUnreadyEC2 := false, false
 	scopes := slices.Clone(snapshot.Scopes)
 	for i, scope := range scopes {
-		_, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID)
+		_, _, slice, _ := join.ParseAWSScopeID(scope.ScopeID)
 		siblingRes := snapshot.Resources[scope.ScopeID]
 		isEC2 := slice == "ec2" || scopeHasLiveEC2InstanceResource(siblingRes)
 		if scope.GenerationActive && scope.NodesCommitted {
@@ -336,14 +336,14 @@ func mergePendingScopes(base, extra []string) []string {
 	return slices.Compact(merged)
 }
 
-func (h AWSRelationshipMaterializationHandler) pendingSiblingScopesForPoll(scopes []cloudjoin.SiblingTargetScope, waited []string) []string {
+func (h AWSRelationshipMaterializationHandler) pendingSiblingScopesForPoll(scopes []join.SiblingTargetScope, waited []string) []string {
 	adjusted := slices.Clone(scopes)
 	committed := make(map[string]bool, len(adjusted))
 	for i, scope := range adjusted {
 		if !scope.GenerationActive || !scope.NodesCommitted {
 			continue
 		}
-		if _, _, slice, _ := cloudjoin.ParseAWSScopeID(scope.ScopeID); slice == "ec2" && !h.siblingEC2InstanceNodesReady(scope) {
+		if _, _, slice, _ := join.ParseAWSScopeID(scope.ScopeID); slice == "ec2" && !h.siblingEC2InstanceNodesReady(scope) {
 			adjusted[i].NodesCommitted = false
 			continue
 		}
@@ -352,7 +352,7 @@ func (h AWSRelationshipMaterializationHandler) pendingSiblingScopesForPoll(scope
 	pending := pendingSiblingScopeIDs(adjusted)
 	for _, waitedID := range waited {
 		if !committed[waitedID] {
-			if _, _, slice, ok := cloudjoin.ParseAWSScopeID(waitedID); ok && isEC2CapableAWSSlice(slice) {
+			if _, _, slice, ok := join.ParseAWSScopeID(waitedID); ok && isEC2CapableAWSSlice(slice) {
 				pending = append(pending, waitedID)
 			}
 		}
@@ -361,7 +361,7 @@ func (h AWSRelationshipMaterializationHandler) pendingSiblingScopesForPoll(scope
 	return slices.Compact(pending)
 }
 
-func pendingSiblingScopeIDs(scopes []cloudjoin.SiblingTargetScope) []string {
+func pendingSiblingScopeIDs(scopes []join.SiblingTargetScope) []string {
 	var pending []string
 	for _, scope := range scopes {
 		if scope.GenerationActive && scope.NodesCommitted {
@@ -405,11 +405,11 @@ func (h AWSRelationshipMaterializationHandler) pollAWSRelationshipSiblingWait(
 	if h.ReadinessWaits == nil || !crossscope.PollEligible(existingWait, waitFound, intent.GenerationID, intent.CycleStartedAt) {
 		return reducercontract.Result{}, false, nil
 	}
-	lister, ok := h.CrossScopeTargets.(cloudjoin.SiblingScopeLister)
+	lister, ok := h.CrossScopeTargets.(join.SiblingScopeLister)
 	if !ok {
 		return reducercontract.Result{}, false, nil
 	}
-	accountID, region, _, scopeOK := cloudjoin.ParseAWSScopeID(intent.ScopeID)
+	accountID, region, _, scopeOK := join.ParseAWSScopeID(intent.ScopeID)
 	if !scopeOK {
 		return reducercontract.Result{}, false, nil
 	}

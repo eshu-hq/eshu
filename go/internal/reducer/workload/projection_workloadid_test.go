@@ -9,7 +9,7 @@ import (
 	reducercloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
 )
 
 // A colon-bearing workload name must never mint an identifier: the
@@ -137,7 +137,7 @@ func TestProvisionedRuntimePlatformRowsMatchConstructors(t *testing.T) {
 			DeploymentRepoID:    "repo-payments",
 			ProvisioningRepoIDs: []string{"repo-infra"},
 			ProvisioningEvidenceKinds: map[string][]string{
-				"repo-infra": {platformfam.TerraformPlatformEvidenceKind("ecs", "service")},
+				"repo-infra": {family.TerraformPlatformEvidenceKind("ecs", "service")},
 			},
 			Classification: "service",
 			Confidence:     0.96,

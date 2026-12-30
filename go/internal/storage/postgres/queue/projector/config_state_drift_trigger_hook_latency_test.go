@@ -51,7 +51,7 @@ func (ackLatencyFakeTx) Commit() error   { return nil }
 func (ackLatencyFakeTx) Rollback() error { return nil }
 
 // sleepingConfigStateDriftTrigger simulates reducerAdmissionWriter.Enqueue's
-// real deferral loop (internal/reducer/admission/admission.go): when the shared
+// real deferral loop (internal/reducer/engine/admission/admission.go): when the shared
 // reducer queue is over its high-water mark or under graph-write-timeout
 // pressure, that writer blocks in a for { ...; sleep(ctx, PollInterval) }
 // loop before the SAME call this hook makes (t.Queue.Enqueue) returns.

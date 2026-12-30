@@ -228,7 +228,7 @@ var sbomAttestationRetractionKinds = []string{
 }
 
 // isUnparseableParseStatus matches the unparseable parse_status vocabulary in
-// go/internal/reducer/sbomattest/sbom_attestation_attachment_classify.go.
+// go/internal/reducer/supplychain/sbom/attachment_classify.go.
 // Reads only the already-decoded payload map; no JSON decoding occurs.
 func isUnparseableParseStatus(payload map[string]any) bool {
 	switch strings.ToLower(payloadString(payload, "parse_status")) {

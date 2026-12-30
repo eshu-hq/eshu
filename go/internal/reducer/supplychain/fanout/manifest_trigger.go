@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -385,7 +385,7 @@ func matchPackageHolders(ownScopeID string, candidates []PackageHolderCandidate,
 		if _, seen := holders[candidate.ScopeID]; seen {
 			continue
 		}
-		pkg := supplychainmodel.AffectedPackage{
+		pkg := model.AffectedPackage{
 			Ecosystem: candidate.Ecosystem,
 			Name:      candidate.PackageName,
 			PURL:      candidate.PURL,

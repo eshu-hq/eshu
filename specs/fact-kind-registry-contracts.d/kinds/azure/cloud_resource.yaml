@@ -9,5 +9,5 @@ producers:
     - collector-azure-cloud
 reducer_bindings:
     - cloud/reducer_handle_azure
-    - dns/dns_handle_azure
+    - dns/handle_azure
 declaration: go/internal/facts/cloud/azure.go:112

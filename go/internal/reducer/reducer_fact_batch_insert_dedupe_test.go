@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 )
 
 // TestDedupeReducerFactRowsByFactIDKeepsLastOccurrence proves the dedupe that
@@ -18,12 +18,12 @@ import (
 func TestDedupeReducerFactRowsByFactIDKeepsLastOccurrence(t *testing.T) {
 	t.Parallel()
 
-	rows := []factwrite.Row{
+	rows := []write.Row{
 		{FactID: "X", Payload: "v0"},
 		{FactID: "Y", Payload: "y"},
 		{FactID: "X", Payload: "v2"}, // later duplicate of X wins
 	}
-	got := factwrite.DedupeRowsByFactID(rows, func(r factwrite.Row) string { return r.FactID })
+	got := write.DedupeRowsByFactID(rows, func(r write.Row) string { return r.FactID })
 	if len(got) != 2 {
 		t.Fatalf("deduped len = %d, want 2 (one row per fact_id)", len(got))
 	}
@@ -36,8 +36,8 @@ func TestDedupeReducerFactRowsByFactIDKeepsLastOccurrence(t *testing.T) {
 	}
 
 	// No-duplicate slice passes through unchanged (same backing array).
-	unique := []factwrite.Row{{FactID: "A"}, {FactID: "B"}}
-	if out := factwrite.DedupeRowsByFactID(unique, func(r factwrite.Row) string { return r.FactID }); len(out) != 2 {
+	unique := []write.Row{{FactID: "A"}, {FactID: "B"}}
+	if out := write.DedupeRowsByFactID(unique, func(r write.Row) string { return r.FactID }); len(out) != 2 {
 		t.Fatalf("unique passthrough len = %d, want 2", len(out))
 	}
 }
@@ -51,13 +51,13 @@ func TestReducerBatchInsertFactsDedupesDuplicateFactID(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1_700_000_000, 0).UTC()
-	rows := []factwrite.Row{
+	rows := []write.Row{
 		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk1", Payload: `{"v":0}`, ObservedAt: now, IngestedAt: now},
 		{FactID: "other", FactKind: "reducer_workload_identity", StableFactKey: "sk2", Payload: `{"v":9}`, ObservedAt: now, IngestedAt: now},
 		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk3", Payload: `{"v":2}`, ObservedAt: now, IngestedAt: now},
 	}
 	exec := &fakeWorkloadIdentityExecer{}
-	if err := factwrite.BatchInsertFacts(context.Background(), exec, rows); err != nil {
+	if err := write.BatchInsertFacts(context.Background(), exec, rows); err != nil {
 		t.Fatalf("factwrite.BatchInsertFacts error = %v", err)
 	}
 	decoded := decodeBatchedFactCalls(t, exec.execs)
@@ -89,12 +89,12 @@ func TestReducerBatchInsertVersionedFactsDedupesDuplicateFactID(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1_700_000_000, 0).UTC()
-	rows := []factwrite.VersionedRow{
+	rows := []write.VersionedRow{
 		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk1", SchemaVersion: "1.0.0", Payload: `{"v":0}`, ObservedAt: now, IngestedAt: now},
 		{FactID: "dup", FactKind: "reducer_workload_identity", StableFactKey: "sk2", SchemaVersion: "1.0.0", Payload: `{"v":1}`, ObservedAt: now, IngestedAt: now},
 	}
 	exec := &fakeWorkloadIdentityExecer{}
-	if err := factwrite.BatchInsertVersionedFacts(context.Background(), exec, rows); err != nil {
+	if err := write.BatchInsertVersionedFacts(context.Background(), exec, rows); err != nil {
 		t.Fatalf("factwrite.BatchInsertVersionedFacts error = %v", err)
 	}
 	decoded := decodeBatchedVersionedFactCalls(t, exec.execs)

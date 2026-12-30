@@ -13,12 +13,12 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/code/sql/relationship"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
+	"github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sqlrelationship"
 )
 
 // This test proves the promoted, partitioned SQL relationship materialization
@@ -61,7 +61,7 @@ func newSQLRelationshipStateModelingEdgeWriter() *sqlRelationshipStateModelingEd
 func (w *sqlRelationshipStateModelingEdgeWriter) RetractEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
 ) error {
 	deltaPaths, hasDelta := sqlRelationshipTestDeltaFilePaths(rows)
@@ -84,11 +84,11 @@ func (w *sqlRelationshipStateModelingEdgeWriter) RetractEdges(
 func (w *sqlRelationshipStateModelingEdgeWriter) WriteEdges(
 	_ context.Context,
 	_ string,
-	rows []sharedintent.Row,
+	rows []model.Row,
 	_ string,
-) (sharedintent.WriteReport, error) {
+) (model.WriteReport, error) {
 	for _, row := range rows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -99,7 +99,7 @@ func (w *sqlRelationshipStateModelingEdgeWriter) WriteEdges(
 		}
 		edges[sqlRelationshipTestEdgeKey(row.Payload)] = payloadcore.AnyToString(row.Payload["source_path"])
 	}
-	return sharedintent.WriteReport{}, nil
+	return model.WriteReport{}, nil
 }
 
 func (w *sqlRelationshipStateModelingEdgeWriter) edgeKeys(repoID string) []string {
@@ -120,7 +120,7 @@ func sqlRelationshipTestEdgeKey(payload map[string]any) string {
 // sqlRelationshipTestDeltaFilePaths mirrors collectDeltaFilePaths: a delta
 // retract is active when any row carries delta_projection=true, and the file set
 // is the union of every such row's delta_file_paths.
-func sqlRelationshipTestDeltaFilePaths(rows []sharedintent.Row) (map[string]struct{}, bool) {
+func sqlRelationshipTestDeltaFilePaths(rows []model.Row) (map[string]struct{}, bool) {
 	paths := make(map[string]struct{})
 	hasDelta := false
 	for _, row := range rows {
@@ -139,11 +139,11 @@ func sqlRelationshipTestDeltaFilePaths(rows []sharedintent.Row) (map[string]stru
 	return paths, hasDelta
 }
 
-func sqlRelationshipTestRepoIDs(rows []sharedintent.Row) []string {
+func sqlRelationshipTestRepoIDs(rows []model.Row) []string {
 	seen := make(map[string]struct{}, len(rows))
 	var out []string
 	for _, row := range rows {
-		repoID := sharedintent.RowRepoID(row)
+		repoID := model.RowRepoID(row)
 		if repoID == "" {
 			continue
 		}
@@ -164,7 +164,7 @@ func sqlRelationshipFenceConfig(partitionID, partitionCount int) worker.Partitio
 		LeaseOwner:     "worker-1",
 		LeaseTTL:       30 * time.Second,
 		BatchLimit:     100,
-		EvidenceSource: sqlrelationship.EvidenceSource,
+		EvidenceSource: relationship.EvidenceSource,
 	}
 }
 
@@ -195,7 +195,7 @@ func sqlRelationshipConvergenceFixture(repoID, repoPath string, delta bool, chan
 		if metadata != nil {
 			payload["entity_metadata"] = metadata
 		}
-		return facts.Envelope{FactKind: factload.FactKindContentEntity, ScopeID: scopeID, Payload: payload}
+		return facts.Envelope{FactKind: load.FactKindContentEntity, ScopeID: scopeID, Payload: payload}
 	}
 
 	envelopes := []facts.Envelope{
@@ -218,7 +218,7 @@ func sqlRelationshipConvergenceFixture(repoID, repoPath string, delta bool, chan
 	}
 
 	repository := facts.Envelope{
-		FactKind: factload.FactKindRepository,
+		FactKind: load.FactKindRepository,
 		ScopeID:  scopeID,
 		Payload: map[string]any{
 			"repo_id":       repoID,
@@ -238,7 +238,7 @@ func sqlRelationshipConvergenceFixture(repoID, repoPath string, delta bool, chan
 // returns the seeded edge writer.
 func seedPriorSQLRelationshipEdges(rows []map[string]any) *sqlRelationshipStateModelingEdgeWriter {
 	edges := newSQLRelationshipStateModelingEdgeWriter()
-	_, _ = edges.WriteEdges(context.Background(), reducercontract.DomainSQLRelationships, sqlRelationshipDirectWriteRows(rows), sqlrelationship.EvidenceSource)
+	_, _ = edges.WriteEdges(context.Background(), reducercontract.DomainSQLRelationships, sqlRelationshipDirectWriteRows(rows), relationship.EvidenceSource)
 	return edges
 }
 
@@ -246,10 +246,10 @@ func seedPriorSQLRelationshipEdges(rows []map[string]any) *sqlRelationshipStateM
 // sharedintent.Row per extracted edge carrying the full payload
 // (including source_path), matching what the legacy direct EdgeWriter.WriteEdges
 // received. It is the reference write set the promoted path must reproduce.
-func sqlRelationshipDirectWriteRows(rows []map[string]any) []sharedintent.Row {
-	intents := make([]sharedintent.Row, 0, len(rows))
+func sqlRelationshipDirectWriteRows(rows []map[string]any) []model.Row {
+	intents := make([]model.Row, 0, len(rows))
 	for _, row := range rows {
-		intents = append(intents, sharedintent.Row{
+		intents = append(intents, model.Row{
 			ProjectionDomain: reducercontract.DomainSQLRelationships,
 			RepositoryID:     payloadcore.AnyToString(row["repo_id"]),
 			Payload:          payloadcore.CopyPayload(row),
@@ -271,27 +271,27 @@ func TestSQLRelationshipPartitionConvergesFullReprojection(t *testing.T) {
 	const repoPath = "/repo"
 
 	envelopes := sqlRelationshipConvergenceFixture(repoID, repoPath, false, nil)
-	repoIDs, rows, _ := sqlrelationship.ExtractSQLRelationshipRows(envelopes)
-	deltaScope := sqlrelationship.BuildDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	repoIDs, rows, _ := relationship.ExtractSQLRelationshipRows(envelopes)
+	deltaScope := relationship.BuildDeltaScope(envelopes)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 
 	// DIRECT path: seed prior edges, then retract + write.
 	direct := seedPriorSQLRelationshipEdges(rows)
 	if err := direct.RetractEdges(
 		context.Background(), reducercontract.DomainSQLRelationships,
-		sqlrelationship.BuildRetractRows(repoIDs, deltaScope), sqlrelationship.EvidenceSource,
+		relationship.BuildRetractRows(repoIDs, deltaScope), relationship.EvidenceSource,
 	); err != nil {
 		t.Fatalf("direct retract: %v", err)
 	}
 	if _, err := direct.WriteEdges(
 		context.Background(), reducercontract.DomainSQLRelationships,
-		sqlRelationshipDirectWriteRows(rows), sqlrelationship.EvidenceSource,
+		sqlRelationshipDirectWriteRows(rows), relationship.EvidenceSource,
 	); err != nil {
 		t.Fatalf("direct write: %v", err)
 	}
 
 	// PARTITIONED path: seed the SAME prior edges, emit shared intents, drain.
-	intents := sqlrelationship.BuildSharedIntentRows(rows, deltaScope, repoIDs, contextByRepoID, now.Add(-time.Minute))
+	intents := relationship.BuildSharedIntentRows(rows, deltaScope, repoIDs, contextByRepoID, now.Add(-time.Minute))
 	assertSQLRelationshipIntentKeyShapes(t, intents)
 
 	partitioned := seedPriorSQLRelationshipEdges(rows)
@@ -326,9 +326,9 @@ func TestSQLRelationshipPartitionConvergesDelta(t *testing.T) {
 	// TRIGGERS and EXECUTES edges (source = the trigger in triggers.sql) must
 	// survive in both paths.
 	envelopes := sqlRelationshipConvergenceFixture(repoID, repoPath, true, []string{"schema.sql", "views.sql"})
-	repoIDs, rows, _ := sqlrelationship.ExtractSQLRelationshipRows(envelopes)
-	deltaScope := sqlrelationship.BuildDeltaScope(envelopes)
-	contextByRepoID := schemadecode.BuildProjectionContexts(envelopes, "gen-1")
+	repoIDs, rows, _ := relationship.ExtractSQLRelationshipRows(envelopes)
+	deltaScope := relationship.BuildDeltaScope(envelopes)
+	contextByRepoID := schema.BuildProjectionContexts(envelopes, "gen-1")
 	if !deltaScope.HasDelta {
 		t.Fatal("fixture must produce a delta scope")
 	}
@@ -337,19 +337,19 @@ func TestSQLRelationshipPartitionConvergesDelta(t *testing.T) {
 	direct := seedPriorSQLRelationshipEdges(rows)
 	if err := direct.RetractEdges(
 		context.Background(), reducercontract.DomainSQLRelationships,
-		sqlrelationship.BuildRetractRows(repoIDs, deltaScope), sqlrelationship.EvidenceSource,
+		relationship.BuildRetractRows(repoIDs, deltaScope), relationship.EvidenceSource,
 	); err != nil {
 		t.Fatalf("direct retract: %v", err)
 	}
 	if _, err := direct.WriteEdges(
 		context.Background(), reducercontract.DomainSQLRelationships,
-		sqlRelationshipDirectWriteRows(rows), sqlrelationship.EvidenceSource,
+		sqlRelationshipDirectWriteRows(rows), relationship.EvidenceSource,
 	); err != nil {
 		t.Fatalf("direct write: %v", err)
 	}
 
 	// PARTITIONED path.
-	intents := sqlrelationship.BuildSharedIntentRows(rows, deltaScope, repoIDs, contextByRepoID, now.Add(-time.Minute))
+	intents := relationship.BuildSharedIntentRows(rows, deltaScope, repoIDs, contextByRepoID, now.Add(-time.Minute))
 	assertSQLRelationshipIntentKeyShapes(t, intents)
 	partitioned := seedPriorSQLRelationshipEdges(rows)
 	partitioned = drainSQLRelationshipInto(t, partitioned, intents, partitionCount, now)
@@ -371,7 +371,7 @@ func TestSQLRelationshipPartitionConvergesDelta(t *testing.T) {
 func drainSQLRelationshipInto(
 	t *testing.T,
 	edges *sqlRelationshipStateModelingEdgeWriter,
-	intents []sharedintent.Row,
+	intents []model.Row,
 	partitionCount int,
 	now time.Time,
 ) *sqlRelationshipStateModelingEdgeWriter {
@@ -412,21 +412,21 @@ func drainSQLRelationshipInto(
 // file-scoped partition keys and the refresh intent carries the whole-scope key,
 // the keyspace invariant that lets edges spread across partitions while one
 // refresh owns the repo-wide retract.
-func assertSQLRelationshipIntentKeyShapes(t *testing.T, intents []sharedintent.Row) {
+func assertSQLRelationshipIntentKeyShapes(t *testing.T, intents []model.Row) {
 	t.Helper()
 
 	sawRefresh := false
 	sawPerEdge := false
 	for _, intent := range intents {
-		if sharedintent.IsRepoRefreshRow(intent) {
+		if model.IsRepoRefreshRow(intent) {
 			sawRefresh = true
-			if intent.PartitionKey != sqlrelationship.WholeScopePartitionKey(intent.RepositoryID) {
+			if intent.PartitionKey != relationship.WholeScopePartitionKey(intent.RepositoryID) {
 				t.Fatalf("refresh intent partition key %q is not the whole-scope fence key", intent.PartitionKey)
 			}
 			continue
 		}
 		sawPerEdge = true
-		if !strings.HasPrefix(intent.PartitionKey, sqlrelationship.PartitionKeyVersion+":files:") {
+		if !strings.HasPrefix(intent.PartitionKey, relationship.PartitionKeyVersion+":files:") {
 			t.Fatalf("per-edge intent partition key %q lacks file-scoped prefix", intent.PartitionKey)
 		}
 		if !worker.RowUsesRefreshFence(intent) {

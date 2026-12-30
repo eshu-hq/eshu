@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	payloadcore "github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 )
 
 // Alert kinds stamped on SecurityAlert.alert_kind.
@@ -247,7 +247,7 @@ func alertKey(env facts.Envelope, id *string, number *int64) string {
 }
 
 func dependencyAlert(env facts.Envelope) (alertFact, error) {
-	a, err := schemadecode.DecodeSecurityAlertRepositoryAlert(env)
+	a, err := schema.DecodeSecurityAlertRepositoryAlert(env)
 	if err != nil {
 		return alertFact{}, err
 	}
@@ -275,7 +275,7 @@ func dependencyAlert(env facts.Envelope) (alertFact, error) {
 }
 
 func codeScanningAlert(env facts.Envelope) (alertFact, error) {
-	a, err := schemadecode.DecodeSecurityAlertCodeScanningAlert(env)
+	a, err := schema.DecodeSecurityAlertCodeScanningAlert(env)
 	if err != nil {
 		return alertFact{}, err
 	}
@@ -302,7 +302,7 @@ func codeScanningAlert(env facts.Envelope) (alertFact, error) {
 // carries any undeclared key fails decode; the writer's per-label property
 // allowlist is the final fence.
 func secretScanningAlert(env facts.Envelope) (alertFact, error) {
-	a, err := schemadecode.DecodeSecurityAlertSecretScanningAlert(env)
+	a, err := schema.DecodeSecurityAlertSecretScanningAlert(env)
 	if err != nil {
 		return alertFact{}, err
 	}

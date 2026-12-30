@@ -55,13 +55,13 @@ sites, not inferred):
 | `packages/correlation/publication.go` | `Hint`, `ExtractRepositories` |
 | `container_image_identity_provenance.go` | `Hint`, `Repository`, `ExtractRepositories`, `MatchRepositories`, `CanonicalURLKey` |
 | `container_image_identity_slsa.go` | `ExtractRepositories` |
-| `internal/reducer/servicecatalog/service_catalog_correlation_classify.go` | `CanonicalURLKey`, `ExactURLMatch` |
-| `internal/reducer/servicecatalog/service_catalog_correlation_lookup.go` | `CanonicalURLKey` |
+| `internal/reducer/catalog/service/correlation_classify.go` | `CanonicalURLKey`, `ExactURLMatch` |
+| `internal/reducer/catalog/service/correlation_lookup.go` | `CanonicalURLKey` |
 | `python_reachability.go` | `RepositoryIDFromScope` |
 
 Moving the whole `packagesource` family would drag the handler's ~650 lines
 along to deliver these ~65. The two
-`internal/reducer/servicecatalog` files moved out of the flat root under
+`internal/reducer/catalog/service` files moved out of the flat root under
 issue and import this package directly rather than through a root
 forwarder; `exactPackageSourceURLMatch`/`normalizePackageSourceExactURL`
 (real `net/url` normalization logic, not a forwarder) moved from

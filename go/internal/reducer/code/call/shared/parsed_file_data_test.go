@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 )
 
 // TestParsedFileDataDeadCodeRootKindsTypedMatchesRawRead proves the typed
@@ -49,7 +49,7 @@ func TestParsedFileDataDeadCodeRootKindsTypedMatchesRawRead(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rawRead := payloadcore.ToStringSlice(tc.fileData["dead_code_file_root_kinds"])
+			rawRead := payload.ToStringSlice(tc.fileData["dead_code_file_root_kinds"])
 			typedRead := DeadCodeFileRootKinds(tc.fileData)
 			if !reflect.DeepEqual(rawRead, typedRead) {
 				t.Fatalf("typed read = %#v, raw read = %#v; must be byte-identical", typedRead, rawRead)

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/payload"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -45,20 +45,20 @@ func (l GraphInfrastructurePlatformLookup) ListProvisionedPlatforms(
 			return nil, err
 		}
 		for _, row := range rows {
-			platformRepoID := payloadcore.AnyToString(row["repo_id"])
-			platformID := payloadcore.AnyToString(row["platform_id"])
-			platformKind := payloadcore.AnyToString(row["platform_kind"])
+			platformRepoID := payload.AnyToString(row["repo_id"])
+			platformID := payload.AnyToString(row["platform_id"])
+			platformKind := payload.AnyToString(row["platform_kind"])
 			if platformRepoID == "" || platformID == "" || platformKind == "" {
 				continue
 			}
 			result[platformRepoID] = append(result[platformRepoID], InfrastructurePlatformRow{
 				RepoID:           platformRepoID,
 				PlatformID:       platformID,
-				PlatformName:     payloadcore.AnyToString(row["platform_name"]),
+				PlatformName:     payload.AnyToString(row["platform_name"]),
 				PlatformKind:     platformKind,
-				PlatformProvider: payloadcore.AnyToString(row["platform_provider"]),
-				PlatformRegion:   payloadcore.AnyToString(row["platform_region"]),
-				PlatformLocator:  payloadcore.AnyToString(row["platform_locator"]),
+				PlatformProvider: payload.AnyToString(row["platform_provider"]),
+				PlatformRegion:   payload.AnyToString(row["platform_region"]),
+				PlatformLocator:  payload.AnyToString(row["platform_locator"]),
 			})
 		}
 	}

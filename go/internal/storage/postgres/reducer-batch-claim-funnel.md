@@ -4,7 +4,7 @@ This companion note keeps the package README focused while preserving the
 funnel design, evidence, and operator contract for the batch-claim admission
 telemetry future claim changes must respect.
 
-The service layer (`runBatchConcurrent` in `go/internal/reducer/service_batch.go`)
+The service layer (`runBatchConcurrent` in `go/internal/reducer/engine/service_batch.go`)
 records the admitted batch size (`eshu_dp_reducer_batch_claim_size`) once per
 `ClaimBatch` with `queue="reducer"`, including the early-return conflict
 path. The storage claim records no size histogram: production wires the same

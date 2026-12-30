@@ -11,9 +11,8 @@ import (
 	"testing"
 	"time"
 
+	factdecode "github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
 	_ "github.com/jackc/pgx/v5/stdlib"
-
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 )
 
 // TestReducerInputInvalidFactStoreLive is the real-Postgres proof for issue

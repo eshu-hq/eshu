@@ -34,7 +34,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/retract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
@@ -260,8 +261,8 @@ func (r reducerExecutor) ExecuteGroup(ctx context.Context, statements []contract
 	return r.exec.ExecuteGroup(ctx, statements)
 }
 
-func (l *repoRetryLive) materializer() *reducer.WorkloadMaterializer {
-	return reducer.NewWorkloadMaterializer(reducerExecutor{exec: l.exec, retractDeletes: &l.retractDeletes})
+func (l *repoRetryLive) materializer() *workload.WorkloadMaterializer {
+	return workload.NewWorkloadMaterializer(reducerExecutor{exec: l.exec, retractDeletes: &l.retractDeletes})
 }
 
 // relationshipTypeCounts returns every relationship incident to the

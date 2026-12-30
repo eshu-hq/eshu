@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/container/image/identity"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
@@ -59,7 +59,7 @@ func TestBuildSupplyChainImageIdentityConsensusSkipsIneligibleAndCountsTiers(t *
 		digest   = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 		repoA    = "repository:r_alpha"
 		repoB    = "repository:r_beta"
-		v2Format = containerimage.ContainerImageIdentityFormatImageRef
+		v2Format = identity.ContainerImageIdentityFormatImageRef
 	)
 
 	envelopes := []facts.Envelope{
@@ -104,7 +104,7 @@ func TestBuildSupplyChainImageIdentityConsensusLogicalDedupePrefersV2AndSmallerF
 		repoOld   = "repository:r_legacy"
 		repoSmall = "repository:r_small_fact"
 		repoLarge = "repository:r_large_fact"
-		v2Format  = containerimage.ContainerImageIdentityFormatImageRef
+		v2Format  = identity.ContainerImageIdentityFormatImageRef
 	)
 
 	// Legacy has the smaller FactID ("a-legacy") while v2 has "z-v2": v2 must

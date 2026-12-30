@@ -32,7 +32,7 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"specs/ci-gates.v1.yaml",
 		},
 		"edge-source-tool-coverage": {
-			"go/internal/reducer/crossrepo/cross_repo_evidence_type.go",
+			"go/internal/reducer/workload/cross/repo/evidence_type.go",
 		},
 		"scale-corpus-suite": {
 			"scripts/lib/test-verify-scale-corpus-suite-missing-pathological.yaml",
@@ -145,13 +145,13 @@ func TestCommittedRegistryProductInputsSkipDistinctSelfTests(t *testing.T) {
 			"go/internal/runtime/service.go",
 		},
 		"index-key-guard-sweep": {
-			"go/internal/reducer/service.go",
+			"go/internal/reducer/engine/service.go",
 		},
 		"no-ephemeral-docs": {
 			"docs/internal/evidence/note.md",
 		},
 		"perf-evidence": {
-			"go/internal/reducer/service.go",
+			"go/internal/reducer/engine/service.go",
 		},
 	}
 

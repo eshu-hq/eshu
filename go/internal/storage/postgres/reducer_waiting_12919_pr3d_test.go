@@ -13,10 +13,10 @@ import (
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/secretsiam"
+	gpphase "github.com/eshu-hq/eshu/go/internal/reducer/intents/readiness"
+	secretsiam "github.com/eshu-hq/eshu/go/internal/reducer/security/secret/access"
 )
 
 // ec2InstanceNodePhaseRow is the row DomainEC2InstanceNodeMaterialization
@@ -35,7 +35,7 @@ func ec2InstanceNodePhaseRow(scopeID, genID string) gpphase.PhaseState {
 
 func TestEC2InstanceNodesDeferralParksOnExactEC2Phase(t *testing.T) {
 	t.Parallel()
-	entry, ok := reducerqueue.WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
+	entry, ok := reducerqueue.WaitingDeferralByClass()[cloud.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
 	if !ok {
 		t.Fatal("ec2 instance nodes class has no deferral row")
 	}
@@ -83,7 +83,7 @@ func TestEC2InstanceNodesDeferralParksOnExactEC2Phase(t *testing.T) {
 func TestEC2ExactPhaseSatisfactionChecksEC2AcceptanceUnit(t *testing.T) {
 	t.Parallel()
 	capture := &statementCaptureDB{}
-	entry, _ := reducerqueue.WaitingDeferralByClass()[reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
+	entry, _ := reducerqueue.WaitingDeferralByClass()[cloud.AWSRelationshipEC2InstanceNodesNotReadyFailureClass]
 	key, ok := reducerqueue.WaitingKeyFor(reducercontract.Intent{ScopeID: "scope-e", GenerationID: "gen-e"}, entry)
 	if !ok {
 		t.Fatal("no key")
@@ -118,7 +118,7 @@ func TestSecretsIAMDeferralIsTargetCommittedAudit(t *testing.T) {
 		if e.FailureClass == secretsiam.SecretsIAMEndpointNotReadyFailureClass {
 			t.Fatal("secrets_iam still in reducerqueue.WaitingPhaseDeferrals")
 		}
-		if e.FailureClass == reducer.AWSRelationshipEC2InstanceNodesNotReadyFailureClass {
+		if e.FailureClass == cloud.AWSRelationshipEC2InstanceNodesNotReadyFailureClass {
 			t.Fatal("ec2 class still coarse in reducerqueue.WaitingPhaseDeferrals")
 		}
 	}

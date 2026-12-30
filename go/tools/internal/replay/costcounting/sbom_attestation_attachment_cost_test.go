@@ -12,7 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/sbomattest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/sbom"
 )
 
 // sbomAttestationAttachmentBudgetRelPath is the committed cost budget for the
@@ -31,15 +31,15 @@ const sbomAttestationAttachmentCostIntentID = "intent-sbom-attestation-attachmen
 // positive and N+1 scenarios: two verified attachment decisions for distinct
 // SBOM documents in one scope. WriteSBOMAttestationAttachments persists every
 // attachment status regardless of outcome
-// (go/internal/reducer/sbomattest/sbom_attestation_attachment_writer.go), so both rows
+// (go/internal/reducer/supplychain/sbom/attachment_writer.go), so both rows
 // are written.
-func sbomAttestationAttachmentFixtureDecisions() []sbomattest.SBOMAttestationAttachmentDecision {
-	row := func(id string) sbomattest.SBOMAttestationAttachmentDecision {
-		return sbomattest.SBOMAttestationAttachmentDecision{
+func sbomAttestationAttachmentFixtureDecisions() []sbom.SBOMAttestationAttachmentDecision {
+	row := func(id string) sbom.SBOMAttestationAttachmentDecision {
+		return sbom.SBOMAttestationAttachmentDecision{
 			DocumentID:         "sbom-doc-" + id,
 			DocumentDigest:     "sha256:" + id,
 			SubjectDigest:      "sha256:subject-" + id,
-			AttachmentStatus:   sbomattest.SBOMAttachmentAttachedVerified,
+			AttachmentStatus:   sbom.SBOMAttachmentAttachedVerified,
 			ParseStatus:        "parsed",
 			VerificationStatus: "verified",
 			VerificationPolicy: "keyless",
@@ -52,7 +52,7 @@ func sbomAttestationAttachmentFixtureDecisions() []sbomattest.SBOMAttestationAtt
 			SourceLayerKinds:   []string{"observed_resource"},
 		}
 	}
-	return []sbomattest.SBOMAttestationAttachmentDecision{row("aaaa"), row("bbbb")}
+	return []sbom.SBOMAttestationAttachmentDecision{row("aaaa"), row("bbbb")}
 }
 
 // newInstrumentedSBOMAttestationAttachmentWriter builds the PRODUCTION
@@ -64,7 +64,7 @@ func sbomAttestationAttachmentFixtureDecisions() []sbomattest.SBOMAttestationAtt
 // container_image_identity and ci_cd_run_correlation share — so two rows fit
 // in one 1000-row chunk and cost exactly one ExecContext round-trip.
 func newInstrumentedSBOMAttestationAttachmentWriter(t *testing.T) (
-	writer sbomattest.PostgresSBOMAttestationAttachmentWriter,
+	writer sbom.PostgresSBOMAttestationAttachmentWriter,
 	fake *countingExecQueryer,
 	reader *sdkmetric.ManualReader,
 ) {
@@ -72,7 +72,7 @@ func newInstrumentedSBOMAttestationAttachmentWriter(t *testing.T) (
 
 	fake = &countingExecQueryer{}
 	db, manualReader := newInstrumentedReducerDB(t, fake)
-	writer = sbomattest.PostgresSBOMAttestationAttachmentWriter{
+	writer = sbom.PostgresSBOMAttestationAttachmentWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
@@ -93,7 +93,7 @@ func TestCostBudget_SBOMAttestationAttachment(t *testing.T) {
 	budget := loadBudgetFrom(t, sbomAttestationAttachmentBudgetRelPath)
 	writer, fake, reader := newInstrumentedSBOMAttestationAttachmentWriter(t)
 
-	result, err := writer.WriteSBOMAttestationAttachments(context.Background(), sbomattest.SBOMAttestationAttachmentWrite{
+	result, err := writer.WriteSBOMAttestationAttachments(context.Background(), sbom.SBOMAttestationAttachmentWrite{
 		IntentID:     sbomAttestationAttachmentCostIntentID,
 		ScopeID:      "repo:team-api",
 		GenerationID: "generation-sbom-attestation-attachment-cost",
@@ -166,13 +166,13 @@ func TestCostBudget_SBOMAttestationAttachment_N1_ExceedsBudget(t *testing.T) {
 	writer, _, reader := newInstrumentedSBOMAttestationAttachmentWriter(t)
 
 	for _, decision := range decisions {
-		if _, err := writer.WriteSBOMAttestationAttachments(context.Background(), sbomattest.SBOMAttestationAttachmentWrite{
+		if _, err := writer.WriteSBOMAttestationAttachments(context.Background(), sbom.SBOMAttestationAttachmentWrite{
 			IntentID:     sbomAttestationAttachmentCostIntentID,
 			ScopeID:      "repo:team-api",
 			GenerationID: "generation-sbom-attestation-attachment-cost",
 			SourceSystem: "syft",
 			Cause:        "reducer/sbom_attestation_attachment",
-			Decisions:    []sbomattest.SBOMAttestationAttachmentDecision{decision},
+			Decisions:    []sbom.SBOMAttestationAttachmentDecision{decision},
 		}); err != nil {
 			t.Fatalf("N+1 WriteSBOMAttestationAttachments() error = %v", err)
 		}

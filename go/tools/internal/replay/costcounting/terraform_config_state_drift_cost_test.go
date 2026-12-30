@@ -14,7 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/correlation/rules"
-	"github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/terraform/drift"
 )
 
 // terraformConfigStateDriftBudgetRelPath is the committed cost budget for the
@@ -23,7 +23,7 @@ import (
 // reducer_terraform_config_state_drift_finding, issue #6416). The production
 // writer,
 // tfconfigstate.PostgresTerraformConfigStateDriftWriter.WriteTerraformConfigStateDriftFindings
-// (go/internal/reducer/tfconfigstate/terraform_config_state_drift_writer.go),
+// (go/internal/reducer/terraform/drift/writer.go),
 // operates over []model.Candidate Go values, not a CanonicalMaterialization,
 // so the fixture candidates live inline in this file, matching the
 // multi_cloud_runtime_drift_cost_test.go convention for writers with no
@@ -39,7 +39,7 @@ const terraformConfigStateDriftCostIntentID = "intent-terraform-config-state-dri
 // address identity (one added_in_state, one added_in_config), shaped like the
 // exactDriftCandidate fixture
 // TestPostgresTerraformConfigStateDriftWriterPersistsOneFactPerFinding drives
-// (go/internal/reducer/tfconfigstate/terraform_config_state_drift_writer_test.go).
+// (go/internal/reducer/terraform/drift/writer_test.go).
 // Built directly at the Candidate level so this scenario stays independent of
 // the BuildCandidates classification path, mirroring
 // aws_cloud_runtime_drift_cost_test.go's manual-Evidence-atom convention.
@@ -83,7 +83,7 @@ func terraformConfigStateDriftFixtureCandidates() []model.Candidate {
 // generation-authoritative retire, so two candidates cost exactly 2
 // statements: one insert chunk plus one retire.
 func newInstrumentedTerraformConfigStateDriftWriter(t *testing.T) (
-	writer tfconfigstate.PostgresTerraformConfigStateDriftWriter,
+	writer drift.PostgresTerraformConfigStateDriftWriter,
 	fake *countingExecQueryer,
 	reader *sdkmetric.ManualReader,
 ) {
@@ -91,7 +91,7 @@ func newInstrumentedTerraformConfigStateDriftWriter(t *testing.T) (
 
 	fake = &countingExecQueryer{}
 	db, manualReader := newInstrumentedReducerDB(t, fake)
-	writer = tfconfigstate.PostgresTerraformConfigStateDriftWriter{
+	writer = drift.PostgresTerraformConfigStateDriftWriter{
 		DB:  db,
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
@@ -100,8 +100,8 @@ func newInstrumentedTerraformConfigStateDriftWriter(t *testing.T) (
 
 // terraformConfigStateDriftCostWrite builds the single-batch write this
 // scenario drives: both fixture candidates in one scope and generation.
-func terraformConfigStateDriftCostWrite(candidates []model.Candidate) tfconfigstate.TerraformConfigStateDriftWrite {
-	return tfconfigstate.TerraformConfigStateDriftWrite{
+func terraformConfigStateDriftCostWrite(candidates []model.Candidate) drift.TerraformConfigStateDriftWrite {
+	return drift.TerraformConfigStateDriftWrite{
 		IntentID:     terraformConfigStateDriftCostIntentID,
 		ScopeID:      "state_snapshot:s3:hash-1",
 		GenerationID: "generation-terraform-config-state-drift-cost",

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 )
 
 func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
@@ -16,7 +16,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 	tests := []struct {
 		name           string
 		dep            correlation.PackageManifestDependency
-		product        supplychainmodel.AffectedProduct
+		product        model.AffectedProduct
 		wantMatch      bool
 		wantStatus     string
 		wantConfidence string
@@ -30,7 +30,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "org.apache.struts:struts2-core",
 				ObservedVersion: "2.3.30",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:                "prod-struts",
 				CVEID:                 "CVE-2017-5638",
 				Criteria:              "cpe:2.3:a:apache:struts:*:*:*:*:*:*:*:*",
@@ -51,7 +51,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "org.jboss.seam:jboss-seam",
 				ObservedVersion: "2.3.1.Final",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:              "prod-seam",
 				CVEID:               "CVE-2014-3500",
 				Criteria:            "cpe:2.3:a:redhat:jboss_seam:*:*:*:*:*:*:*:*",
@@ -70,7 +70,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "org.apache.shindig:shindig-server",
 				ObservedVersion: "2.5.2",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-shindig",
 				CVEID:      "CVE-2013-4295",
 				Criteria:   "cpe:2.3:a:apache:shindig:2.5.2:*:*:*:*:*:*:*",
@@ -88,7 +88,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "org.apache.logging.log4j:log4j-core",
 				ObservedVersion: "2.14.1",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:              "prod-log4j",
 				CVEID:               "CVE-2021-44228",
 				Criteria:            "cpe:2.3:a:apache:log4j:*:*:*:*:*:*:*:*",
@@ -107,7 +107,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "com.fasterxml.jackson.core:jackson-databind",
 				ObservedVersion: "2.12.3",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:              "prod-jackson",
 				CVEID:               "CVE-2022-42003",
 				Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
@@ -126,7 +126,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "org.apache.struts:struts2-core",
 				ObservedVersion: "2.5.33",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:              "prod-struts-fixed",
 				CVEID:               "CVE-2017-5638",
 				Criteria:            "cpe:2.3:a:apache:struts:*:*:*:*:*:*:*:*",
@@ -145,7 +145,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "com.other:struts-utils",
 				ObservedVersion: "2.3.30",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-struts",
 				CVEID:      "CVE-2017-5638",
 				Criteria:   "cpe:2.3:a:apache:struts:2.3.30:*:*:*:*:*:*:*",
@@ -161,7 +161,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "com.example:core",
 				ObservedVersion: "2.3.30",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-generic",
 				CVEID:      "CVE-2025-9999",
 				Criteria:   "cpe:2.3:a:example:core:2.3.30:*:*:*:*:*:*:*",
@@ -177,7 +177,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "org.apache.struts:struts2-core",
 				ObservedVersion: "2.3.30",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-npm",
 				CVEID:      "CVE-2025-1111",
 				Criteria:   "cpe:2.3:a:apache:struts:2.3.30:*:*:*:*:node.js:*:*",
@@ -193,7 +193,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 				DependencyName:  "struts2-core",
 				ObservedVersion: "2.3.30",
 			},
-			product: supplychainmodel.AffectedProduct{
+			product: model.AffectedProduct{
 				FactID:     "prod-struts",
 				CVEID:      "CVE-2017-5638",
 				Criteria:   "cpe:2.3:a:apache:struts:2.3.30:*:*:*:*:*:*:*",
@@ -228,7 +228,7 @@ func TestMatchMavenDependencyPositiveNegativeAndAmbiguous(t *testing.T) {
 
 func TestCandidateMavenCoordinatesAndHostNames(t *testing.T) {
 	t.Parallel()
-	products := []supplychainmodel.AffectedProduct{
+	products := []model.AffectedProduct{
 		{Criteria: "cpe:2.3:a:apache:struts:*:*:*:*:*:*:*:*", Vulnerable: true},
 		{Criteria: "cpe:2.3:a:apache:tomcat:8.5.50:*:*:*:*:*:*:*", Vulnerable: true},
 		{Criteria: "cpe:2.3:a:redhat:jboss_seam:2.3.1:*:*:*:*:*:*:*", Vulnerable: true},
@@ -273,7 +273,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			DependencyName:  "com.apache:kafka-clients",
 			ObservedVersion: "3.5.0",
 		}
-		prod := supplychainmodel.AffectedProduct{
+		prod := model.AffectedProduct{
 			FactID:              "prod-kafka",
 			CVEID:               "CVE-2024-9999",
 			Criteria:            "cpe:2.3:a:apache:kafka-clients:*:*:*:*:*:*:*:*",
@@ -289,7 +289,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			DependencyName:  "com.apache:struts",
 			ObservedVersion: "2.3.30",
 		}
-		strutsProd := supplychainmodel.AffectedProduct{
+		strutsProd := model.AffectedProduct{
 			FactID:              "prod-struts",
 			CVEID:               "CVE-2017-5638",
 			Criteria:            "cpe:2.3:a:apache:struts:*:*:*:*:*:*:*:*",
@@ -343,13 +343,13 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 		cases := []struct {
 			name     string
 			obs      string
-			prod     supplychainmodel.AffectedProduct
+			prod     model.AffectedProduct
 			wantStat string
 		}{
 			{
 				name: "rc1 is pre-release less than 2.0.0",
 				obs:  "2.0.0-rc1",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
 					VersionEndExcluding: "2.0.0",
 					Vulnerable:          true,
@@ -359,7 +359,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			{
 				name: "rev is pre-release less than 2.0.0",
 				obs:  "2.0.0-rev",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
 					VersionEndExcluding: "2.0.0",
 					Vulnerable:          true,
@@ -369,7 +369,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			{
 				name: "r1 numeric release qualifier is equal to 2.0.0",
 				obs:  "2.0.0-r1",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
 					VersionEndExcluding: "2.0.0",
 					Vulnerable:          true,
@@ -379,7 +379,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			{
 				name: "SP1 < SP2 affected under end excluding SP2",
 				obs:  "1.0.0.SP1",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
 					VersionEndExcluding: "1.0.0.SP2",
 					Vulnerable:          true,
@@ -389,7 +389,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			{
 				name: "SP2 >= SP2 fixed under end excluding SP2",
 				obs:  "1.0.0.SP2",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
 					VersionEndExcluding: "1.0.0.SP2",
 					Vulnerable:          true,
@@ -399,7 +399,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			{
 				name: "build metadata +7 stripped equals 17.0.8 exact match",
 				obs:  "17.0.8+7",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:   "cpe:2.3:a:fasterxml:jackson-databind:17.0.8:*:*:*:*:*:*:*",
 					Vulnerable: true,
 				},
@@ -408,7 +408,7 @@ func TestCPEComparatorAndVendorTighteningRegressions(t *testing.T) {
 			{
 				name: "build metadata +7 stripped fixed at end excluding 17.0.8",
 				obs:  "17.0.8+7",
-				prod: supplychainmodel.AffectedProduct{
+				prod: model.AffectedProduct{
 					Criteria:            "cpe:2.3:a:fasterxml:jackson-databind:*:*:*:*:*:*:*:*",
 					VersionEndExcluding: "17.0.8",
 					Vulnerable:          true,

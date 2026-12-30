@@ -9,7 +9,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/obscoverage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/observability/coverage"
 )
 
 // recordingObservabilityCoverageEdgeWriter is a minimal
@@ -75,7 +75,7 @@ func TestImplementedDefaultDomainDefinitionsIncludesObservabilityCoverageMateria
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(obscoverage.ObservabilityCoverageMaterializationHandler)
+		handler, ok := def.Handler.(coverage.ObservabilityCoverageMaterializationHandler)
 		if !ok {
 			t.Fatalf("observability_coverage_materialization handler type = %T, want obscoverage.ObservabilityCoverageMaterializationHandler", def.Handler)
 		}
@@ -118,7 +118,7 @@ func TestImplementedDefaultDomainDefinitionsCarriesCoverageMaterializationCrossS
 			continue
 		}
 		found = true
-		handler, ok := def.Handler.(obscoverage.ObservabilityCoverageMaterializationHandler)
+		handler, ok := def.Handler.(coverage.ObservabilityCoverageMaterializationHandler)
 		if !ok {
 			t.Fatalf("observability_coverage_materialization handler type = %T, want obscoverage.ObservabilityCoverageMaterializationHandler", def.Handler)
 		}

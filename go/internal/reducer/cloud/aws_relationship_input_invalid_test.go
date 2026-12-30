@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
 )
 
 // TestAWSRelationshipMaterializationQuarantinesMissingAccountID is the flagship
@@ -99,7 +99,7 @@ func TestAWSRelationshipMaterializationQuarantinesMissingAccountID(t *testing.T)
 	// No edge may reference a uid computed with an empty-string account segment —
 	// the accuracy guarantee. The malformed fact's empty-account uid must never
 	// appear as a source or target in any written edge.
-	emptyAccountUID := cloudjoin.CloudResourceUID("", "us-east-1", "aws_lambda_function",
+	emptyAccountUID := join.CloudResourceUID("", "us-east-1", "aws_lambda_function",
 		"arn:aws:lambda:us-east-1:111122223333:function:fn")
 	for _, row := range writer.writtenRows {
 		if row["source_uid"] == emptyAccountUID || row["target_uid"] == emptyAccountUID {

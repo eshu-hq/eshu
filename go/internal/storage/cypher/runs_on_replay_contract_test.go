@@ -9,7 +9,7 @@ import (
 
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
@@ -170,11 +170,11 @@ func (c *workloadRunsOnGroupCapture) ExecuteGroup(_ context.Context, group []con
 func workloadRunsOnReplayGroup(t *testing.T) []Statement {
 	t.Helper()
 	capture := &workloadRunsOnGroupCapture{}
-	projection := &reducer.ProjectionResult{RuntimePlatformRows: []reducer.RuntimePlatformRow{{
+	projection := &workload.ProjectionResult{RuntimePlatformRows: []workload.RuntimePlatformRow{{
 		Environment: "production", InstanceID: "instance-a", PlatformID: "platform-a",
 		PlatformKind: "kubernetes", PlatformName: "production",
 	}}}
-	if _, err := reducer.NewWorkloadMaterializer(capture).Materialize(context.Background(), projection); err != nil {
+	if _, err := workload.NewWorkloadMaterializer(capture).Materialize(context.Background(), projection); err != nil {
 		t.Fatalf("Materialize() error: %v", err)
 	}
 	statements := make([]Statement, len(capture.statements))
@@ -232,13 +232,13 @@ func TestWorkloadRunsOnReplayGroupRejectsChangedContract(t *testing.T) {
 		{"extra statement", func(s []Statement) []Statement { return append(s, s[1]) }},
 		{"mismatched rows", func(s []Statement) []Statement {
 			s[2].Parameters = map[string]any{"rows": []map[string]any{{
-				"instance_id": "instance-a", "platform_id": "different", "evidence_source": reducer.EvidenceSourceWorkloads,
+				"instance_id": "instance-a", "platform_id": "different", "evidence_source": workload.EvidenceSourceWorkloads,
 			}}}
 			return s
 		}},
 		{"empty instance id", func(s []Statement) []Statement {
 			s[0].Parameters = map[string]any{"rows": []map[string]any{{
-				"instance_id": "", "platform_id": "platform-a", "evidence_source": reducer.EvidenceSourceWorkloads,
+				"instance_id": "", "platform_id": "platform-a", "evidence_source": workload.EvidenceSourceWorkloads,
 			}}}
 			return s
 		}},

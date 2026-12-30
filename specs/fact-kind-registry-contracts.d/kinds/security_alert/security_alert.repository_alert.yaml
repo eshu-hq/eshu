@@ -8,6 +8,6 @@ payload_schema_registered: true
 producers:
     - collector-security-alerts
 reducer_bindings:
-    - core/core_handle_security_alert
-    - securityalert/securityalert_handle_security_alert
+    - alert/securityalert_handle_security
+    - core/handle_security_alert
 declaration: go/internal/facts/security_alert.go:84

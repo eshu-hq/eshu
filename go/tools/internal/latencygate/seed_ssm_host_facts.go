@@ -15,7 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/ssmhost"
+	ssmhost "github.com/eshu-hq/eshu/go/internal/reducer/aws/ssm/host"
 )
 
 // SSM host inventory corpus (#11808). GET /api/v0/cloud/ssm-host-inventory

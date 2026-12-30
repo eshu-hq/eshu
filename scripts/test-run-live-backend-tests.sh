@@ -296,7 +296,7 @@ EOF
 # the live Neo4j 100-EC2-instance LaunchTemplate/ASG ownership inheritance scaled-perf and PROFILE proof; Neo4j-only)
 # (#12360: +1 neo4j ledger row for internal/query/resource_types_neo4j_live_test.go,
 # the live Neo4j cloud resource-types PROFILE LIMIT and catalog merge proof; Neo4j-only)
-# (#12770: +2 neo4j ledger rows for internal/reducer/maintenance/scoperetire/runner_neo4j_live_test.go and
+# (#12770: +2 neo4j ledger rows for internal/reducer/maintenance/retire/runner_neo4j_live_test.go and
 # internal/storage/cypher/retirement/scope_retract_live_test.go, the live Neo4j standalone scope retirement proofs; Neo4j-only)
 # (#12362: +1 neo4j ledger row for internal/query/security/sg_rules_live_test.go,
 # the live Neo4j security-group rules PROFILE and redaction proof; Neo4j-only)

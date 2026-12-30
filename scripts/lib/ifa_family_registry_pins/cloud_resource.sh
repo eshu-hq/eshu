@@ -7,7 +7,7 @@
 # derived from the citations inline, never read back out of the registry
 # row.
 
-# go/internal/reducer/aws_relationship_materialization.go declares
+# go/internal/reducer/cloud/aws_relationship_materialization.go declares
 # `FactLoader FactLoader` as a struct field (:88), Handle rejects a nil
 # one (:118), and loads the scope generation's facts through it before any
 # graph write. An ACCESS EXCLUSIVE lock on fact_records therefore blocks a

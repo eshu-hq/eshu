@@ -9,7 +9,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
+	iamcan "github.com/eshu-hq/eshu/go/internal/reducer/aws/iam/permissions"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait"
 )
 

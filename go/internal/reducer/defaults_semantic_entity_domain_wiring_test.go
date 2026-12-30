@@ -9,30 +9,34 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudasset"
+	"github.com/eshu-hq/eshu/go/internal/reducer/cloud/asset"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/platformfam"
+	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload/platform/family"
+
+	// TestNewDefaultRuntimeRegistersSemanticEntityMaterializationWhenWriterPresent
+	// drives NewDefaultRuntime's DomainSemanticEntityMaterialization wiring
+	// end-to-end. It stays in the reducer root rather than moving with the
+	// semantic_entity family to code/semantic (issue #6061), because it
+	// exercises the root's own runtime/registry construction across several
+	// families' writers, not code/semantic's internals alone.
+	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/reducer/workload"
 )
 
-// TestNewDefaultRuntimeRegistersSemanticEntityMaterializationWhenWriterPresent
-// drives NewDefaultRuntime's DomainSemanticEntityMaterialization wiring
-// end-to-end. It stays in the reducer root rather than moving with the
-// semantic_entity family to code/semantic (issue #6061), because it
-// exercises the root's own runtime/registry construction across several
-// families' writers, not code/semantic's internals alone.
 func TestNewDefaultRuntimeRegistersSemanticEntityMaterializationWhenWriterPresent(t *testing.T) {
 	t.Parallel()
 
-	runtime, err := NewDefaultRuntime(DefaultHandlers{
+	runtime, err := engine.NewDefaultRuntime(registry.DefaultHandlers{
 		WorkloadIdentityWriter: &recordingWorkloadIdentityWriter{
-			result: WorkloadIdentityWriteResult{CanonicalWrites: 1},
+			result: workload.WorkloadIdentityWriteResult{CanonicalWrites: 1},
 		},
 		CloudAssetResolutionWriter: &stubCloudAssetResolutionWriter{
-			result: cloudasset.CloudAssetResolutionWriteResult{CanonicalWrites: 1},
+			result: asset.CloudAssetResolutionWriteResult{CanonicalWrites: 1},
 		},
 		PlatformMaterializationWriter: &recordingPlatformMaterializationWriter{
-			result: platformfam.PlatformMaterializationWriteResult{CanonicalWrites: 1},
+			result: family.PlatformMaterializationWriteResult{CanonicalWrites: 1},
 		},
 		SemanticEntityWriter: &recordingSemanticEntityWriter{
 			result: semantic.EntityWriteResult{CanonicalWrites: 1},

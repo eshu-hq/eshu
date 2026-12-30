@@ -10,8 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/model"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // BenchmarkSBOMSubjectOSLookup isolates classification after index construction
@@ -48,13 +48,13 @@ func BenchmarkSBOMSubjectOSLookup(b *testing.B) {
 	for _, unrelated := range []int{0, 100, 10000} {
 		b.Run(fmt.Sprintf("unrelated_%d", unrelated), func(b *testing.B) {
 			index := base
-			index.OsPackages = make(map[string][]supplychainmodel.OSPackage, unrelated+1)
+			index.OsPackages = make(map[string][]model.OSPackage, unrelated+1)
 			for key, rows := range base.OsPackages {
 				index.OsPackages[key] = rows
 			}
 			for i := range unrelated {
 				key := fmt.Sprintf("pkg:rpm/redhat/other-%05d", i)
-				index.OsPackages[key] = []supplychainmodel.OSPackage{{
+				index.OsPackages[key] = []model.OSPackage{{
 					FactID: key, PackageID: key, Distro: "redhat", DistroVersion: "9.2",
 					PackageManager: "rpm", Arch: "x86_64", InstalledVersion: "1:3.0.7-18.el9_2",
 					RepositoryClass: "vendor", VendorAdvisorySource: "redhat",

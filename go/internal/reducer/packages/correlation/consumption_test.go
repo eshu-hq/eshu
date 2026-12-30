@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/load"
 )
 
 func TestBuildPackageConsumptionDecisionsMatchesManifestDependencies(t *testing.T) {
@@ -180,7 +180,7 @@ func TestBuildPackageConsumptionDecisionsRejectsGapEcosystemEvidence(t *testing.
 
 	gapManifest := facts.Envelope{
 		FactID:        "manifest-dep:repo-rust:serde",
-		FactKind:      factload.FactKindContentEntity,
+		FactKind:      load.FactKindContentEntity,
 		ObservedAt:    observedAt,
 		IsTombstone:   false,
 		SourceRef:     facts.Ref{SourceSystem: "git"},

@@ -124,8 +124,8 @@ the changed definitions; no loader exposes one today.
 ## Dependency rule
 
 One-way imports only. From the reducer tree: `code/call/shared`, every
-`code/call/<language>` leaf, and the shared tier (`contract`, `factload`,
-`factdecode`, `schemadecode`, `sharedintent`, `payloadcore`). Outside it:
+`code/call/<language>` leaf, and the shared tier (`contract`, `facts/load`,
+`facts/decode`, `facts/schema`, `intents/shared/model`, `facts/payload`). Outside it:
 `facts`, `codeprovenance`, the SDK `factschema`, and the standard library.
 Never the parent reducer package. No leaf imports this package back, and
 `code/call/shared` imports no leaf.

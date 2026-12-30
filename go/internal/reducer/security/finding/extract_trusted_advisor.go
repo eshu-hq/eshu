@@ -14,9 +14,9 @@ import (
 	securityfindingv1 "github.com/eshu-hq/eshu-sdk/factschema/securityfinding/v1"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
-	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
-	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/aws/endpoint/join"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/decode"
+	"github.com/eshu-hq/eshu/go/internal/reducer/facts/schema"
 	secfinding "github.com/eshu-hq/eshu/go/internal/security/finding"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 )
@@ -47,18 +47,18 @@ func ComputeTrustedAdvisorCheckUID(scopeID, provider, dedupKey string) string {
 func decodeTrustedAdvisorEnvelopes(
 	scopeID string,
 	envelopes []facts.Envelope,
-) ([]decodedTACheck, []decodedTAResource, []factdecode.QuarantinedFact, error) {
-	scopeAcct, _, _, scopeIsAWS := cloudjoin.ParseAWSScopeID(scopeID)
+) ([]decodedTACheck, []decodedTAResource, []decode.QuarantinedFact, error) {
+	scopeAcct, _, _, scopeIsAWS := join.ParseAWSScopeID(scopeID)
 	var checks []decodedTACheck
 	var resources []decodedTAResource
-	var quarantined []factdecode.QuarantinedFact
+	var quarantined []decode.QuarantinedFact
 
 	for _, env := range envelopes {
 		switch env.FactKind {
 		case cloud.TrustedAdvisorCheckFactKind:
-			payload, err := schemadecode.DecodeCloudTrustedAdvisorCheck(env)
+			payload, err := schema.DecodeCloudTrustedAdvisorCheck(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, nil, fatal
 				}
@@ -68,7 +68,7 @@ func decodeTrustedAdvisorEnvelopes(
 				continue
 			}
 			if scopeIsAWS && strings.TrimSpace(payload.AccountID) != scopeAcct {
-				quarantined = append(quarantined, factdecode.QuarantinedFact{
+				quarantined = append(quarantined, decode.QuarantinedFact{
 					FactID:         env.FactID,
 					FactKind:       env.FactKind,
 					Field:          "account_id",
@@ -78,9 +78,9 @@ func decodeTrustedAdvisorEnvelopes(
 			}
 			checks = append(checks, decodedTACheck{env: env, payload: payload})
 		case cloud.TrustedAdvisorResourceFactKind:
-			payload, err := schemadecode.DecodeCloudTrustedAdvisorResource(env)
+			payload, err := schema.DecodeCloudTrustedAdvisorResource(env)
 			if err != nil {
-				q, ok, fatal := factdecode.PartitionDecodeFailures(env, err)
+				q, ok, fatal := decode.PartitionDecodeFailures(env, err)
 				if fatal != nil {
 					return nil, nil, nil, fatal
 				}
@@ -90,7 +90,7 @@ func decodeTrustedAdvisorEnvelopes(
 				continue
 			}
 			if scopeIsAWS && strings.TrimSpace(payload.AccountID) != scopeAcct {
-				quarantined = append(quarantined, factdecode.QuarantinedFact{
+				quarantined = append(quarantined, decode.QuarantinedFact{
 					FactID:         env.FactID,
 					FactKind:       env.FactKind,
 					Field:          "account_id",
