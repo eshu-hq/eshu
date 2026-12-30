@@ -76,8 +76,8 @@ class PostgresScheduledContractTests(unittest.TestCase):
 
     def test_stage2b_backstop_and_targeted_pr_paths_enrolled(self) -> None:
         for path in (
-            "go/internal/storage/postgres/relationship_backstop_store.go",
-            "go/internal/storage/postgres/relationship_store_completion_wake.go",
+            "go/internal/storage/postgres/relationship/backstop_store.go",
+            "go/internal/storage/postgres/relationship/completion_wake.go",
         ):
             self.assertIn(path, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / path).is_file(), f"missing file: {path}")

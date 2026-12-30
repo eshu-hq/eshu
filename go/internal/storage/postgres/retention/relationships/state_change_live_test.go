@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	relationshipretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/relationships"
 )
 
@@ -154,7 +154,7 @@ func TestActivationBlocksBehindTheBatchRowLockLive(t *testing.T) {
 	f.evidence(t, "gen-a", 3)
 	f.candidates(t, "gen-a", 2)
 	f.resolved(t, "gen-a", 2)
-	store := postgres.NewRelationshipStore(f.database)
+	store := pgrel.NewRelationshipStore(f.database)
 
 	var activation sync.WaitGroup
 	var activationErr error
@@ -207,7 +207,7 @@ func TestActivationBlocksBehindTheBatchRowLockLive(t *testing.T) {
 // then it is missing all of them. It logs how often each outcome occurred.
 func TestActivationRaceKeepsEveryOutcomeConsistentLive(t *testing.T) {
 	f := openLiveFixture(t)
-	store := postgres.NewRelationshipStore(f.database)
+	store := pgrel.NewRelationshipStore(f.database)
 	const rounds = 60
 	var updatedExisting, recreated int
 	for i := 0; i < rounds; i++ {
@@ -280,7 +280,7 @@ VALUES ('work-f', 'scope-f', 'gen-f', 'reducer', 'deployment_mapping', 'claimed'
 		t.Fatalf("work item for a generation with no scope generation: error %v, want a foreign key violation (23503)", err)
 	}
 
-	store := postgres.NewRelationshipStore(f.database)
+	store := pgrel.NewRelationshipStore(f.database)
 	err = store.ActivateResolutionGenerationForClaim(f.ctx, "gen-f", "scope-f", "work-f", time.Now())
 	if !errors.Is(err, reducercontract.ErrExecutionClaimRejected) {
 		t.Fatalf("fenced activation of an orphan id: error %v, want ErrExecutionClaimRejected", err)

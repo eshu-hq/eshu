@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -166,7 +167,7 @@ func runRealCatalogChurnOption2A(t *testing.T, stableRepo, runInitialPrepass boo
 			t.Fatalf("untouched sibling git:catalog-z/gen-z-1 memo = (%v, %q), want unchanged %q before backstop", okZ, siblingFPNow, siblingFPBefore)
 		}
 		backstopRunner := &backstop.Runner{
-			Store:      postgres.NewRelationshipBackstopStore(postgres.SQLDB{DB: database}, nil, nil),
+			Store:      pgrel.NewRelationshipBackstopStore(postgres.SQLDB{DB: database}, nil, nil),
 			LeaseStore: intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: database}),
 			Config:     backstop.Config{Owner: "7584-real-catalog-backstop", ShardCount: 4, WindowLimit: 64, Workers: 2, LeaseTTL: time.Minute},
 		}

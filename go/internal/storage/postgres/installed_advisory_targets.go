@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -152,7 +153,7 @@ func (s FactStore) ListOSPackageAdvisoryTargets(
 	if len(ecosystems) == 0 {
 		return nil, nil
 	}
-	limit := ownedPackageDependencyTargetLimit(filter.Limit)
+	limit := ownedpackage.DependencyTargetLimit(filter.Limit)
 	rows, err := s.database.QueryContext(ctx, listOSPackageAdvisoryTargetsQuery(), ecosystems, limit, filter.RotationOffset)
 	if err != nil {
 		return nil, fmt.Errorf("list OS package advisory targets: %w", err)
@@ -355,7 +356,7 @@ func (s FactStore) ListSBOMComponentAdvisoryTargets(
 	if len(ecosystems) == 0 {
 		return nil, nil
 	}
-	limit := ownedPackageDependencyTargetLimit(filter.Limit)
+	limit := ownedpackage.DependencyTargetLimit(filter.Limit)
 	rows, err := s.database.QueryContext(ctx, listSBOMComponentAdvisoryTargetsQuery(), ecosystems, limit, filter.RotationOffset)
 	if err != nil {
 		return nil, fmt.Errorf("list SBOM component advisory targets: %w", err)

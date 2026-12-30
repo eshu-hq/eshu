@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -93,7 +93,7 @@ func TestReducerQueueFailParkActivationLockOrderLive(t *testing.T) {
 	activationConn := openReducerFairnessClaimerDB(t, ctx, targetDSN)
 	failPID, activationPID := backendPID(t, ctx, failConn), backendPID(t, ctx, activationConn)
 	xLocked, wakeRan := newStatementPause(), newStatementPause()
-	store := postgres.NewRelationshipStore(pausingActivationDB{
+	store := pgrel.NewRelationshipStore(pausingActivationDB{
 		SQLDB: postgres.SQLDB{DB: activationConn},
 		pauses: map[string]*statementPause{
 			wakeProducerTerminalConsumersSQL:                  xLocked,

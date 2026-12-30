@@ -11,7 +11,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	cyphercanonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -58,7 +58,7 @@ func newBootstrapCanonicalNodeWriter(
 // path-conflict retirement deleted (#8316), so a later maintenance pass
 // re-opens the items that lost edges with the retired node.
 func bootstrapRetiredRepositoryObserver(database bootstrapDB) sourcecypher.RetiredRepositoryObserver {
-	fingerprints := postgres.NewRelationshipStore(database)
+	fingerprints := pgrel.NewRelationshipStore(database)
 	return func(ctx context.Context, repoIDs []string) error {
 		_, err := fingerprints.InvalidateDeployableUnitReopenFingerprintsForRepos(ctx, repoIDs)
 		return err

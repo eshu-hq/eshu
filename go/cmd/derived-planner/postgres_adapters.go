@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -64,9 +65,10 @@ func (r coreOnlyGoModuleRepositoryReader) ListGoModuleRepositories(
 func buildVulnerabilityAdapters(sqlDB *sql.DB, planner *derivedvuln.Planner) {
 	pgDB := postgres.SQLDB{DB: sqlDB}
 	factStore := postgres.NewFactStore(pgDB)
+	ownedStore := ownedpackage.NewStore(pgDB)
 	slotStore := workflowcontrol.NewWorkflowControlStore(pgDB)
 
-	planner.OwnedPackageTargetReader = factStore
+	planner.OwnedPackageTargetReader = ownedStore
 	planner.SlotProgressAdvancer = slotStore
 	planner.OSPackageAdvisoryTargetReader = factStore
 	planner.SBOMComponentAdvisoryTargetReader = factStore
@@ -77,7 +79,7 @@ func buildVulnerabilityAdapters(sqlDB *sql.DB, planner *derivedvuln.Planner) {
 
 	planner.OSVDeltaChangedNameReader = osvDeltaChangedNameReader{store: factStore}
 	planner.OSVDeltaStoredNameReader = osvDeltaStoredNameReader{store: factStore}
-	planner.OSVDeltaOwnedNameResolver = osvDeltaOwnedNameResolver{store: factStore}
+	planner.OSVDeltaOwnedNameResolver = osvDeltaOwnedNameResolver{store: ownedStore}
 	planner.OSVDeltaReplanStore = osvDeltaReplanStore{database: pgDB, beginner: pgDB}
 
 	planner.NVDBaselineCheckpointReader = nvdBaselineCheckpointReader{database: pgDB}
@@ -182,13 +184,13 @@ func (r osvDeltaStoredNameReader) ListStoredAdvisoryPackageNames(ctx context.Con
 }
 
 type osvDeltaOwnedNameResolver struct {
-	store *postgres.FactStore
+	store ownedpackage.Store
 }
 
 func (r osvDeltaOwnedNameResolver) ResolveOwnedPackageNames(ctx context.Context, lookups []coordvuln.OSVDeltaLookup) ([]coordvuln.OSVDeltaResolvedTarget, error) {
-	pgLookups := make([]postgres.OwnedPackageNameLookup, 0, len(lookups))
+	pgLookups := make([]ownedpackage.NameLookup, 0, len(lookups))
 	for _, lookup := range lookups {
-		pgLookups = append(pgLookups, postgres.OwnedPackageNameLookup{
+		pgLookups = append(pgLookups, ownedpackage.NameLookup{
 			Ecosystem: lookup.Ecosystem,
 			Name:      lookup.Name,
 		})

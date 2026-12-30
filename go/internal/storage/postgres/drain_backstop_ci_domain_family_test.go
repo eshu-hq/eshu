@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 func TestWave2HotQueriesDomainFamilyPruningAndDrift(t *testing.T) {
@@ -85,7 +86,7 @@ func TestWave2HotQueriesDomainFamilyPruningAndDrift(t *testing.T) {
 		}
 
 		const identityPredicate = "AND (fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)"
-		query := latestProducerIdentityActivationAtSQL
+		query := pgrel.LatestProducerIdentityActivationAtSQL
 		if !strings.Contains(query, identityPredicate) {
 			t.Fatalf("latestProducerIdentityActivationAtSQL missing %q:\n%s", identityPredicate, query)
 		}

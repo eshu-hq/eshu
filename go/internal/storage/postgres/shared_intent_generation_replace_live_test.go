@@ -18,6 +18,7 @@ import (
 	crossrepo "github.com/eshu-hq/eshu/go/internal/reducer/workload/cross/repo"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // The #12724 same-generation replace proofs. A reader repository's deferred
@@ -41,7 +42,7 @@ const (
 
 type replaceLiveWorld struct {
 	reader, ownerB, unrelated fingerprintGateScope
-	store                     *RelationshipStore
+	store                     *pgrel.RelationshipStore
 	at                        time.Time
 }
 
@@ -51,7 +52,7 @@ func seedReplaceLiveWorld(t *testing.T, ctx context.Context, db *sql.DB) replace
 		reader:    fingerprintGateScope{scopeID: "git:12724-reader", genID: "gen-12724-r-1", repoID: replaceLiveReader},
 		ownerB:    fingerprintGateScope{scopeID: "git:12724-owner-b", genID: "gen-12724-b-1", repoID: replaceLiveOwnerB},
 		unrelated: fingerprintGateScope{scopeID: "git:12724-unrelated", genID: "gen-12724-u-1", repoID: "repo-12724-unrelated"},
-		store:     completionWakeStore(db),
+		store:     pgrel.NewRelationshipStore(SQLDB{DB: db}),
 		at:        time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour),
 	}
 	for _, scope := range []fingerprintGateScope{w.reader, w.ownerB, w.unrelated} {
@@ -126,24 +127,6 @@ func replaceLiveStrings(t *testing.T, ctx context.Context, db *sql.DB, query str
 		t.Fatalf("iterate %q: %v", query, err)
 	}
 	return got
-}
-
-// persistReplaceResolutionLive is the candidate and resolved write of a
-// replace for a test double that forwards to a real store: production
-// persists both inside the claim-fenced replace transaction (#12724). A nil
-// store persists nothing.
-func persistReplaceResolutionLive(
-	ctx context.Context,
-	store *RelationshipStore,
-	req crossrepo.RepoDependencyGenerationReplace,
-) (crossrepo.ResolvedUpsertResult, error) {
-	if store == nil {
-		return crossrepo.ResolvedUpsertResult{}, nil
-	}
-	if err := store.UpsertCandidates(ctx, req.GenerationID, req.Candidates); err != nil {
-		return crossrepo.ResolvedUpsertResult{}, err
-	}
-	return store.UpsertResolved(ctx, req.GenerationID, req.Resolved)
 }
 
 func replaceLiveResolvedTargets(t *testing.T, ctx context.Context, db *sql.DB, genID string) []string {

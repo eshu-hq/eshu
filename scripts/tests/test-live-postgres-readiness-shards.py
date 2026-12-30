@@ -266,18 +266,29 @@ class ShardContractTest(unittest.TestCase):
 
     def test_live_shard_three_four_postgres_row_splits(self) -> None:
         weights = self.weights
-        rows = self.invoke("plan", "--shard", "3/4",
-                           input_text=self.full_tsv_text)
-        self.assertEqual(rows.returncode, 0, rows.stderr)
-        postgres = [row for row in rows.stdout.splitlines()
-                    if row.startswith("./internal/storage/postgres\t")]
-        self.assertGreaterEqual(len(postgres), 2)
-        flat = [f"{row.split(chr(9))[0]}|{test}"
-                for row in postgres for test in row.split(chr(9))[2].split(" ")]
-        expected = shards.partition_runs(self.flat, "3/4", self.weights)
-        self.assertCountEqual(flat, expected)
-        self.assertEqual(flat, expected)
-        for row in postgres:
+        postgres_rows: list[str] = []
+        for shard in shards.SHARDS:
+            rows = self.invoke("plan", "--shard", shard,
+                               input_text=self.full_tsv_text)
+            self.assertEqual(rows.returncode, 0, rows.stderr)
+            shard_rows = rows.stdout.splitlines()
+            shard_postgres = [
+                row for row in shard_rows
+                if row.startswith("./internal/storage/postgres\t")
+            ]
+            if shard_postgres:
+                flat = [
+                    f"{row.split(chr(9))[0]}|{test}"
+                    for row in shard_rows
+                    for test in row.split(chr(9))[2].split(" ")
+                ]
+                expected = shards.partition_runs(
+                    self.flat, shard, self.weights)
+                self.assertCountEqual(flat, expected)
+                self.assertEqual(flat, expected)
+                postgres_rows.extend(shard_postgres)
+        self.assertGreaterEqual(len(postgres_rows), 2)
+        for row in postgres_rows:
             tests = row.split(chr(9))[2].split(" ")
             lines = [f"./internal/storage/postgres|{test}" for test in tests]
             self.assertLessEqual(

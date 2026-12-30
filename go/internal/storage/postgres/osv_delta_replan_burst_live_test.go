@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	"github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel"
 )
 
@@ -43,7 +44,7 @@ var burstEcosystems = []string{
 // the watermark on the newest drained feed time. Timings print for the
 // step-2 intersection cost note.
 func TestOSVDeltaReplanBurstDrainsWithoutLossLive(t *testing.T) {
-	ctx, database, store, replan := replanLiveStores(t)
+	ctx, database, _, replan := replanLiveStores(t)
 	instance := "replan-burst"
 	base := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	const burst = 7352
@@ -102,7 +103,7 @@ func TestOSVDeltaReplanBurstDrainsWithoutLossLive(t *testing.T) {
 		}
 		drainIntersection := vulnerability.IntersectOSVDeltaChangedNames(pendingRecords, nil)
 		resolveStart := time.Now()
-		resolved, err := store.ResolveOwnedPackageNames(ctx, toResolverLookups(drainIntersection.Lookups))
+		resolved, err := ownedpackage.NewStore(SQLDB{DB: database}).ResolveOwnedPackageNames(ctx, toResolverLookups(drainIntersection.Lookups))
 		resolveElapsed += time.Since(resolveStart)
 		if err != nil {
 			t.Fatalf("pass %d resolve: %v", passes, err)

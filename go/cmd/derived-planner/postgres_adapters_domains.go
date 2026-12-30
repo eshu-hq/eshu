@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
@@ -33,7 +34,7 @@ func buildPackageRegistryAdapters(sqlDB *sql.DB, planner *derivedpkgreg.Planner)
 	if planner == nil {
 		return
 	}
-	planner.OwnedPackageTargetReader = postgres.NewFactStore(postgres.SQLDB{DB: sqlDB})
+	planner.OwnedPackageTargetReader = ownedpackage.NewStore(postgres.SQLDB{DB: sqlDB})
 }
 
 func buildTerraformStateAdapters(

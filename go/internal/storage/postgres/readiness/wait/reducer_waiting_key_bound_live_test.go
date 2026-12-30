@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -227,7 +227,7 @@ func TestOldShapeWideWaitRowStillWakesAndAuditsLive(t *testing.T) {
 	ctx := context.Background()
 	db, _ := openReducerFairnessDBWithSchema(t, ctx, dsn)
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 	ids := realShapeScopeIDs(t, 40)
 	plant := func(itemID, scope string, blocking []string) {
 		seedNarrowWaitScope(t, ctx, db, scope, "gen-"+scope, "active", at)

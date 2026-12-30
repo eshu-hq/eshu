@@ -44,6 +44,7 @@ import (
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -55,7 +56,7 @@ type defaultHandlersInput struct {
 	graphWriters                     appgraph.CanonicalWriters
 	secretsIAMGraphWriter            access.SecretsIAMGraphWriter
 	presence                         appgraph.EndpointPresenceWirings
-	relationshipStore                *postgres.RelationshipStore
+	relationshipStore                *pgrel.RelationshipStore
 	factStore                        *postgres.FactStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
@@ -78,9 +79,9 @@ func buildDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers {
 }
 
 func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers {
-	relationshipGenerationActive := postgres.NewRelationshipGenerationActiveLookup(in.relationshipStore)
-	resolutionsComplete := postgres.NewRelationshipGenerationsCompleteLookup(in.relationshipStore)
-	incompleteScopes := postgres.NewRelationshipGenerationsIncompleteScopesLookup(in.relationshipStore)
+	relationshipGenerationActive := pgrel.NewRelationshipGenerationActiveLookup(in.relationshipStore)
+	resolutionsComplete := pgrel.NewRelationshipGenerationsCompleteLookup(in.relationshipStore)
+	incompleteScopes := pgrel.NewRelationshipGenerationsIncompleteScopesLookup(in.relationshipStore)
 	resolutionProducer := postgres.NewResolutionProducerLookup(in.database)
 	admissionDecisionWriter := handlers.NewAdmissionDecisionWriter(in.database)
 	codeCallIntentWriter := postgres.NewCodeCallIntentWriterWithInstruments(in.database, in.instruments)

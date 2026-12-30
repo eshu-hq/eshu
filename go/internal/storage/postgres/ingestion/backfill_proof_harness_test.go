@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgingestion "github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -49,7 +50,7 @@ var (
 	targetedDiffArmsAt                        = testfixtures.TargetedDiffArmsAt
 	ApplyBootstrap                            = postgres.ApplyBootstrap
 	NewIngestionStore                         = pgingestion.NewIngestionStore
-	NewRelationshipStore                      = postgres.NewRelationshipStore
+	NewRelationshipStore                      = pgrel.NewRelationshipStore
 	NewRecoveryStore                          = postgres.NewRecoveryStore
 	upsertIngestionScope                      = pgingestion.UpsertIngestionScope
 	upsertScopeGeneration                     = pgingestion.UpsertScopeGeneration

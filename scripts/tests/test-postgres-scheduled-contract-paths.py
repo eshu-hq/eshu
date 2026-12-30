@@ -38,6 +38,21 @@ class PostgresScheduledContractPathsTest(unittest.TestCase):
         ):
             self.assertIn(expected, contract_paths.PR_PATHS)
 
+    def test_pr_paths_tracks_relocated_relationship_package_tree(self) -> None:
+        for expected in (
+            "go/internal/storage/postgres/relationship/backstop_lease_spy_test.go",
+            "go/internal/storage/postgres/relationship/backstop_store.go",
+            "go/internal/storage/postgres/relationship/completion_wake.go",
+        ):
+            self.assertIn(expected, contract_paths.PR_PATHS)
+        self.assertFalse(
+            any(
+                entry.startswith("go/internal/storage/postgres/relationship_")
+                and not entry.startswith("go/internal/storage/postgres/relationship_family_")
+                for entry in contract_paths.PR_PATHS
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

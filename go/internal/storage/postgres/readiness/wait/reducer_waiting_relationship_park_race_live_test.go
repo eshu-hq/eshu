@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -85,7 +85,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 
 		hook, reached, release := newCommitHold(t)
 		providerDB := pingedFairnessDB(t, ctx, targetDSN)
-		store := postgres.NewRelationshipStore(holdBeforeCommitDB{
+		store := pgrel.NewRelationshipStore(holdBeforeCommitDB{
 			SQLDB:          postgres.SQLDB{DB: providerDB},
 			onBeforeCommit: hook,
 		})
@@ -139,7 +139,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 		if got := readWaitingRow(t, ctx, base, waiterID); got.waitRows != 1 {
 			t.Fatalf("wait rows after park = %d, want 1", got.waitRows)
 		}
-		if err := postgres.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, genID, scopeID); err != nil {
+		if err := pgrel.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, genID, scopeID); err != nil {
 			t.Fatalf("activation: %v", err)
 		}
 		requireRelationshipWaiterWoken(t, ctx, base, waiterID)
@@ -153,7 +153,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 		addOwnGateItem(t, ctx, base, waiterID, scopeID, genID, reducer.DomainWorkloadMaterialization, clock)
 
 		waiterQ, intent := claimWaitingRow(t, ctx, base, &clock, reducer.DomainWorkloadMaterialization)
-		if err := postgres.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, genID, scopeID); err != nil {
+		if err := pgrel.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, genID, scopeID); err != nil {
 			t.Fatalf("activation: %v", err)
 		}
 		if err := waiterQ.Fail(ctx, intent, relationshipResolutionWaitCause{}); err != nil {
@@ -176,7 +176,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 
 		hook, reached, release := newCommitHold(t)
 		providerDB := pingedFairnessDB(t, ctx, targetDSN)
-		store := postgres.NewRelationshipStore(holdBeforeCommitDB{
+		store := pgrel.NewRelationshipStore(holdBeforeCommitDB{
 			SQLDB:          postgres.SQLDB{DB: providerDB},
 			onBeforeCommit: hook,
 		})
@@ -238,7 +238,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 		if got := readWaitingRow(t, ctx, base, waiterID); got.waitRows != 1 {
 			t.Fatalf("narrowed wait rows after park = %d, want 1", got.waitRows)
 		}
-		if err := postgres.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, blockerGen, blockerScope); err != nil {
+		if err := pgrel.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, blockerGen, blockerScope); err != nil {
 			t.Fatalf("blocker activation: %v", err)
 		}
 		requireRelationshipWaiterWoken(t, ctx, base, waiterID)
@@ -254,7 +254,7 @@ func TestWaitingRelationshipActivationParkInterleaveLive(t *testing.T) {
 		addOwnGateItem(t, ctx, base, waiterID, waiterScope, waiterGen, reducer.DomainWorkloadMaterialization, clock)
 
 		waiterQ, intent := claimWaitingRow(t, ctx, base, &clock, reducer.DomainWorkloadMaterialization)
-		if err := postgres.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, blockerGen, blockerScope); err != nil {
+		if err := pgrel.NewRelationshipStore(postgres.SQLDB{DB: base}).ActivateResolutionGeneration(ctx, blockerGen, blockerScope); err != nil {
 			t.Fatalf("blocker activation: %v", err)
 		}
 		cause := narrowedRelationshipResolutionWaitCause{
@@ -336,7 +336,7 @@ func runRelationshipActivationContentionRound(t *testing.T, ctx context.Context,
 	hook, reached, release := newCommitHold(t)
 	actDone := make(chan error, 1)
 	go func() {
-		store := postgres.NewRelationshipStore(holdBeforeCommitDB{
+		store := pgrel.NewRelationshipStore(holdBeforeCommitDB{
 			SQLDB:          postgres.SQLDB{DB: providerDB},
 			onBeforeCommit: hook,
 		})
@@ -394,7 +394,7 @@ func runRelationshipActivationContentionRound(t *testing.T, ctx context.Context,
 
 	dupDone := make(chan error, 1)
 	go func() {
-		dupDone <- postgres.NewRelationshipStore(postgres.SQLDB{DB: dupDB}).ActivateResolutionGeneration(ctx, targetGen, targetScope)
+		dupDone <- pgrel.NewRelationshipStore(postgres.SQLDB{DB: dupDB}).ActivateResolutionGeneration(ctx, targetGen, targetScope)
 	}()
 
 	split := totalWaiters

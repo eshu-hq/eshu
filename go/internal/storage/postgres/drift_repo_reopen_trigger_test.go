@@ -915,15 +915,46 @@ func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry
 	errDB.flagRowsErr = wantRowsErr
 	inst, reader := newEnqueueInstruments(t)
 	errTrigger := ConfigStateDriftRuntimeTrigger{Queue: reducerqueue.NewReducerQueue(errDB, "", 0), DB: errDB, Instruments: inst}
+	execsBeforeNonTransient := len(errDB.execs)
 	if err := errTrigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); !errors.Is(err, wantRowsErr) {
 		t.Fatalf("Trigger with flag RowsAffected err = %v, want %v", err, wantRowsErr)
 	}
 	if _, exists := errDB.fingerprints[repoScope]; exists {
 		t.Fatal("fingerprint committed despite flag RowsAffected error")
 	}
+	nonTransientAttempts := 0
+	for _, stmt := range errDB.execs[execsBeforeNonTransient:] {
+		if strings.Contains(stmt, "set_config") {
+			nonTransientAttempts++
+		}
+	}
+	if nonTransientAttempts != 1 {
+		t.Fatalf("non-transient error triggered %d transaction attempts, want 1 (no retry)", nonTransientAttempts)
+	}
+
+	// 2b. Persistent transient contention (40001) stops after CompletionWakeMaxContentionRetries retries.
+	errDB.flagRowsErr = nil
+	errDB.execErrSequence = []error{
+		&pgconn.PgError{Code: "40001"},
+		&pgconn.PgError{Code: "40001"},
+		&pgconn.PgError{Code: "40001"},
+		&pgconn.PgError{Code: "40001"},
+	}
+	execsBeforeCap := len(errDB.execs)
+	if err := errTrigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); err == nil {
+		t.Fatal("Trigger with persistent 40001 contention error = nil, want error")
+	}
+	cappedAttempts := 0
+	for _, stmt := range errDB.execs[execsBeforeCap:] {
+		if strings.Contains(stmt, "set_config") {
+			cappedAttempts++
+		}
+	}
+	if cappedAttempts != 3 {
+		t.Fatalf("persistent 40001 contention ran %d attempts, want 3 (1 initial + 2 retries)", cappedAttempts)
+	}
 
 	// 3. Transient contention (40001) on tx write retries and succeeds cleanly.
-	errDB.flagRowsErr = nil
 	errDB.execErrSequence = []error{&pgconn.PgError{Code: "40001"}}
 	if err := errTrigger.TriggerConfigStateDriftForRepository(context.Background(), repoScope, "gen-1"); err != nil {
 		t.Fatalf("Trigger with transient 40001 retry error = %v", err)
@@ -936,8 +967,8 @@ func TestConfigStateDriftRepositoryTriggerRowsAffectedChunkingAndContentionRetry
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("Collect() error = %v", err)
 	}
-	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeError); got != 1 {
-		t.Fatalf("error outcome count = %d, want 1", got)
+	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeError); got != 2 {
+		t.Fatalf("error outcome count = %d, want 2", got)
 	}
 	if got := counterByOutcome(rm, "eshu_dp_config_state_drift_repo_reopen_outcomes_total", telemetry.ConfigStateDriftRepoReopenOutcomeReopened); got != 1 {
 		t.Fatalf("reopened outcome count = %d, want 1", got)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	packageidentity "github.com/eshu-hq/eshu/go/internal/contract/pkg/identity"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -33,12 +34,12 @@ func TestStoragePackageIdentityFoldsASCIIOnly(t *testing.T) {
 		"os package advisory targets":      listOSPackageAdvisoryTargetsQuery(),
 		"sbom component advisory targets":  listSBOMComponentAdvisoryTargetsQuery(),
 		"os package advisory for packages": listOSPackageAdvisoryTargetsForPackagesQuery(),
-		"owned package ecosystem raw":      ownedPackageEcosystemExpression(false),
-		"owned package ecosystem expanded": ownedPackageEcosystemExpression(true),
+		"owned package ecosystem raw":      ownedpackage.EcosystemExpression(false),
+		"owned package ecosystem expanded": ownedpackage.EcosystemExpression(true),
 		"stored advisory names":            storedAdvisoryNamesQuery,
 		"registry metadata target status":  registryMetadataTargetStatusQuery,
-		"owned package dependency targets": listOwnedPackageDependencyTargetsQuery(false, false),
-		"owned package dependency aliased": listOwnedPackageDependencyTargetsQuery(true, true),
+		"owned package dependency targets": ownedpackage.ListDependencyTargetsQuery(false, false),
+		"owned package dependency aliased": ownedpackage.ListDependencyTargetsQuery(true, true),
 		"manifest dependency active facts": listActivePackageManifestDependencyFactsQuery,
 	}
 

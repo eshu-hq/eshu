@@ -21,6 +21,7 @@ import (
 	canonicalwriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/writer"
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -189,7 +190,7 @@ func decorateIngesterCanonicalWriter(
 // path-conflict retirement deleted (#8316), so the next maintenance pass
 // re-opens the items that lost edges with the retired node.
 func ingesterRetiredRepositoryObserver(database postgres.SQLDB) sourcecypher.RetiredRepositoryObserver {
-	fingerprints := postgres.NewRelationshipStore(database)
+	fingerprints := pgrel.NewRelationshipStore(database)
 	return func(ctx context.Context, repoIDs []string) error {
 		_, err := fingerprints.InvalidateDeployableUnitReopenFingerprintsForRepos(ctx, repoIDs)
 		return err

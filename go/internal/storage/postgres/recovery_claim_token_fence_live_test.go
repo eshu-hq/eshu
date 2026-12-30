@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // TestReducerExactClaimFenceRejectsSameOwnerStaleAttempt proves lease_owner is
@@ -72,7 +73,7 @@ func TestReducerExactClaimFenceRejectsSameOwnerStaleAttempt(t *testing.T) {
 		return queue.Fail(ctx, stale, errors.New("permanent reducer failure"))
 	})
 
-	store := NewRelationshipStore(SQLDB{DB: database})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: database})
 	assertRejectedWithoutClaimMutation("stale claim-fenced activation", reducer.ErrExecutionClaimRejected, func() error {
 		return store.ActivateResolutionGenerationForClaim(
 			ctx, generationID, scopeID, workItemID, stale.ClaimedAt.UTC(),
@@ -169,7 +170,7 @@ func TestRecoveryClaimFenceRecoveryWinsAgainstActivation(t *testing.T) {
 	activationPID := claimTokenBackendPID(t, ctx, activationConn)
 	activationDone := make(chan error, 1)
 	go func() {
-		activationDone <- NewRelationshipStore(claimTokenSQLConn{Conn: activationConn}).
+		activationDone <- pgrel.NewRelationshipStore(claimTokenSQLConn{Conn: activationConn}).
 			ActivateResolutionGenerationForClaim(
 				ctx, generationID, scopeID, workItemID, claim.ClaimedAt.UTC(),
 			)
@@ -215,7 +216,7 @@ func TestRecoveryClaimFenceActivationWinsBeforeRecovery(t *testing.T) {
 	t.Cleanup(releaseActivation)
 	activationDone := make(chan error, 1)
 	go func() {
-		activationDone <- NewRelationshipStore(&claimTokenActivationPauseDB{
+		activationDone <- pgrel.NewRelationshipStore(&claimTokenActivationPauseDB{
 			claimTokenSQLConn: claimTokenSQLConn{Conn: activationConn},
 			activated:         activated,
 			release:           release,

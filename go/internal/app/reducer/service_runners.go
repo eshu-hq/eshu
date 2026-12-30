@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -120,7 +121,7 @@ func buildMaintenanceRunners(
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
 	intentStore *intentsstore.SharedIntentStore,
-	relationshipStore *postgres.RelationshipStore,
+	relationshipStore *pgrel.RelationshipStore,
 	graphWriters appgraph.CanonicalWriters,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
@@ -194,7 +195,7 @@ type maintenanceAttachInput struct {
 	intentStore                      *intentsstore.SharedIntentStore
 	edgeWriter                       *edgewriter.EdgeWriter
 	workQueue                        reducerqueue.ReducerQueue
-	relationshipStore                *postgres.RelationshipStore
+	relationshipStore                *pgrel.RelationshipStore
 	graphProjectionStateStore        *phase.GraphProjectionPhaseStateStore
 	graphProjectionRepairQueue       *postgres.GraphProjectionPhaseRepairQueueStore
 	graphProjectionReadinessLookup   readiness.ReadinessLookup
@@ -224,7 +225,7 @@ func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput)
 	repoDependencyCfg := loadRepoDependencyProjectionConfig(in.getenv, in.graphBackend)
 	repairCfg := loadGraphProjectionPhaseRepairConfig(in.getenv)
 	acceptedGenerationPrefetch := postgres.NewAcceptedGenerationPrefetch(in.database)
-	relationshipGenerationActive := postgres.NewRelationshipGenerationActiveLookup(in.relationshipStore)
+	relationshipGenerationActive := pgrel.NewRelationshipGenerationActiveLookup(in.relationshipStore)
 
 	service.SharedProjectionRunner = &worker.Runner{
 		IntentReader:           in.intentStore,

@@ -190,7 +190,8 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
             for _new, _donor in (("ack_family_reducer", "ack_family"), ("claim_projector", "claim"), ("claim_reducer", "claim"),
                                  ("fanout_reducer", "fanout"), ("fanout_ingestion", "fanout"),
                                  ("readiness_a_queue", "readiness_a"), ("readiness_b_queue", "readiness_b"),
-                                 ("readiness_a_ingestion", "readiness_a"), ("readiness_b_ingestion", "readiness_b")):
+                                 ("readiness_a_ingestion", "readiness_a"), ("readiness_b_ingestion", "readiness_b"),
+                                 ("readiness_a_ownedpackage", "readiness_a"), ("readiness_a_relationship", "readiness_a")):
                 extras[_new] = extras[_donor]
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:

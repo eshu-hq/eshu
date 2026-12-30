@@ -10,6 +10,6 @@ for entry in \
   'go/internal/storage/postgres/ingestion/store.go' \
   'go/internal/storage/postgres/ingestion/queries.go' \
   'go/internal/storage/postgres/ingestion/flux_cross_repo_telemetry.go' \
-  'go/internal/storage/postgres/relationship_reopen_correlation.go'; do
+  'go/internal/storage/postgres/relationship/reopen_correlation.go'; do
   rg -Fq "${entry}" "${lib}"
 done

@@ -16,6 +16,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
@@ -131,7 +133,7 @@ func TestRetirementPurgeRelationshipGenerationsLockOrderLive(t *testing.T) {
 		func(ctx context.Context, tx *sql.Tx, _ string, scopeIDs []string) error {
 			generationID := scopeIDs[0] + "-gen-old"
 			now := time.Now().UTC()
-			result, err := tx.ExecContext(ctx, activateResolutionGenerationForClaimSQL,
+			result, err := tx.ExecContext(ctx, pgrel.ActivateResolutionGenerationForClaimSQL,
 				generationID, scopeIDs[0], now, now, workItem, claimedAt)
 			if err != nil {
 				return err
@@ -139,7 +141,7 @@ func TestRetirementPurgeRelationshipGenerationsLockOrderLive(t *testing.T) {
 			if n, _ := result.RowsAffected(); n == 0 {
 				return fmt.Errorf("the real activation statement matched no claimant row")
 			}
-			rows, err := tx.QueryContext(ctx, lockInflightOwnGateConsumersSQL, scopeIDs[0], generationID)
+			rows, err := tx.QueryContext(ctx, pgrel.LockInflightOwnGateConsumersSQL, scopeIDs[0], generationID)
 			if err != nil {
 				return err
 			}
@@ -150,7 +152,7 @@ func TestRetirementPurgeRelationshipGenerationsLockOrderLive(t *testing.T) {
 				return err
 			}
 			_ = rows.Close()
-			_, err = tx.ExecContext(ctx, wakeProducerTerminalConsumersSQL, now, scopeIDs[0], generationID)
+			_, err = tx.ExecContext(ctx, pgshared.WakeProducerTerminalConsumersSQL, now, scopeIDs[0], generationID)
 			return err
 		})
 	// The generation the writer activated is deleted with the rest.

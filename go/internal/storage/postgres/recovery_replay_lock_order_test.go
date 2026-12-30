@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 
@@ -95,7 +96,7 @@ func TestReplayFailedWorkItemsSharesTheBatchAckLockOrder(t *testing.T) {
 	for name, sql := range map[string]string{
 		"projectorqueue.ReplayFailedWorkItemsTemplate": query,
 		"reducerqueue.AckReducerWorkBatchQuery":        reducerqueue.AckReducerWorkBatchQuery(),
-		"wakeProducerTerminalConsumersSQL":             wakeProducerTerminalConsumersSQL,
+		"wakeProducerTerminalConsumersSQL":             pgshared.WakeProducerTerminalConsumersSQL,
 	} {
 		orders := lockOrderPattern.FindAllStringSubmatch(sql, -1)
 		if len(orders) == 0 {

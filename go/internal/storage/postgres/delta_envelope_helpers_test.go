@@ -24,6 +24,7 @@ import (
 
 	repositoryidentity "github.com/eshu-hq/eshu/go/internal/contract/repo/identity"
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
 type pgTestContentFile struct {
@@ -284,11 +285,11 @@ func TestRecordedSatelliteFixturesMatchSourceDigests(t *testing.T) {
 		}
 	}
 
-	if rows := resolverParsedSwiftRows(t, "s", "g", resolverSwiftPins); len(rows) != len(resolverSwiftPins) {
-		t.Fatalf("resolverSwiftPins rows = %d, want %d", len(rows), len(resolverSwiftPins))
+	if rows := testfixtures.ResolverParsedSwiftRows(t, "s", "g", testfixtures.ResolverSwiftPins); len(rows) != len(testfixtures.ResolverSwiftPins) {
+		t.Fatalf("resolverSwiftPins rows = %d, want %d", len(rows), len(testfixtures.ResolverSwiftPins))
 	}
-	feedPins := resolverSwiftFeedPins()
-	if rows := resolverParsedSwiftRows(t, "s", "g", feedPins); len(rows) != len(feedPins) {
+	feedPins := testfixtures.ResolverSwiftFeedPins()
+	if rows := testfixtures.ResolverParsedSwiftRows(t, "s", "g", feedPins); len(rows) != len(feedPins) {
 		t.Fatalf("resolverSwiftFeedPins rows = %d, want %d", len(rows), len(feedPins))
 	}
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -147,7 +148,7 @@ func TestCorpusFenceSnapshotAdvanceAndCompleteIsNeverMixed(t *testing.T) {
 	ctx, database := openCorpusFenceSnapshotSchema(t)
 	seedCorpusFenceScope(t, ctx, database, "scope-x", "x1", "x-v1")
 	seedCorpusFenceScope(t, ctx, database, "scope-y", "y1", "y-v1")
-	store := NewRelationshipStore(SQLDB{DB: database})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: database})
 
 	read := func(label string) ([]string, bool) {
 		t.Helper()
@@ -207,7 +208,7 @@ func TestCorpusFenceSnapshotConcurrentRetireAndReactivate(t *testing.T) {
 	ctx, database := openCorpusFenceSnapshotSchema(t)
 	seedCorpusFenceScope(t, ctx, database, "scope-x", "x1", "x-v0")
 	seedCorpusFenceScope(t, ctx, database, "scope-y", "y1", "y-v1")
-	store := NewRelationshipStore(SQLDB{DB: database})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: database})
 
 	const cycles = 200
 	const readers = 2
@@ -334,7 +335,7 @@ func TestCorpusFenceSnapshotRetireAndReactivateBetweenStatements(t *testing.T) {
 			exec(`UPDATE relationship_generations SET status = 'active' WHERE generation_id = 'x1'`),
 		},
 	}
-	store := NewRelationshipStore(queryer)
+	store := pgrel.NewRelationshipStore(queryer)
 
 	rows, complete, err := store.GetResolvedRelationshipsForReposWithCorpusFence(ctx, []string{"repo-w"})
 	if err != nil {

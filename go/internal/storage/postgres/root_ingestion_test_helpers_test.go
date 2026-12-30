@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -40,6 +41,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ingestion/reopen"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/phase"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -68,7 +70,6 @@ var (
 	NewPriorGenerationCheck                 = pgingestion.NewPriorGenerationCheck
 	NewPriorGenerationID                    = pgingestion.NewPriorGenerationID
 	CrossScopeCorrelationReopenDomains      = pgingestion.CrossScopeCorrelationReopenDomains
-	targetedProductionQueries               = pgingestion.TargetedProductionQueries
 	newSuccessorObserver                    = pgingestion.NewSuccessorObserver
 	upsertIngestionScope                    = pgingestion.UpsertIngestionScope
 	upsertIngestionScopeQuery               = pgingestion.UpsertIngestionScopeQuery
@@ -471,19 +472,6 @@ func evidenceEdgeSet(t *testing.T, ctx context.Context, db *sql.DB) map[string]b
 	return edges
 }
 
-func seedSucceededReopenWorkItem(t *testing.T, ctx context.Context, db *sql.DB,
-	workItemID, scopeID, genID, domain string, at time.Time,
-) {
-	t.Helper()
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO fact_work_items
-  (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
-VALUES ($1, $2, $3, 'reducer', $4, 'succeeded', '{}'::jsonb, $5, $5)`,
-		workItemID, scopeID, genID, domain, at); err != nil {
-		t.Fatalf("seed succeeded %s work item %q: %v", domain, workItemID, err)
-	}
-}
-
 func workItemStatus(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) string {
 	t.Helper()
 	var status string
@@ -612,14 +600,14 @@ WHERE scope_id = $1 AND status = 'active'`, scopeID); err != nil {
 		`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`, scopeID, genID); err != nil {
 		t.Fatalf("point scope %s at generation %s: %v", scopeID, genID, err)
 	}
-	if err := NewRelationshipStore(SQLDB{DB: db}).ActivateResolutionGeneration(ctx, genID, scopeID); err != nil {
+	if err := pgrel.NewRelationshipStore(SQLDB{DB: db}).ActivateResolutionGeneration(ctx, genID, scopeID); err != nil {
 		t.Fatalf("activate relationship generation %s: %v", genID, err)
 	}
 }
 
 func upsertFingerprintGateDeploysFrom(t *testing.T, ctx context.Context, db *sql.DB, generationID, sourceRepo, targetRepo string) {
 	t.Helper()
-	_, err := NewRelationshipStore(SQLDB{DB: db}).UpsertResolved(ctx, generationID, []relationships.ResolvedRelationship{{
+	_, err := pgrel.NewRelationshipStore(SQLDB{DB: db}).UpsertResolved(ctx, generationID, []relationships.ResolvedRelationship{{
 		SourceRepoID:     sourceRepo,
 		TargetRepoID:     targetRepo,
 		SourceEntityID:   "entity:" + sourceRepo,
@@ -657,7 +645,7 @@ SET status = 'running', attempt_count = fact_work_items.attempt_count + 1,
 
 func readFingerprintGateInput(t *testing.T, ctx context.Context, db *sql.DB, repoIDs []string) reducercontract.ResolvedReadFingerprint {
 	t.Helper()
-	_, complete, fingerprint, err := NewRelationshipStore(SQLDB{DB: db}).
+	_, complete, fingerprint, err := pgrel.NewRelationshipStore(SQLDB{DB: db}).
 		GetFingerprintedResolvedRelationshipsForReposWithCorpusFence(ctx, repoIDs)
 	if err != nil {
 		t.Fatalf("fenced resolved read for %v: %v", repoIDs, err)
@@ -671,7 +659,7 @@ func readFingerprintGateInput(t *testing.T, ctx context.Context, db *sql.DB, rep
 func recordFingerprintGateInput(
 	ctx context.Context, db *sql.DB, claim fingerprintGateClaim, fingerprint reducercontract.ResolvedReadFingerprint,
 ) error {
-	return NewRelationshipStore(SQLDB{DB: db}).
+	return pgrel.NewRelationshipStore(SQLDB{DB: db}).
 		RecordDeployableUnitReopenFingerprint(ctx, claim.workItemID, claim.claimedAt, fingerprint)
 }
 
@@ -714,21 +702,6 @@ func seedFingerprintGateWorld(t *testing.T, ctx context.Context, db *sql.DB) fin
 	succeedFingerprintGateItem(t, ctx, db, "duc-a", w.a, []string{"repo-a"}, w.at)
 	succeedFingerprintGateItem(t, ctx, db, "duc-c", w.c, []string{"repo-c"}, w.at)
 	return w
-}
-
-func runFingerprintGatePass(t *testing.T, ctx context.Context, db *sql.DB, at time.Time) metricdata.ResourceMetrics {
-	t.Helper()
-	inst, reader := newDeltaUnionTestInstruments(t)
-	store := NewIngestionStore(SQLDB{DB: db})
-	store.Now = func() time.Time { return at }
-	if err := store.RunDeferredRelationshipMaintenance(ctx, nil, inst); err != nil {
-		t.Fatalf("RunDeferredRelationshipMaintenance() error = %v", err)
-	}
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(ctx, &rm); err != nil {
-		t.Fatalf("collect metrics: %v", err)
-	}
-	return rm
 }
 
 func listCorpusReopenCandidates(ctx context.Context, queryer db.Queryer, query, domain string) ([]string, int, error) {
@@ -831,3 +804,119 @@ func (s FactStore) resolveDeltaBases(ctx context.Context, requests []deltaBaseRe
 func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID string) (pgshared.GuardFactCounts, bool, error) {
 	return pgshared.CountGuardFacts(ctx, s.database, s.logger, scopeID, generationID)
 }
+
+var lockOrderPattern = regexp.MustCompile(`(?s)ORDER BY ([^\n]+)\n\s*(?:LIMIT [^\n]+\n\s*)?FOR (?:NO KEY )?UPDATE`)
+
+func openNarrowFenceDB(t *testing.T, ctx context.Context) (*sql.DB, string) {
+	t.Helper()
+	dsn := reducerDomainFairnessDSN()
+	if dsn == "" {
+		t.Skip("set ESHU_REDUCER_FAIRNESS_PROOF_DSN or ESHU_POSTGRES_DSN to run the #10877 narrowed fence proofs")
+	}
+	return openReducerFairnessDBWithSchema(t, ctx, dsn)
+}
+
+func newWakeMetrics(t *testing.T) (*telemetry.Instruments, *sdkmetric.ManualReader) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("wake"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	return instruments, reader
+}
+
+type evidenceRecord struct {
+	generationID   string
+	evidenceKind   string
+	relType        string
+	sourceRepoID   string
+	targetRepoID   string
+	sourceEntityID string
+	targetEntityID string
+	confidence     float64
+	rationale      string
+	details        map[string]any
+}
+
+func nullableToString(v any) string {
+	if v == nil {
+		return ""
+	}
+	s, ok := v.(string)
+	if !ok {
+		return ""
+	}
+	return s
+}
+
+func parseJSONBytes(v any) map[string]any {
+	b, ok := v.([]byte)
+	if !ok {
+		return nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil
+	}
+	return m
+}
+
+type relationshipRows struct {
+	data [][]any
+	idx  int
+}
+
+func newRelationshipRows(data [][]any) *relationshipRows {
+	return &relationshipRows{data: data, idx: -1}
+}
+
+func (r *relationshipRows) Next() bool {
+	r.idx++
+	return r.idx < len(r.data)
+}
+
+func (r *relationshipRows) Scan(dest ...any) error {
+	if r.idx < 0 || r.idx >= len(r.data) {
+		return fmt.Errorf("scan out of range")
+	}
+	row := r.data[r.idx]
+	if len(dest) != len(row) {
+		return fmt.Errorf("scan: got %d dest, have %d cols", len(dest), len(row))
+	}
+	for i, val := range row {
+		switch d := dest[i].(type) {
+		case *string:
+			if val == nil {
+				*d = ""
+			} else {
+				*d = val.(string)
+			}
+		case *int:
+			*d = val.(int)
+		case *float64:
+			*d = val.(float64)
+		case *[]byte:
+			if b, ok := val.([]byte); ok {
+				*d = b
+			}
+		case *bool:
+			*d = val.(bool)
+		case *time.Time:
+			*d = val.(time.Time)
+		case *sql.NullString:
+			if val == nil {
+				d.Valid = false
+			} else {
+				d.String = val.(string)
+				d.Valid = true
+			}
+		default:
+			return fmt.Errorf("unsupported scan dest type %T", dest[i])
+		}
+	}
+	return nil
+}
+
+func (r *relationshipRows) Err() error   { return nil }
+func (r *relationshipRows) Close() error { return nil }

@@ -1,0 +1,9 @@
+{
+  "go/internal/storage/postgres/ownedpackage/targets_domain_family_live_test.go": {
+    "group": "readiness_a_ownedpackage",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage",
+    "tests": [
+      "TestOwnedPackageTargetsDomainFamilyPruningLive"
+    ]
+  }
+}

@@ -23,6 +23,7 @@ import (
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
 	"github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance"
+	"github.com/eshu-hq/eshu/go/internal/contract/clock"
 	contractwrite "github.com/eshu-hq/eshu/go/internal/contract/graph/write"
 	workloadid "github.com/eshu-hq/eshu/go/internal/contract/workload/id"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -33,6 +34,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/aws/security/group"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	reducercorr "github.com/eshu-hq/eshu/go/internal/reducer/workload/correlation"
 	searchembedruntime "github.com/eshu-hq/eshu/go/internal/search/engine"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	awslogs "github.com/eshu-hq/eshu/go/internal/storage/cypher/cloud/aws/logs"
@@ -42,6 +44,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 	pgsearch "github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -1282,5 +1285,29 @@ func TestRunGivesTheRepairerItsDedicatedLockPool(t *testing.T) {
 	definition := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(lockArg) + `,\s*err\s*:?=\s*openSecretLinesLockPool\(`)
 	if !definition.MatchString(body) {
 		t.Fatalf("the Repairer's lock Conner %q is not the result of openSecretLinesLockPool(", lockArg)
+	}
+}
+
+func TestNewReducerProjectionStoresWiresRelationshipStore(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeReducerTransactionalDB{}
+	stores := newReducerProjectionStores(db, nil, nil, clock.NowFunc(time.Now), nil, nil)
+	if _, ok := any(stores.relationshipStore).(*pgrel.RelationshipStore); !ok || stores.relationshipStore == nil {
+		t.Fatalf("relationshipStore = %T (%v), want non-nil *relationship.RelationshipStore", stores.relationshipStore, stores.relationshipStore)
+	}
+	coreHandlers := buildCoreDefaultHandlers(defaultHandlersInput{
+		database:                  db,
+		getenv:                    func(string) string { return "" },
+		relationshipStore:         stores.relationshipStore,
+		factStore:                 stores.factStore,
+		graphProjectionStateStore: stores.graphProjectionStateStore,
+	})
+	duc, ok := coreHandlers.DeployableUnitCorrelationHandler.(reducercorr.DeployableUnitCorrelationHandler)
+	if !ok {
+		t.Fatalf("DeployableUnitCorrelationHandler = %T, want DeployableUnitCorrelationHandler", coreHandlers.DeployableUnitCorrelationHandler)
+	}
+	if _, ok := duc.ResolvedLoader.(*pgrel.RelationshipStore); !ok {
+		t.Fatalf("ResolvedLoader = %T, want *relationship.RelationshipStore", duc.ResolvedLoader)
 	}
 }

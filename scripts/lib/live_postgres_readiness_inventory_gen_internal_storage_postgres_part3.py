@@ -42,33 +42,6 @@ TABLE = {
         "go/internal/storage/postgres/osv_delta_replan_live_test.go": (
             "TestOSVDeltaReplanFoldingDifferentialLive",
         ),
-        "go/internal/storage/postgres/owned_package_resolver_live_test.go": (
-            "TestResolveOwnedPackageNamesDifferentialLive",
-            "TestResolveOwnedPackageNamesMatchesTheFeedLive",
-            "TestResolveOwnedPackageNamesFindsEverySwiftURLNameLive",
-            "TestResolveOwnedPackageNamesFollowsThePlannerRulesLive",
-            "TestResolveOwnedPackageNamesChunksLongBatchesLive",
-            "TestResolveOwnedPackageNamesSpanLive",
-        ),
-        "go/internal/storage/postgres/owned_package_targets_alias_live_test.go": (
-            "TestListOwnedPackageDependencyTargetsAliasesLive",
-        ),
-        "go/internal/storage/postgres/owned_package_targets_key_hash_live_test.go": (
-            "TestListOwnedPackageDependencyTargetsReportsKeyHashLive",
-            "TestListOwnedPackageDependencyTargetsDeltaOverlayLive",
-        ),
-        "go/internal/storage/postgres/owned_package_targets_slot_live_test.go": (
-            "TestListOwnedPackageDependencyTargetsSlotCoverageLive",
-            "TestListOwnedPackageDependencyTargetsSlotWindowStatsLive",
-            "TestListOwnedPackageDependencyTargetsSlotDifferentialLive",
-        ),
-        "go/internal/storage/postgres/owned_target_slot_progress_interval_live_test.go": (
-            "TestOwnedTargetSlotProgressSurvivesScanIntervalChangeLive",
-        ),
-        "go/internal/storage/postgres/owned_target_slot_progress_live_test.go": (
-            "TestOwnedTargetSlotProgressLive",
-            "TestOwnedTargetSlotProgressSurvivesPFlipLive",
-        ),
         "go/internal/storage/postgres/package_manifest_central_pin_live_test.go": (
             "TestNotCentralVersionDeclarationSQLAgreesWithGoLive",
         ),

@@ -347,7 +347,7 @@ func TestStreamingEvidenceVolume_RepresentativeRepo(t *testing.T) {
 // UpsertEvidenceFacts write cost is out of scope for this package (see the
 // file doc comment) and is bounded by the pre-existing
 // evidenceInsertBatchRows=500-row batched-insert design
-// (go/internal/storage/postgres/relationship_evidence_batch.go).
+// (go/internal/storage/postgres/relationship/evidence_batch.go).
 func BenchmarkStreamingEvidenceDiscovery_RepresentativeRepo(b *testing.B) {
 	envelopes, catalog := buildRepresentativeStreamingRepoBatch(b)
 

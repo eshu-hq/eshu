@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
@@ -121,7 +121,7 @@ func waitKey(t *testing.T, ctx context.Context, db *sql.DB, workItemID string) (
 	return key, size, countNarrowWaits(t, ctx, db, workItemID)
 }
 
-func activateHolder(t *testing.T, ctx context.Context, store *postgres.RelationshipStore, id string) {
+func activateHolder(t *testing.T, ctx context.Context, store *pgrel.RelationshipStore, id string) {
 	t.Helper()
 	if err := store.ActivateResolutionGeneration(ctx, "gen-"+id, id); err != nil {
 		t.Fatalf("activate %s: %v", id, err)
@@ -235,7 +235,7 @@ func TestNarrowedWaitPrefixWakeSelectivityLive(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	holders := sequentialHolderIDs(200)
 	boundFleet(t, ctx, db, at, holders)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 	q := newBoundQueue(t, ctx, db, "wait-bw-select", at)
 	q.failWith(t, ctx, holders)
 
@@ -285,7 +285,7 @@ func TestNarrowedWaitAdversarialOrderConvergesLive(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond)
 	holders := sequentialHolderIDs(90)
 	boundFleet(t, ctx, db, at, holders)
-	store := postgres.NewRelationshipStore(postgres.SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(postgres.SQLDB{DB: db})
 	q := newBoundQueue(t, ctx, db, "wait-bw-adversarial", at)
 
 	current := holders

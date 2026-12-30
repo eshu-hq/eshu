@@ -115,7 +115,7 @@ ifa_deployable_unit_live_report_intents_after_maintenance() {
 # resolution persist anything?": a count of resolved_relationships WHERE
 # relationship_type = 'DEPLOYS_FROM' (relationships.RelDeploysFrom /
 # edgetype.DeploysFrom; the table and its schema are
-# go/internal/storage/postgres/relationship_schema.go). resolved > 0 means
+# go/internal/storage/postgres/relationship/schema.go). resolved > 0 means
 # material existed for deployable_unit_correlation to read; resolved == 0
 # means there was nothing to correlate, a DIFFERENT cause than the reopen
 # firing and finding admitted rows the writer then dropped. Harmonized to the
@@ -146,7 +146,7 @@ ifa_deployable_unit_live_report_resolved_deploys_from_count() {
 # ifa_deployable_unit_live_report_correlation_reopen answers "did the reopen
 # fire?": it tails the bootstrap-index maintenance-pass log for
 # ReopenSucceededReducerWorkItems's per-domain line
-# (go/internal/storage/postgres/relationship_reopen_correlation.go:
+# (go/internal/storage/postgres/relationship/reopen_correlation.go:
 # `log.Printf("reducer_work_items_reopened domain=%s count=%d", ...)`),
 # logged UNCONDITIONALLY for every domain in crossScopeCorrelationReopenDomains
 # -- deployable_unit_correlation included -- even when its count is 0. The

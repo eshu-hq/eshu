@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/ownedpackage"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/workflow/planner/vulnerabilityintel"
 )
@@ -27,7 +29,7 @@ func replanLiveStores(t *testing.T) (context.Context, *sql.DB, *FactStore, vulne
 	db, ctx := openIsolatedLiveDB(t, "osv_delta_replan_9777", "set ESHU_POSTGRES_DSN to run the #9777 replan folding proof")
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	t.Cleanup(cancel)
-	if _, err := db.ExecContext(ctx, resolverFixtureSQL(t)); err != nil {
+	if _, err := db.ExecContext(ctx, testfixtures.ResolverFixtureSQL(t)); err != nil {
 		t.Fatalf("seed resolver fixture: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, storedNamesGenerations); err != nil {
@@ -112,7 +114,7 @@ func drainReplanPass(
 		})
 	}
 	drainIntersection := vulnerability.IntersectOSVDeltaChangedNames(pendingRecords, stored)
-	resolved, err := store.ResolveOwnedPackageNames(ctx, toResolverLookups(drainIntersection.Lookups))
+	resolved, err := ownedpackage.NewStore(SQLDB{DB: database}).ResolveOwnedPackageNames(ctx, toResolverLookups(drainIntersection.Lookups))
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -123,10 +125,10 @@ func drainReplanPass(
 	return drainAndCommit(ctx, t, database, replan, instance, drainIntersection, resolved), resolvedKeys
 }
 
-func toResolverLookups(lookups []vulnerability.OSVDeltaLookup) []OwnedPackageNameLookup {
-	out := make([]OwnedPackageNameLookup, 0, len(lookups))
+func toResolverLookups(lookups []vulnerability.OSVDeltaLookup) []ownedpackage.NameLookup {
+	out := make([]ownedpackage.NameLookup, 0, len(lookups))
 	for _, lookup := range lookups {
-		out = append(out, OwnedPackageNameLookup{Ecosystem: lookup.Ecosystem, Name: lookup.Name})
+		out = append(out, ownedpackage.NameLookup{Ecosystem: lookup.Ecosystem, Name: lookup.Name})
 	}
 	return out
 }
@@ -141,10 +143,10 @@ func drainAndCommit(
 	replan vulnerabilitystore.OwnedTargetReplanStore,
 	instance string,
 	drainIntersection vulnerability.OSVDeltaIntersection,
-	resolved OwnedPackageResolution,
+	resolved ownedpackage.Resolution,
 ) vulnerability.OSVDeltaDrainPlan {
 	t.Helper()
-	byLookup := make(map[OwnedPackageNameLookup][]OwnedPackageResolvedTarget)
+	byLookup := make(map[ownedpackage.NameLookup][]ownedpackage.ResolvedTarget)
 	for _, target := range resolved.Targets {
 		byLookup[target.Lookup] = append(byLookup[target.Lookup], target)
 	}
@@ -159,7 +161,7 @@ func drainAndCommit(
 	}
 	for _, change := range drainIntersection.Changes {
 		for _, name := range change.UnionNames {
-			for _, target := range byLookup[OwnedPackageNameLookup{Ecosystem: change.Ecosystem, Name: name}] {
+			for _, target := range byLookup[ownedpackage.NameLookup{Ecosystem: change.Ecosystem, Name: name}] {
 				candidates = append(candidates, vulnerability.OSVDeltaDrainCandidate{
 					Ecosystem: target.Lookup.Ecosystem, PackageName: target.Lookup.Name,
 					Version: target.Version, KeyHashLow24: target.KeyHashLow24, VirtualSlot: target.VirtualSlot,
@@ -399,8 +401,8 @@ func TestOSVDeltaReplanFoldingDifferentialLive(t *testing.T) {
 	// and resolver derive — the drain agrees fold-for-fold.
 	for key, slot := range drainedQueries {
 		parts := strings.Split(key, "\x00")
-		lookup := OwnedPackageNameLookup{Ecosystem: parts[0], Name: parts[1]}
-		resolution, err := store.ResolveOwnedPackageNames(ctx, []OwnedPackageNameLookup{lookup})
+		lookup := ownedpackage.NameLookup{Ecosystem: parts[0], Name: parts[1]}
+		resolution, err := ownedpackage.NewStore(SQLDB{DB: database}).ResolveOwnedPackageNames(ctx, []ownedpackage.NameLookup{lookup})
 		if err != nil {
 			t.Fatalf("single resolve %v: %v", lookup, err)
 		}

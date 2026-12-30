@@ -12,6 +12,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	pgrel "github.com/eshu-hq/eshu/go/internal/storage/postgres/relationship"
 )
 
 // TestInvalidateDeployableUnitReopenFingerprintsForReposLive proves the #8316
@@ -31,7 +33,7 @@ func TestInvalidateDeployableUnitReopenFingerprintsForReposLive(t *testing.T) {
 	// repo-c (world).
 	succeedFingerprintGateItem(t, ctx, db, "duc-x", w.a, []string{"repo-a", "repo-x"}, w.at.Add(time.Minute))
 
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	deleted, err := store.InvalidateDeployableUnitReopenFingerprintsForRepos(ctx, []string{"repo-a"})
 	if err != nil {
 		t.Fatalf("InvalidateDeployableUnitReopenFingerprintsForRepos(repo-a) error = %v", err)
@@ -100,7 +102,7 @@ func TestListAllDeployableUnitAdmittedAnchorReposLive(t *testing.T) {
 	seedGapAdmissionDecision(t, ctx, db, w, "adm-rejected", "repo-d", "rejected", `{"Written":true}`)
 	seedGapAdmissionDecision(t, ctx, db, w, "adm-missing", "repo-e", "missing_evidence", `{"Written":false}`)
 
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	anchors, err := store.ListAllDeployableUnitAdmittedAnchorRepos(ctx)
 	if err != nil {
 		t.Fatalf("ListAllDeployableUnitAdmittedAnchorRepos() error = %v", err)
@@ -184,7 +186,7 @@ func TestListAllDeployableUnitAdmittedAnchorReposConvergesAfterSupersedingDecisi
 	// repo-steady: admitted once, never superseded.
 	seedGapAdmissionDecisionAt(t, ctx, db, w.a.scopeID, w.a.genID, "adm-steady", "repo-steady", "admitted", `{"Written":true}`, base)
 
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	anchors, err := store.ListAllDeployableUnitAdmittedAnchorRepos(ctx)
 	if err != nil {
 		t.Fatalf("ListAllDeployableUnitAdmittedAnchorRepos() error = %v", err)
@@ -218,7 +220,7 @@ func TestListAllDeployableUnitAdmittedAnchorReposBreaksDecidedAtTiesLive(t *test
 	seedGapAdmissionDecisionAt(t, ctx, db, w.a.scopeID, w.a.genID, "adm-tie-admit", "repo-tie", "admitted", `{"Written":true}`, stamp)
 	seedGapAdmissionDecisionAt(t, ctx, db, w.a.scopeID, w.a.genID, "adm-tie-reject", "repo-tie", "rejected", `{"Written":true}`, stamp)
 
-	store := NewRelationshipStore(SQLDB{DB: db})
+	store := pgrel.NewRelationshipStore(SQLDB{DB: db})
 	for i := 0; i < 10; i++ {
 		anchors, err := store.ListAllDeployableUnitAdmittedAnchorRepos(ctx)
 		if err != nil {

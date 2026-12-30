@@ -7,39 +7,6 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres": {
-        "go/internal/storage/postgres/relationship_activation_wake_live_test.go": (
-            "TestReplayOfDeadLetteredProductionItemIsNotACollisionLive",
-            "TestActivationWakesOwnGateConsumersLive",
-        ),
-        "go/internal/storage/postgres/relationship_activation_wake_race_live_test.go": (
-            "TestActivationWaitsForAnInflightFinalFailLive",
-            "TestFinalFailAfterTheActivationLockIsWokenLive",
-            "TestActivationLockTimeoutFailsRetryablyLive",
-        ),
-        "go/internal/storage/postgres/relationship_generations_active_idx_live_test.go": (
-            "TestRelationshipGenerationsActiveIdxLive",
-        ),
-        "go/internal/storage/postgres/relationship_store_completion_wake_11875_live_test.go": (
-            "TestCompletionWakeConcurrentWorkloadOverlapAndUnfingerprintedLive",
-            "TestCompletionWakeContentionBoundedNonCountingToStaleDeadLetterLive",
-        ),
-        "go/internal/storage/postgres/relationship_store_completion_wake_contention_live_test.go": (
-            "TestCompletionWakeLockTimeoutClassifiedLive",
-            "TestCompletionWakeEvalPlanQualDropsReopenedRowLive",
-            "TestCompletionWakeConcurrentWithMaintenanceAndClaimLive",
-            "TestCompletionWakeMetricsLive",
-        ),
-        "go/internal/storage/postgres/relationship_store_completion_wake_live_test.go": (
-            "TestCompletionWakeFloorMissingAndUnchangedLive",
-            "TestCompletionWakeRunningItemReplayBitLive",
-            "TestCompletionWakeClaimedMissingFingerprintNotFlaggedLive",
-            "TestCompletionWakeRetryConvergesAfterLostWakeLive",
-        ),
-        "go/internal/storage/postgres/relationship_store_restricted_fence_live_test.go": (
-            "TestRestrictedFenceBlockingScopesLive",
-            "TestRestrictedFenceReadMatchesGlobalLive",
-            "TestRestrictedFenceEliminatesDuplicateSubplanAndPreservesEquivalenceLive",
-        ),
         "go/internal/storage/postgres/reopen_stamp_grace_live_test.go": (
             "TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive",
         ),
@@ -65,9 +32,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/requeue_reason_live_test.go": (
             "TestRequeueReasonWritersStampReasonLive",
-        ),
-        "go/internal/storage/postgres/resolved_relationships_retention_fingerprint_live_test.go": (
-            "TestResolvedRelationshipsRetentionFingerprintLive",
         ),
         "go/internal/storage/postgres/retire_reads_live_test.go": (
             "TestRetireUnclaimedLiveReadsUnaffected",

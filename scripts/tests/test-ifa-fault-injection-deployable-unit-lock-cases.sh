@@ -89,4 +89,8 @@ run_ifa_fault_injection_deployable_unit_lock_cases() {
 	du_fresh_intents_call_count="$(rg --fixed-strings --count-matches -- 'ifa_deployable_unit_require_fresh_intents "' "${deployable_unit_cells_lib}" || true)"
 	[[ "${du_fresh_intents_call_count}" -eq 3 ]] \
 		|| fail "expected ifa_deployable_unit_require_fresh_intents to be called with only cell + bin_dir at all 3 call sites (baseline, killworker, failgraphwrite); found ${du_fresh_intents_call_count:-0}"
+	require_framing "lock helper header cites extracted relationship schema package" "go/internal/storage/postgres/relationship/schema.go" "${deployable_unit_lock_lib}"
+	rg --quiet --fixed-strings -- 'postgres/relationship_' "${deployable_unit_lock_lib}" \
+		&& fail "stale pre-extraction postgres/relationship_ path must not survive in ${deployable_unit_lock_lib}"
+	true
 }
