@@ -75,8 +75,8 @@ pre-commit run --hook-stage manual agent-doc-refs --all-files     # AGENTS.md pa
 `review-attest-pre-push` stays on `pre-push` because it classifies pushes by
 process ancestry: human terminal pushes pass automatically with no key,
 trailer, or receipt, while agent-harness pushes require a matching review
-receipt. CI enforces `agent-doc-refs` (`verify-agent-hygiene.yml`) and the
-`review-attest-pre-push` self-test mirror (`verify-ci-gate-registry.yml`);
+receipt. CI enforces `agent-doc-refs` (`contracts.yml`, `Agent hygiene gate`) and the
+`review-attest-pre-push` self-test mirror (`contracts.yml`, `Verify ci-gate registry test mirror`);
 `naming-glue-gate` is local/manual-only and per-push receipt enforcement is
 local-only. The full hook list is in
 [pre-commit hooks](docs/internal/testing/pre-commit-hooks.md).

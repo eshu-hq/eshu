@@ -151,6 +151,13 @@ commit gomod
 out="$(ESHU_FUZZ_ROOT="${repo}" ESHU_FUZZ_CHANGED_FROM=HEAD~1 bash "${runner}" --list)"
 [[ "${out}" == *" FuzzHolds" ]] || fail "a go.mod change did not select every target: ${out}"
 
+mkdir -p "${repo}/.github/workflows"
+printf 'name: Go Quality\n' >"${repo}/.github/workflows/go-quality.yml"
+git -C "${repo}" add .github/workflows/go-quality.yml
+commit workflow
+out="$(ESHU_FUZZ_ROOT="${repo}" ESHU_FUZZ_CHANGED_FROM=HEAD~1 bash "${runner}" --list)"
+[[ "${out}" == *" FuzzHolds" ]] || fail "a go-quality.yml change did not select every target: ${out}"
+
 status=0
 ESHU_FUZZ_ROOT="${repo}" ESHU_FUZZ_CHANGED_FROM=no-such-rev bash "${runner}" --list >"${work}/badrev.log" 2>&1 || status=$?
 [[ "${status}" -eq 1 ]] || fail "an unknown base revision exited ${status}, want 1"
@@ -213,7 +220,7 @@ for name in FuzzComment FuzzMultiline; do
 done
 
 # --- the workflow validates fuzz_time before GITHUB_ENV ------------------------
-workflow="${repo_root}/.github/workflows/go-fuzz.yml"
+workflow="${repo_root}/.github/workflows/go-quality.yml"
 scope="${work}/scope.sh"
 awk '
 	/^      - name: Choose fuzz scope$/ { step = 1; next }
@@ -221,7 +228,7 @@ awk '
 	step && /^        run: \|$/ { body = 1; next }
 	body { sub(/^          /, ""); print }
 ' "${workflow}" >"${scope}"
-[[ -s "${scope}" ]] || fail "could not extract the Choose fuzz scope step from go-fuzz.yml"
+[[ -s "${scope}" ]] || fail "could not extract the Choose fuzz scope step from go-quality.yml"
 run_scope() { # fuzz_time; sets status, writes ${work}/env
 	: >"${work}/env"
 	: >"${work}/output"
@@ -247,8 +254,8 @@ done
 # --- a push never cancels the scheduled run ------------------------------------
 # Push cancels in progress, and push and schedule share refs/heads/main.
 # shellcheck disable=SC2016 # GitHub expressions, not to be expanded.
-rg -qxF '  group: ci-leaf-go-fuzz-${{ github.event_name }}-${{ github.ref }}' "${workflow}" ||
-	fail "go-fuzz.yml concurrency group does not separate events, so a push cancels the nightly run"
+rg -qxF '  group: ci-leaf-go-quality-${{ github.event_name }}-${{ github.ref }}' "${workflow}" ||
+	fail "go-quality.yml concurrency group does not separate events, so a push cancels the nightly run"
 
 # --- real repository: discovery equals an independent Go AST census --------
 # Run scripts/testdata/run-go-fuzz-ast-census.go (stdlib go/parser + go/ast,

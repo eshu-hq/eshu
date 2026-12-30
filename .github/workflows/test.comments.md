@@ -79,7 +79,7 @@ Original lines 90–102.
           # exception is `.agents/**`, negated explicitly: it holds
           # agent-instruction skills/SKILL.md/reference markdown with no
           # Go/build/lint/security consumer in this workflow — it is verified
-          # only by verify-agent-canon.sh (verify-agent-hygiene.yml), which
+          # only by verify-agent-canon.sh (contracts.yml), which
           # this filter does not gate. See #5818.
 ```
 

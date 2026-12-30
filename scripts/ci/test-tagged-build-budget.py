@@ -12,7 +12,7 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github/workflows/tagged-builds.yml"
+WORKFLOW = ROOT / ".github/workflows/maintenance-scheduled.yml"
 # Job 114394988120: full vet sweep passed before cache saving crossed 30m.
 OBSERVED_GATE_SECONDS = 1531
 MINIMUM_RESERVE_SECONDS = max(300, math.ceil(OBSERVED_GATE_SECONDS / 4))
@@ -68,13 +68,28 @@ class TaggedBuildBudgetTest(unittest.TestCase):
                 self.assertFalse(step.get("continue-on-error", False))
 
     def test_registry_declares_nightly_workflow(self) -> None:
-        """specs/ci-gates.v1.yaml tracks tagged-builds.yml as a scheduled non-gate workflow."""
-        registry = json.loads(subprocess.check_output(
-            ["yq", "-o=json", ".", str(ROOT / "specs/ci-gates.v1.yaml")],
-            text=True,
-        ))
-        files = {row["file"] for row in registry["non_gate_workflows"]}
-        self.assertIn("tagged-builds.yml", files)
+        """specs/ci-gates.d tracks maintenance-scheduled.yml and tagged-builds is cron-wired."""
+        tracked = set()
+        for fragment in (ROOT / "specs/ci-gates.d").glob("gates-*.yaml"):
+            doc = json.loads(subprocess.check_output(
+                ["yq", "-o=json", ".", str(fragment)],
+                text=True,
+            ))
+            for gate in doc.get("gates", []):
+                wf = gate.get("ci", {}).get("workflow")
+                if wf:
+                    tracked.add(wf)
+        self.assertIn("maintenance-scheduled.yml", tracked)
+        wf = load_workflow()
+        crons = [entry.get("cron") for entry in wf["on"]["schedule"]]
+        self.assertIn("15 7 * * *", crons)
+        job = wf["jobs"]["tagged-builds"]
+        self.assertEqual(
+            job["if"],
+            "${{ (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tagged-builds')) || "
+            "github.event.schedule == '15 7 * * *' }}",
+        )
+        self.assertIn("tagged-builds", wf["on"]["workflow_dispatch"]["inputs"]["task"]["options"])
 
     def test_restore_outcomes_preserve_or_discard_partial_cache(self) -> None:
         """Execute the real diagnostic step on isolated partial-cache fixtures."""

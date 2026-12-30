@@ -227,41 +227,39 @@ req_json="$(printf '%s\n' "${required}" | jq -R . | jq -sc 'map(select(length > 
 # counts only when that is <branch> @ <tip>: a release-tag scan or an older
 # commit's late Publish must not stand in for the tip's own scan. A run
 # without the stamp falls back to its own head_sha.
-events="$(jq -c --arg branch "${branch}" --arg tip "${tip}" --argjson req "${req_json}" '
-	def trigger: (.display_title // "") | [match("triggered by (.+) @ ([0-9a-f]{40})$").captures | map(.string)] | first;
-	def classify: .conclusion as $c
-		| if .status != "completed" then "pending"
-		elif (["failure","timed_out","startup_failure"] | index([$c])) then "red"
-		elif (["success","neutral","skipped"] | index([$c])) then "ok"
-		else "unknown" end;
-	[.[] | select(.head_sha != null and .head_branch == $branch
-		and (.event as $e | ["push","schedule","workflow_run"] | index([$e]))
-		and (.event != "workflow_run" or (trigger | . == null or . == [$branch, $tip])))] as $runs
-	| [$req[] as $name
-	   | [$runs[] | select(.name == $name)] | group_by(.event)[]
-	   | (map(select(.conclusion != "skipped")) | if length > 0 then . else null end) as $decisive
-	   | ($decisive // .) | sort_by([.run_number, .run_attempt]) | last
-	   | {workflow: $name, event, run_id: .id, file: ((.path // "") | split("/") | last),
-	      url: .html_url, verdict: classify}]' <<<"${runs_json}")"
+events="$(collect_events "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")"
 
 # A red whose failed jobs are all advisory in the registry becomes "advisory".
+# For multi-cron workflows with >=2 schedule runs on tip and any non-ok run
+# (red, pending, or cancelled/unknown), track the latest non-skipped job status
+# per job name so a later passing unrelated cron cannot clear it.
 gates_json="$(blocking_gates)"
+while IFS= read -r mc_wf; do
+	[[ -n "${mc_wf}" ]] || continue
+	mc_items='[]'
+	while IFS= read -r rjson; do
+		[[ -n "${rjson}" ]] || continue
+		mc_rid="$(jq -r '.id' <<<"${rjson}")"
+		mc_jobs="$(run_jobs "${mc_rid}")"
+		mc_items="$(printf '%s\n%s\n%s\n' "${mc_items}" "${rjson}" "${mc_jobs}" | jq -sc '.[0] + [{run: .[1], jobs: .[2]}]')"
+	done < <(jq -c --arg branch "${branch}" --arg wf "${mc_wf}" \
+		'[.[] | select(.head_sha != null and .head_branch == $branch and .event == "schedule" and .name == $wf)
+		  | {id, file: ((.path // "") | split("/") | last), url: .html_url, status, conclusion, run_number, run_attempt}]
+		 | sort_by([.run_number, .run_attempt])[]' <<<"${runs_json}")
+	mc_ev="$(reconcile_schedule_jobs "${mc_wf}" "${gates_json}" <<<"${mc_items}")"
+	events="$(jq -c --arg wf "${mc_wf}" --argjson ev "${mc_ev}" \
+		'map(if .workflow == $wf and .event == "schedule" then $ev else . end)' <<<"${events}")"
+done < <(multi_cron_non_ok_workflows "${branch}" "${tip}" "${req_json}" <<<"${runs_json}")
 classes='{}'
 while IFS=$'\t' read -r rid wf_file; do
 	[[ -n "${rid}" ]] || continue
 	classes="$(jq -c --arg id "${rid}" --arg c "$(classify_run "${rid}" "${wf_file}")" '. + {($id): $c}' <<<"${classes}")"
-done < <(jq -r '.[] | select(.verdict == "red") | "\(.run_id)\t\(.file)"' <<<"${events}")
+done < <(jq -r '.[] | select(.verdict == "red" and (.preclassified // "") == "") | "\(.run_id)\t\(.file)"' <<<"${events}")
 events="$(jq -c --argjson cls "${classes}" \
 	'map(if .verdict == "red" and $cls[(.run_id | tostring)] == "advisory" then .verdict = "advisory" else . end)' <<<"${events}")"
 
 # Per workflow, red wins across events, then pending, unknown, advisory, ok.
-verdicts="$(jq -c --argjson req "${req_json}" '
-	def rank: {"red": 0, "pending": 1, "unknown": 2, "advisory": 3, "ok": 4}[.];
-	. as $ev
-	| [$req[] as $name
-	   | [$ev[] | select(.workflow == $name)] | sort_by(.verdict | rank) | first as $w
-	   | {workflow: $name, event: ($w.event // null), run_id: ($w.run_id // null),
-	      url: ($w.url // null), verdict: ($w.verdict // "absent")}]' <<<"${events}")"
+verdicts="$(compute_verdicts "${req_json}" <<<"${events}")"
 
 # --- ruleset verification (verify-live-ruleset) -----------------------------
 # Two bounded unpaginated pages for allowlisted main events (schedule and

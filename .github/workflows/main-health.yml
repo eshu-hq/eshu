@@ -54,23 +54,19 @@ env:
   CGO_CFLAGS: "-O2 -g -std=gnu17"
   MAIN_HEALTH_WORKFLOWS: |
     Build Test
+    Contracts
     End-to-end Tests
-    Fact Schema Diff
+    Go Quality
     Ifa Determinism Gate
     Live Backend Tests
     Live PostgreSQL Migrations
     MCP Schema Drift
     Payload Usage Manifest
-    Product Claim Ledger
     Publish Image
-    Race Graph Writes
     Replay Coverage Gate
     Replay Tier (offline Neo4j)
-    Scorecard Example Conformance
     Security Scan
     Static Contract Gates
-    Verify Agent Hygiene
-    Verify CI Gate Registry
 
 jobs:
   watch:

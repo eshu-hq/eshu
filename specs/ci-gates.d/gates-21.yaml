@@ -17,13 +17,13 @@ gates:
       - "specs/go-mutation-baseline.v1.txt"
       - "tools/go-mutate/**"
       - "scripts/lib/gate-fix-hint.sh"
-      - ".github/workflows/go-mutation.yml"
-      - "specs/ci-pr-workflows.d/go-mutation.yml"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
     local:
       command: "bash scripts/test-verify-go-mutation.sh"
       test_command: ""
     ci:
-      workflow: go-mutation.yml
+      workflow: go-quality.yml
       job: "Go mutation runner self-test"
     requirements:
       - go
@@ -47,11 +47,17 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - ".github/actions/retry-upload-artifact/**"
-      - ".github/workflows/go-mutation.yml"
-      - "specs/ci-pr-workflows.d/go-mutation.yml"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
     ci:
-      workflow: go-mutation.yml
+      workflow: go-quality.yml
       job: "Go mutation"
+      check_names:
+        - "Go mutation"
+        - "Go mutation shard (1/4)"
+        - "Go mutation shard (2/4)"
+        - "Go mutation shard (3/4)"
+        - "Go mutation shard (4/4)"
     requirements:
       - go
     ci_only_reason: "per-mutant go test time varies with the diff, so the run reports rather than blocks; the blocking go-mutation-runner row proves the verifier itself, and `bash scripts/verify-go-mutation.sh` runs it locally"

@@ -210,7 +210,7 @@ select_changed() {
 	changed="$(git -C "${top}" diff --name-only "${base}" HEAD)" || return 1
 	# Here-strings, not pipes: an early-exiting reader would SIGPIPE the
 	# writer and pipefail would turn a match into a miss.
-	if rg -q '(^|/)go\.(mod|sum)$|^scripts/ci/run-go-fuzz\.sh$|^\.github/workflows/go-fuzz\.yml$' <<<"${changed}"; then
+	if rg -q '(^|/)go\.(mod|sum)$|^scripts/ci/run-go-fuzz\.sh$|^\.github/workflows/go-quality\.yml$' <<<"${changed}"; then
 		printf '%s\n' "${targets}"
 		return 0
 	fi

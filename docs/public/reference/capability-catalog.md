@@ -207,7 +207,7 @@ finding:
   — capability-state markers, collector-state markers, and the product claim
   ledger — on every PR, so drift caused by a code change (not just a docs
   change) is always caught.
-- **Product Claim Ledger** (`product-claim-ledger.yml`) runs only
+- **Product Claim Ledger** (`contracts.yml` / `product-claims`) runs only
   `-mode product-claims` on claim-relevant paths, push, schedule, and manual
   dispatch. It skips the capability-state and collector-state marker scans
   `-mode docs` already ran in the sibling workflow, and adds the one check that

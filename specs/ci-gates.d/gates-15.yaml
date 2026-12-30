@@ -77,12 +77,12 @@ gates:
     blocking: false
     triggers:
       - "Dockerfile"
-      - ".github/workflows/apk-floors-drift.yml"
+      - ".github/workflows/maintenance-scheduled.yml"
       - "scripts/verify-apk-floors.sh"
       - "scripts/test-verify-apk-floors.sh"
       - "scripts/fixtures/apk-floors/**"
     ci:
-      workflow: apk-floors-drift.yml
+      workflow: maintenance-scheduled.yml
       job: "Apk floors drift (daily)"
     requirements:
       - network
@@ -96,11 +96,11 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/scanner-freshness.yml"
+      - ".github/workflows/maintenance-scheduled.yml"
       - "scripts/check-scanner-freshness.sh"
       - "scripts/test-check-scanner-freshness.sh"
     ci:
-      workflow: scanner-freshness.yml
+      workflow: maintenance-scheduled.yml
       job: "Scanner freshness (weekly)"
     requirements:
       - network
@@ -237,7 +237,7 @@ gates:
       command: "cd go/tools && go run ./cmd/capability-inventory -mode product-claims"
       test_command: ""
     ci:
-      workflow: product-claim-ledger.yml
+      workflow: contracts.yml
       job: "Verify product claim ledger"
     requirements:
       - go
@@ -816,7 +816,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-ci-gates-registry.sh && bash scripts/test-pre-pr-whole-module-gates.sh && bash scripts/test-pre-push.sh && bash scripts/test-go-toolchain.sh && bash scripts/test-no-prepr-stamp-references.sh && bash scripts/test-generate-ci-gates-doc.sh && bash scripts/test-regen-conflicts.sh && bash scripts/test-verify-live-required-status-checks.sh && bash scripts/test-resolve-required-gates-pr.sh && bash scripts/ci/test-docker-publish-extracted-steps.sh && bash scripts/test-resolve-image-scan-ref.sh && python3 scripts/test-gate-timing.py && python3 scripts/test-build-release-transitive-skip.py && bash scripts/test-verify-docs-refs.sh && bash scripts/ci/test-build-reproducibility-image.sh && bash scripts/ci/test-install-eshu-agent-kit.sh && bash scripts/ci/test-image-overrides.sh && python3 scripts/ci/test-tagged-build-budget.py && python3 scripts/ci/test_pr_plan_filter.py && bash scripts/dev/test-prove.sh && bash scripts/test-ci-image-compose.sh && bash scripts/test-go-test-run-guard.sh && bash scripts/test-install-local-binaries.sh && bash scripts/test-verify-tagged-builds.sh && bash scripts/test-gate-fetch-base-guard.sh && bash scripts/test-demo-corpus-orchestrator.sh && bash scripts/test-read-api-latency-core.sh && python3 scripts/test-status-diagnostic-artifacts.py && python3 scripts/test-status-diagnostic-resources.py && bash scripts/test-status-diagnostic-runner.sh && bash scripts/test-mcp-structured-consumers.sh && bash scripts/ci/test-mirror-images.sh && bash scripts/lib/test-pre-pr-docs-fastpath.sh && bash scripts/lib/test-pre-pr-lane.sh && bash scripts/test-demo-corpus-loki-reconcile.sh && bash scripts/test-extend-read-api-work-budgets.sh && bash scripts/test-generate-remote-validation-inventory.sh && bash scripts/test-prepush-go-test.sh && bash scripts/test-refresh-e2e-baseline.sh && bash scripts/test-refresh-read-api-work-budgets.sh && bash scripts/test-remote-e2e-confluence-preflight.sh && bash scripts/test-remote-e2e-corpus-preflight.sh && bash scripts/test-remote-e2e-observability-preflight.sh && bash scripts/test-remote-e2e-scanner-sbom-preflight.sh && bash scripts/test-security_intelligence_release_gate.sh && bash scripts/test-security_intelligence_release_gate_k8s.sh && bash scripts/test-security_intelligence_release_gate_proof_matrix.sh && bash scripts/test-security_intelligence_release_gate_runtime.sh && bash scripts/test-security_intelligence_standalone_boundary_docs.sh && bash scripts/test-verify-dead-iac-compose.sh && bash scripts/test-verify-graph-rebuild-from-facts.sh && bash scripts/test-verify-hosted-auth-audit-proof.sh && bash scripts/test-verify-hosted-backup-restore-proof.sh && bash scripts/test-verify-hosted-governance-negative-leakage-proof.sh && bash scripts/test-verify-hosted-governance-proof-artifact.sh && bash scripts/test-verify-hosted-governance-proof.sh && bash scripts/test-verify-hosted-governance-remote-compose-proof.sh && bash scripts/test-verify-hosted-governance-retention-proof.sh && bash scripts/test-verify-hosted-growth-postgres-proof.sh && bash scripts/test-verify-k8s-two-team-governance-proof.sh && bash scripts/test-verify-local-public-collector-proof.sh && bash scripts/test-verify-okta-oidc-live-proof.sh && bash scripts/test-verify-okta-saml-live-proof.sh && bash scripts/test-verify-remote-e2e-component-extension-oci.sh && bash scripts/test-verify-remote-e2e-component-extension.sh && bash scripts/test-verify-remote-e2e-finite-completion.sh && bash scripts/test-verify-remote-e2e-list-no-herestring-hang.sh && bash scripts/test-verify-remote-e2e-pagerduty-component-extension.sh && bash scripts/test-verify-remote-e2e-runtime-state-hosted-services.sh && bash scripts/test-verify-remote-e2e-runtime-state.sh && bash scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh && bash scripts/test-verify-remote-e2e-target-story-readbacks.sh && bash scripts/test-verify-remote-e2e-target-story.sh && bash scripts/test-verify-remote-e2e-tfstate-warnings.sh && bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh && bash scripts/test-verify-two-team-governance-proof.sh && bash scripts/test-generate-docs-truth-surface.sh && (cd go/tools && go test ./internal/cigates -count=1)"
     ci:
-      workflow: verify-ci-gate-registry.yml
+      workflow: contracts.yml
       job: "Verify ci-gate registry + drift"
     requirements:
       - go

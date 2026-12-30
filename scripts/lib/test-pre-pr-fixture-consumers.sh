@@ -150,7 +150,7 @@ _repo="$(changed_repo registry_only specs/ci-gates.v1.yaml)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
 assert_empty "registry_only_uses_ci_gate_test_command" "${_got}"
 
-_repo="$(changed_repo workflow_only .github/workflows/verify-ci-gate-registry.yml)"
+_repo="$(changed_repo workflow_only .github/workflows/contracts.yml)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
 assert_empty "workflow_only_uses_ci_gate_test_command" "${_got}"
 

@@ -7,7 +7,7 @@
 #
 # Honest limit: git cannot run hooks on a fresh clone without one explicit
 # install step, and any hook is bypassable with --no-verify. The non-bypassable
-# gate is CI (.github/workflows/verify-agent-hygiene.yml and friends). These
+# gate is CI (.github/workflows/contracts.yml and friends). These
 # local hooks are fast feedback so failures surface at commit time, not on the PR.
 set -euo pipefail
 

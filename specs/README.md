@@ -53,7 +53,7 @@ documentation.
   generated surfaces, deterministic proof, catalog proof signals, semantic
   posture, generated surface counts, and issue state. `mcp-schema-drift.yml`
   checks it as part of the full `go/tools/cmd/capability-inventory -mode docs` scan
-  on every PR; `.github/workflows/product-claim-ledger.yml` checks it (plus
+  on every PR; `.github/workflows/contracts.yml` (`product-claims`) checks it (plus
   live issue-state verification) through the narrower
   `-mode product-claims`, which shares the same ledger-check code without
   repeating the capability-state/collector-state marker scan the other

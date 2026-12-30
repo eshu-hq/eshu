@@ -99,3 +99,110 @@ verdict_of() {
 				else if (err != "") print err
 			}' | clean
 }
+
+# collect_events <branch> <tip> <req-json> reduces raw workflow runs on stdin to
+# one latest decisive entry per (required workflow, event).
+collect_events() {
+	jq -c --arg branch "$1" --arg tip "$2" --argjson req "$3" '
+		def trigger: (.display_title // "") | [match("triggered by (.+) @ ([0-9a-f]{40})$").captures | map(.string)] | first;
+		def classify: .conclusion as $c
+			| if .status != "completed" then "pending"
+			elif (["failure","timed_out","startup_failure"] | index([$c])) then "red"
+			elif (["success","neutral","skipped"] | index([$c])) then "ok"
+			else "unknown" end;
+		[.[] | select(.head_sha != null and .head_branch == $branch
+			and (.event as $e | ["push","schedule","workflow_run"] | index([$e]))
+			and (.event != "workflow_run" or (trigger | . == null or . == [$branch, $tip])))] as $runs
+		| [$req[] as $name
+		   | [$runs[] | select(.name == $name)] | group_by(.event)[]
+		   | (map(select(.conclusion != "skipped")) | if length > 0 then . else null end) as $decisive
+		   | ($decisive // .) | sort_by([.run_number, .run_attempt]) | last
+		   | {workflow: $name, event, run_id: .id, file: ((.path // "") | split("/") | last),
+		      url: .html_url, verdict: classify}]'
+}
+
+# multi_cron_non_ok_workflows <branch> <tip> <req-json> prints one workflow name
+# per line for required workflows that have >=2 schedule runs on tip and at
+# least one run that is not cleanly ok (red, pending, or unknown/cancelled), so
+# a later unrelated passing cron cannot silently clear it.
+multi_cron_non_ok_workflows() {
+	jq -r --arg branch "$1" --arg tip "$2" --argjson req "$3" '
+		[.[] | select(.head_sha != null and .head_branch == $branch and .event == "schedule")] as $runs
+		| $req[] as $name
+		| [$runs[] | select(.name == $name)] as $wf
+		| select(($wf | length) >= 2 and any($wf[]; .conclusion as $c | .status != "completed" or (["success","neutral","skipped"] | index([$c])) == null))
+		| $name'
+}
+
+# reconcile_schedule_jobs <workflow-name> <gates-json> reads an array of
+# {run:{id,file,url,status,conclusion,run_number,run_attempt}, jobs:[...]}
+# sorted oldest-to-newest on stdin and returns one {workflow,event,run_id,file,url,verdict}
+# object where each job keeps its latest non-skipped status across cron ticks
+# (precedence: blocking red > pending > unknown > advisory > ok).
+reconcile_schedule_jobs() {
+	jq -c --arg wf "$1" --argjson gates "$2" '
+		def is_red_concl: . as $c | ["failure","timed_out","startup_failure"] | index([$c]) != null;
+		def is_ok_concl: . as $c | ["success","neutral"] | index([$c]) != null;
+		def job_blocking($f; $n):
+			[$gates[] | select(.workflow == $f and .job != null) | .job as $j
+			 | select($j == $n or (.checks | index([$n])) != null or ($n | startswith($j + " (")))]
+			| if length == 0 then true else any(.blocking) end;
+		sort_by([.run.run_number, .run.run_attempt]) as $items
+		| ($items | last.run) as $newest
+		| (reduce $items[] as $it ({};
+			($it.jobs // []) as $js
+			| ($it.run) as $r
+			| (reduce $js[] as $j (.;
+				if $j.conclusion == "skipped" then .
+				elif ($j.status != "completed" and $j.conclusion == null) then
+					.[$j.name] = {status:"pending", run_id:$r.id, file:$r.file, url:$r.url, synthetic:false}
+				elif ($j.conclusion | is_red_concl) then
+					.[$j.name] = {status:"red", run_id:$r.id, file:$r.file, url:$r.url, synthetic:false}
+				elif ($j.conclusion | is_ok_concl) then
+					.[$j.name] = {status:"ok", run_id:$r.id, file:$r.file, url:$r.url, synthetic:false}
+				else
+					.[$j.name] = {status:"unknown", run_id:$r.id, file:$r.file, url:$r.url, synthetic:false}
+				end))
+			| if ($r.status == "completed" and ($r.conclusion | is_red_concl)
+			      and ([($js[]) | select(.conclusion | is_red_concl)] | length) == 0) then
+				.["__run_failure__:" + ($r.id | tostring)] = {status:"red", run_id:$r.id, file:$r.file, url:$r.url, synthetic:true}
+			  elif ($r.status != "completed"
+			      and ([($js[]) | select(.status != "completed" and .conclusion == null)] | length) == 0) then
+				.["__run_pending__:" + ($r.id | tostring)] = {status:"pending", run_id:$r.id, file:$r.file, url:$r.url, synthetic:true}
+			  elif ($r.status == "completed"
+			      and (($r.conclusion | is_red_concl) | not)
+			      and (($r.conclusion | is_ok_concl) | not)
+			      and $r.conclusion != "skipped"
+			      and ([($js[]) | select(.conclusion != "skipped" and ((.conclusion | is_red_concl) | not) and ((.conclusion | is_ok_concl) | not) and .conclusion != null)] | length) == 0) then
+				.["__run_unknown__:" + ($r.id | tostring)] = {status:"unknown", run_id:$r.id, file:$r.file, url:$r.url, synthetic:true}
+			  else . end
+		  )) as $by_job
+		| [$by_job | to_entries[] | select(.value.status == "red")] as $reds
+		| ([$reds[] | select(.value.synthetic or job_blocking(.value.file; .key))] | last) as $blk
+		| ([$by_job | to_entries[] | select(.value.status == "pending")] | last) as $pend
+		| ([$by_job | to_entries[] | select(.value.status == "unknown")] | last) as $unk
+		| if $blk != null then
+			{workflow:$wf, event:"schedule", run_id:$blk.value.run_id, file:$blk.value.file, url:$blk.value.url, verdict:"red", preclassified:"blocking"}
+		  elif ($newest.status != "completed" or $pend != null) then
+			{workflow:$wf, event:"schedule", run_id:($pend.value.run_id // $newest.id), file:($pend.value.file // $newest.file), url:($pend.value.url // $newest.url), verdict:"pending", preclassified:""}
+		  elif $unk != null then
+			{workflow:$wf, event:"schedule", run_id:$unk.value.run_id, file:$unk.value.file, url:$unk.value.url, verdict:"unknown", preclassified:""}
+		  elif ($reds | length) > 0 then
+			($reds | last) as $adv
+			| {workflow:$wf, event:"schedule", run_id:$adv.value.run_id, file:$adv.value.file, url:$adv.value.url, verdict:"advisory", preclassified:"advisory"}
+		  else
+			{workflow:$wf, event:"schedule", run_id:$newest.id, file:$newest.file, url:$newest.url, verdict:"ok", preclassified:""}
+		  end'
+}
+
+# compute_verdicts <req-json> reduces per-(workflow, event) entries on stdin to
+# one winning verdict per required workflow (red > pending > unknown > advisory > ok).
+compute_verdicts() {
+	jq -c --argjson req "$1" '
+		def rank: {"red": 0, "pending": 1, "unknown": 2, "advisory": 3, "ok": 4}[.];
+		. as $ev
+		| [$req[] as $name
+		   | [$ev[] | select(.workflow == $name)] | sort_by(.verdict | rank) | first as $w
+		   | {workflow: $name, event: ($w.event // null), run_id: ($w.run_id // null),
+		      url: ($w.url // null), verdict: ($w.verdict // "absent")}]'
+}

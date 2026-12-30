@@ -49,7 +49,7 @@ approval and are not blocked by it.
    `examples/collector-extensions/scorecard`,
    `examples/collector-extensions/pagerduty`, and `templates/collector` when
    their pins move.
-3. Let `.github/workflows/factschema-diff.yml` compare the baseline and updated
+3. Let `.github/workflows/contracts.yml` (`factschema-gate`) compare the baseline and updated
    `github.com/eshu-hq/eshu-sdk/factschema` pins, and let
    `.github/workflows/payload-usage-manifest.yml` verify typed consumer usage
    against the updated schemas.

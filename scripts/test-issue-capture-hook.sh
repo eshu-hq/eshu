@@ -360,8 +360,8 @@ sys.exit(0 if ok else 1)
 }
 # The harness wiring files were removed; the kit supplies hook registration
 # now. The behavioral cases below exercise the installed hooks directly.
-rg -Fq 'scripts/test-issue-capture-hook.sh' "${repo_root}/.github/workflows/verify-agent-hygiene.yml" &&
-	ok "verify-agent-hygiene.yml runs this suite" || no "verify-agent-hygiene.yml runs this suite"
+rg -Fq 'scripts/test-issue-capture-hook.sh' "${repo_root}/.github/workflows/contracts.yml" &&
+	ok "contracts.yml runs this suite" || no "contracts.yml runs this suite"
 rg -Fq 'bash scripts/test-issue-capture-hook.sh' "${repo_root}/specs/ci-gates.d/gates-02.yaml" &&
 	ok "the agent-canon registry entry chains this suite" || no "the agent-canon registry entry chains this suite"
 

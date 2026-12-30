@@ -1,0 +1,539 @@
+# Consolidated Go quality sweeps (#13612):
+#   - changes: lightweight dorny/paths-filter detector so each suite only runs when its inputs change
+#   - Go deadcode ratchet (#12383, #12627): blocking runner self-test + advisory ratchet
+#   - Go fuzz lane (#12040): blocking runner self-test + advisory changed/nightly fuzz
+#   - Go mutation ratchet (#12386, #12634): blocking runner self-test + advisory 4-shard diff mutation
+#   - Race graph writes: blocking -race sweep over graph-write packages
+name: Go Quality
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - "go/**"
+      - "tools/go-mutate/**"
+      - "scripts/verify-go-deadcode.sh"
+      - "scripts/lib/deadcode-proc.sh"
+      - "scripts/lib/deadcode-testutil.sh"
+      - "scripts/test-verify-go-deadcode.sh"
+      - "scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh"
+      - "scripts/test-verify-go-deadcode-signals.sh"
+      - "scripts/test-verify-go-deadcode-testutil.sh"
+      - "specs/go-deadcode-baseline.v1.txt"
+      - "scripts/ci/run-go-fuzz.sh"
+      - "scripts/ci/test-run-go-fuzz.sh"
+      - "scripts/verify-parser-fuzz-coverage.sh"
+      - "scripts/test-verify-parser-fuzz-coverage.sh"
+      - "scripts/parser-fuzz-baseline.txt"
+      - "scripts/testdata/run-go-fuzz-ast-census.go"
+      - "scripts/verify-go-mutation.sh"
+      - "scripts/test-verify-go-mutation.sh"
+      - "scripts/lib/go-mutation-report.sh"
+      - "scripts/lib/test-verify-go-mutation-shard-cases.sh"
+      - "specs/go-mutation-baseline.v1.txt"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/ci/go-mod-download-retry.sh"
+      - "scripts/ci/go-install-retry.sh"
+      - "scripts/ci/install-apt-packages.sh"
+      - ".github/actions/retry-upload-artifact/**"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
+  schedule:
+    # Daily 06:15 UTC: Go deadcode ratchet
+    - cron: "15 6 * * *"
+    # Daily 07:45 UTC: Go fuzz all targets
+    - cron: "45 7 * * *"
+    # Daily 18:30 UTC: Race graph writes
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Quality suite to run
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - deadcode
+          - fuzz
+          - mutation
+          - race-graph-writes
+      fuzz_time:
+        description: "-fuzztime per target (fuzz)"
+        required: false
+        default: "2m"
+      base:
+        description: "diff base ref for mutation (for example HEAD^1 or origin/main)"
+        required: false
+        default: "HEAD^1"
+
+# The event is part of the group: push and schedule share refs/heads/main, so
+# without it a push to main would cancel the nightly run.
+concurrency:
+  group: ci-leaf-go-quality-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  changes:
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'changes')) }}
+    name: Detect Go quality changes
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    outputs:
+      deadcode: ${{ steps.filter.outputs.deadcode }}
+      fuzz: ${{ steps.filter.outputs.fuzz }}
+      mutation: ${{ steps.filter.outputs.mutation }}
+      race_graph_writes: ${{ steps.filter.outputs.race_graph_writes }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Filter changed Go quality paths
+        id: filter
+        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: 'some'
+          filters: |
+            deadcode:
+              - 'go/**'
+              - 'scripts/verify-go-deadcode.sh'
+              - 'scripts/lib/deadcode-proc.sh'
+              - 'scripts/lib/deadcode-testutil.sh'
+              - 'scripts/test-verify-go-deadcode.sh'
+              - 'scripts/lib/test-verify-go-deadcode-toolsmodule-cases.sh'
+              - 'scripts/test-verify-go-deadcode-signals.sh'
+              - 'scripts/test-verify-go-deadcode-testutil.sh'
+              - 'specs/go-deadcode-baseline.v1.txt'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/ci/go-install-retry.sh'
+              - 'scripts/ci/install-apt-packages.sh'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+            fuzz:
+              - 'go/**'
+              - 'scripts/ci/run-go-fuzz.sh'
+              - 'scripts/ci/test-run-go-fuzz.sh'
+              - 'scripts/verify-parser-fuzz-coverage.sh'
+              - 'scripts/test-verify-parser-fuzz-coverage.sh'
+              - 'scripts/parser-fuzz-baseline.txt'
+              - 'scripts/testdata/run-go-fuzz-ast-census.go'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+            mutation:
+              - 'go/**'
+              - 'tools/go-mutate/**'
+              - 'scripts/verify-go-mutation.sh'
+              - 'scripts/test-verify-go-mutation.sh'
+              - 'scripts/lib/go-mutation-report.sh'
+              - 'scripts/lib/test-verify-go-mutation-shard-cases.sh'
+              - 'specs/go-mutation-baseline.v1.txt'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - 'scripts/lib/gate-fix-hint.sh'
+              - '.github/actions/retry-upload-artifact/**'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+            race_graph_writes:
+              - 'go/cmd/ingester/**'
+              - 'go/cmd/projector/**'
+              - 'go/internal/storage/cypher/**'
+              - 'go/internal/reducer/**'
+              - 'go/internal/projector/**'
+              - 'go/internal/correlation/**'
+              - 'go/internal/content/shape/**'
+              - 'go/internal/relationships/**'
+              - 'scripts/ci/go-mod-download-retry.sh'
+              - '.github/workflows/go-quality.yml'
+              - 'specs/ci-pr-workflows.d/go-quality.yml'
+
+  deadcode-self-test:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode-self-test') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode-runner'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode'))) }}
+    name: Go deadcode runner self-test
+    needs: [changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install pinned deadcode
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.54.0
+
+      - name: Run the deadcode verifier self-test
+        run: bash scripts/test-verify-go-deadcode.sh
+
+  deadcode:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'deadcode') && (needs.changes.outputs.deadcode == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-deadcode'))) || (github.event_name == 'push' && needs.changes.outputs.deadcode == 'true') || (github.event_name == 'schedule' && github.event.schedule == '15 6 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'deadcode'))) }}
+    name: Go deadcode
+    needs: [changes]
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a deadcode failure
+      # that never analyzed an input.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install pinned deadcode
+        run: scripts/ci/go-install-retry.sh golang.org/x/tools/cmd/deadcode@v0.54.0
+
+      # exec replaces the runner's wrapper shell with the verifier, so
+      # the cancel SIGINT/SIGTERM reaches the verifier's traps instead
+      # of dying with a wrapper that forwards nothing (#12605).
+      - name: Run the deadcode ratchet
+        run: exec bash scripts/verify-go-deadcode.sh
+
+  fuzz-self-test:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz-self-test') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz-runner'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz'))) }}
+    name: Go fuzz runner self-test
+    needs: [changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+          cache: false
+
+      - name: Run the fuzz runner self-test
+        run: bash scripts/ci/test-run-go-fuzz.sh
+
+      - name: Run the parser fuzz coverage ratchet
+        run: bash scripts/verify-parser-fuzz-coverage.sh
+
+      - name: Run the parser fuzz coverage ratchet self-test
+        run: bash scripts/test-verify-parser-fuzz-coverage.sh
+
+  fuzz:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'fuzz') && (needs.changes.outputs.fuzz == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-fuzz'))) || (github.event_name == 'push' && needs.changes.outputs.fuzz == 'true') || (github.event_name == 'schedule' && github.event.schedule == '45 7 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'fuzz'))) }}
+    name: Go fuzz
+    needs: [changes]
+    timeout-minutes: 75
+    runs-on: ubuntu-24.04
+    env:
+      ESHU_FUZZ_FAILURES_DIR: ${{ github.workspace }}/fuzz-failures
+    steps:
+      # Two commits: on a pull request the checkout is the merge commit, and
+      # HEAD^1 is the base it merges into, so HEAD^1..HEAD is the PR's diff;
+      # on a push to main HEAD^1 is the previous main commit.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Choose fuzz scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_FUZZ_TIME: ${{ github.event.inputs.fuzz_time }}
+        run: |
+          set -euo pipefail
+          # A pull request or a push to main fuzzes what it changed, briefly;
+          # the nightly schedule and a manual dispatch fuzz every target.
+          if [[ "${EVENT_NAME}" == "pull_request" || "${EVENT_NAME}" == "push" ]]; then
+            echo "ESHU_FUZZ_CHANGED_FROM=HEAD^1" >>"${GITHUB_ENV}"
+            echo "ESHU_FUZZ_TIME=10s" >>"${GITHUB_ENV}"
+            selected="$(ESHU_FUZZ_CHANGED_FROM=HEAD^1 bash scripts/ci/run-go-fuzz.sh --list)"
+          else
+            # The dispatch input is free text: only a positive Go duration may
+            # reach GITHUB_ENV, where a newline would set another variable.
+            fuzz_time="${DISPATCH_FUZZ_TIME:-2m}"
+            if ! [[ "${fuzz_time}" =~ ^([0-9]+(\.[0-9]+)?(ms|s|m|h))+$ && "${fuzz_time}" =~ [1-9] ]]; then
+              echo "invalid fuzz_time: want a positive duration such as 90s, 2m or 1h30m" >&2
+              exit 1
+            fi
+            echo "ESHU_FUZZ_TIME=${fuzz_time}" >>"${GITHUB_ENV}"
+            selected="$(bash scripts/ci/run-go-fuzz.sh --list)"
+          fi
+          printf '%s\n' "${selected}"
+          if [[ "${selected}" == *"nothing to fuzz"* ]]; then
+            echo "run=false" >>"${GITHUB_OUTPUT}"
+          else
+            echo "run=true" >>"${GITHUB_OUTPUT}"
+          fi
+
+      - name: Set up Go
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a fuzz failure
+      # that never ran an input (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Fuzz discovered targets
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        run: bash scripts/ci/run-go-fuzz.sh
+
+      - name: Upload failing fuzz inputs
+        if: ${{ failure() && steps.scope.outputs.run == 'true' }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: go-fuzz-failures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: fuzz-failures/
+          if-no-files-found: warn
+          retention-days: 30
+
+  mutation-self-test:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-self-test') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation-runner'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
+    name: Go mutation runner self-test
+    needs: [changes]
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). The fixtures need no modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run the mutation verifier self-test
+        run: bash scripts/test-verify-go-mutation.sh
+
+  mutation-shards:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation-shards') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
+    name: Go mutation shard (${{ matrix.shard }}/4)
+    needs: [changes]
+    strategy:
+      # One shard's failure must not discard the other shards' verdicts.
+      fail-fast: false
+      matrix:
+        # The merge job checks coverage against the count in each result
+        # file: keep this list and the "/4" below in step.
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      # Full history: the verifier merges-bases against the PR's base
+      # branch (origin/<base>), which a shallow checkout has not fetched.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Choose mutation base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DISPATCH_BASE: ${{ github.event.inputs.base }}
+        run: |
+          set -euo pipefail
+          # Explicit base per event, never the verifier's origin/main
+          # default: a pull request diffs against its base branch, a
+          # push to main against the previous main commit, and a manual
+          # dispatch against its validated input (following the
+          # go-fuzz scope step: only a plain ref may reach GITHUB_ENV).
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            echo "ESHU_MUTATION_BASE=HEAD^1" >>"${GITHUB_ENV}"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            dispatch_base="${DISPATCH_BASE:-HEAD^1}"
+            if ! [[ "${dispatch_base}" =~ ^[A-Za-z0-9._/^~-]+$ ]]; then
+              echo "invalid base: want a plain git ref such as HEAD^1 or origin/main" >&2
+              exit 1
+            fi
+            echo "ESHU_MUTATION_BASE=${dispatch_base}" >>"${GITHUB_ENV}"
+          else
+            echo "ESHU_MUTATION_BASE=origin/${BASE_REF:-main}" >>"${GITHUB_ENV}"
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a mutation
+      # failure that never analyzed an input.
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Run this shard's mutants
+        env:
+          ESHU_MUTATION_SHARD: ${{ matrix.shard }}/4
+          ESHU_MUTATION_RESULTS: mutation-shard-${{ matrix.shard }}.txt
+        run: bash scripts/verify-go-mutation.sh
+
+      # always(): a timed-out shard still hands its finished verdicts to
+      # the merge. overwrite: a re-run replaces the earlier attempt.
+      - name: Upload shard verdicts
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-upload-artifact
+        with:
+          name: go-mutation-shard-${{ matrix.shard }}
+          path: mutation-shard-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+          overwrite: 'true'
+
+  mutation:
+    if: ${{ always() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && needs.mutation-shards.result != 'skipped' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'mutation') && (needs.changes.outputs.mutation == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'go-mutation'))) || (github.event_name == 'push' && needs.changes.outputs.mutation == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'mutation'))) }}
+    name: Go mutation
+    needs: [changes, mutation-shards]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Download shard verdicts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: go-mutation-shard-*
+          path: mutation-shards
+          merge-multiple: true
+
+      - name: Merge shards and apply the mutation ratchet
+        env:
+          ESHU_MUTATION_MERGE_DIR: mutation-shards
+        run: bash scripts/verify-go-mutation.sh
+
+      # After the merge, so finished verdicts print first. A shard job
+      # that did not succeed never reads as green.
+      - name: Require every shard to succeed
+        if: ${{ always() }}
+        env:
+          SHARD_RESULT: ${{ needs.mutation-shards.result }}
+        run: test "$SHARD_RESULT" = success
+
+  race-graph-writes:
+    if: ${{ always() && !cancelled() && needs.changes.result != 'failure' && needs.changes.result != 'cancelled' && ((github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'race-graph-writes') && (needs.changes.outputs.race_graph_writes == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'race-graph-writes'))) || (github.event_name == 'push' && needs.changes.outputs.race_graph_writes == 'true') || (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'race-graph-writes'))) }}
+    name: Race graph writes
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Repointed contract tests (reducer census) read deploy assets from the
+      # pinned eshu-deploy checkout and fail closed without it (#8871).
+      ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@v7
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a race-detector
+      # red that never ran a test (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run graph-write tests with race detector
+        working-directory: go
+        run: go test -race -count=1 -timeout 600s ./cmd/ingester/... ./internal/storage/cypher/... ./internal/reducer/... ./internal/projector/... ./internal/correlation/... ./internal/content/shape/... ./internal/relationships/...

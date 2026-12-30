@@ -61,8 +61,8 @@ func TestGoFuzzRunnerGateSelectsEveryGoTestFile(t *testing.T) {
 		if err != nil {
 			t.Fatalf("plan %s: %v", path, err)
 		}
-		if !slices.Contains(jobs["go-fuzz.yml"], "runner-self-test") {
-			t.Errorf("%s: PR plan runs %v in go-fuzz.yml; want runner-self-test", path, jobs["go-fuzz.yml"])
+		if !slices.Contains(jobs["go-quality.yml"], "fuzz-self-test") {
+			t.Errorf("%s: PR plan runs %v in go-quality.yml; want fuzz-self-test", path, jobs["go-quality.yml"])
 		}
 		ids, err := cigates.SelectPRGateIDs(reg, defs, changed, false, "full", jobs)
 		if err != nil {
@@ -105,8 +105,8 @@ func TestGoFuzzRunnerGateSelectsItsCensusHelper(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plan %s: %v", helper, err)
 	}
-	if !slices.Contains(jobs["go-fuzz.yml"], "runner-self-test") {
-		t.Errorf("%s: PR plan runs %v in go-fuzz.yml; want runner-self-test", helper, jobs["go-fuzz.yml"])
+	if !slices.Contains(jobs["go-quality.yml"], "fuzz-self-test") {
+		t.Errorf("%s: PR plan runs %v in go-quality.yml; want fuzz-self-test", helper, jobs["go-quality.yml"])
 	}
 }
 

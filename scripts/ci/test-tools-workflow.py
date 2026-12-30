@@ -26,14 +26,14 @@ def workflow() -> dict[str, object]:
 # The ledger repin checklist is: these 6 container sites + ledger digest +
 # test hardcode + per-platform inventories.
 NEW_PIN_WORKFLOWS = (
-    "tagged-builds.yml",
-    "verify-ci-gate-registry.yml",
+    "maintenance-scheduled.yml",
+    "contracts.yml",
 )
 
 NEW_PIN_JOBS = {
-    "tagged-builds.yml#tagged-builds",
-    "verify-ci-gate-registry.yml#test-verify",
-    "verify-ci-gate-registry.yml#verify",
+    "maintenance-scheduled.yml#tagged-builds",
+    "contracts.yml#ci-gate-registry-test",
+    "contracts.yml#ci-gate-registry",
 }
 
 

@@ -21,7 +21,7 @@
 # against a real bound port or a live gate process, and they skip when either is
 # already present rather than fight a real backend. Under `make pre-pr` the gate
 # runner is alive the whole time this mirror executes, so all three skip on
-# every local run and only ever assert in CI, where verify-agent-hygiene.yml
+# every local run and only ever assert in CI, where contracts.yml
 # invokes the mirror with no runner as its parent. A green local run therefore
 # does NOT mean the guard's detection was exercised. Skips are counted and
 # reported separately for that reason: a summary that folded them into the pass
@@ -396,17 +396,17 @@ fi
 # with no workflow step, so 40-odd cases ran in promotion and NOWHERE in
 # Actions. A passing test that never executes in CI is the most expensive kind
 # of green, so assert the steps rather than trusting them to stay.
-hygiene_wf="$repo_root/.github/workflows/verify-agent-hygiene.yml"
+hygiene_wf="$repo_root/.github/workflows/contracts.yml"
 for suite in \
   test-verify-agent-hygiene.sh \
   test-agent-hooks.sh \
   test-goal-continue-hook.sh test-codex-goal-continue-hook.sh \
   test-goal-refresh-hook.sh; do
   if rg -Fq -- "scripts/$suite" "$hygiene_wf" 2>/dev/null; then
-    printf 'ok - verify-agent-hygiene.yml runs %s\n' "$suite"
+    printf 'ok - contracts.yml runs %s\n' "$suite"
     passed=$((passed + 1))
   else
-    printf 'FAIL - verify-agent-hygiene.yml has no step for %s (chained locally, absent in CI)\n' \
+    printf 'FAIL - contracts.yml has no step for %s (chained locally, absent in CI)\n' \
       "$suite" >&2
     failed=$((failed + 1))
   fi
