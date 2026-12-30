@@ -27,6 +27,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
@@ -131,7 +132,7 @@ INSERT INTO generation_retention_events (
     event_id, scope_id_hash, generation_id_hash, scope_class,
     generation_observed_at, pruned_at, policy_scope, policy_revision, reason
 ) VALUES ('evt-cyc-d1', $1, $2, 'repository', $3, $3, 'global', 'test', 'expired')`,
-			retentionHashID("scope", scopeID), retentionHashID("generation", "cyc-d1"), now)
+			generation.RetentionHashID("scope", scopeID), generation.RetentionHashID("generation", "cyc-d1"), now)
 		if err != nil {
 			t.Fatalf("insert retention event: %v", err)
 		}
@@ -233,7 +234,7 @@ func TestDeltaChainV2RetentionClockSkewProtectionLive(t *testing.T) {
 		}
 	}
 
-	policy := GenerationRetentionPolicy{
+	policy := generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 24,
 		MaxSupersededAge:         7 * 24 * time.Hour,
 		HardMaxSupersededAge:     90 * 24 * time.Hour,
@@ -242,7 +243,7 @@ func TestDeltaChainV2RetentionClockSkewProtectionLive(t *testing.T) {
 		PolicyScope:              "global",
 		PolicyRevision:           "v2-clock-skew-live",
 	}
-	store := NewGenerationRetentionStore(SQLDB{DB: database})
+	store := generation.NewGenerationRetentionStore(SQLDB{DB: database})
 	store.Now = func() time.Time { return now }
 
 	// 1 & 2: CandidateQuery + TargetedCandidateLock via PruneSupersededGenerations.

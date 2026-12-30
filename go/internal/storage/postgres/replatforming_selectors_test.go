@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopes(t *testing.T) {
@@ -20,7 +21,7 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopes(t *testi
 		{"aws:123456789012:us-west-2:s3", "123456789012", "us-west-2", "s3", 0},
 		{"aws:210987654321:us-east-2:ec2", "210987654321", "us-east-2", "ec2", 1},
 	}}}}
-	store := NewAWSCloudRuntimeDriftFindingStore(db)
+	store := drift.NewAWSCloudRuntimeDriftFindingStore(db)
 
 	page, err := store.ListActiveReplatformingScopesPage(context.Background(), 2, 0, nil)
 	if err != nil {
@@ -61,7 +62,7 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopes(t *testi
 			t.Fatalf("selector query missing %q:\n%s", required, query)
 		}
 	}
-	if got, want := db.queries[0].args, []any{AWSCloudRuntimeDriftFindingFactKind, 3}; !equalAnySlice(got, want) {
+	if got, want := db.queries[0].args, []any{drift.AWSCloudRuntimeDriftFindingFactKind, 3}; !equalAnySlice(got, want) {
 		t.Fatalf("query args = %#v, want %#v", got, want)
 	}
 }
@@ -70,7 +71,7 @@ func TestAWSCloudRuntimeDriftFindingStoreScopesReplatformingSelectorsToExactGran
 	t.Parallel()
 
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{}}}
-	store := NewAWSCloudRuntimeDriftFindingStore(db)
+	store := drift.NewAWSCloudRuntimeDriftFindingStore(db)
 	allowedScopeIDs := []string{
 		"aws:123456789012:us-east-1:lambda",
 		"aws:210987654321:us-west-2:s3",
@@ -92,7 +93,7 @@ func TestAWSCloudRuntimeDriftFindingStoreScopesReplatformingSelectorsToExactGran
 	if got, want := len(args), 3; got != want {
 		t.Fatalf("query args length = %d, want %d", got, want)
 	}
-	if got, want := args[0], any(AWSCloudRuntimeDriftFindingFactKind); got != want {
+	if got, want := args[0], any(drift.AWSCloudRuntimeDriftFindingFactKind); got != want {
 		t.Fatalf("query arg[0] = %#v, want %#v", got, want)
 	}
 	grants, ok := args[1].(array.StringArray)
@@ -117,8 +118,8 @@ func TestAWSCloudRuntimeDriftFindingStoreSelectorSQLRegexAccepts3PartAnd4PartSco
 		name string
 		sql  string
 	}{
-		{name: "unscoped", sql: listActiveReplatformingScopesSQL},
-		{name: "scoped", sql: listScopedActiveReplatformingScopesSQL},
+		{name: "unscoped", sql: drift.ListActiveReplatformingScopesSQL},
+		{name: "scoped", sql: drift.ListScopedActiveReplatformingScopesSQL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -154,7 +155,7 @@ func TestAWSCloudRuntimeDriftFindingStoreSelectorSQLRegexAccepts3PartAnd4PartSco
 	db := &fakeExecQueryer{queryResponses: []queueFakeRows{{rows: [][]any{
 		{"aws:123456789012:us-east-1", "123456789012", "us-east-1", "", 4},
 	}}}}
-	store := NewAWSCloudRuntimeDriftFindingStore(db)
+	store := drift.NewAWSCloudRuntimeDriftFindingStore(db)
 	page, err := store.ListActiveReplatformingScopesPage(context.Background(), 10, 0, []string{"aws:123456789012:us-east-1"})
 	if err != nil {
 		t.Fatalf("ListActiveReplatformingScopesPage() error = %v, want nil", err)
@@ -177,7 +178,7 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopesPageWithO
 		}},
 		{rows: [][]any{}},
 	}}
-	store := NewAWSCloudRuntimeDriftFindingStore(db)
+	store := drift.NewAWSCloudRuntimeDriftFindingStore(db)
 
 	page, err := store.ListActiveReplatformingScopesPage(context.Background(), 2, 1, nil)
 	if err != nil {
@@ -189,7 +190,7 @@ func TestAWSCloudRuntimeDriftFindingStoreListsActiveReplatformingScopesPageWithO
 	if !strings.Contains(db.queries[0].query, "LIMIT $2\nOFFSET $3") {
 		t.Fatalf("unscoped offset query missing LIMIT/OFFSET:\n%s", db.queries[0].query)
 	}
-	if got, want := db.queries[0].args, []any{AWSCloudRuntimeDriftFindingFactKind, 3, 1}; !equalAnySlice(got, want) {
+	if got, want := db.queries[0].args, []any{drift.AWSCloudRuntimeDriftFindingFactKind, 3, 1}; !equalAnySlice(got, want) {
 		t.Fatalf("unscoped offset args = %#v, want %#v", got, want)
 	}
 

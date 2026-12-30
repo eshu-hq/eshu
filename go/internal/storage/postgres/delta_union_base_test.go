@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // deltaBaseTestRequests is four delta-active scopes, one per base shape: an
@@ -49,7 +50,7 @@ func TestResolveDeltaBasesBatchesEveryScopeInTwoStatements(t *testing.T) {
 			{"scope-b", "base-b", "superseded"},
 			{"scope-c", "base-c", "superseded"},
 		}},
-		{rows: [][]any{{retentionHashID("scope", "scope-b")}}},
+		{rows: [][]any{{generation.RetentionHashID("scope", "scope-b")}}},
 	}}
 	resolved, err := NewFactStore(db).resolveDeltaBases(context.Background(), deltaBaseTestRequests())
 	if err != nil {
@@ -69,8 +70,8 @@ func TestResolveDeltaBasesBatchesEveryScopeInTwoStatements(t *testing.T) {
 		t.Fatalf("base lookup args = %#v, want %#v (union-base commits, in request order)", got, wantLookup)
 	}
 	wantProbe := []any{
-		[]string{retentionHashID("scope", "scope-b"), retentionHashID("scope", "scope-c")},
-		[]string{retentionHashID("generation", "base-b"), retentionHashID("generation", "base-c")},
+		[]string{generation.RetentionHashID("scope", "scope-b"), generation.RetentionHashID("scope", "scope-c")},
+		[]string{generation.RetentionHashID("generation", "base-b"), generation.RetentionHashID("generation", "base-c")},
 	}
 	if got := db.queries[1].args; !reflect.DeepEqual(got, wantProbe) {
 		t.Fatalf("probe args = %#v, want only the superseded bases %#v", got, wantProbe)

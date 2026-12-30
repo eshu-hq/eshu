@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -342,14 +343,14 @@ func (driftAnchorStubTx) Rollback() error { return nil }
 // TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError is the #12942
 // regression test: a concurrent generation activation racing a drift overlay
 // snapshot must return a retryable, self-classifying
-// *DriftConfigGenerationMismatchError so the reducer retries boundedly instead
+// *drift.DriftConfigGenerationMismatchError so the reducer retries boundedly instead
 // of dead-lettering on attempt 1 as projection_bug.
 func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 	t.Parallel()
 
 	const scopeID = "repository:repo-drift"
-	if got := TerraformDriftOverlayGenerationMismatchFailureClass; got != "terraform_drift_overlay_generation_mismatch" {
-		t.Fatalf("TerraformDriftOverlayGenerationMismatchFailureClass = %q, want terraform_drift_overlay_generation_mismatch", got)
+	if got := drift.TerraformDriftOverlayGenerationMismatchFailureClass; got != "terraform_drift_overlay_generation_mismatch" {
+		t.Fatalf("drift.TerraformDriftOverlayGenerationMismatchFailureClass = %q, want terraform_drift_overlay_generation_mismatch", got)
 	}
 
 	cases := []struct {
@@ -398,19 +399,19 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 				t.Fatal("LoadDriftConfig() error = nil, want mismatch error")
 			}
 
-			awsLoader := PostgresAWSCloudRuntimeDriftEvidenceLoader{OverlaidConfig: overlay.LoadDriftConfig}
-			_, awsErr := awsLoader.loadConfigBundleForAnchor(context.Background(), tfstatebackend.CommitAnchor{
+			awsLoader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{OverlaidConfig: overlay.LoadDriftConfig}
+			_, awsErr := awsLoader.LoadConfigBundleForAnchor(context.Background(), tfstatebackend.CommitAnchor{
 				ScopeID:  scopeID,
 				CommitID: tc.anchor,
 			})
 			if awsErr == nil {
-				t.Fatal("loadConfigBundleForAnchor() error = nil, want mismatch error")
+				t.Fatal("LoadConfigBundleForAnchor() error = nil, want mismatch error")
 			}
 
 			errs := map[string]error{
 				"checkDriftConfigAnchorOn":  directErr,
 				"LoadDriftConfig":           loadErr,
-				"loadConfigBundleForAnchor": awsErr,
+				"LoadConfigBundleForAnchor": awsErr,
 			}
 			if tc.anchor != "" {
 				tfLoader := tfstate.PostgresDriftEvidenceLoader{DB: stub, OverlaidConfig: overlay.LoadDriftConfig}
@@ -425,9 +426,9 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 			}
 
 			for label, err := range errs {
-				var mismatch *DriftConfigGenerationMismatchError
+				var mismatch *drift.DriftConfigGenerationMismatchError
 				if !errors.As(err, &mismatch) {
-					t.Fatalf("%s error %T (%v) does not match *DriftConfigGenerationMismatchError", label, err, err)
+					t.Fatalf("%s error %T (%v) does not match *drift.DriftConfigGenerationMismatchError", label, err, err)
 				}
 				if mismatch.ScopeID != scopeID || mismatch.AnchorGeneration != tc.anchor || mismatch.ActiveGeneration != tc.wantActive {
 					t.Fatalf("%s mismatch = %+v, want ScopeID=%q AnchorGeneration=%q ActiveGeneration=%q",
@@ -439,19 +440,19 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 				if !mismatch.Retryable() || !reducer.IsRetryable(err) {
 					t.Fatalf("%s Retryable=%v reducer.IsRetryable=%v, want true", label, mismatch.Retryable(), reducer.IsRetryable(err))
 				}
-				if got := mismatch.FailureClass(); got != TerraformDriftOverlayGenerationMismatchFailureClass {
-					t.Fatalf("%s FailureClass() = %q, want %q", label, got, TerraformDriftOverlayGenerationMismatchFailureClass)
+				if got := mismatch.FailureClass(); got != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+					t.Fatalf("%s FailureClass() = %q, want %q", label, got, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 				}
 			}
 
 			wrapped := fmt.Errorf("load cloud inventory evidence: %w", loadErr)
-			if slices.Contains(nonCountingReducerRetryFailureClasses, TerraformDriftOverlayGenerationMismatchFailureClass) {
+			if slices.Contains(nonCountingReducerRetryFailureClasses, drift.TerraformDriftOverlayGenerationMismatchFailureClass) {
 				t.Fatalf("%q must NOT be enrolled in nonCountingReducerRetryFailureClasses (retries must stay bounded)",
-					TerraformDriftOverlayGenerationMismatchFailureClass)
+					drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 			}
 			q := ReducerQueue{MaxAttempts: 3}
 			retryableAt := func(attempts int) bool {
-				return q.retryable(wrapped, TerraformDriftOverlayGenerationMismatchFailureClass, reducercontract.Intent{AttemptCount: attempts})
+				return q.retryable(wrapped, drift.TerraformDriftOverlayGenerationMismatchFailureClass, reducercontract.Intent{AttemptCount: attempts})
 			}
 			if !retryableAt(1) || !retryableAt(2) {
 				t.Fatalf("ReducerQueue.retryable() = false on attempts 1..2, want true")
@@ -460,15 +461,15 @@ func TestCheckDriftConfigAnchorOnReturnsRetryableMismatchError(t *testing.T) {
 				t.Fatalf("ReducerQueue.retryable() = true at attempt 3 (maxAttempts=3), want false (bounded retry)")
 			}
 			retryClass, _, _ := queuestore.QueueFailureMetadata(wrapped, "reducer_failed")
-			if retryClass != TerraformDriftOverlayGenerationMismatchFailureClass {
-				t.Fatalf("QueueFailureMetadata() class = %q, want %q", retryClass, TerraformDriftOverlayGenerationMismatchFailureClass)
+			if retryClass != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+				t.Fatalf("QueueFailureMetadata() class = %q, want %q", retryClass, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 			}
 			dlClass, _, _ := queuestore.DeadLetterTriageMetadata(wrapped, "reduce_intent", reducer.IsRetryable(wrapped))
-			if dlClass != TerraformDriftOverlayGenerationMismatchFailureClass {
-				t.Fatalf("DeadLetterTriageMetadata() class = %q, want %q", dlClass, TerraformDriftOverlayGenerationMismatchFailureClass)
+			if dlClass != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+				t.Fatalf("DeadLetterTriageMetadata() class = %q, want %q", dlClass, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 			}
-			if label := queuestore.BoundedFailureClassLabel(dlClass); label != TerraformDriftOverlayGenerationMismatchFailureClass {
-				t.Fatalf("BoundedFailureClassLabel(%q) = %q, want %q", dlClass, label, TerraformDriftOverlayGenerationMismatchFailureClass)
+			if label := queuestore.BoundedFailureClassLabel(dlClass); label != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+				t.Fatalf("BoundedFailureClassLabel(%q) = %q, want %q", dlClass, label, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 			}
 		})
 	}

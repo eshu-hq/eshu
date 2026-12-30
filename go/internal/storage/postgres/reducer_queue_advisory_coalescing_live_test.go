@@ -23,6 +23,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 type coalescing10566Retryable struct{ msg string }
@@ -272,7 +273,7 @@ func TestAdvisoryCoalescingLifecycleLive(t *testing.T) {
 	// A-2 retention half: the shipped candidate selection picks up the aged
 	// real superseded generation and never names the active genesis.
 	cutoff := time.Now().Add(-time.Hour)
-	rows, err := db.QueryContext(ctx, generationRetentionCandidateQuery, cutoff, 0, 10, cutoff, 0, cutoff, cutoff)
+	rows, err := db.QueryContext(ctx, statements.CandidateQuery, cutoff, 0, 10, cutoff, 0, cutoff, cutoff)
 	if err != nil {
 		t.Fatalf("retention candidates: %v", err)
 	}

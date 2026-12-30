@@ -68,34 +68,6 @@ TABLE = {
             "TestPriorGenerationCheckIgnoresNewerGenerationLive",
             "TestPriorGenerationCheckStrictlyOlderCasesLive",
         ),
-        "go/internal/storage/postgres/generation_retention_batch_predrain_live_test.go": (
-            "TestGenerationRetentionBatchPredrainKeepsScopeLockBoundedLive",
-            "TestGenerationRetentionBatchPredrainCrashResumeKeepsExactCountsLive",
-            "TestGenerationRetentionBatchPredrainDeltaFlipExcludesLive",
-            "TestGenerationRetentionBatchPredrainConcurrentPassDefersLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_chain_live_test.go": (
-            "TestGenerationRetentionKeepsCumulativeDeltaBaseLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_chunk_insert_wait_live_test.go": (
-            "TestGenerationRetentionChunkPredrainConcurrentInsertLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_chunk_live_test.go": (
-            "TestGenerationRetentionChunkedDrainLive",
-            "TestGenerationRetentionChunkStatementsRollBackLive",
-            "TestGenerationRetentionChunkLockMissDropsSilentlyLive",
-            "TestGenerationRetentionChunkPredrainEligibilityFlipStopsLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_credential_payloads_live_test.go": (
-            "TestGenerationRetentionPrunesCredentialCopiesByDefaultLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_delta_base_live_test.go": (
-            "TestGenerationRetentionDeltaBaseLive",
-            "TestGenerationRetentionDeltaBaseSkipsUnactivatedNewerFullLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_delta_base_relock_live_test.go": (
-            "TestGenerationRetentionRelockKeepsFlippedDeltaChainLive",
-        ),
         "go/internal/storage/postgres/generation_retention_fact_keys_accuracy_live_test.go": (
             "TestKeyWritersReplaceOrphanFactKeysLive",
             "TestOrphanRelationshipKeysAreInvisibleToDeferredLoadLive",
@@ -105,66 +77,6 @@ TABLE = {
             "TestRetentionFactKeyDeletesBesideKeyWriterLive",
             "TestRetentionFactKeyDeletesBesideBackfillRebuildLive",
             "TestRetentionFactKeyReversedOrderDeadlocksLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_fact_keys_live_test.go": (
-            "TestGenerationRetentionNormalPruneLeavesNoOrphanFactKeysLive",
-            "TestGenerationRetentionChunkDrainLeavesNoOrphanFactKeysLive",
-            "TestGenerationRetentionRefusesWithoutValidFactKeyIndexLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_fact_keys_plan_live_test.go": (
-            "TestGenerationRetentionFactKeyStatementsPrepareLive",
-            "TestGenerationRetentionFactKeyPlansStayOnPartitionIndexLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_hard_ceiling_live_test.go": (
-            "TestGenerationRetentionHardCeilingLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_large_fixture_live_test.go": (
-            "TestGenerationRetentionStoreLargeFixtureLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_relock_live_test.go": (
-            "TestGenerationRetentionPrescreenChunksOverFactGenerationsLive",
-            "TestGenerationRetentionPrescreenProbesFactIndexLive",
-            "TestGenerationRetentionTargetedLockPlanShapeLive",
-            "TestGenerationRetentionTargetedLockEvalPlanQualDropsRacedMembersLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_relock_uncovered_live_test.go": (
-            "TestGenerationRetentionRelockDropsNewlyUncoveredWriterLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_row_counts_10512_live_test.go": (
-            "TestGenerationRetentionRowCountPlansStayOnGenerationIndexesLive",
-            "TestGenerationRetentionPackageKeyCountsMatchFactJoinOnCleanKeysLive",
-            "TestGenerationRetentionRefusesWithoutValidIntentsGenerationIndexLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_row_counts_10525_live_test.go": (
-            "TestGenerationRetentionWorkItemsPlansStayOnGenerationIndexLive",
-            "TestGenerationRetentionWorkCountsMatchCascadeEnvelopeLive",
-            "TestGenerationRetentionRefusesWithoutValidWorkItemsGenerationIndexLive",
-            "TestGenerationRetentionWorkIndexCycleIgnoresHeldForeignWorkLockLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_samesha_live_test.go": (
-            "TestGenerationRetentionSameSHALockstepLive",
-            "TestGenerationRetentionSameSHAPrunesOldestKeepsNewestLive",
-            "TestGenerationRetentionCoveredNeverActivatedPrunesPastCeilingLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_search_index_live_test.go": (
-            "TestGenerationRetentionPredeletesSearchIndexBeforeTheScopeLockLive",
-            "TestGenerationRetentionAdmitsOnlyDrainedGenerationsLive",
-            "TestGenerationRetentionAdmitSkipsAGenerationWhoseLockIsHeldLive",
-            "TestGenerationRetentionCandidateReadQueryPreparesLive",
-            "TestGenerationFreshnessFailsClosedForAPrunedGenerationLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_smart_retention_live_test.go": (
-            "TestGenerationRetentionSmartRetentionPlanProofLive",
-            "TestGenerationRetentionSmartRetentionPerClassAndFailedLive",
-            "TestGenerationRetentionSmartRetentionWinnersParityLive",
-            "TestGenerationRetentionSupportsPredrainConcurrencyLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_terms_foreign_key_live_test.go": (
-            "TestGenerationRetentionPrunesWithoutTheTermsForeignKeyLive",
-            "TestGenerationRetentionLateTermsWriterLeavesASweptInvisibleOrphanLive",
-        ),
-        "go/internal/storage/postgres/generation_retention_uncovered_writer_live_test.go": (
-            "TestGenerationRetentionKeepsUncoveredWritersLive",
         ),
         "go/internal/storage/postgres/hardcoded_finding_parity_live_test.go": (
             "TestSecretDetectorEngineParity",
@@ -290,6 +202,9 @@ TABLE = {
             "TestVulnerabilityRefusedCommitKeepsTheLastSuccessLive",
             "TestVulnerabilityRepeatedRefusalsHoldScopeStaleLive",
             "TestVulnerabilityConcurrentCommitsSerializeOnTheScopeRowLive",
+        ),
+        "go/internal/storage/postgres/inventory_drift_domain_family_live_test.go": (
+            "TestCloudInventoryAndAWSDriftDomainFamilyLiveProof13121",
         ),
         "go/internal/storage/postgres/kev_first_explain_live_test.go": (
             "TestSupplyChainImpactWinnersKeyedTop1KEVFirstExplainLive",

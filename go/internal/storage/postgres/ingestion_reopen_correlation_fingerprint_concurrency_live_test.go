@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // The #8283 concurrency proofs. Every racing party runs on its own
@@ -200,7 +201,7 @@ func TestDeployableUnitReopenFingerprintWriteRacesRetentionLive(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, pruneErr = pruneDB.ExecContext(ctx, deleteScopeGenerationsForRetentionQuery, []string{scope.genID})
+			_, pruneErr = pruneDB.ExecContext(ctx, generation.DeleteScopeGenerationsForRetentionQuery, []string{scope.genID})
 		}()
 		close(start)
 		wg.Wait()

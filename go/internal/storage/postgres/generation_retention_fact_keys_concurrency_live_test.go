@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/consumption"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 
 	factkeys "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/keys"
@@ -38,7 +39,7 @@ func seedFactKeyConcurrency(t *testing.T) (*sql.DB, context.Context) {
 	requireFactKeyForeignKeysDropped(t, ctx, database)
 	testfixtures.SeedScope(t, ctx, database, factKeyConcurrencyScope)
 	testfixtures.SeedSupersededGeneration(t, ctx, database, factKeyConcurrencyScope, factKeyConcurrencyOld, time.Now().Add(-10*24*time.Hour))
-	exec := SQLDB{DB: database}
+	exec := testfixtures.DB{Database: database}
 	writeFactsWithKeys(t, ctx, exec, factKeyEnvelopes(factKeyConcurrencyScope, factKeyConcurrencyOld, 20))
 	writeFactsWithKeys(t, ctx, exec, factKeyEnvelopes(factKeyConcurrencyScope, factKeyConcurrencyActive, 20))
 	if _, err := database.ExecContext(ctx, `DELETE FROM package_manifest_consumption_key_dirty_scopes`); err != nil {
@@ -98,11 +99,11 @@ func TestRetentionFactKeyDeletesBesideKeyWriterLive(t *testing.T) {
 	activeBefore := factKeyCounts(t, ctx, database, factKeyConcurrencyActive)
 	run := func(commit bool) map[string]int64 {
 		t.Helper()
-		tx, err := SQLDB{DB: database}.Begin(ctx)
+		tx, err := testfixtures.DB{Database: database}.Begin(ctx)
 		if err != nil {
 			t.Fatalf("begin retention: %v", err)
 		}
-		result := GenerationRetentionResult{RowsPruned: map[string]int64{}}
+		result := generation.GenerationRetentionResult{RowsPruned: map[string]int64{}}
 		if err := factkeys.DeleteGenerations(ctx, tx, []string{factKeyConcurrencyScope}, []string{factKeyConcurrencyOld}, result.RowsPruned); err != nil {
 			t.Fatalf("DeleteGenerations(): %v", err)
 		}
@@ -124,17 +125,17 @@ func TestRetentionFactKeyDeletesBesideKeyWriterLive(t *testing.T) {
 		t.Fatalf("keys after rollback = %v, want %v", got, oldBefore)
 	}
 
-	retention, err := SQLDB{DB: database}.Begin(ctx)
+	retention, err := testfixtures.DB{Database: database}.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin retention: %v", err)
 	}
 	defer func() { _ = retention.Rollback() }()
-	result := GenerationRetentionResult{RowsPruned: map[string]int64{}}
+	result := generation.GenerationRetentionResult{RowsPruned: map[string]int64{}}
 	if err := factkeys.DeleteGenerations(ctx, retention, []string{factKeyConcurrencyScope}, []string{factKeyConcurrencyOld}, result.RowsPruned); err != nil {
 		t.Fatalf("DeleteGenerations(): %v", err)
 	}
 
-	writer, err := SQLDB{DB: database}.Begin(ctx)
+	writer, err := testfixtures.DB{Database: database}.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin writer: %v", err)
 	}
@@ -198,7 +199,7 @@ func TestRetentionFactKeyDeletesBesideBackfillRebuildLive(t *testing.T) {
 			database, ctx := seedFactKeyConcurrency(t)
 			activeBefore := factKeyCounts(t, ctx, database, factKeyConcurrencyActive)
 			deadlocksBefore := deadlockCount(t, ctx, database)
-			retention, err := SQLDB{DB: database}.Begin(ctx)
+			retention, err := testfixtures.DB{Database: database}.Begin(ctx)
 			if err != nil {
 				t.Fatalf("begin retention: %v", err)
 			}
@@ -218,7 +219,7 @@ func TestRetentionFactKeyDeletesBesideBackfillRebuildLive(t *testing.T) {
 			waitForLockWaiter(t, ctx, database)
 			execRetention(t, ctx, retention, factkeys.Deletes()[2].Generation, factKeyConcurrencyScope, factKeyConcurrencyOld)
 			if tc.scopeLock {
-				execRetention(t, ctx, retention, deleteScopeGenerationsForRetentionQuery, []string{factKeyConcurrencyOld})
+				execRetention(t, ctx, retention, generation.DeleteScopeGenerationsForRetentionQuery, []string{factKeyConcurrencyOld})
 			}
 			if err := retention.Commit(); err != nil {
 				t.Fatalf("retention commit: %v", err)
@@ -247,7 +248,7 @@ func TestRetentionFactKeyDeletesBesideBackfillRebuildLive(t *testing.T) {
 // scope row FOR NO KEY UPDATE, then clears manifest keys and then registry
 // keys for the scope, the order the retention key deletes must match.
 func rebuildFactKeyConcurrencyScope(ctx context.Context, database *sql.DB) error {
-	_, err := PackageManifestConsumptionKeyBackfill{}.rebuildScope(ctx, SQLDB{DB: database}, factKeyConcurrencyScope, consumption.PhaseInitial)
+	_, err := PackageManifestConsumptionKeyBackfill{}.rebuildScope(ctx, testfixtures.DB{Database: database}, factKeyConcurrencyScope, consumption.PhaseInitial)
 	return err
 }
 
@@ -264,7 +265,7 @@ func execRetention(t *testing.T, ctx context.Context, tx db.Transaction, stateme
 // scope clear. PostgreSQL aborts one side with SQLSTATE 40P01.
 func TestRetentionFactKeyReversedOrderDeadlocksLive(t *testing.T) {
 	database, ctx := seedFactKeyConcurrency(t)
-	retention, err := SQLDB{DB: database}.Begin(ctx)
+	retention, err := testfixtures.DB{Database: database}.Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin retention: %v", err)
 	}

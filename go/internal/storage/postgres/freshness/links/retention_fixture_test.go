@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // retentionLedgerTables are the ledger tables generation retention prunes
@@ -28,8 +28,8 @@ var retentionLedgerTables = []string{
 }
 
 // prunePolicy prunes every superseded generation older than an hour.
-func prunePolicy(rowLimit int) postgres.GenerationRetentionPolicy {
-	return postgres.GenerationRetentionPolicy{
+func prunePolicy(rowLimit int) generation.GenerationRetentionPolicy {
+	return generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0,
 		MaxSupersededAge:         time.Hour,
 		BatchGenerationLimit:     100,

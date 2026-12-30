@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/statements"
 )
 
 // Advisory-coalescing (#10566) lifecycle pins: the re-homing design reuses
@@ -124,14 +125,14 @@ func TestAdvisoryCoalescingSweepAndRetentionGuards(t *testing.T) {
 			t.Fatalf("supersede sweep now takes %q rows; live and completed homed slots are no longer safe", s)
 		}
 	}
-	if !strings.Contains(generationRetentionCandidateQuery, "generation.status = 'superseded'") {
+	if !strings.Contains(statements.CandidateQuery, "generation.status = 'superseded'") {
 		t.Fatalf("retention no longer gates on superseded generations; the always-active genesis is not safe by construction")
 	}
 	// Defense in depth (#10566): even if the genesis generation were marked
 	// superseded by hand, the retention and liveness sweeps exclude the
 	// synthetic slot scope. Pinned on the qualified predicate, not a bare
 	// column mention (eligible also selects scope_kind as a column).
-	if !strings.Contains(generationRetentionCandidateQuery, "scope.scope_kind <> 'synthetic'") {
+	if !strings.Contains(statements.CandidateQuery, "scope.scope_kind <> 'synthetic'") {
 		t.Fatalf("retention lost its synthetic-scope exclusion; a hand-superseded genesis becomes a prune candidate")
 	}
 	if !strings.Contains(recoverWedgedActiveGenerationsQuery, "scope.scope_kind <> 'synthetic'") {

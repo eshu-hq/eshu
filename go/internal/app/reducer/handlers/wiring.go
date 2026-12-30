@@ -28,6 +28,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	cyphertopology "github.com/eshu-hq/eshu/go/internal/storage/cypher/kubernetes/topology"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -55,7 +56,7 @@ func awsCloudRuntimeDriftWriterFor(database db.ExecQueryer) awscloud.AWSCloudRun
 		return nil
 	}
 	return awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: postgres.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: beginner},
+		DB: drift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: beginner},
 	}
 }
 
@@ -125,7 +126,7 @@ func BuildDriftHandlers(
 	// awsDriftEvidenceLoader joins current AWS resources to active state by
 	// ARN. It also serves the ARN snapshot for the reopen fingerprint
 	// record (#10878): the same join input the handler classified.
-	awsDriftEvidenceLoader := postgres.PostgresAWSCloudRuntimeDriftEvidenceLoader{
+	awsDriftEvidenceLoader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 		DB:             database,
 		ConfigResolver: tfstatebackend.NewResolver(driftOverlay),
 		// The anchor resolves through the overlay, so its config must
@@ -197,11 +198,11 @@ func BuildDriftHandlers(
 		AWSCloudRuntimeDriftIncrementalPlanSource: awsDriftIncrementalSource,
 		AWSCloudRuntimeDriftEvidenceCache:         awsDriftEvidenceCache,
 		AWSCloudRuntimeDriftWriter:                awsCloudRuntimeDriftWriterFor(database),
-		AWSCloudRuntimeDriftReadinessChecker:      postgres.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: database},
+		AWSCloudRuntimeDriftReadinessChecker:      drift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: database},
 		// FencingTokenIssuer must be wired whenever the writer is (#5875 P1):
 		// AWSCloudRuntimeDriftHandler.Handle hard-errors without one rather
 		// than silently falling back to the host clock.
-		AWSCloudRuntimeDriftFencingTokenIssuer: postgres.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: database},
+		AWSCloudRuntimeDriftFencingTokenIssuer: drift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: database},
 		AWSCloudRuntimeDriftLogger:             logger,
 		MultiCloudRuntimeDriftEvidenceLoader:   multiCloudRuntimeDriftEvidenceLoader,
 		MultiCloudRuntimeDriftWriter:           multiCloudRuntimeDriftWriter,

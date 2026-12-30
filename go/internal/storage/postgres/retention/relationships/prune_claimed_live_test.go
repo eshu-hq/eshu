@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -40,9 +40,9 @@ VALUES ('work-c-old', $1, $2, 'reducer', 'domain', 'claimed', now(), now())`, sc
 		f.resolved(t, generation, 2)
 	}
 
-	store := postgres.NewGenerationRetentionStore(f.database)
+	store := generation.NewGenerationRetentionStore(f.database)
 	store.Now = func() time.Time { return now }
-	policy := postgres.GenerationRetentionPolicy{
+	policy := generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 1,
 		MaxSupersededAge:         7 * 24 * time.Hour,
 		BatchGenerationLimit:     10,

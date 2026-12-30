@@ -9,21 +9,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
-// The reducer fact owner probe (#11213) needs a plain db.Queryer. These four
+// The reducer fact owner probe (#11213) needs a plain db.Queryer. These three
 // transaction wrappers reach reducer fact writers but own a QueryContext of a
 // different shape, or none, so each lends the probe a read on its transaction
 // through factwrite.OwnerProbeQueryer. TestFactOwnerWriteHandlesCanProbe pins
 // them and TestEveryTransactionWrapperIsAFactOwnerWriteHandle fails when a new
-// db.Transaction wrapper is added without being listed.
+// db.Transaction wrapper is added without being listed. The AWS drift
+// admission transaction carries its own QueryFactOwners in aws/drift.
 
 // QueryFactOwners lends the owner probe a read on this transaction.
 func (tx containerImageIdentityTx) QueryFactOwners(ctx context.Context, query string, args ...any) (db.Rows, error) {
 	return tx.tx.QueryContext(ctx, query, args...)
-}
-
-// QueryFactOwners lends the owner probe a read on this transaction.
-func (t awsCloudRuntimeDriftAdmissionTx) QueryFactOwners(ctx context.Context, query string, args ...any) (db.Rows, error) {
-	return t.tx.QueryContext(ctx, query, args...)
 }
 
 // QueryFactOwners lends the owner probe a read on this transaction.

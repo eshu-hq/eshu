@@ -49,9 +49,9 @@ type factDeleteSite struct {
 // vulnerability.suppression, which owns no key sidecar rows).
 var factDeleteSites = map[string]factDeleteSite{
 	// Retention site A: the cascade from scope_generations.
-	"internal/storage/postgres:deleteScopeGenerationsForRetentionQuery": {pairedWith: "DeleteGenerations"},
+	"internal/storage/postgres/retention/generation:DeleteScopeGenerationsForRetentionQuery": {pairedWith: "DeleteGenerations"},
 	// Retention site B: the #7981 over-limit chunk page.
-	"internal/storage/postgres:generationRetentionChunkDeleteFactsQuery": {pairedWith: "DeletePage"},
+	"internal/storage/postgres/retention/generation:ChunkDeleteFactsQuery": {pairedWith: "DeletePage"},
 	// Retirement purge site (#7766): the scope-row delete cascades
 	// generations and facts; purgeOne prunes the key sidecars first with
 	// factkeys.DeleteGenerations and merges the counts into the tombstone

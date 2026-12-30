@@ -13,10 +13,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
-
-// migrationSQLOrEmpty returns the named migration's SQL, or "" when it is
-// not embedded, so a missing file fails the test instead of panicking.
 
 // TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes pins the #7420
 // extension of the #7279 refusal: the one key index check statement names
@@ -42,7 +40,8 @@ func TestRetentionKeyIndexCheckCoversFactKeyPartitionIndexes(t *testing.T) {
 		"ARRAY['generation_id']",
 		"index_state.indpred IS NULL",
 	} {
-		if !strings.Contains(generationRetentionKeyIndexesQuery, want) {
+		query := generation.KeyIndexesQuery
+		if !strings.Contains(query, want) {
 			t.Errorf("key index check is missing %q", want)
 		}
 	}
@@ -68,9 +67,9 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 		name  string
 		query string
 	}{
-		{"prune_content_file_references", pruneContentFileReferencesForGenerationsQuery},
-		{"prune_content_entities", pruneContentEntitiesForGenerationsQuery},
-		{"prune_content_files", pruneContentFilesForGenerationsQuery},
+		{"prune_content_file_references", generation.PruneContentFileReferencesForGenerationsQuery},
+		{"prune_content_entities", generation.PruneContentEntitiesForGenerationsQuery},
+		{"prune_content_files", generation.PruneContentFilesForGenerationsQuery},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -86,6 +85,7 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 		})
 	}
 
+	keyIndexesQuery := generation.KeyIndexesQuery
 	for _, want := range []string{
 		"index_state.indrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records'))",
 		"FROM pg_inherits AS inh",
@@ -93,8 +93,8 @@ func TestGenerationRetentionPruningAndPartitionSafeProbeSQL(t *testing.T) {
 		"inh.inhrelid = index_state.indrelid",
 		"inh.inhrelid = to_regclass(format('%I.%I', current_schema(), 'fact_records_code'))",
 	} {
-		if !strings.Contains(generationRetentionKeyIndexesQuery, want) {
-			t.Fatalf("generationRetentionKeyIndexesQuery missing %q", want)
+		if !strings.Contains(keyIndexesQuery, want) {
+			t.Fatalf("generation.KeyIndexesQuery missing %q", want)
 		}
 	}
 }

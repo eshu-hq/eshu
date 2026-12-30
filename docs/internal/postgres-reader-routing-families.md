@@ -67,7 +67,7 @@ reap (`go/internal/storage/postgres/content/writer.go`: `NewContentWriter`,
 `go/internal/storage/postgres/content/reap.go`: `reapStaleContentEntities`,
 `go/internal/storage/postgres/content/sql.go`: `deleteContentFileQuery`, fingerprint-band consts), retention
 prunes
-(`go/internal/storage/postgres/generation_retention_sql.go`: `generationRetentionCandidateQuery`, shared-intent and scope-generation delete consts),
+(`go/internal/storage/postgres/retention/generation/sql.go`: `generationRetentionCandidateQuery`, shared-intent and scope-generation delete consts),
 retirement purges
 (`go/internal/storage/postgres/retirement/store/purge_sql.go`: purge const block),
 winners rebuilds

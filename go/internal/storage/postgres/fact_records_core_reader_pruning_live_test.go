@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -26,7 +27,7 @@ var allEightFactRecordPartitions = []string{
 
 // TestFactRecordsCoreReaderPruningAndRetentionProbeLive proves on live
 // PostgreSQL 18 (#11944 / #12923):
-//   - generationRetentionKeyIndexesQuery accepts leaf-local fact_records key
+//   - generation.KeyIndexesQuery accepts leaf-local fact_records key
 //     indexes on the fact_records_code child partition via pg_inherits and
 //     fails closed when either index is missing, invalid, unrelated, or on
 //     a sibling partition only (fact_records_operations must not satisfy it);
@@ -279,9 +280,9 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 	for _, tc := range []struct {
 		name, pruneSQL, checkSQL, wantSurviving string
 	}{
-		{"content_file_references", pruneContentFileReferencesForGenerationsQuery, `SELECT relative_path FROM content_file_references ORDER BY relative_path`, "main.go"},
-		{"content_files", pruneContentFilesForGenerationsQuery, `SELECT relative_path FROM content_files ORDER BY relative_path`, "main.go"},
-		{"content_entities", pruneContentEntitiesForGenerationsQuery, `SELECT entity_id FROM content_entities ORDER BY entity_id`, "ent-active"},
+		{"content_file_references", generation.PruneContentFileReferencesForGenerationsQuery, `SELECT relative_path FROM content_file_references ORDER BY relative_path`, "main.go"},
+		{"content_files", generation.PruneContentFilesForGenerationsQuery, `SELECT relative_path FROM content_files ORDER BY relative_path`, "main.go"},
+		{"content_entities", generation.PruneContentEntitiesForGenerationsQuery, `SELECT entity_id FROM content_entities ORDER BY entity_id`, "ent-active"},
 	} {
 		if _, err := db.ExecContext(ctx, tc.pruneSQL, []string{"gen:code:old", "gen:code:old-null"}); err != nil {
 			t.Fatalf("exec %s prune: %v", tc.name, err)
@@ -328,9 +329,9 @@ func verifyCoreReadersPreserveNullDomainFamilyRows(t *testing.T, ctx context.Con
 
 func queryUnavailableRetentionIndexes(t *testing.T, ctx context.Context, db *sql.DB) []string {
 	t.Helper()
-	rows, err := db.QueryContext(ctx, generationRetentionKeyIndexesQuery)
+	rows, err := db.QueryContext(ctx, generation.KeyIndexesQuery)
 	if err != nil {
-		t.Fatalf("generationRetentionKeyIndexesQuery: %v", err)
+		t.Fatalf("KeyIndexesQuery: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var unavailable []string

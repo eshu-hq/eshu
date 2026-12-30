@@ -99,12 +99,6 @@ TABLE = {
         "go/internal/storage/postgres/alert_shard_split_merge_live_test.go": (
             "TestShardSplitMergeLive",
         ),
-        "go/internal/storage/postgres/aws_cloud_runtime_drift_state_arn_differential_live_test.go": (
-            "TestAWSCloudRuntimeDriftStateARNJoinMatchesReferenceLive",
-        ),
-        "go/internal/storage/postgres/aws_cloud_runtime_drift_state_arn_plan_live_test.go": (
-            "TestAWSCloudRuntimeDriftStateARNJoinProbesARNIndexLive",
-        ),
         "go/internal/storage/postgres/blockage_holder_live_test.go": (
             "TestReducerConflictBlockageNamesHolderDomain",
             "TestActiveWorkSummaryHolderLookupScansLeasesOnce",

@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -32,9 +33,9 @@ func TestActivationObligationRetentionCascadeLive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	retention := postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: database})
+	retention := generation.NewGenerationRetentionStore(postgres.SQLDB{DB: database})
 	retention.Now = func() time.Time { return now }
-	result, err := retention.PruneSupersededGenerations(ctx, postgres.GenerationRetentionPolicy{
+	result, err := retention.PruneSupersededGenerations(ctx, generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 24,
 		MaxSupersededAge:         7 * 24 * time.Hour,
 		HardMaxSupersededAge:     90 * 24 * time.Hour,

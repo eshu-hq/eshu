@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	derivedscanner "github.com/eshu-hq/eshu/go/internal/workflow/planner/scannerimage"
 )
 
@@ -152,7 +152,7 @@ func splitCSVScopes(raw string) []string {
 func parseGenerationRetentionSoftCutoff(getenv func(string) string) (time.Duration, error) {
 	raw := strings.TrimSpace(getenv(envGenerationRetentionMaxSuperseded))
 	if raw == "" {
-		return postgres.DefaultGenerationRetentionPolicy().MaxSupersededAge, nil
+		return generation.DefaultGenerationRetentionPolicy().MaxSupersededAge, nil
 	}
 	cutoff, err := time.ParseDuration(raw)
 	if err != nil {

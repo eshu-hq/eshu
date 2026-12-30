@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // fenceTriggerNames are the four content_files version-fence triggers of
@@ -293,8 +294,8 @@ FROM generate_series(1, %[4]d) AS n`, s.scopeID, s.repoID, s.prefix, s.files))
 }
 
 // retentionPolicy admits every seeded superseded generation in one pass.
-func retentionPolicy() postgres.GenerationRetentionPolicy {
-	return postgres.GenerationRetentionPolicy{
+func retentionPolicy() generation.GenerationRetentionPolicy {
+	return generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0, MaxSupersededAge: time.Hour,
 		BatchGenerationLimit: 1000, BatchRowLimit: 10_000_000,
 		PolicyScope: "global", PolicyRevision: "fence-proof",
@@ -302,8 +303,8 @@ func retentionPolicy() postgres.GenerationRetentionPolicy {
 }
 
 // prune runs the production GenerationRetentionStore pass.
-func prune(ctx context.Context, db *sql.DB) (postgres.GenerationRetentionResult, error) {
-	return postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).
+func prune(ctx context.Context, db *sql.DB) (generation.GenerationRetentionResult, error) {
+	return generation.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).
 		PruneSupersededGenerations(ctx, retentionPolicy())
 }
 

@@ -16,12 +16,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // Re-anchor regression tests for #11052: when a config generation activates
 // between the backend-owner resolve and the overlaid config read,
-// OverlaidConfig fails closed with *DriftConfigGenerationMismatchError. The
+// OverlaidConfig fails closed with *drift.DriftConfigGenerationMismatchError. The
 // drift-evidence loaders must re-resolve (re-anchor) boundedly instead of
 // failing the whole evidence load on the first race.
 
@@ -77,7 +78,7 @@ func (s *stubReanchoringOverlaidConfig) load(
 		return tfstate.OverlaidConfig{}, s.failErr
 	}
 	if live, ok := s.stale[generationID]; ok {
-		return tfstate.OverlaidConfig{}, &DriftConfigGenerationMismatchError{
+		return tfstate.OverlaidConfig{}, &drift.DriftConfigGenerationMismatchError{
 			ScopeID:          scopeID,
 			AnchorGeneration: generationID,
 			ActiveGeneration: live,
@@ -94,6 +95,20 @@ func reanchorAnchor(commitID string) tfstatebackend.CommitAnchor {
 		BackendKind: "s3",
 		LocatorHash: "hash-reanchor",
 	}
+}
+
+// fixtureAWSRuntimeStatePayload renders one state_snapshot resource row's
+// payload with the given address, type, and ARN. Twin of the helper in
+// aws/drift/evidence_test.go, which package postgres cannot import: the two
+// copies must stay identical.
+func fixtureAWSRuntimeStatePayload(address, resourceType, arn string) []byte {
+	return []byte(`{
+		"address":"` + address + `",
+		"mode":"managed",
+		"type":"` + resourceType + `",
+		"name":"runtime",
+		"attributes":{"arn":"` + arn + `"}
+	}`)
 }
 
 func reanchorDriftDB() *fakeExecQueryer {
@@ -139,7 +154,7 @@ func TestAWSRuntimeDriftReanchorRecoversTransientMismatch(t *testing.T) {
 	resolver := &sequencedDriftConfigResolver{
 		anchors: []tfstatebackend.CommitAnchor{reanchorAnchor("gen-old"), reanchorAnchor("gen-new")},
 	}
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 		DB:             reanchorDriftDB(),
 		ConfigResolver: resolver,
 		OverlaidConfig: overlaid.load,
@@ -161,7 +176,7 @@ func TestAWSRuntimeDriftReanchorRecoversTransientMismatch(t *testing.T) {
 		`"scope_id":"repository:infra"`,
 		`"generation_id":"gen-new"`,
 		`"reanchor_attempt":1`,
-		TerraformDriftOverlayGenerationMismatchFailureClass,
+		drift.TerraformDriftOverlayGenerationMismatchFailureClass,
 	)
 }
 
@@ -183,7 +198,7 @@ func TestAWSRuntimeDriftReanchorRecoversTwoHops(t *testing.T) {
 		anchorForScope("repository:infra-b", "gen-1"),
 		anchorForScope("repository:infra-b", "gen-3"),
 	}}
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: reanchorDriftDB(), ConfigResolver: resolver, OverlaidConfig: overlaid.load}
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: reanchorDriftDB(), ConfigResolver: resolver, OverlaidConfig: overlaid.load}
 
 	rows, err := loader.LoadAWSCloudRuntimeDriftEvidence(context.Background(), "aws:scope", "aws-gen")
 	if err != nil {
@@ -203,7 +218,7 @@ func TestAWSRuntimeDriftReanchorShortCircuitsIdenticalAnchor(t *testing.T) {
 		rows:  reanchorDeclaredRows(),
 	}
 	resolver := &sequencedDriftConfigResolver{anchors: []tfstatebackend.CommitAnchor{reanchorAnchor("gen-old")}}
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 		DB:             reanchorDriftDB(),
 		ConfigResolver: resolver,
 		OverlaidConfig: overlaid.load,
@@ -214,9 +229,9 @@ func TestAWSRuntimeDriftReanchorShortCircuitsIdenticalAnchor(t *testing.T) {
 	if err == nil {
 		t.Fatal("LoadAWSCloudRuntimeDriftEvidence() error = nil, want generation mismatch")
 	}
-	var mismatch *DriftConfigGenerationMismatchError
+	var mismatch *drift.DriftConfigGenerationMismatchError
 	if !errors.As(err, &mismatch) {
-		t.Fatalf("error %T (%v) does not match *DriftConfigGenerationMismatchError", err, err)
+		t.Fatalf("error %T (%v) does not match *drift.DriftConfigGenerationMismatchError", err, err)
 	}
 	if mismatch.ScopeID != reanchorConfigScope || mismatch.AnchorGeneration != "gen-old" || mismatch.ActiveGeneration != "gen-new" {
 		t.Fatalf("mismatch = %+v, want scope %q anchor gen-old active gen-new", mismatch, reanchorConfigScope)
@@ -224,8 +239,8 @@ func TestAWSRuntimeDriftReanchorShortCircuitsIdenticalAnchor(t *testing.T) {
 	if !mismatch.Retryable() {
 		t.Fatal("mismatch Retryable() = false, want true (never downgraded)")
 	}
-	if got := mismatch.FailureClass(); got != TerraformDriftOverlayGenerationMismatchFailureClass {
-		t.Fatalf("FailureClass() = %q, want %q", got, TerraformDriftOverlayGenerationMismatchFailureClass)
+	if got := mismatch.FailureClass(); got != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+		t.Fatalf("FailureClass() = %q, want %q", got, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 	}
 	if got := len(resolver.calls); got != 2 {
 		t.Fatalf("resolve calls = %d, want 2 (identical re-anchor short-circuits, no third call)", got)
@@ -233,7 +248,7 @@ func TestAWSRuntimeDriftReanchorShortCircuitsIdenticalAnchor(t *testing.T) {
 	if got := len(overlaid.calls); got != 2 {
 		t.Fatalf("overlaid calls = %d, want 2", got)
 	}
-	assertReanchorLogContains(t, &logs, "re-anchor retry", "re-anchor persistent mismatch", TerraformDriftOverlayGenerationMismatchFailureClass)
+	assertReanchorLogContains(t, &logs, "re-anchor retry", "re-anchor persistent mismatch", drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 	if !strings.Contains(logs.String(), `"msg":"drift evidence config re-anchor retry"`) || !strings.Contains(strings.Split(logs.String(), "\n")[0], `"reanchor_attempt":1`) {
 		t.Fatalf("retry log missing reanchor_attempt=1:\n%s", logs.String())
 	}
@@ -250,7 +265,7 @@ func TestAWSRuntimeDriftReanchorExhaustsBound(t *testing.T) {
 	resolver := &sequencedDriftConfigResolver{anchors: []tfstatebackend.CommitAnchor{
 		reanchorAnchor("gen-1"), reanchorAnchor("gen-2"), reanchorAnchor("gen-3"), reanchorAnchor("gen-4"),
 	}}
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 		DB:             reanchorDriftDB(),
 		ConfigResolver: resolver,
 		OverlaidConfig: overlaid.load,
@@ -261,9 +276,9 @@ func TestAWSRuntimeDriftReanchorExhaustsBound(t *testing.T) {
 	if err == nil {
 		t.Fatal("LoadAWSCloudRuntimeDriftEvidence() error = nil, want generation mismatch after bound")
 	}
-	var mismatch *DriftConfigGenerationMismatchError
+	var mismatch *drift.DriftConfigGenerationMismatchError
 	if !errors.As(err, &mismatch) {
-		t.Fatalf("error %T (%v) does not match *DriftConfigGenerationMismatchError", err, err)
+		t.Fatalf("error %T (%v) does not match *drift.DriftConfigGenerationMismatchError", err, err)
 	}
 	if mismatch.AnchorGeneration != "gen-3" {
 		t.Fatalf("mismatch AnchorGeneration = %q, want gen-3 (third attempt's anchor)", mismatch.AnchorGeneration)
@@ -276,7 +291,7 @@ func TestAWSRuntimeDriftReanchorExhaustsBound(t *testing.T) {
 		`"anchor_generation_id":"gen-3"`,
 		`"active_generation_id":"gen-4"`,
 		`"reanchor_attempts":2`,
-		TerraformDriftOverlayGenerationMismatchFailureClass,
+		drift.TerraformDriftOverlayGenerationMismatchFailureClass,
 	)
 }
 
@@ -288,7 +303,7 @@ func TestAWSRuntimeDriftReanchorSkipsNonMismatchError(t *testing.T) {
 	resolver := &sequencedDriftConfigResolver{
 		anchors: []tfstatebackend.CommitAnchor{reanchorAnchor("gen-old"), reanchorAnchor("gen-new")},
 	}
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 		DB:             reanchorDriftDB(),
 		ConfigResolver: resolver,
 		OverlaidConfig: overlaid.load,
@@ -330,7 +345,7 @@ func TestAWSRuntimeDriftReanchorOwnerErrorBecomesOwnerIssue(t *testing.T) {
 				anchors: []tfstatebackend.CommitAnchor{reanchorAnchor("gen-old")},
 				errs:    map[int]error{1: tc.resolve},
 			}
-			loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+			loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 				DB:             reanchorDriftDB(),
 				ConfigResolver: resolver,
 				OverlaidConfig: overlaid.load,
@@ -462,9 +477,9 @@ func TestCloudInventoryReanchorPropagatesPersistentMismatch(t *testing.T) {
 		"key": {ARN: reanchorARN, StateScopeID: reanchorStateScope, Address: reanchorStateAddr},
 	}
 	_, err := loader.loadTerraformConfigByStateScope(context.Background(), matches)
-	var mismatch *DriftConfigGenerationMismatchError
+	var mismatch *drift.DriftConfigGenerationMismatchError
 	if !errors.As(err, &mismatch) || !mismatch.Retryable() {
-		t.Fatalf("loadTerraformConfigByStateScope() error = %v, want retryable *DriftConfigGenerationMismatchError", err)
+		t.Fatalf("loadTerraformConfigByStateScope() error = %v, want retryable *drift.DriftConfigGenerationMismatchError", err)
 	}
 	if got := len(resolver.calls); got != 2 {
 		t.Fatalf("resolve calls = %d, want 2", got)

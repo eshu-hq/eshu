@@ -8,11 +8,31 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
+
+// openDriftDomainFamilyProofDB bridges the ARN proof family DSN onto
+// ESHU_POSTGRES_DSN and opens an isolated disposable database, mirroring
+// the drift proof env the #13121 proof shared before extraction.
+func openDriftDomainFamilyProofDB(t *testing.T) (*sql.DB, context.Context) {
+	t.Helper()
+	if dsn := strings.TrimSpace(os.Getenv("ESHU_AWS_DRIFT_ARN_PROOF_DSN")); dsn != "" {
+		if os.Getenv("ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE") != "1" {
+			t.Fatalf("ESHU_AWS_DRIFT_ARN_PROOF_DSN is set without ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE=1")
+		}
+		t.Setenv("ESHU_POSTGRES_DSN", dsn)
+	}
+	return openIsolatedLiveDB(t, "aws_drift_df_13121",
+		"set ESHU_AWS_DRIFT_ARN_PROOF_DSN (or ESHU_POSTGRES_DSN) to run the #13121 domain_family partition pruning live proof")
+}
 
 var df13121AllPartitions = []string{
 	"code", "documentation", "cloud_infra", "identity_secrets",
@@ -32,8 +52,7 @@ var df13121AllPartitions = []string{
 //     domain_family IS NULL are returned identically to domain_family =
 //     'cloud_infra' rows across all four queries.
 func runCloudInventoryAndAWSDriftDomainFamilyLiveProof13121(t *testing.T) {
-	database, ctx := openAWSDriftARNProofDB(t, "aws_drift_df_13121",
-		"set ESHU_AWS_DRIFT_ARN_PROOF_DSN (or ESHU_POSTGRES_DSN) to run the #13121 domain_family partition pruning live proof")
+	database, ctx := openDriftDomainFamilyProofDB(t)
 
 	t.Run("post_524_partition_pruning", func(t *testing.T) {
 		assertFactRecordsPartitioned13121(t, ctx, database)
@@ -57,8 +76,8 @@ FROM generate_series(1, 60) AS i`, now); err != nil {
 
 		// Seed a multi-provider cloud inventory scope/generation in cloud_infra.
 		const invScope, invGen = "cloud:df13121", "cloud:df13121:g1"
-		seedAWSCloudRuntimeDriftScope(t, ctx, database, invScope, "cloud", invGen, now)
-		seedAWSCloudRuntimeDriftGeneration(t, ctx, database, invGen, invScope, "active", now)
+		testfixtures.SeedAWSCloudRuntimeDriftScope(t, ctx, database, invScope, "cloud", invGen, now)
+		testfixtures.SeedAWSCloudRuntimeDriftGeneration(t, ctx, database, invGen, invScope, "active", now)
 		for _, row := range []struct{ id, kind, payload string }{
 			{"inv-aws", "aws_resource", `{"arn":"arn:aws:s3:::df13121-inv","resource_type":"aws_s3_bucket"}`},
 			{"inv-gcp", "gcp_cloud_resource", `{"full_resource_name":"//compute.googleapis.com/projects/p/zones/z/instances/i","asset_type":"compute.googleapis.com/Instance"}`},
@@ -78,8 +97,8 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'cloud', $1, $5, $5, $6::jso
 		// Seed decoy rows in each of the other 7 partitions so unpruned plans
 		// would visibly scan them.
 		const decoyScope, decoyGen = "decoy:df13121", "decoy:df13121:g1"
-		seedAWSCloudRuntimeDriftScope(t, ctx, database, decoyScope, "decoy", decoyGen, now)
-		seedAWSCloudRuntimeDriftGeneration(t, ctx, database, decoyGen, decoyScope, "active", now)
+		testfixtures.SeedAWSCloudRuntimeDriftScope(t, ctx, database, decoyScope, "decoy", decoyGen, now)
+		testfixtures.SeedAWSCloudRuntimeDriftGeneration(t, ctx, database, decoyGen, decoyScope, "active", now)
 		for _, decoy := range []struct{ id, kind string }{
 			{"decoy-code", "file"},
 			{"decoy-doc", "documentation_document"},
@@ -115,14 +134,14 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'decoy', $1, $5, $5, '{}'::j
 		}
 		assertPruned("listCloudInventorySourceFactsForGenerationQuery", listCloudInventorySourceFactsForGenerationQuery, false, invScope, invGen)
 		assertPruned("listActiveTerraformStateMatchesForAWSARNsQuery", listActiveTerraformStateMatchesForAWSARNsQuery, true, string(encodedARNs))
-		assertPruned("listAWSCloudRuntimeResourcesForGenerationQuery", listAWSCloudRuntimeResourcesForGenerationQuery, false, fixture.awsScopeID, fixture.awsGenerationID)
-		assertPruned("listActiveStateResourcesForAWSARNsQuery", listActiveStateResourcesForAWSARNsQuery, true, fixture.awsScopeID, fixture.awsGenerationID, string(encodedARNs))
+		assertPruned("drift.ListAWSCloudRuntimeResourcesForGenerationQuery", drift.ListAWSCloudRuntimeResourcesForGenerationQuery, false, fixture.awsScopeID, fixture.awsGenerationID)
+		assertPruned("drift.ListActiveStateResourcesForAWSARNsQuery", drift.ListActiveStateResourcesForAWSARNsQuery, true, fixture.awsScopeID, fixture.awsGenerationID, string(encodedARNs))
 
 		// Also prove generic plans (pgx prepared statement cache) prune exclusively
 		// to fact_records_cloud_infra and seek the ARN index.
 		assertGenericPruned13121(t, ctx, database, "df13121_ci_arn", "(jsonb)", listActiveTerraformStateMatchesForAWSARNsQuery, arnIndexOnCloudInfra,
 			awsDriftQuoteLiteral(string(encodedARNs)))
-		assertGenericPruned13121(t, ctx, database, "df13121_drift_arn", "(text, text, jsonb)", listActiveStateResourcesForAWSARNsQuery, arnIndexOnCloudInfra,
+		assertGenericPruned13121(t, ctx, database, "df13121_drift_arn", "(text, text, jsonb)", drift.ListActiveStateResourcesForAWSARNsQuery, arnIndexOnCloudInfra,
 			awsDriftQuoteLiteral(fixture.awsScopeID)+", "+awsDriftQuoteLiteral(fixture.awsGenerationID)+", "+awsDriftQuoteLiteral(string(encodedARNs)))
 
 		// Confirm functional outputs on the post-524 partitioned table.
@@ -139,13 +158,13 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'decoy', $1, $5, $5, '{}'::j
 				t.Fatalf("listActiveTerraformStateMatchesForAWSARNsQuery row missing snapshot lineage: %s", row)
 			}
 		}
-		awsRows := collectQueryRows13121(t, ctx, database, listAWSCloudRuntimeResourcesForGenerationQuery, fixture.awsScopeID, fixture.awsGenerationID)
+		awsRows := collectQueryRows13121(t, ctx, database, drift.ListAWSCloudRuntimeResourcesForGenerationQuery, fixture.awsScopeID, fixture.awsGenerationID)
 		if len(awsRows) != 120 {
-			t.Fatalf("listAWSCloudRuntimeResourcesForGenerationQuery returned %d rows, want 120", len(awsRows))
+			t.Fatalf("drift.ListAWSCloudRuntimeResourcesForGenerationQuery returned %d rows, want 120", len(awsRows))
 		}
-		driftStateRows := collectQueryRows13121(t, ctx, database, listActiveStateResourcesForAWSARNsQuery, fixture.awsScopeID, fixture.awsGenerationID, string(encodedARNs))
+		driftStateRows := collectQueryRows13121(t, ctx, database, drift.ListActiveStateResourcesForAWSARNsQuery, fixture.awsScopeID, fixture.awsGenerationID, string(encodedARNs))
 		if len(driftStateRows) != fixture.wantRows {
-			t.Fatalf("listActiveStateResourcesForAWSARNsQuery returned %d rows, want %d", len(driftStateRows), fixture.wantRows)
+			t.Fatalf("drift.ListActiveStateResourcesForAWSARNsQuery returned %d rows, want %d", len(driftStateRows), fixture.wantRows)
 		}
 	})
 
@@ -406,8 +425,8 @@ func assertPre524NullDomainFamilyParity13121(t *testing.T, ctx context.Context, 
 		return map[string][]string{
 			"cloud_inventory_source": normalize(collectQueryRows13121(t, ctx, conn, listCloudInventorySourceFactsForGenerationQuery, awsScope, awsGen)),
 			"cloud_inventory_state":  normalize(collectQueryRows13121(t, ctx, conn, listActiveTerraformStateMatchesForAWSARNsQuery, string(encoded))),
-			"aws_drift_resources":    normalize(collectQueryRows13121(t, ctx, conn, listAWSCloudRuntimeResourcesForGenerationQuery, awsScope, awsGen)),
-			"aws_drift_state":        normalize(collectQueryRows13121(t, ctx, conn, listActiveStateResourcesForAWSARNsQuery, awsScope, awsGen, string(encoded))),
+			"aws_drift_resources":    normalize(collectQueryRows13121(t, ctx, conn, drift.ListAWSCloudRuntimeResourcesForGenerationQuery, awsScope, awsGen)),
+			"aws_drift_state":        normalize(collectQueryRows13121(t, ctx, conn, drift.ListActiveStateResourcesForAWSARNsQuery, awsScope, awsGen, string(encoded))),
 		}
 	}
 
@@ -428,4 +447,141 @@ func assertPre524NullDomainFamilyParity13121(t *testing.T, ctx context.Context, 
 			t.Fatalf("%s pre-524 NULL domain_family rows differ from populated:\nnull=%v\npop =%v", name, nullDF[name], populated[name])
 		}
 	}
+}
+
+// ---- drift ARN fixture twins ----
+//
+// The block below twins aws/drift/state_arn_live_helpers_test.go
+// (awsDriftStateARNIndexName, awsDriftARNFixture,
+// awsDriftARNFixtureGenerations, seedAWSDriftStateARNFixture,
+// awsDriftQuoteLiteral), which package postgres cannot import. The #13121
+// domain-family proof seeds its drift side with the identical #7666 shape,
+// so the copies must stay identical.
+
+// awsDriftStateARNIndexName is the migration 180 partial expression index the
+// drift state join must probe (#7666).
+const awsDriftStateARNIndexName = "fact_records_terraform_state_resource_arn_idx"
+
+// awsDriftARNFixture is the seeded shape the plan proof shares.
+type awsDriftARNFixture struct {
+	awsScopeID      string
+	awsGenerationID string
+	arns            []string
+	wantRows        int
+}
+
+// awsDriftARNFixtureGenerations is the number of retained generations each
+// state scope holds; the third is active.
+const awsDriftARNFixtureGenerations = 3
+
+// seedAWSDriftStateARNFixture seeds stateScopes Terraform-state scopes with
+// three generations each (the third active), 24 terraform_state_resource rows
+// per generation where every fourth row carries an ARN and every
+// fourth-plus-two row a whitespace-only ARN, plus one AWS scope whose sealed
+// generation holds 120 ARNs: odd k names an ARN some active state generation
+// declares, even k names none.
+//
+// With staleStatistics false it ANALYZEs after the load, so the planner sees
+// the fixture's real distribution. With it true it ANALYZEs before the state
+// rows land and turns autovacuum off for this schema's fact_records, so the
+// planner believes no terraform_state_resource rows exist: the shape a
+// production table is in between autovacuum ANALYZE runs after a large state
+func seedAWSDriftStateARNFixture(
+	t *testing.T,
+	ctx context.Context,
+	database *sql.DB,
+	stateScopes int,
+	staleStatistics bool,
+) awsDriftARNFixture {
+	t.Helper()
+	const awsScope, awsGeneration, awsResources = "aws:7666:us-east-1", "aws:7666:g1", 120
+	setup := []string{
+		fmt.Sprintf(`INSERT INTO ingestion_scopes
+  (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+   observed_at, ingested_at, status, active_generation_id, payload)
+SELECT 'state_snapshot:s3:h' || i, 'state_snapshot', 'terraform_state', 's3://b/' || i, 'terraform_state',
+       'p' || i, now(), now(), 'active', 'state:' || i || ':g3', '{}'::jsonb
+FROM generate_series(1, %d) AS i`, stateScopes),
+		fmt.Sprintf(`INSERT INTO ingestion_scopes
+  (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+   observed_at, ingested_at, status, active_generation_id, payload)
+VALUES ('%s', 'aws_account_region', 'aws', 'aws/7666', 'aws', 'p0', now(), now(), 'active', '%s', '{}'::jsonb)`,
+			awsScope, awsGeneration),
+		fmt.Sprintf(`INSERT INTO scope_generations
+  (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+SELECT 'state:' || i || ':g' || g, 'state_snapshot:s3:h' || i, 'snapshot',
+       now() - ((4 - g) || ' hours')::interval, now(),
+       CASE WHEN g = 3 THEN 'active' ELSE 'superseded' END, '{}'::jsonb
+FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g`, stateScopes, awsDriftARNFixtureGenerations),
+		fmt.Sprintf(`INSERT INTO scope_generations
+  (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+VALUES ('%s', '%s', 'snapshot', now(), now(), 'active', '{}'::jsonb)`, awsGeneration, awsScope),
+		fmt.Sprintf(`INSERT INTO fact_records
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
+   source_fact_key, observed_at, ingested_at, payload)
+SELECT 'aws:' || k, '%s', '%s', 'aws_resource', fact_domain_family('aws_resource'), 'a' || k, 'aws', 'sa' || k, now(), now(),
+       jsonb_build_object('arn', CASE WHEN k %% 2 = 1
+           THEN 'arn:aws:s3:::b-' || (1 + (k * 7) %% %d) || '-' || (4 * (1 + k %% 6))
+           ELSE 'arn:aws:s3:::unmatched-' || k END,
+         'resource_type', 'aws_s3_bucket')
+FROM generate_series(1, %d) AS k`, awsScope, awsGeneration, stateScopes, awsResources),
+	}
+	stateRows := fmt.Sprintf(`INSERT INTO fact_records
+  (fact_id, scope_id, generation_id, fact_kind, domain_family, stable_fact_key, source_system,
+   source_fact_key, observed_at, ingested_at, payload)
+SELECT 'tf:' || i || ':' || g || ':' || j, 'state_snapshot:s3:h' || i, 'state:' || i || ':g' || g,
+       'terraform_state_resource', fact_domain_family('terraform_state_resource'), 'k' || i || ':' || j, 'terraform_state', 'sk' || i || ':' || j, now(), now(),
+       jsonb_build_object(
+         'address', 'aws_s3_bucket.r' || j, 'type', 'aws_s3_bucket', 'mode', 'managed',
+         'attributes', CASE
+           WHEN j %% 4 = 0 THEN jsonb_build_object('arn', 'arn:aws:s3:::b-' || i || '-' || j, 'id', 'b-' || i || '-' || j)
+           WHEN j %% 4 = 2 THEN jsonb_build_object('arn', '   ', 'id', 'r-' || i || '-' || j)
+           ELSE jsonb_build_object('id', 'r-' || i || '-' || j) END)
+FROM generate_series(1, %d) AS i, generate_series(1, %d) AS g, generate_series(1, 24) AS j`,
+		stateScopes, awsDriftARNFixtureGenerations)
+	analyze := []string{`ANALYZE ingestion_scopes`, `ANALYZE scope_generations`, `ANALYZE fact_records`}
+
+	var statements []string
+	if staleStatistics {
+		for _, leaf := range []string{"code", "documentation", "cloud_infra", "identity_secrets", "kubernetes_runtime", "supply_chain", "operations", "reducer_derived"} {
+			statements = append(statements, `ALTER TABLE fact_records_`+leaf+` SET (autovacuum_enabled = false)`)
+		}
+		statements = append(statements, setup...)
+		statements = append(statements, analyze...)
+		statements = append(statements, stateRows)
+	} else {
+		statements = append(statements, setup...)
+		statements = append(statements, stateRows)
+		statements = append(statements, analyze...)
+	}
+	for _, statement := range statements {
+		if _, err := database.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("seed #7666 drift ARN fixture: %v\n%s", err, statement)
+		}
+	}
+
+	arnSet := map[string]bool{}
+	matched := map[string]bool{}
+	for k := 1; k <= awsResources; k++ {
+		if k%2 == 1 {
+			arn := fmt.Sprintf("arn:aws:s3:::b-%d-%d", 1+(k*7)%stateScopes, 4*(1+k%6))
+			arnSet[arn] = true
+			matched[arn] = true
+			continue
+		}
+		arnSet[fmt.Sprintf("arn:aws:s3:::unmatched-%d", k)] = true
+	}
+	arns := make([]string, 0, len(arnSet))
+	for arn := range arnSet {
+		arns = append(arns, arn)
+	}
+	sort.Strings(arns)
+	// Each matched ARN is declared by exactly one active state generation.
+	return awsDriftARNFixture{awsScopeID: awsScope, awsGenerationID: awsGeneration, arns: arns, wantRows: len(matched)}
+}
+
+// awsDriftQuoteLiteral renders a test-controlled value as a SQL string
+// literal.
+func awsDriftQuoteLiteral(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // Ruling arb-8155-f1 (review finding F1): since #10020 a retention chunk
@@ -106,11 +107,11 @@ SELECT 1 FROM content_file_references WHERE repo_id = $1 AND relative_path = $2 
 
 		var wg sync.WaitGroup
 		var pruneErr error
-		var result postgres.GenerationRetentionResult
+		var result generation.GenerationRetentionResult
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			result, pruneErr = postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).
+			result, pruneErr = generation.NewGenerationRetentionStore(postgres.SQLDB{DB: db}).
 				PruneSupersededGenerations(ctx, policy)
 		}()
 		waitForLockWaiters(ctx, t, db, "DELETE FROM content_file_references AS t", 1)

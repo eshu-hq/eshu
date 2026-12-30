@@ -43,7 +43,7 @@ func TestPostgresScheduledOwnedPathsSelectAllFullJobs(t *testing.T) {
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_integration_live_test.go",
 		"go/internal/storage/postgres/ingestion_backfill_partition_memo_proof_helpers_test.go",
 		// #12049: production-only generation retention changes select the live proof.
-		"go/internal/storage/postgres/generation_retention_relock.go",
+		"go/internal/storage/postgres/retention/generation/relock.go",
 		"go/internal/storage/postgres/retention/statements/targeted_candidate_lock.go",
 		"go/internal/storage/postgres/search/index/retention/sql.go",
 		// #11937 Part 2: changed_since scope-delete live proof, links writer, and migrations select postgres-scheduled-live.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // retentionProbeGenerations and retentionProbeFactsPerGeneration size one
@@ -120,8 +121,8 @@ func watchAdvisoryLockHold(ctx context.Context, sqlDB *sql.DB, stop <-chan struc
 	return out, nil
 }
 
-func probeRetentionPolicy() postgres.GenerationRetentionPolicy {
-	return postgres.GenerationRetentionPolicy{
+func probeRetentionPolicy() generation.GenerationRetentionPolicy {
+	return generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0,
 		MaxSupersededAge:         24 * time.Hour,
 		BatchGenerationLimit:     retentionProbeGenerations,
@@ -218,7 +219,7 @@ func runRetentionProbeRound(t *testing.T, sqlDB *sql.DB, other string, round int
 	trace.mark("round", "start", trace.roundStarted, "running")
 	defer func() { trace.finish(activePhase, t.Failed() || ctx.Err() != nil) }()
 	database := postgres.SQLDB{DB: sqlDB}
-	store := postgres.NewGenerationRetentionStore(database)
+	store := generation.NewGenerationRetentionStore(database)
 	activePhase = "drain"
 	phaseStarted := time.Now()
 	trace.mark(activePhase, "start", phaseStarted, "running")
@@ -333,7 +334,7 @@ func runRetentionProbeRound(t *testing.T, sqlDB *sql.DB, other string, round int
 // drainRetention prunes every eligible generation left by an earlier aborted
 // probe run, so each measured batch is exactly this round's repository. Only
 // this probe seeds superseded_at, so nothing else is eligible.
-func drainRetention(t *testing.T, ctx context.Context, store postgres.GenerationRetentionStore, sqlDB *sql.DB) {
+func drainRetention(t *testing.T, ctx context.Context, store generation.GenerationRetentionStore, sqlDB *sql.DB) {
 	t.Helper()
 	for {
 		result, err := store.PruneSupersededGenerations(ctx, probeRetentionPolicy())

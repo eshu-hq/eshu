@@ -23,6 +23,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 )
@@ -237,23 +238,23 @@ func TestDriftOverlayGenerationMismatchClassifiedRetryableByReducer(t *testing.T
 		t.Fatal("WorkSink.Fail() cause = nil, want wrapped DriftConfigGenerationMismatchError")
 	}
 
-	var mismatch *postgres.DriftConfigGenerationMismatchError
+	var mismatch *drift.DriftConfigGenerationMismatchError
 	if !errors.As(sink.failedCause, &mismatch) {
-		t.Fatalf("WorkSink.Fail() cause %v does not unwrap to *postgres.DriftConfigGenerationMismatchError", sink.failedCause)
+		t.Fatalf("WorkSink.Fail() cause %v does not unwrap to *drift.DriftConfigGenerationMismatchError", sink.failedCause)
 	}
 	if !reducer.IsRetryable(sink.failedCause) {
 		t.Fatalf("reducer.IsRetryable(%v) = false, want true", sink.failedCause)
 	}
 	retryClass, _, _ := queuestore.QueueFailureMetadata(sink.failedCause, "reducer_failed")
-	if retryClass != postgres.TerraformDriftOverlayGenerationMismatchFailureClass {
-		t.Fatalf("QueueFailureMetadata() class = %q, want %q", retryClass, postgres.TerraformDriftOverlayGenerationMismatchFailureClass)
+	if retryClass != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+		t.Fatalf("QueueFailureMetadata() class = %q, want %q", retryClass, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 	}
 	dlClass, _, _ := queuestore.DeadLetterTriageMetadata(sink.failedCause, "reduce_intent", reducer.IsRetryable(sink.failedCause))
-	if dlClass != postgres.TerraformDriftOverlayGenerationMismatchFailureClass {
-		t.Fatalf("DeadLetterTriageMetadata() class = %q, want %q (never projection_bug)", dlClass, postgres.TerraformDriftOverlayGenerationMismatchFailureClass)
+	if dlClass != drift.TerraformDriftOverlayGenerationMismatchFailureClass {
+		t.Fatalf("DeadLetterTriageMetadata() class = %q, want %q (never projection_bug)", dlClass, drift.TerraformDriftOverlayGenerationMismatchFailureClass)
 	}
 	logOutput := logs.String()
-	wantClassJSON := `"failure_class":"` + postgres.TerraformDriftOverlayGenerationMismatchFailureClass + `"`
+	wantClassJSON := `"failure_class":"` + drift.TerraformDriftOverlayGenerationMismatchFailureClass + `"`
 	if !strings.Contains(logOutput, wantClassJSON) {
 		t.Fatalf("reducer service log missing %s: %s", wantClassJSON, logOutput)
 	}

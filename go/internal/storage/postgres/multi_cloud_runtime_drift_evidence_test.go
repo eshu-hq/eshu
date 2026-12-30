@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/multicloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
 )
 
@@ -390,9 +392,9 @@ func TestApplyMultiCloudStateAndConfigMarksAmbiguousExternalModuleCall(t *testin
 		generationID: "state-gen-1",
 		resource:     &cloudruntime.ResourceRow{Address: "module.dup_mod.aws_s3_bucket.x"},
 	}}
-	configByStateScope := map[string]awsRuntimeConfigRows{
+	configByStateScope := map[string]drift.AWSRuntimeConfigRows{
 		"state_snapshot:s3:hash-amb": {
-			byAddress: map[string]*cloudruntime.ResourceRow{
+			ByAddress: map[string]*cloudruntime.ResourceRow{
 				"module.dup_mod.aws_s3_bucket.x": {
 					Address: "module.dup_mod",
 					ModuleBacking: &cloudruntime.ModuleBacking{
@@ -411,10 +413,10 @@ func TestApplyMultiCloudStateAndConfigMarksAmbiguousExternalModuleCall(t *testin
 	if row.ManagementStatus != cloudruntime.ManagementStatusAmbiguous {
 		t.Fatalf("ManagementStatus = %q, want %q", row.ManagementStatus, cloudruntime.ManagementStatusAmbiguous)
 	}
-	if !stringSliceContains(row.MissingEvidence, "single_terraform_module_declaration") {
+	if !slices.Contains(row.MissingEvidence, "single_terraform_module_declaration") {
 		t.Fatalf("MissingEvidence = %#v, want single_terraform_module_declaration", row.MissingEvidence)
 	}
-	if !stringSliceContains(row.WarningFlags, "ambiguous_terraform_module_call") {
+	if !slices.Contains(row.WarningFlags, "ambiguous_terraform_module_call") {
 		t.Fatalf("WarningFlags = %#v, want ambiguous_terraform_module_call", row.WarningFlags)
 	}
 }

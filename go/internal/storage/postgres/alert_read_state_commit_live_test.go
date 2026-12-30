@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread"
 )
 
@@ -132,8 +133,8 @@ WHERE generation_id IN ('gen-1', 'gen-2')`); err != nil {
 		t.Fatalf("point scope at active generation: %v", err)
 	}
 
-	result, err := postgres.NewGenerationRetentionStore(postgres.SQLDB{DB: database}).PruneSupersededGenerations(
-		ctx, postgres.GenerationRetentionPolicy{
+	result, err := generation.NewGenerationRetentionStore(postgres.SQLDB{DB: database}).PruneSupersededGenerations(
+		ctx, generation.GenerationRetentionPolicy{
 			MinSupersededGenerations: 0,
 			MaxSupersededAge:         time.Hour,
 			BatchGenerationLimit:     10,

@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -42,16 +44,16 @@ func seedDuplicateARNFacts(t *testing.T, ctx context.Context, db *sql.DB, scopeI
 // fingerprint scalar over the generation must equal the Go twin over the
 // loaded snapshot map, byte-for-byte, regardless of physical row order.
 func TestAWSDriftFingerprintCollapsesDuplicateARNsLive(t *testing.T) {
-	sqlDB, ctx := awsCloudRuntimeDriftIsolatedLiveDB(t)
+	sqlDB, ctx := openIsolatedLiveDB(t, "aws_drift_live", "set ESHU_POSTGRES_DSN to run the real-Postgres aws_cloud_runtime_drift proofs")
 	now := time.Now().UTC().Truncate(time.Second)
 	suffix := fmt.Sprintf("dup-%d", time.Now().UnixNano())
 	scopeID := "aws:" + suffix
 	generationID := "gen-" + suffix
-	seedAWSCloudRuntimeDriftScope(t, ctx, sqlDB, scopeID, "aws", generationID, now)
-	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID, scopeID, "active", now)
+	testfixtures.SeedAWSCloudRuntimeDriftScope(t, ctx, sqlDB, scopeID, "aws", generationID, now)
+	testfixtures.SeedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID, scopeID, "active", now)
 	seedDuplicateARNFacts(t, ctx, sqlDB, scopeID, generationID)
 
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}}
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}}
 	snapshot, err := loader.LoadAWSDriftARNSnapshot(ctx, scopeID, generationID)
 	if err != nil {
 		t.Fatalf("LoadAWSDriftARNSnapshot() error = %v, want nil", err)
@@ -81,8 +83,8 @@ func TestAWSDriftFingerprintCollapsesDuplicateARNsLive(t *testing.T) {
 	// fingerprint must be identical.
 	scopeID2 := "aws2:" + suffix
 	generationID2 := "gen2-" + suffix
-	seedAWSCloudRuntimeDriftScope(t, ctx, sqlDB, scopeID2, "aws", generationID2, now)
-	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID2, scopeID2, "active", now)
+	testfixtures.SeedAWSCloudRuntimeDriftScope(t, ctx, sqlDB, scopeID2, "aws", generationID2, now)
+	testfixtures.SeedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, generationID2, scopeID2, "active", now)
 	rows := []struct{ factID, arn, payload string }{
 		{"fdup-a-2", "arn:dup", `{"arn":"arn:dup","v":"first"}`},
 		{"fdup-b-2", "arn:dup", `{"arn":"arn:dup","v":"second"}`},

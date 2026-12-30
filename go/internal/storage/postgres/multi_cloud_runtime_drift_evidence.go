@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"go.opentelemetry.io/otel/trace"
@@ -34,7 +35,7 @@ import (
 // a second keyspace and never fabricates a uid for an unresolved identity.
 //
 // The loader is read-only and side-effect free. It mirrors
-// PostgresAWSCloudRuntimeDriftEvidenceLoader's state/config resolution but keys
+// drift.PostgresAWSCloudRuntimeDriftEvidenceLoader's state/config resolution but keys
 // every layer on the provider-neutral canonical uid instead of an ARN, so AWS,
 // GCP, and Azure share one drift path.
 type PostgresMultiCloudRuntimeDriftEvidenceLoader struct {
@@ -43,7 +44,7 @@ type PostgresMultiCloudRuntimeDriftEvidenceLoader struct {
 	// ConfigResolver anchors a state_snapshot:* scope to the owning repo config
 	// snapshot. Nil or unresolved ownership marks state-backed resources unknown
 	// because absence of config is not proven.
-	ConfigResolver AWSCloudRuntimeDriftConfigResolver
+	ConfigResolver drift.AWSCloudRuntimeDriftConfigResolver
 	// OverlaidConfig, when non-nil, loads an anchor's config through the
 	// delta overlay instead of the pinned generation read. It flows into
 	// the shared AWS config-ownership path via struct conversion.
@@ -134,8 +135,8 @@ func (l PostgresMultiCloudRuntimeDriftEvidenceLoader) LoadMultiCloudRuntimeDrift
 			Cloud:            observed.resource,
 		}
 		applyMultiCloudStateAndConfig(&row, stateByUID[uid], configByStateScope)
-		row.WarningFlags = append(row.WarningFlags, containerImagesTruncatedWarning(row.Cloud, row.State)...)
-		row.WarningFlags = append(row.WarningFlags, containerImagesUnreadableWarning(row.Cloud, row.State)...)
+		row.WarningFlags = append(row.WarningFlags, drift.ContainerImagesTruncatedWarning(row.Cloud, row.State)...)
+		row.WarningFlags = append(row.WarningFlags, drift.ContainerImagesUnreadableWarning(row.Cloud, row.State)...)
 		rows = append(rows, row)
 	}
 	return rows, nil
@@ -148,7 +149,7 @@ func (l PostgresMultiCloudRuntimeDriftEvidenceLoader) LoadMultiCloudRuntimeDrift
 func applyMultiCloudStateAndConfig(
 	row *multicloud.Row,
 	stateRows []multiCloudStateRow,
-	configByStateScope map[string]awsRuntimeConfigRows,
+	configByStateScope map[string]drift.AWSRuntimeConfigRows,
 ) {
 	if multiCloudHasConflictingStateRows(stateRows) {
 		row.FindingKind = cloudruntime.FindingKindAmbiguousCloudResource
@@ -165,15 +166,15 @@ func applyMultiCloudStateAndConfig(
 		if !ok {
 			continue
 		}
-		if config.ownerIssue != "" {
-			status, missing, warning := awsRuntimeOwnerIssueMetadata(config.ownerIssue)
-			row.FindingKind = config.ownerIssue
+		if config.OwnerIssue != "" {
+			status, missing, warning := drift.AWSRuntimeOwnerIssueMetadata(config.OwnerIssue)
+			row.FindingKind = config.OwnerIssue
 			row.ManagementStatus = status
 			row.MissingEvidence = append(row.MissingEvidence, missing)
 			row.WarningFlags = append(row.WarningFlags, warning)
 			continue
 		}
-		if configRow := config.byAddress[stateRow.resource.Address]; configRow != nil {
+		if configRow := config.ByAddress[stateRow.resource.Address]; configRow != nil {
 			row.Config = configRow
 			if configRow.ModuleBacking != nil && configRow.ModuleBacking.Ambiguous {
 				row.FindingKind = cloudruntime.FindingKindAmbiguousCloudResource
@@ -308,19 +309,19 @@ func (l PostgresMultiCloudRuntimeDriftEvidenceLoader) loadActiveStateResourcesBy
 func (l PostgresMultiCloudRuntimeDriftEvidenceLoader) loadConfigByStateScope(
 	ctx context.Context,
 	stateByUID map[string][]multiCloudStateRow,
-) (map[string]awsRuntimeConfigRows, error) {
-	awsStateByARN := map[string][]awsRuntimeStateResourceRow{}
+) (map[string]drift.AWSRuntimeConfigRows, error) {
+	awsStateByARN := map[string][]drift.AWSRuntimeStateResourceRow{}
 	for uid, stateRows := range stateByUID {
 		for _, stateRow := range stateRows {
-			awsStateByARN[uid] = append(awsStateByARN[uid], awsRuntimeStateResourceRow{
-				scopeID:      stateRow.scopeID,
-				generationID: stateRow.generationID,
-				resource:     stateRow.resource,
+			awsStateByARN[uid] = append(awsStateByARN[uid], drift.AWSRuntimeStateResourceRow{
+				ScopeID:      stateRow.scopeID,
+				GenerationID: stateRow.generationID,
+				Resource:     stateRow.resource,
 			})
 		}
 	}
-	awsLoader := PostgresAWSCloudRuntimeDriftEvidenceLoader(l)
-	return awsLoader.loadConfigByStateScope(ctx, awsStateByARN)
+	awsLoader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader(l)
+	return awsLoader.LoadConfigByStateScope(ctx, awsStateByARN)
 }
 
 func multiCloudHasConflictingStateRows(rows []multiCloudStateRow) bool {
@@ -385,7 +386,7 @@ func multiCloudObservedRowFromRow(
 		}
 	}
 	resourceType := strings.TrimSpace(tfstate.CoerceJSONString(decoded[multiCloudResourceTypeKey(factKind)]))
-	tags := coerceStringTags(multiCloudTagsFromPayload(decoded))
+	tags := drift.CoerceStringTags(multiCloudTagsFromPayload(decoded))
 	attributesPayload, _ := decoded["attributes"].(map[string]any)
 	resource := &cloudruntime.ResourceRow{
 		ARN:          rawIdentity,
@@ -393,7 +394,7 @@ func multiCloudObservedRowFromRow(
 		ScopeID:      strings.TrimSpace(scopeID),
 		Tags:         tags,
 	}
-	cloudObservedValueAttributes(resourceType, attributesPayload).applyTo(resource)
+	drift.CloudObservedValueAttributes(resourceType, attributesPayload).ApplyTo(resource)
 
 	return multiCloudObservedRow{
 		uid:          resolution.CloudResourceUID,
@@ -458,7 +459,7 @@ func multiCloudStateRowFromPayload(scopeID, address string, payload []byte) (*cl
 		ResourceType: resourceType,
 		ScopeID:      strings.TrimSpace(scopeID),
 	}
-	stateDeclaredValueAttributes(resourceType, decoded.Attributes).applyTo(row)
+	drift.StateDeclaredValueAttributes(resourceType, decoded.Attributes).ApplyTo(row)
 	return row, true
 }
 

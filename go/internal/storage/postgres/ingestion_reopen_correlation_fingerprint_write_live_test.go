@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // The #8283 success-write fence proofs: the fingerprint row is written only by
@@ -132,7 +133,7 @@ func TestDeployableUnitReopenFingerprintCascadesWithWorkItemLive(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE ingestion_scopes SET active_generation_id = NULL WHERE scope_id = $1`, a.scopeID); err != nil {
 		t.Fatalf("detach active generation: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, deleteScopeGenerationsForRetentionQuery, []string{a.genID}); err != nil {
+	if _, err := db.ExecContext(ctx, generation.DeleteScopeGenerationsForRetentionQuery, []string{a.genID}); err != nil {
 		t.Fatalf("retention delete of %s: %v", a.genID, err)
 	}
 	if got := fingerprintRowCount(t, ctx, db, "duc-a"); got != 0 {

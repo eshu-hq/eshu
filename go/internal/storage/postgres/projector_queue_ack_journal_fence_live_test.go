@@ -13,14 +13,15 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // ajFenceRetention is a retention store and policy that prune every
 // superseded generation, so a prune that is not fenced off shows.
-func ajFenceRetention(d *sql.DB) (GenerationRetentionStore, GenerationRetentionPolicy) {
-	retention := NewGenerationRetentionStore(SQLDB{DB: d})
+func ajFenceRetention(d *sql.DB) (generation.GenerationRetentionStore, generation.GenerationRetentionPolicy) {
+	retention := generation.NewGenerationRetentionStore(SQLDB{DB: d})
 	retention.Now = func() time.Time { return time.Now().UTC().Add(2 * time.Hour) }
-	return retention, GenerationRetentionPolicy{
+	return retention, generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 0, MaxSupersededAge: time.Minute, HardMaxSupersededAge: time.Minute,
 		BatchGenerationLimit: 100, BatchRowLimit: 1_000_000,
 	}

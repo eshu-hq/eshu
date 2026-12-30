@@ -50,33 +50,6 @@ VALUES ($1, $2, $3, 'npm', 'pkg-fk', 'pid-fk', fact_domain_family('content'))`,
 	},
 }
 
-// factRecordsForeignKeys names every foreign key that references the
-// fact_records table on the session's search_path.
-func factRecordsForeignKeys(t *testing.T, ctx context.Context, database *sql.DB) []string {
-	t.Helper()
-	rows, err := database.QueryContext(ctx, `
-SELECT conrelid::regclass::text || '.' || conname
-FROM pg_constraint
-WHERE contype = 'f' AND confrelid = to_regclass('fact_records')
-ORDER BY 1`)
-	if err != nil {
-		t.Fatalf("list fact_records foreign keys: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			t.Fatalf("scan fact_records foreign key: %v", err)
-		}
-		names = append(names, name)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read fact_records foreign keys: %v", err)
-	}
-	return names
-}
-
 // factKeyForeignKeyDropSQL is the frozen pre-squash 188-190 drop block for
 // one key sidecar: it waits only while it holds nothing (fact_records first,
 // then the key table NOWAIT), so a busy key table fails with 55P03 for the
@@ -159,7 +132,7 @@ func migrationConn(t *testing.T, ctx context.Context, database *sql.DB) (*sql.Co
 func TestBootstrapDropsEveryFactRecordsForeignKeyLive(t *testing.T) {
 	bridgeRetentionFamilyDSN(t)
 	database, ctx := openGenerationRetentionMigratedSchema(t)
-	if got := factRecordsForeignKeys(t, ctx, database); len(got) != 0 {
+	if got := testfixtures.FactRecordsForeignKeys(t, ctx, database); len(got) != 0 {
 		t.Fatalf("foreign keys referencing fact_records after bootstrap = %v, want none", got)
 	}
 }
@@ -216,7 +189,7 @@ VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, now
 			if err := <-migrated; err != nil {
 				t.Fatalf("drop migration beside the ingestion-order writer: %v", err)
 			}
-			if got := factRecordsForeignKeys(t, ctx, database); len(got) != 0 {
+			if got := testfixtures.FactRecordsForeignKeys(t, ctx, database); len(got) != 0 {
 				t.Fatalf("foreign keys after the drop = %v, want none", got)
 			}
 
@@ -246,7 +219,7 @@ VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, now
 			if err := holder.Commit(); err != nil {
 				t.Fatalf("key-first holder commit: %v", err)
 			}
-			if got := factRecordsForeignKeys(t, ctx, database); len(got) != 1 {
+			if got := testfixtures.FactRecordsForeignKeys(t, ctx, database); len(got) != 1 {
 				t.Fatalf("foreign keys after the refused drop = %v, want the one restored key", got)
 			}
 			if _, err := conn.ExecContext(ctx, migration); err != nil {
@@ -256,7 +229,7 @@ VALUES ($1, $2, $3, 'content', fact_domain_family('content'), $1, 'git', $1, now
 			// No-op re-run: zero table locks.
 			assertDropMigrationTakesNoTableLock(t, ctx, database, migration)
 			if index == len(factKeyForeignKeyDrops)-1 {
-				if got := factRecordsForeignKeys(t, ctx, database); len(got) != 0 {
+				if got := testfixtures.FactRecordsForeignKeys(t, ctx, database); len(got) != 0 {
 					t.Fatalf("foreign keys after every drop = %v, want none", got)
 				}
 			}

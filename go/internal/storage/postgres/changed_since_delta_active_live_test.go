@@ -19,6 +19,7 @@ import (
 
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 )
 
@@ -162,7 +163,7 @@ VALUES
 INSERT INTO generation_retention_events
   (event_id, scope_id_hash, generation_id_hash, scope_class, policy_scope, policy_revision, reason, pruned_at)
 VALUES ('event-cs-p-base', $1, $2, 'repository', 'fleet', 'rev-1', 'superseded_window_expired', now())`,
-			retentionHashID("scope", scopeID), retentionHashID("generation", "cs-p-base"),
+			generation.RetentionHashID("scope", scopeID), generation.RetentionHashID("generation", "cs-p-base"),
 		); err != nil {
 			t.Fatalf("seed retention event: %v", err)
 		}

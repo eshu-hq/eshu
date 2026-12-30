@@ -61,6 +61,9 @@ queue lane instead.
   `InsertResolvedSQL`, `UpsertRelationshipCandidates`,
   `UpsertResolvedRelationships` — the relationship candidate and resolved
   write helpers shared by `RelationshipStore` and `intents` generation replace.
+- `PriorFailureStaleSQL`, `PriorFailureWorkSQL` — the jsonb prior-failure
+  fold expressions shared by queue supersede statements and retention chunk
+  predrain.
 
 ## Dependencies
 

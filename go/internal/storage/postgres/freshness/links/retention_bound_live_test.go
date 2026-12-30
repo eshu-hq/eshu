@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // TestRetentionBoundP3 is P3 of arbiter ruling arb-7127-3d, inverted by
@@ -134,7 +135,7 @@ FROM generate_series(1, 100) AS r`)
 	l.exec(t, `UPDATE changed_since_links SET delta_rows = delta_rows + 100
 WHERE scope_id = 'scope-st' AND generation_id = 'c2' AND prior_generation_id = 'c1'`)
 	const limit = 60
-	store := postgres.NewGenerationRetentionStore(l.store)
+	store := generation.NewGenerationRetentionStore(l.store)
 	bigLink := `SELECT count(*) FROM changed_since_links WHERE generation_id = 'c2' AND prior_generation_id = 'c1'`
 
 	for pass := 0; pass < 3; pass++ {

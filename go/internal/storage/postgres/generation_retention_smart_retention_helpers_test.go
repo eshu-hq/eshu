@@ -121,19 +121,6 @@ INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_a
 VALUES ($1, $2, 'snapshot', $3, $3, 'failed', NULL, NULL, $4)`, genID, scopeID, ingestedAt, writeStartedAt)
 }
 
-func seedSupportRows(t *testing.T, ctx context.Context, database *sql.DB, scopeID, genID string, count int) {
-	t.Helper()
-	execSQL(t, ctx, database, `
-INSERT INTO supply_chain_impact_finding_supports (
-    fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id,
-    priority_score, source_confidence, suppression_state, payload
-)
-SELECT $2 || '-sup-' || lpad(n::text, 6, '0'),
-    'ck-' || $1 || '-' || n, $1, $2, $2 || '-f-' || n, 1,
-    50, 'exact', 'active', '{}'::jsonb
-FROM generate_series(1, $3) AS n`, scopeID, genID, count)
-}
-
 func assertGenExists(t *testing.T, ctx context.Context, database *sql.DB, genID string, want bool) {
 	t.Helper()
 	var count int

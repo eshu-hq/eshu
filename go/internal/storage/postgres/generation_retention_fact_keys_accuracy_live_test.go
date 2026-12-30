@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
 // factKeyEnvelopes builds n facts of each key-owning family for one
@@ -96,7 +97,7 @@ func TestKeyWritersReplaceOrphanFactKeysLive(t *testing.T) {
 	bridgeRetentionFamilyDSN(t)
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	requireFactKeyForeignKeysDropped(t, ctx, database)
-	exec := SQLDB{DB: database}
+	exec := testfixtures.DB{Database: database}
 	stale := factKeyEnvelopes("keys-shadow", "keys-shadow-old", 1)
 	// The orphans: key rows for the old generation with no fact behind them.
 	writeKeysOnly(t, ctx, exec, stale)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -162,7 +163,7 @@ WHERE tgrelid = 'content_files'::regclass AND tgname IN
 }
 
 // TestContentFileSecretLinesRetentionPruneCascadesLive runs the real
-// pruneContentFilesForGenerationsQuery and proves the foreign key cascade
+// generation.PruneContentFilesForGenerationsQuery and proves the foreign key cascade
 // removes exactly the pruned files' side rows and keeps every other file's.
 func TestContentFileSecretLinesRetentionPruneCascadesLive(t *testing.T) {
 	ctx, db := openSecretLinesDatabase(t)
@@ -207,7 +208,7 @@ VALUES ($1, 'scope-ret', $2, 'file', fact_domain_family('file'), $1, 'git', $1, 
 		}
 	}
 
-	pruned, err := execRowsAffected(ctx, SQLDB{DB: db}, pruneContentFilesForGenerationsQuery, array.Of([]string{"gen-old"}))
+	pruned, err := generation.ExecRowsAffected(ctx, SQLDB{DB: db}, generation.PruneContentFilesForGenerationsQuery, array.Of([]string{"gen-old"}))
 	if err != nil {
 		t.Fatalf("pruneContentFilesForGenerationsQuery: %v", err)
 	}

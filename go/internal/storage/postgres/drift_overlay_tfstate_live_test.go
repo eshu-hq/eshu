@@ -24,6 +24,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -527,16 +528,16 @@ func TestAWSRuntimeDriftEvidenceOverlaidAnchorSeesBaseConfigLive(t *testing.T) {
 	if anchor.CommitID != "gen-delta" {
 		t.Fatalf("anchor CommitID = %q, want live generation %q", anchor.CommitID, "gen-delta")
 	}
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{
+	loader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{
 		DB:             f.counter,
 		ConfigResolver: resolver,
 		OverlaidConfig: f.overlay.LoadDriftConfig,
 	}
-	bundle, err := loader.loadConfigBundleForAnchor(ctx, anchor)
+	bundle, err := loader.LoadConfigBundleForAnchor(ctx, anchor)
 	if err != nil {
-		t.Fatalf("loadConfigBundleForAnchor() error = %v", err)
+		t.Fatalf("LoadConfigBundleForAnchor() error = %v", err)
 	}
-	rows := bundle.byAddress
+	rows := bundle.ByAddress
 	for _, address := range []string{"aws_instance.a", "aws_instance.b"} {
 		if rows[address] == nil {
 			t.Errorf("overlaid anchor config missing base address %q (got %d rows)", address, len(rows))

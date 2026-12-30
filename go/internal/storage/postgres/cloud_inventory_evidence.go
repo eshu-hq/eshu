@@ -10,9 +10,12 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	cloudinventory "github.com/eshu-hq/eshu/go/internal/contract/cloud/inventory"
+	reducertfstatecloud "github.com/eshu-hq/eshu/go/internal/contract/cloud/tfstate"
+	cloudruntime "github.com/eshu-hq/eshu/go/internal/contract/drift/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -47,7 +50,7 @@ type PostgresCloudInventoryEvidenceLoader struct {
 	// ConfigResolver anchors a state_snapshot:* scope to the owning Terraform
 	// config repository commit so matched state resources backed by config
 	// receive SourceLayerDeclared evidence.
-	ConfigResolver AWSCloudRuntimeDriftConfigResolver
+	ConfigResolver drift.AWSCloudRuntimeDriftConfigResolver
 	// OverlaidConfig overrides the config commit read when set.
 	OverlaidConfig func(ctx context.Context, scopeID, generationID string) (tfstate.OverlaidConfig, error)
 	// Logger, when set, records bounded skip diagnostics for rows the loader
@@ -483,4 +486,14 @@ func (l PostgresCloudInventoryEvidenceLoader) logSkippedRow(
 	}
 	attrs = append(attrs, telemetry.SafeResourceLogAttrs(rawIdentity)...)
 	l.Logger.LogAttrs(ctx, slog.LevelWarn, "cloud inventory evidence loader skipped source fact", attrs...)
+}
+
+// loadTerraformConfigByStateScope delegates to the shared aws/drift
+// config-resolution engine.
+func (l PostgresCloudInventoryEvidenceLoader) loadTerraformConfigByStateScope(ctx context.Context, matches map[string]reducertfstatecloud.ActiveStateARNMatch) (map[string]map[string]*cloudruntime.ResourceRow, error) {
+	if l.ConfigResolver == nil {
+		return nil, nil
+	}
+	driftLoader := drift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: l.DB, ConfigResolver: l.ConfigResolver, OverlaidConfig: l.OverlaidConfig, Logger: l.Logger}
+	return driftLoader.LoadTerraformConfigByStateScope(ctx, matches)
 }

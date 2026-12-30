@@ -11,12 +11,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // ajSweeperRetentionPolicy makes any superseded generation eligible at once
 // when the store's clock runs two hours ahead, as the contention proof does.
-func ajSweeperRetentionPolicy() GenerationRetentionPolicy {
-	return GenerationRetentionPolicy{
+func ajSweeperRetentionPolicy() generation.GenerationRetentionPolicy {
+	return generation.GenerationRetentionPolicy{
 		MinSupersededGenerations: 1, MaxSupersededAge: time.Minute,
 		HardMaxSupersededAge: time.Minute, BatchGenerationLimit: 20, BatchRowLimit: 1_000_000,
 	}
@@ -77,7 +78,7 @@ func TestSweeperActivationSurvivesRetentionPrune(t *testing.T) {
 		t.Fatalf("swr-g0 is not superseded after the Ack")
 	}
 
-	retention := NewGenerationRetentionStore(SQLDB{DB: d})
+	retention := generation.NewGenerationRetentionStore(SQLDB{DB: d})
 	retention.Now = func() time.Time { return time.Now().UTC().Add(2 * time.Hour) }
 	heldPrune, err := retention.PruneSupersededGenerations(ctx, ajSweeperRetentionPolicy())
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -302,7 +303,7 @@ func newInstrumentedAWSCloudRuntimeDriftWriter(t *testing.T) (
 	exec = &postgresExecCountingQueryer{}
 	instrumentedDB := &postgres.InstrumentedDB{Inner: exec, Instruments: inst, StoreName: "reducer"}
 	writer = awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB:  postgres.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: instrumentedDB},
+		DB:  drift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: instrumentedDB},
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 	return writer, exec, manualReader
