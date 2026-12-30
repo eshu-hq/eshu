@@ -42,6 +42,9 @@ import (
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
 	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -76,7 +79,7 @@ func supplyChainImpactWriterFor(database db.ExecQueryer, instruments *telemetry.
 		return nil
 	}
 	return supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:          postgres.SupplyChainImpactBeginner{Beginner: beginner, Instruments: instruments},
+		DB:          supplywinners.SupplyChainImpactBeginner{Beginner: beginner, Instruments: instruments},
 		Instruments: instruments,
 	}
 }
@@ -85,12 +88,12 @@ func supplyChainImpactWriterFor(database db.ExecQueryer, instruments *telemetry.
 // over the same database as the writer. It is nil exactly when the writer is
 // nil (no transaction beginner), in which case supply_chain_impact is not
 // registered at all, so the seam never ships inert on a registered handler.
-func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.Instruments, factWriteStop *postgres.SupplyChainImpactFactWriteStopWatch, lsnReader db.LSNFencedReader) supplychaincore.SupplyChainImpactFanOut {
+func supplyChainImpactFanOutFor(database db.ExecQueryer, instruments *telemetry.Instruments, factWriteStop *supplyevidence.SupplyChainImpactFactWriteStopWatch, lsnReader db.LSNFencedReader) supplychaincore.SupplyChainImpactFanOut {
 	beginner := ReducerBeginner(database)
 	if beginner == nil {
 		return nil
 	}
-	return postgres.SupplyChainImpactFanOutStore{
+	return supplyfanout.SupplyChainImpactFanOutStore{
 		Beginner:   beginner,
 		DB:         database,
 		LeaseOwner: WorkQueueLeaseOwner,
@@ -357,7 +360,7 @@ func BuildSupplyChainSecurityHandlers(
 		// #11943 Stage 1: dark/shadow coalesced dirty-trigger producer for
 		// vuln-intel:// fan-out passes. Bounded to <= |asset_scopes| rows via
 		// asset_scope_id primary-key coalescing and strictly non-blocking.
-		SupplyChainImpactAssetDirtyTriggers: postgres.NewSupplyChainImpactAssetDirtyTriggerStore(database).WithInstruments(instruments),
+		SupplyChainImpactAssetDirtyTriggers: supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(database).WithInstruments(instruments),
 		// #11943 Stage 2B-1: normalized catalog/asset index store sharing the
 		// primary database handle.
 		SupplyChainImpactCatalogAssetIndex: catalogIndex,
@@ -366,13 +369,13 @@ func BuildSupplyChainSecurityHandlers(
 		// advisory_group_projection intent per advisory group it touched.
 		// The enqueuer rides the same reducer queue the service claims
 		// from, under the service's lease owner.
-		SupplyChainImpactGroupProjectionEnqueuer: postgres.NewAdvisoryGroupProjectionEnqueuer(
+		SupplyChainImpactGroupProjectionEnqueuer: supplyevidence.NewAdvisoryGroupProjectionEnqueuer(
 			reducerqueue.NewReducerQueue(database, WorkQueueLeaseOwner, ClaimLeaseDuration),
 		),
 		// #7142: the fencing-token issuer is required alongside the writer; the
 		// additive-domain registry leaves supply_chain_impact unregistered when it
 		// is nil. nextval() needs only a query connection, no transaction.
-		SupplyChainImpactFencingTokenIssuer: postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: database},
+		SupplyChainImpactFencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: database},
 		// #11105: an impact pass waits on its own scope generation's
 		// sbom_attestation_attachment work without spending an attempt.
 		SupplyChainImpactAttachmentReadiness: producerreadiness.ImpactStore{DB: database},

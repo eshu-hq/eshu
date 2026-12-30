@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // seedPurgeLiveScope writes one fenced repository partition: two scopes with
@@ -184,21 +186,21 @@ func TestRetirementPurgeLive(t *testing.T) {
 	partition := "PARTITION:purge-live"
 	scopeIDs := seedPurgeLiveScope(t, ctx, database, partition)
 
-	store := NewRetirementStore(SQLDB{DB: database})
-	marker, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	marker, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_purge_live", RepoID: partition, ScopeID: scopeIDs[0],
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "purge-live-key",
 	})
 	if err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
-	if marker.Phase != RetirementPhaseFenced {
+	if marker.Phase != retirementstore.RetirementPhaseFenced {
 		t.Fatalf("marker phase = %q, want fenced", marker.Phase)
 	}
 
-	purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
-	result, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{partition}})
+	purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+	result, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{partition}})
 	if err != nil {
 		t.Fatalf("PurgeRetired: %v", err)
 	}
@@ -256,7 +258,7 @@ func TestRetirementPurgeLive(t *testing.T) {
 		FROM repository_retirements WHERE retirement_id = 'rr_purge_live'`).Scan(&state, &phase, &retiredAt, &ledgerJSON); err != nil {
 		t.Fatalf("read tombstone: %v", err)
 	}
-	if state != RetirementStateComplete || phase != RetirementPhaseDone {
+	if state != retirementstore.RetirementStateComplete || phase != retirementstore.RetirementPhaseDone {
 		t.Fatalf("tombstone = %s/%s, want complete/done", state, phase)
 	}
 	if !retiredAt.Valid {
@@ -308,17 +310,17 @@ func TestRetirementPurgeTerminalNotReachedLive(t *testing.T) {
 		}
 	}
 
-	store := NewRetirementStore(SQLDB{DB: database})
-	if _, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	if _, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_purge_gated", RepoID: partition, ScopeID: "purge-gated-main",
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "purge-gated-key",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
 
-	purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
-	result, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{partition}})
+	purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+	result, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{partition}})
 	if err != nil {
 		t.Fatalf("PurgeRetired: %v", err)
 	}
@@ -326,8 +328,8 @@ func TestRetirementPurgeTerminalNotReachedLive(t *testing.T) {
 		t.Fatalf("result = %+v, want one block and no completion", result)
 	}
 	blocked := result.Blocked[0]
-	if blocked.Reason != PurgeReasonTerminalNotReached {
-		t.Fatalf("reason = %q, want %q", blocked.Reason, PurgeReasonTerminalNotReached)
+	if blocked.Reason != retirementstore.PurgeReasonTerminalNotReached {
+		t.Fatalf("reason = %q, want %q", blocked.Reason, retirementstore.PurgeReasonTerminalNotReached)
 	}
 	if blocked.Statuses != "active:1" {
 		t.Fatalf("statuses = %q, want the live readback", blocked.Statuses)
@@ -340,7 +342,7 @@ func TestRetirementPurgeTerminalNotReachedLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetOpen: %v", err)
 	}
-	if open == nil || open.State != RetirementStatePending || open.Phase != RetirementPhaseFenced {
+	if open == nil || open.State != retirementstore.RetirementStatePending || open.Phase != retirementstore.RetirementPhaseFenced {
 		t.Fatalf("tombstone = %+v, want the open pending/fenced row", open)
 	}
 }
@@ -362,10 +364,10 @@ func TestRetirementPurgeAdmissionLockOrderLive(t *testing.T) {
 		"set ESHU_POSTGRES_DSN to run the retirement purge lock-order Postgres proof")
 	partition := "PARTITION:purge-live"
 	scopeIDs := seedPurgeLiveScope(t, ctx, database, partition)
-	store := NewRetirementStore(SQLDB{DB: database})
-	if _, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	if _, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_purge_lock", RepoID: partition, ScopeID: scopeIDs[0],
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "purge-lock-key",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
@@ -389,13 +391,13 @@ func TestRetirementPurgeAdmissionLockOrderLive(t *testing.T) {
 	}
 
 	type purgeOutcome struct {
-		result PurgeResult
+		result retirementstore.PurgeResult
 		err    error
 	}
 	done := make(chan purgeOutcome, 1)
 	go func() {
-		purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
-		result, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{partition}})
+		purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+		result, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{partition}})
 		done <- purgeOutcome{result: result, err: err}
 	}()
 

@@ -11,10 +11,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestNewLockedWriteBatchQueuesBeginLockWriteCommit pins the statements a

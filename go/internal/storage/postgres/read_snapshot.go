@@ -35,12 +35,9 @@ var (
 // 1A-L3, #13538); root status, backpressure, and sweep statements keep the
 // historical unexported names through these aliases.
 var (
-	reducerClaimReadinessRequirementsCTE           = pgshared.ReducerClaimReadinessRequirementsCTE
-	reducerClaimReadinessCTEs                      = pgshared.ReducerClaimReadinessCTEs
-	reducerClaimReadinessDomainsSQL                = pgshared.ReducerClaimReadinessDomainsSQL
-	reducerClaimReadinessRequirementsSQL           = pgshared.ReducerClaimReadinessRequirementsSQL
-	reducerClaimReadinessGateSQL                   = pgshared.ReducerClaimReadinessGateSQL
-	reducerClaimReadinessObservabilityExemptionSQL = pgshared.ReducerClaimReadinessObservabilityExemptionSQL
-	reducerClaimReadinessGateForGenerationSQL      = pgshared.ReducerClaimReadinessGateForGenerationSQL
-	reducerClaimReadinessAcceptanceUnitSQL         = pgshared.ReducerClaimReadinessAcceptanceUnitSQL
+	reducerClaimReadinessRequirementsCTE      = pgshared.ReducerClaimReadinessRequirementsCTE
+	reducerClaimReadinessCTEs                 = pgshared.ReducerClaimReadinessCTEs
+	reducerClaimReadinessGateSQL              = pgshared.ReducerClaimReadinessGateSQL
+	reducerClaimReadinessGateForGenerationSQL = pgshared.ReducerClaimReadinessGateForGenerationSQL
+	reducerClaimReadinessAcceptanceUnitSQL    = pgshared.ReducerClaimReadinessAcceptanceUnitSQL
 )

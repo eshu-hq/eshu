@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // wirePlanActualRowsPattern extracts the actual per-loop row count from one
@@ -131,7 +132,7 @@ func (t *recordingTx) Rollback() error { return t.inner.Rollback() }
 // statement at all.
 func TestSuppressionDiffIssuesNoStatementForSignalScopesLive(t *testing.T) {
 	c := newConvergence(t, false)
-	recorder := &recordingBeginner{inner: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
+	recorder := &recordingBeginner{inner: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
 	c.handler.Writer = supplychaincore.PostgresSupplyChainImpactWriter{
 		DB:  recorder,
 		Now: c.handler.Writer.(supplychaincore.PostgresSupplyChainImpactWriter).Now,
@@ -343,7 +344,7 @@ func TestSuppressionDiffPairPlanUsesTheScopeGenerationIndexLive(t *testing.T) {
 	c := newConvergence(t, false)
 	const planScope = "scope:10019:plan"
 	seedSupPlanScope(t, c, planScope, "g1")
-	recorder := &recordingBeginner{inner: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
+	recorder := &recordingBeginner{inner: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
 	inner, ok := c.handler.Writer.(supplychaincore.PostgresSupplyChainImpactWriter)
 	if !ok {
 		t.Fatalf("handler writer = %T, want the production writer", c.handler.Writer)

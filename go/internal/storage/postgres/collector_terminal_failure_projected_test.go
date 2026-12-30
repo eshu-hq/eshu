@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // projectedRows replays fixed rows, then reports err from Err. Scan supports
@@ -206,7 +207,7 @@ func TestProjectedInstanceReadRules(t *testing.T) {
 					t.Fatalf("ResolveTarget() error = %v", err)
 				}
 				targetArgs := q.argsOf(terminalFailureAckTargetQuery)
-				if len(targetArgs) != 1 || targetArgs[0][3] != terminalFailureCutoff(projectedTestNow, tc.interval) {
+				if len(targetArgs) != 1 || targetArgs[0][3] != statusstore.TerminalFailureCutoff(projectedTestNow, tc.interval) {
 					t.Fatalf("target read args = %v, want the cutoff of a %s interval", targetArgs, tc.interval)
 				}
 				if want := collector.BoundedFailureClassForInstance("security_alert", "vendor_quota_exceeded", tc.hosted); got.FailureClass != want {

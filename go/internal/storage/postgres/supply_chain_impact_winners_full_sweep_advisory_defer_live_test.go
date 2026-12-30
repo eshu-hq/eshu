@@ -286,3 +286,10 @@ UPDATE supply_chain_impact_winners_materialization SET materialized_at = $1 WHER
 		t.Fatalf("post-sweep Ack() error = %v", err)
 	}
 }
+
+func mustExecProofRow(t *testing.T, ctx context.Context, admin *sql.DB, query string, args ...any) {
+	t.Helper()
+	if _, err := admin.ExecContext(ctx, query, args...); err != nil {
+		t.Fatal(err)
+	}
+}

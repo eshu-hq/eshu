@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -326,7 +327,7 @@ func TestChangedSinceSingleStatementMatchesLegacyFlowLive(t *testing.T) {
 			want := legacyChangedSinceCategories(ctx, t, legacyQueryer, "s1", "prior", "current", limit)
 
 			newQueryer := &countingTxQueryer{tx: tx}
-			got, err := NewStatusStore(newQueryer).ChangedSinceCategoriesPage(ctx, "s1", "prior", "current", limit, 0)
+			got, err := statusstore.NewStatusStore(newQueryer).ChangedSinceCategoriesPage(ctx, "s1", "prior", "current", limit, 0)
 			if err != nil {
 				t.Fatalf("changedSinceCategoriesPage: %v", err)
 			}
@@ -352,7 +353,7 @@ func TestChangedSinceSingleStatementMatchesLegacyFlowLive(t *testing.T) {
 
 	// Pin the fixture's intent so a fixture edit cannot make the differential
 	// vacuous: every classification must be non-empty somewhere.
-	got, err := NewStatusStore(&countingTxQueryer{tx: tx}).ChangedSinceCategoriesPage(ctx, "s1", "prior", "current", 25, 0)
+	got, err := statusstore.NewStatusStore(&countingTxQueryer{tx: tx}).ChangedSinceCategoriesPage(ctx, "s1", "prior", "current", 25, 0)
 	if err != nil {
 		t.Fatalf("changedSinceCategoriesPage: %v", err)
 	}

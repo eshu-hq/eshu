@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -70,7 +71,7 @@ func readStateIsolatedLiveDB(t *testing.T) (*sql.DB, context.Context) {
 	if err := postgres.ApplyBootstrapWithoutContentSearchIndexes(ctx, postgres.SQLDB{DB: isolated}); err != nil {
 		t.Fatalf("apply bootstrap schema: %v", err)
 	}
-	if err := postgres.NewWorkflowControlStore(postgres.SQLDB{DB: isolated}).EnsureSchema(ctx); err != nil {
+	if err := workflowcontrol.NewWorkflowControlStore(postgres.SQLDB{DB: isolated}).EnsureSchema(ctx); err != nil {
 		t.Fatalf("ensure workflow control schema: %v", err)
 	}
 	if _, err := isolated.ExecContext(ctx, `

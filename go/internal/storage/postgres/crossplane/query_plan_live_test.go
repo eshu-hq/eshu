@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestCrossplaneRedrivePagedClaimedReplayCostLive qualifies the real sweep
@@ -54,7 +55,7 @@ func testCrossplaneRedrivePagedClaimedReplayCostLive(t *testing.T) {
 		t.Fatalf("claim target work = (%d, %v), want %d", len(claimed), err, targets)
 	}
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: db},
+		DB:       statusstore.SQLQueryer{DB: db},
 		State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 		Replayer: queue, Owner: "page-proof-projector",
 	}

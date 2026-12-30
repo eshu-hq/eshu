@@ -14,6 +14,8 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -142,19 +144,19 @@ func TestSupplyChainImpactSupportsFactWriteStopTriggerLive(t *testing.T) {
 		_, err := db.ExecContext(ctx, writeStopInsert, "stop-insert", scope, generation, writeStopKind)
 		requireWriteStop(t, err)
 
-		tx, err := (postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}).BeginSupplyChainImpactTx(ctx)
+		tx, err := (supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}).BeginSupplyChainImpactTx(ctx)
 		if err != nil {
 			t.Fatalf("begin the impact transaction: %v", err)
 		}
 		defer func() { _ = tx.Rollback() }()
 		_, execErr := tx.ExecContext(ctx, writeStopInsert, "stop-insert-tx", scope, generation, writeStopKind)
-		var stopped *postgres.SupplyChainImpactFactWriteStoppedError
+		var stopped *supplyevidence.SupplyChainImpactFactWriteStoppedError
 		if !errors.As(execErr, &stopped) {
 			t.Fatalf("impact transaction error = %v, want *SupplyChainImpactFactWriteStoppedError", execErr)
 		}
 		requireWriteStop(t, stopped)
-		if stopped.FailureClass() != postgres.SupplyChainImpactFactWriteStoppedFailureClass || !reducercontract.IsRetryable(stopped) {
-			t.Fatalf("class %q retryable %v, want %q and retryable", stopped.FailureClass(), reducercontract.IsRetryable(stopped), postgres.SupplyChainImpactFactWriteStoppedFailureClass)
+		if stopped.FailureClass() != supplyevidence.SupplyChainImpactFactWriteStoppedFailureClass || !reducercontract.IsRetryable(stopped) {
+			t.Fatalf("class %q retryable %v, want %q and retryable", stopped.FailureClass(), reducercontract.IsRetryable(stopped), supplyevidence.SupplyChainImpactFactWriteStoppedFailureClass)
 		}
 		if n := writeStopFactCount(t, ctx, db, writeStopKind); n != 0 {
 			t.Fatalf("%d finding facts exist after refused inserts, want 0", n)

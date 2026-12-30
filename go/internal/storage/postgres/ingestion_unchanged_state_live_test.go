@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/collectorcursor"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -80,7 +81,7 @@ CREATE TABLE IF NOT EXISTS scanner_image_scan_results (
 		t.Fatalf("insert workflow_work_items: %v", err)
 	}
 
-	controlStore := NewWorkflowControlStore(sqlDB)
+	controlStore := workflowcontrol.NewWorkflowControlStore(sqlDB)
 	claimedItem, claim, found, err := controlStore.ClaimNextEligible(ctx, workflow.ClaimSelector{
 		CollectorKind:       scope.CollectorKind(inTreeKind),
 		CollectorInstanceID: inTreeInst,

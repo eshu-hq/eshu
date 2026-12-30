@@ -371,6 +371,26 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
         self.assertIs(WORKFLOW.GROUP_EXTRA_ENVS, ENVS.GROUP_EXTRA_ENVS)
         self.assertIn("supply_evidence", WORKFLOW.GROUP_EXTRA_ENVS)
 
+    def test_scheduled_storage_and_readiness_enroll_claim_intents_and_generation_steps(self) -> None:
+        storage_steps = WORKFLOW.JOB_STEPS["scheduled-storage"]
+        self.assertIn("Create fresh claim intents database", storage_steps)
+        self.assertIn("Run claim intents proofs", storage_steps)
+        self.assertLess(
+            storage_steps.index("Create fresh claim intents database"),
+            storage_steps.index("Run claim intents proofs"),
+        )
+        self.assertLess(
+            storage_steps.index("Run claim intents proofs"),
+            storage_steps.index("Upload storage proof streams"),
+        )
+        readiness_steps = WORKFLOW.JOB_STEPS["scheduled-readiness"]
+        for step in CONTRACT.GENERATION_READINESS_STEPS:
+            self.assertIn(step, readiness_steps)
+            self.assertLess(
+                readiness_steps.index(step),
+                readiness_steps.index("Upload readiness proof streams"),
+            )
+
 
 class DeclarativeAuthWorkflowTests(unittest.TestCase):
     """The declarative_auth group retired with go/internal/auth/declarative."""

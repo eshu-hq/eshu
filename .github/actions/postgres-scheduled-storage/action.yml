@@ -173,6 +173,8 @@ runs:
         ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE: '1'
         ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_reducer_scheduled?sslmode=disable
         ESHU_REDUCER_FAIRNESS_PROOF_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_reducer_scheduled?sslmode=disable
+        ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
+        ESHU_REDUCER_ACK_RECLAIM_PROOF_DISPOSABLE: '1'
       shell: bash
       run: |
         set -euo pipefail
@@ -237,6 +239,31 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
+    - name: Create fresh claim intents database
+      shell: bash
+      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_claim_intents_scheduled'
+    - name: Run claim intents proofs
+      working-directory: go
+      env:
+        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_intents_scheduled?sslmode=disable
+        ESHU_POSTGRES_TEST_DSN: postgres://eshu:change-me@localhost:15432/eshu_claim_intents_scheduled?sslmode=disable
+        ESHU_POSTGRES_DISPOSABLE: '1'
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -z "${GOFLAGS:-}"
+        test -z "${GOWORK:-}"
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
+        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group claim_intents)"
+        go test -json -race -count=1 -timeout=6m ./internal/storage/postgres/intents -run "${selector}" | tee "${RUNNER_TEMP}/claim_intents.jsonl"
+        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/claim_intents.jsonl" --group claim_intents
+        effective_config="$(go env GOFLAGS GOWORK)"
+        test -z "$effective_config"
+        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
+        test -z "$proof_status"
     - name: Upload storage proof streams
       if: always()
       uses: actions/upload-artifact@v7
@@ -249,6 +276,7 @@ runs:
           ${{ runner.temp }}/fanout.jsonl
           ${{ runner.temp }}/search.jsonl
           ${{ runner.temp }}/claim_projector.jsonl
+          ${{ runner.temp }}/claim_intents.jsonl
           ${{ runner.temp }}/claim_reducer.jsonl
           ${{ runner.temp }}/liveness_projector.jsonl
           ${{ runner.temp }}/fanout_reducer.jsonl

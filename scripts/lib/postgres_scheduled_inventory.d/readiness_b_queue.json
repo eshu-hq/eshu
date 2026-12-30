@@ -17,5 +17,27 @@
       "TestClaimBatchDeferStalePayloadMatchesPreChangeLive",
       "TestClaimBatchDeferStalePayloadShape"
     ]
+  },
+  "go/internal/storage/postgres/queue/reducer/aws_cloud_image_readiness_live_test.go": {
+    "group": "readiness_b_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerQueueAWSCloudImageClaimGateReadinessLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/pre_activation_exits_live_test.go": {
+    "group": "readiness_b_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerContentionGatePreActivationDeferralExits"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/pre_activation_live_test.go": {
+    "group": "readiness_b_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerContentionGateOlderGenerationSupersessionStaysTerminal",
+      "TestReducerContentionGatePreActivationGenerationRunsAfterActivation"
+    ]
   }
 }

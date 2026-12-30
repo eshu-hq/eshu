@@ -91,7 +91,7 @@ INSERT INTO scope_generations (generation_id) SELECT 'gen-' || g FROM generate_s
 `); err != nil {
 		t.Fatalf("seed stub parents: %v", err)
 	}
-	if err := NewSharedProjectionAcceptanceStore(database).EnsureSchema(ctx); err != nil {
+	if err := intents.NewSharedProjectionAcceptanceStore(database).EnsureSchema(ctx); err != nil {
 		t.Fatalf("ensure acceptance schema: %v", err)
 	}
 	if err := NewGraphProjectionPhaseStateStore(database).EnsureSchema(ctx); err != nil {
@@ -135,7 +135,7 @@ ANALYZE graph_projection_phase_state;
 		plan := explainQuery(t, ctx, sqldb, intents.LookupAcceptanceBatchSQL, scopes, units, runs)
 		assertIndexPlan(t, "acceptance batch", plan, "shared_projection_acceptance")
 
-		store := NewSharedProjectionAcceptanceStore(database)
+		store := intents.NewSharedProjectionAcceptanceStore(database)
 		got, err := store.LookupBatch(ctx, keys)
 		if err != nil {
 			t.Fatalf("LookupBatch() error = %v", err)

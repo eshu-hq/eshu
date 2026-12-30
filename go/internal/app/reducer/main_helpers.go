@@ -35,8 +35,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	completionstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -155,8 +157,8 @@ func registerReducerObservableGauges(
 		return nil, nil, fmt.Errorf("register worker observable gauge: %w", err)
 	}
 
-	acceptanceObserver := postgres.NewSharedProjectionAcceptanceStore(postgres.SQLDB{DB: database})
-	workflowFamilyQueueObserver := postgres.NewWorkflowControlStore(postgres.SQLDB{DB: database})
+	acceptanceObserver := intentsstore.NewSharedProjectionAcceptanceStore(postgres.SQLDB{DB: database})
+	workflowFamilyQueueObserver := workflowcontrol.NewWorkflowControlStore(postgres.SQLDB{DB: database})
 	activeGenerationObserver := maintenance.ActiveGenerationAgeObserverFor(postgres.SQLDB{DB: database}, maintenance.LoadGenerationLivenessConfig(getenv))
 	poisonObserver := maintenance.PoisonLivenessObserverFor(postgres.SQLDB{DB: database})
 	postgresRefresher, err = apptelemetry.RegisterPostgresBackedGauges(
@@ -272,7 +274,7 @@ func seedSearchVectorScopeState(
 }
 
 func newRepoDependencyProjectionRunner(
-	intentStore *postgres.SharedIntentStore,
+	intentStore *intentsstore.SharedIntentStore,
 	database db.ExecQueryer,
 	edgeWriter *edgewriter.EdgeWriter,
 	workQueue reducerqueue.ReducerQueue,

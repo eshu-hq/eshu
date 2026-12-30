@@ -14,8 +14,8 @@ import (
 	"time"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -48,7 +48,7 @@ func (c *clockedQueryer) QueryContext(ctx context.Context, query string, args ..
 	return c.sourceQueryer.QueryContext(ctx, query, args...)
 }
 
-func scrapeSnapshot(t *testing.T, store pgstatus.StatusStore) statuspkg.RawSnapshot {
+func scrapeSnapshot(t *testing.T, store statusstore.StatusStore) statuspkg.RawSnapshot {
 	t.Helper()
 	snapshot, err := store.ReadStatusSnapshotFiltered(context.Background(), sourceTestNow, scrapeSelection())
 	if err != nil {
@@ -61,7 +61,7 @@ func TestScrapeServesAFreshRowWithoutTheLiveStatement(t *testing.T) {
 	t.Parallel()
 
 	storedAt := sourceTestNow.Add(-10 * time.Second)
-	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
 	snapshot := scrapeSnapshot(t, readerStore(q, true))
 
 	if q.liveRuns.Load() != 0 {
@@ -85,7 +85,7 @@ func TestScrapeServesAFreshRowWithoutTheLiveStatement(t *testing.T) {
 func TestScrapeNeverRunsTheLiveStatementWhenTheRowCannotBeServed(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	good := encodedEntries(t, goodEntries()...)
 	for _, tc := range []struct {
 		name   string
@@ -128,7 +128,7 @@ func TestScrapeNeverRunsTheLiveStatementWhenTheRowCannotBeServed(t *testing.T) {
 func TestScrapeServesTheLastDecodedRowWithAnAdvancingAge(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	storedAt := sourceTestNow.Add(-10 * time.Second)
 	inner := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	q := newClockedQueryer(inner, sourceTestNow)
@@ -175,7 +175,7 @@ func TestScrapeServesTheLastDecodedRowWithAnAdvancingAge(t *testing.T) {
 func TestScrapeServesTheLastRowWhenTheRowGoesMissing(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	storedAt := sourceTestNow.Add(-2 * time.Second)
 	inner := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	store := readerStore(inner, true)
@@ -196,7 +196,7 @@ func TestScrapeServesTheLastRowWhenTheRowGoesMissing(t *testing.T) {
 func TestScrapeDatabaseErrorFailsTheRead(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	inner := &sourceQueryer{installed: true, row: storedRow(sourceTestNow.Add(-time.Second), summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	store := readerStore(inner, true)
 	scrapeSnapshot(t, store)
@@ -239,7 +239,7 @@ func TestScrapeWithTheReaderOffProbeErrorFailsTheRead(t *testing.T) {
 func TestScrapeWithTheReaderOffServesTheStoredRow(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	storedAt := sourceTestNow.Add(-10 * time.Second)
 	inner := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	q := newClockedQueryer(inner, sourceTestNow)
@@ -309,7 +309,7 @@ func TestScrapeWithTheReaderOffServesTheStoredRow(t *testing.T) {
 func TestScrapeWithTheReaderOffMatchesTheReaderOnServe(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	storedAt := sourceTestNow.Add(-10 * time.Second)
 	entries := []summary.Entry{
 		{Section: "backlog", Ordinal: 1, JSON: `{"domain":"repo_dependency","outstanding_count":3,"in_flight_count":1,"retrying_count":2,"dead_letter_count":1,"failed_count":1,"oldest_outstanding_age_seconds":42}`},
@@ -365,7 +365,7 @@ func TestScrapeWithTheReaderOffMatchesTheReaderOnServe(t *testing.T) {
 func TestScrapeWithTheReaderOffHonorsTheStalenessBound(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	payload := encodedEntries(t, goodEntries()...)
 	scrapeAt := func(age time.Duration) statuspkg.RawSnapshot {
 		inner := &sourceQueryer{installed: true, row: storedRow(sourceTestNow.Add(-age), summary.SchemaVersion, sha, 4, payload)}
@@ -391,7 +391,7 @@ func TestScrapeWithTheReaderOffHonorsTheStalenessBound(t *testing.T) {
 func TestScrapeHoldsOneBoundedLastRowUnderConcurrentScrapes(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	inner := &sourceQueryer{installed: true, row: storedRow(sourceTestNow.Add(-time.Second), summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	store := readerStore(inner, true)
 	scrapeSnapshot(t, store)
@@ -440,7 +440,7 @@ func TestScrapeHoldsOneBoundedLastRowUnderConcurrentScrapes(t *testing.T) {
 func TestScrapeServesAStaleRowANewProcessNeverServed(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	storedAt := sourceTestNow.Add(-100 * time.Second)
 	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	snapshot := scrapeSnapshot(t, readerStore(q, true))
@@ -476,7 +476,7 @@ func TestScrapeServesAStaleRowANewProcessNeverServed(t *testing.T) {
 func TestScrapeKeepsTheNewestStaleRowOverAnOlderHeldRow(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	held := sourceTestNow.Add(-5 * time.Second)
 	inner := &sourceQueryer{installed: true, row: storedRow(held, summary.SchemaVersion, sha, 4, encodedEntries(t, goodEntries()...))}
 	q := newClockedQueryer(inner, sourceTestNow)
@@ -499,7 +499,7 @@ func TestScrapeKeepsTheNewestStaleRowOverAnOlderHeldRow(t *testing.T) {
 func TestSelectDecodesAStaleRowOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 
-	sha := pgstatus.ActiveWorkSummarySourceSHA256()
+	sha := statusstore.ActiveWorkSummarySourceSHA256()
 	good := encodedEntries(t, goodEntries()...)
 	staleAt := sourceTestNow.Add(-100 * time.Second)
 	cfg := summary.SelectConfig{ModelKey: summary.ModelActiveWorkSummary, SourceSHA256: sha, StaleAfter: 33 * time.Second}

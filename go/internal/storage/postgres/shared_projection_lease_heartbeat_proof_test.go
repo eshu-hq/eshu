@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/projection"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 var (
@@ -510,7 +511,7 @@ func TestProcessPartitionOnceHeartbeatKeepsLeaseAliveAgainstPostgres(t *testing.
 
 	// Use the real production DDL, not a hand-copied subset, so the proof
 	// exercises the actual claim/renewal SQL text.
-	if _, err := db.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := db.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof schema tables: %v", err)
 	}
 
@@ -518,7 +519,7 @@ func TestProcessPartitionOnceHeartbeatKeepsLeaseAliveAgainstPostgres(t *testing.
 	// reaches WriteEdges instead of returning early on an empty batch.
 	seedProofIntent(t, db, ctx)
 
-	rawStore := sharedintent.PartitionLeaseManager(NewSharedIntentStore(SQLDB{DB: db}))
+	rawStore := sharedintent.PartitionLeaseManager(intentsstore.NewSharedIntentStore(SQLDB{DB: db}))
 
 	const (
 		domain            = "platform_infra"
@@ -625,11 +626,11 @@ func TestProcessPartitionOnceReleasesLeaseRowAfterNormalCycleAgainstPostgres(t *
 	t.Cleanup(func() { _ = db.Close() })
 	db.SetMaxOpenConns(6)
 
-	if _, err := db.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := db.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof schema tables: %v", err)
 	}
 
-	store := sharedintent.PartitionLeaseManager(NewSharedIntentStore(SQLDB{DB: db}))
+	store := sharedintent.PartitionLeaseManager(intentsstore.NewSharedIntentStore(SQLDB{DB: db}))
 
 	const domain = "platform_infra"
 	const owner = "worker-release-proof"
@@ -728,11 +729,11 @@ func TestCodeCallProjectionRunnerReleasesIdleLeaseAgainstPostgres(t *testing.T) 
 		t.Fatalf("open scoped connection pool: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if _, err := db.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := db.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof schema tables: %v", err)
 	}
 
-	store := NewSharedIntentStore(SQLDB{DB: db})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: db})
 	cycleComplete := make(chan struct{}, 1)
 	runCtx, cancel := context.WithCancel(ctx)
 	runner := projection.Runner{

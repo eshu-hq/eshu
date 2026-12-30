@@ -17,6 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/runtime/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -81,7 +82,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.coordinator, "authority-control")
 	mustGrantScannerProofPrivileges(t, database, ctx, principals.worker, "runtime-writer")
 	mustSeedScannerProofPolicy(t, database, ctx, principals)
-	coordinatorStore := NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})
+	coordinatorStore := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db})
 	sourceStore := RunningImageSourceStore{DB: SQLDB{DB: principals.producer.db}}
 	observationIDs := mustStageScannerProofGeneration(t, ctx, database, sourceStore, now, "skipgen",
 		[]workflow.RunningImageObservation{
@@ -273,7 +274,7 @@ func TestScannerAdmissionSkipsBadBindingAndAdvancesCursorLive(t *testing.T) {
 	_, err := coordinatorStore.CreateScannerRunWithTargetsAndCursor(
 		ctx, run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target},
 		request, before, next)
-	if err == nil || errors.Is(err, ErrScannerTargetNotAuthorized) {
+	if err == nil || errors.Is(err, workflowcontrol.ErrScannerTargetNotAuthorized) {
 		t.Fatalf("infrastructure proof error = %v, want a non-sentinel abort", err)
 	}
 	assertScannerProofCursor(t, ctx, database, "skip-scanner", request.DiscoveryPolicyRevision, before)

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // changedSinceCountsByCategory runs the shipped single statement and returns the
@@ -21,7 +22,7 @@ func changedSinceCountsByCategory(
 	scope string,
 ) map[changedsince.Category]changedsince.CategoryDelta {
 	t.Helper()
-	categories, err := NewStatusStore(&countingTxQueryer{tx: tx}).
+	categories, err := statusstore.NewStatusStore(&countingTxQueryer{tx: tx}).
 		ChangedSinceCategoriesPage(ctx, scope, "prior", "current", 25, 0)
 	if err != nil {
 		t.Fatalf("changedSinceCategoriesPage: %v", err)

@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -169,7 +170,7 @@ func newCrossplaneRedriveDeltaBaseHarness(t *testing.T) *crossplaneRedriveDeltaB
 		},
 	}
 	h.sweeper = crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:          postgres.SQLQueryer{DB: database},
+		DB:          statusstore.SQLQueryer{DB: database},
 		State:       crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: database}),
 		Replayer:    h.replayer,
 		DeltaBase:   postgres.NewFactStore(h.counter),

@@ -1,0 +1,12 @@
+{
+  "go/internal/storage/postgres/retention/generation/pending_replay_live_test.go": {
+    "group": "readiness_b_generation",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation",
+    "tests": [
+      "TestGenerationRetentionMultiWorkerContentionNoDeadlockLive",
+      "TestGenerationRetentionPendingReplayExplainCaptureLive",
+      "TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive",
+      "TestGenerationRetentionSparesReplayedPendingFailedGenerationLive"
+    ]
+  }
+}

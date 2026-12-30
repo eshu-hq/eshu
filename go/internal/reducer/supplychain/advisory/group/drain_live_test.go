@@ -24,6 +24,7 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	advisorywriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer/advisory"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 // TestAdvisoryGroupQueueDrainLive is the queue-drain half of #10411
@@ -90,7 +91,7 @@ func TestAdvisoryGroupQueueDrainLive(t *testing.T) {
 
 	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "advisory-drain-proof-"+suffix, time.Minute)
 	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection}
-	enqueuer := postgres.NewAdvisoryGroupProjectionEnqueuer(queue)
+	enqueuer := supplyevidence.NewAdvisoryGroupProjectionEnqueuer(queue)
 	origin := reducercontract.Intent{ScopeID: parityPrefix + "scope", GenerationID: parityPrefix + "gen"}
 	if err := enqueuer.EnqueueAdvisoryGroupProjections(ctx, origin, []string{groupA}); err != nil {
 		t.Fatalf("enqueue: %v", err)

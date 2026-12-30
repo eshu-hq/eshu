@@ -13,6 +13,7 @@ import (
 
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestServiceMaterializationWriterKeepsScopedLineagesLive drives the production
@@ -170,7 +171,7 @@ func TestServiceChangedSinceResolvePicksAttributedNewestActiveLive(t *testing.T)
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("ApplyBootstrap: %v", err)
 	}
-	store := NewStatusStore(SQLDB{DB: db})
+	store := statusstore.NewStatusStore(SQLDB{DB: db})
 
 	type seedRow struct {
 		generationID string

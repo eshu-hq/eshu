@@ -13,6 +13,7 @@ import (
 
 	retirementrunner "github.com/eshu-hq/eshu/go/internal/reducer/retirement/runner"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // TestRetirementFenceThenPurgeLive proves the operator trigger's store
@@ -27,14 +28,14 @@ func TestRetirementFenceThenPurgeLive(t *testing.T) {
 	partition := "PARTITION:trigger-live"
 	scopeIDs := seedPurgeLiveScope(t, ctx, database, partition)
 
-	fencer := NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
-	fenced, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements: []FenceRetirement{{
+	fencer := retirementstore.NewRetirementFencer(SQLDB{DB: database}, SQLDB{DB: database})
+	fenced, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements: []retirementstore.FenceRetirement{{
 			RetirementID: "rr_trigger_live",
 			RepoID:       partition,
 			ScopeID:      scopeIDs[0],
 		}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "sha256:live-reason",
 		ActorClass:         "operator",
 		ActorIDHash:        "sha256:live-actor",
@@ -47,7 +48,7 @@ func TestRetirementFenceThenPurgeLive(t *testing.T) {
 		t.Fatalf("fenced repos = %v, want [%s]", fenced.RepoIDs, partition)
 	}
 
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 	open, err := store.GetOpen(ctx, partition)
 	if err != nil {
 		t.Fatalf("GetOpen after fence: %v", err)
@@ -55,12 +56,12 @@ func TestRetirementFenceThenPurgeLive(t *testing.T) {
 	if open == nil {
 		t.Fatal("no open tombstone after the fence")
 	}
-	if open.State != RetirementStatePending || open.Phase != RetirementPhaseFenced {
+	if open.State != retirementstore.RetirementStatePending || open.Phase != retirementstore.RetirementPhaseFenced {
 		t.Fatalf("tombstone = %s/%s, want pending/fenced", open.State, open.Phase)
 	}
 
-	purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
-	purged, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: fenced.RepoIDs})
+	purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+	purged, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: fenced.RepoIDs})
 	if err != nil {
 		t.Fatalf("PurgeRetired: %v", err)
 	}
@@ -75,7 +76,7 @@ func TestRetirementFenceThenPurgeLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetOpen after purge: %v", err)
 	}
-	if complete == nil || complete.State != RetirementStateComplete {
+	if complete == nil || complete.State != retirementstore.RetirementStateComplete {
 		t.Fatalf("tombstone after purge = %+v, want complete", complete)
 	}
 }
@@ -87,25 +88,27 @@ func TestRetirementFenceThenPurgeLive(t *testing.T) {
 func TestRetirementTriggerSequenceRefusesUnfencedLive(t *testing.T) {
 	database, ctx := openIsolatedLiveDB(t, "retire_trigger_unfenced",
 		"set ESHU_POSTGRES_DSN to run the retirement unfenced-refusal Postgres proof")
-	purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+	purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
 	_, err := purger.PurgeRetired(ctx,
-		PurgeRequest{RepoIDs: []string{"PARTITION:trigger-never-fenced"}})
+		retirementstore.PurgeRequest{RepoIDs: []string{"PARTITION:trigger-never-fenced"}})
 	if err == nil {
 		t.Fatal("PurgeRetired on an unfenced repository succeeded, want ErrRetirementNoOpenTombstone")
 	}
-	if !errors.Is(err, ErrRetirementNoOpenTombstone) {
+	if !errors.Is(err, retirementstore.ErrRetirementNoOpenTombstone) {
 		t.Fatalf("error = %v, want ErrRetirementNoOpenTombstone", err)
 	}
 }
 
 // claimedPurgeAdapter adapts RetirementPurger to the runner's purge seam
 // for the claimed purge live proof, mirroring the reducer wiring adapter.
-type claimedPurgeAdapter struct{ purger RetirementPurger }
+type claimedPurgeAdapter struct {
+	purger retirementstore.RetirementPurger
+}
 
 func (a claimedPurgeAdapter) PurgeClaimedRetirement(
 	ctx context.Context, req retirementrunner.ClaimedPurgeRequest,
 ) (retirementrunner.ClaimedPurgeResult, error) {
-	result, err := a.purger.PurgeClaimedRetirement(ctx, ClaimedPurgeRequest{
+	result, err := a.purger.PurgeClaimedRetirement(ctx, retirementstore.ClaimedPurgeRequest{
 		RetirementID: req.RetirementID, LeaseOwner: req.LeaseOwner,
 		LeaseEpoch: req.LeaseEpoch, ClaimUntil: req.ClaimUntil,
 	})
@@ -167,10 +170,10 @@ func TestRetirementClaimedPurgeFinalizeLive(t *testing.T) {
 	siblingScope := "sibling-live-main"
 	seedClaimedLedgerRows(t, ctx, database, scopeIDs[0], siblingScope)
 
-	store := NewRetirementStore(SQLDB{DB: database})
-	if _, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	if _, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_claimed_live", RepoID: partition, ScopeID: scopeIDs[0],
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "claimed-live-key",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
@@ -182,8 +185,8 @@ func TestRetirementClaimedPurgeFinalizeLive(t *testing.T) {
 		WHERE retirement_id = 'rr_claimed_live'`); err != nil {
 		t.Fatalf("claim tombstone: %v", err)
 	}
-	purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
-	req := ClaimedPurgeRequest{RetirementID: "rr_claimed_live", LeaseOwner: "owner-a", LeaseEpoch: 3}
+	purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+	req := retirementstore.ClaimedPurgeRequest{RetirementID: "rr_claimed_live", LeaseOwner: "owner-a", LeaseEpoch: 3}
 
 	// Stale owner and stale epoch: ErrLeaseLost, zero deletes, tombstone
 	// untouched.
@@ -246,7 +249,7 @@ func TestRetirementClaimedPurgeFinalizeLive(t *testing.T) {
 		Scan(&state, &phase, &retiredAt, &leaseOwner, &claimUntil, &ledgerJSON); err != nil {
 		t.Fatalf("read finalized tombstone: %v", err)
 	}
-	if state != RetirementStateComplete || phase != RetirementPhaseDone || !retiredAt.Valid || leaseOwner.Valid || claimUntil.Valid {
+	if state != retirementstore.RetirementStateComplete || phase != retirementstore.RetirementPhaseDone || !retiredAt.Valid || leaseOwner.Valid || claimUntil.Valid {
 		t.Fatalf("finalized tombstone = %s/%s retired=%v lease=%v claim=%v", state, phase, retiredAt.Valid, leaseOwner.Valid, claimUntil.Valid)
 	}
 	var ledger map[string]int64

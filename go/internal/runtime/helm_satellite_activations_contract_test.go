@@ -9,10 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"gopkg.in/yaml.v3"
 )
 
 // satelliteActivationValues carries the reviewed eshu-side activation

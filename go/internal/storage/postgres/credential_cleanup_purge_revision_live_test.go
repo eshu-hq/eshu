@@ -10,11 +10,13 @@ package postgres
 import (
 	"testing"
 	"time"
+
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 func TestCredentialCleanupPurgeBumpsSearchRevisionsLive(t *testing.T) {
 	proof := openReprojectProof(t)
-	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: NewContentWriter(SQLDB{DB: proof.db})}
+	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: contentstore.NewContentWriter(SQLDB{DB: proof.db})}
 	_, purgeFence := credentialCleanupFences(t)
 	purge := splitSections(t, purgeFence, statementHeadPattern)
 

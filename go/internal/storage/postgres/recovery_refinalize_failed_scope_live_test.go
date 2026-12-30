@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // Real-Postgres proofs for #7116: an all-scopes disaster-recovery rebuild used
@@ -151,7 +152,7 @@ func TestRefinalizeFailedScopeAllScopesEnqueuesNewestFailedGeneration(t *testing
 	seedActiveRelationshipGeneration(t, ctx, database, failedGeneration, failedScope)
 	completed := time.Now().UTC()
 	intentID := "refinalize-failed-intent-" + suffix
-	if err := NewSharedIntentStore(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{{
+	if err := intentsstore.NewSharedIntentStore(SQLDB{DB: database}).UpsertIntents(ctx, []sharedintent.Row{{
 		IntentID:         intentID,
 		ProjectionDomain: reducercontract.DomainCodeCalls,
 		PartitionKey:     "caller->callee",

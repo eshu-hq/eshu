@@ -4,6 +4,11 @@ tests:
     class: postgres_ci
     reason: "#8950 RED-arm control for the two-statement writer: the same metadata-only batch with indexed_at added to the SET list must show zero HOT updates, proving the HOT result comes from leaving indexed_at alone; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/content/policy_findings_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8833 disposable PostgreSQL proof that a seeded .yarnrc.yml and terraform.tfvars, stored through the default registry's marker and skeleton policies and the production content writer, keep every raw hardcoded-secret finding at its original line with its raw kind in content_file_secret_lines (the side table investigate_hardcoded_secrets reads) under migration 235, and that no seeded credential reaches content, content_lower, or line_text; isolated bootstrapped schema per test"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/content/policy_raw_rows_live_test.go
     tag: ~
     class: postgres_ci
@@ -39,11 +44,6 @@ tests:
     class: postgres_ci
     reason: "#7728 disposable PostgreSQL 18 proof that the guarded language-index swap converges (fresh and upgrade) and that tracked plus untracked replays leave the index untouched, enrolled in the live-postgres-readiness runner; bridges the family ESHU_CONTENT_FILES_LANGUAGE_PROOF_DSN onto ESHU_POSTGRES_TEST_DSN. local run passed fresh+upgrade in 4.16s wall on postgres:18.6 on 2026-10-12"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/content_policy_findings_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8833 disposable PostgreSQL proof that a seeded .yarnrc.yml and terraform.tfvars, stored through the default registry's marker and skeleton policies and the production content writer, keep every raw hardcoded-secret finding at its original line with its raw kind in content_file_secret_lines (the side table investigate_hardcoded_secrets reads) under migration 235, and that no seeded credential reaches content, content_lower, or line_text; isolated bootstrapped schema per test"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/content_store_policy_upgrade_live_test.go
     tag: ~
     class: postgres_ci
@@ -53,6 +53,11 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#9964 disposable PostgreSQL proof that the reducer content_search_index_finalize background loop publishes deferred substring indexes ready and converges without deadlock alongside EnsureContentSearchIndexes and a second replica"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/coordination/fact_key_foreign_key_drop_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#7420 disposable PostgreSQL proof that the bootstrap leaves no foreign key referencing fact_records and that each key sidecar drop migration (188-190) waits beside a fact-then-key writer, fails fast with 55P03 beside a key-first holder, and takes no table lock on a re-run (the plain DROP CONSTRAINT deadlocked, seeded RED), enrolled in the live-postgres-readiness runner; bridges ESHU_GENERATION_RETENTION_PROOF_DSN. local run passed both tests in 1.82s of test time on PostgreSQL 18.6 on 2026-10-16"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/coordinator_claim_plane_live_test.go
     tag: ~
@@ -174,11 +179,6 @@ tests:
     class: postgres_ci
     reason: "#11203 cross-scope and cross-generation fact_id collision proof on disposable PostgreSQL: a second scope or generation writing an id another scope or generation already holds must never overwrite that row, while a same-scope same-generation re-save stays idempotent and still lands changed content"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/fact_key_foreign_key_drop_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#7420 disposable PostgreSQL proof that the bootstrap leaves no foreign key referencing fact_records and that each key sidecar drop migration (188-190) waits beside a fact-then-key writer, fails fast with 55P03 beside a key-first holder, and takes no table lock on a re-run (the plain DROP CONSTRAINT deadlocked, seeded RED), enrolled in the live-postgres-readiness runner; bridges ESHU_GENERATION_RETENTION_PROOF_DSN. local run passed both tests in 1.82s of test time on PostgreSQL 18.6 on 2026-10-16"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/fact_key_foreign_key_reverse_live_test.go
     tag: ~
     class: postgres_ci
@@ -189,15 +189,40 @@ tests:
     class: postgres_ci
     reason: "#7420 disposable PostgreSQL proof that the key sidecar orphan census reads zero on a clean migrated schema and counts each planted orphan by table, scope and generation, including a key whose fact is in another generation, enrolled in the live-postgres-readiness runner; bridges ESHU_GENERATION_RETENTION_PROOF_DSN. local run passed in 1.06s of test time on PostgreSQL 18.6 on 2026-10-16"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/fact_records_autovacuum_reloptions_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9975 disposable PostgreSQL proof that migration 279 sets both fact_records autovacuum scale factors in pg_class.reloptions as a catalog-only change (same relation file, no rewrite), and that a ledger-less replay of the statement is a no-op"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/fact_records_partition_cutover_cleanup_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#12920 Wave 47B-1 disposable PostgreSQL 18.7 proof on the full post-524 bootstrap: migration 530 prunes container_image_identity_current_supports fact_records execution from 8 leaves to fact_records_reducer_derived only with EXCEPT ALL 0/0 parity against the unpruned 478 twin, security_invoker preserved, and a role without SELECT (domain_family) failing closed with 42501; migration 531 leaves every #11944 cutover scaffolding object absent after full bootstrap and reaps recreated populated leftovers idempotently while partitioned fact_records stays live"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/active/supply_chain_impact_cve_chunks_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9994 disposable PostgreSQL 18 proof that the chunked vulnerability_cve_id key probe returns the same rows as the whole statement at every size across chunk boundaries, in every id order, and stays on its anchor index under force_custom_plan and force_generic_plan at every chunk length, at stock random_page_cost and at 1.1; dropping the anchor is the RED control; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/active/supply_chain_impact_cve_chunks_walk_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9994 disposable PostgreSQL 18 proof that every key probe on the CVE index stays on its anchor up to the statement bound on a fixture that reproduces the advisory-index walk above it."
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/active/supply_chain_impact_cve_stats_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10050 disposable PostgreSQL 18 proof that migration 283's extended-statistics object on payload->>'cve_id' holds every key probe on the CVE index on its anchor past the advisory-index walk the fixture reproduces without it; dropping the object is the RED control"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/active/supply_chain_impact_evidence_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8880 disposable PostgreSQL 18 proofs that the supply-chain impact active-evidence loader returns byte-identical rows, order, and truncation to the frozen pre-#8880 statement across the arm matrix, and spends at least 100x fewer shared buffers than it on a scaled TOASTed file corpus under both plan_cache_mode values; wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/active/supply_chain_impact_evidence_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#8880 disposable PostgreSQL 18 proof that every supply-chain impact active-evidence branch plans on its catalog anchor under force_generic_plan and force_custom_plan, and that dropping each new anchor index (RED) moves the plan off it at higher buffer cost until the migration statement rebuilds it (GREEN); wall time is logged, not gated"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/facts/active/supply_chain_impact_upstream_nvd_widen_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#9994 disposable PostgreSQL 18 proof that the #9914 widened upstream probe — the CVE key probe over all five vulnerability kinds — holds its anchor on an NVD-bearing store at the 120-id chunk bound under custom and generic plans; the no-statistics control must walk, so a hold proves the measurement and not the fixture"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/gap_admitted_anchor_index_live_test.go
     tag: ~

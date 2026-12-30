@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
 	lockstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -112,7 +113,7 @@ func gateDerivedParent(ctx context.Context, tx db.ExecQueryer, parent string) (s
 	if err := rows.Err(); err != nil {
 		return "", fmt.Errorf("read parent retirement rows: %w", err)
 	}
-	if state == RetirementStateComplete {
+	if state == retirementstore.RetirementStateComplete {
 		return derivedCommitOutcomeRetired, nil
 	}
 	return derivedCommitOutcomeRetiring, nil

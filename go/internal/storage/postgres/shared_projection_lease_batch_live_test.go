@@ -17,14 +17,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5"
 )
 
 // TestPartitionLeaseBatchSendsOneFlushAgainstPostgres is the regression guard
@@ -56,7 +57,7 @@ func TestPartitionLeaseBatchSendsOneFlushAgainstPostgres(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			proof := openLeaseBatchProofDB(ctx, t, dsn)
-			store := NewSharedIntentStore(tc.wrap(proof.pool))
+			store := intentsstore.NewSharedIntentStore(tc.wrap(proof.pool))
 			const domain = "lease-batch-flush-proof-domain"
 			const owner = "lease-batch-flush-proof-owner"
 
@@ -108,7 +109,7 @@ func TestPartitionLeaseBatchMidBatchErrorLeavesPoolCleanAgainstPostgres(t *testi
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		proof := openLeaseBatchProofDB(ctx, t, dsn)
-		store := NewSharedIntentStore(SQLDB{DB: proof.pool})
+		store := intentsstore.NewSharedIntentStore(SQLDB{DB: proof.pool})
 		proof.installFailingTrigger(ctx, t, "INSERT OR UPDATE")
 
 		claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute)
@@ -131,7 +132,7 @@ func TestPartitionLeaseBatchMidBatchErrorLeavesPoolCleanAgainstPostgres(t *testi
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		proof := openLeaseBatchProofDB(ctx, t, dsn)
-		store := NewSharedIntentStore(SQLDB{DB: proof.pool})
+		store := intentsstore.NewSharedIntentStore(SQLDB{DB: proof.pool})
 		if claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute); err != nil || !claimed {
 			t.Fatalf("seed claim = (%t, %v), want (true, nil)", claimed, err)
 		}
@@ -173,20 +174,20 @@ func TestPartitionLeaseBatchCancelDuringLockWaitAgainstPostgres(t *testing.T) {
 		name string
 		// seedClaim claims the lease first, so the cancelled call is a release.
 		seedClaim bool
-		run       func(context.Context, *SharedIntentStore) (bool, error)
+		run       func(context.Context, *intentsstore.SharedIntentStore) (bool, error)
 		// wantOwned is the owned lease count once the holder lets go.
 		wantOwned int
 	}{
 		{
 			name: "claim",
-			run: func(ctx context.Context, store *SharedIntentStore) (bool, error) {
+			run: func(ctx context.Context, store *intentsstore.SharedIntentStore) (bool, error) {
 				return store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute)
 			},
 		},
 		{
 			name:      "release",
 			seedClaim: true,
-			run: func(ctx context.Context, store *SharedIntentStore) (bool, error) {
+			run: func(ctx context.Context, store *intentsstore.SharedIntentStore) (bool, error) {
 				return false, store.ReleasePartitionLease(ctx, domain, 0, 4, owner)
 			},
 			wantOwned: 1,
@@ -196,7 +197,7 @@ func TestPartitionLeaseBatchCancelDuringLockWaitAgainstPostgres(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			proof := openLeaseBatchProofDB(ctx, t, dsn)
-			store := NewSharedIntentStore(SQLDB{DB: proof.pool})
+			store := intentsstore.NewSharedIntentStore(SQLDB{DB: proof.pool})
 			if tc.seedClaim {
 				if claimed, err := store.ClaimPartitionLease(ctx, domain, 0, 4, owner, time.Minute); err != nil || !claimed {
 					t.Fatalf("seed claim = (%t, %v), want (true, nil)", claimed, err)
@@ -406,7 +407,7 @@ func openLeaseBatchProofDBMode(ctx context.Context, t *testing.T, dsn, execMode 
 	t.Cleanup(func() { _ = proof.pool.Close() })
 	proof.pool.SetMaxOpenConns(1)
 	proof.pool.SetMaxIdleConns(1)
-	if _, err := proof.pool.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := proof.pool.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create proof tables: %v", err)
 	}
 	return proof

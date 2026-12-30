@@ -18,6 +18,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 const (
@@ -58,8 +59,8 @@ func newRekeyProof(t *testing.T) *rekeyProof {
 		t: t, ctx: ctx, db: db, queue: fanOutLiveQueue(db), fanOut: fanOut,
 		handler: supplychaincore.SupplyChainImpactHandler{
 			FactLoader:         postgres.NewFactStore(postgres.SQLDB{DB: db}),
-			FencingTokenIssuer: postgres.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
-			Writer:             supplychaincore.PostgresSupplyChainImpactWriter{DB: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}, Now: func() time.Time { return now }},
+			FencingTokenIssuer: supplywinners.PostgresSupplyChainImpactFencingTokenIssuer{DB: postgres.SQLDB{DB: db}},
+			Writer:             supplychaincore.PostgresSupplyChainImpactWriter{DB: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}}, Now: func() time.Time { return now }},
 			FanOut:             fanOut,
 			Now:                func() time.Time { return now },
 		},

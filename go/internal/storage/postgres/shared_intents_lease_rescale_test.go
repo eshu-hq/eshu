@@ -45,7 +45,7 @@ func (c *txCapturingSQLDB) latestTx() db.Transaction {
 func TestSharedIntentStoreClaimPartitionLeaseBlocksActivePartitionCountRescale(t *testing.T) {
 	t.Parallel()
 
-	store := NewSharedIntentStore(partitionRescaleGuardDB{})
+	store := intents.NewSharedIntentStore(partitionRescaleGuardDB{})
 	claimed, err := store.ClaimPartitionLease(
 		context.Background(),
 		string(reducercontract.DomainCodeCalls),
@@ -104,11 +104,11 @@ func TestSharedIntentStorePartitionCountRescaleAgainstPostgres(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	database.SetMaxOpenConns(6)
-	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := database.ExecContext(ctx, intents.SharedIntentSchemaSQL()); err != nil {
 		t.Fatalf("create shared-intent proof tables: %v", err)
 	}
 
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intents.NewSharedIntentStore(SQLDB{DB: database})
 	const domain = "repo_dependency_rescale_proof"
 	const leaseTTL = 30 * time.Second
 
@@ -219,7 +219,7 @@ func TestRepoDependencyAcceptanceUnitGateOrdersLeaseTakeoverAgainstPostgres(t *t
 	defer cancel()
 	database, cleanup := openSharedIntentRescaleProofDB(t, ctx, dsn)
 	defer cleanup()
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intents.NewSharedIntentStore(SQLDB{DB: database})
 	txDB := &txCapturingSQLDB{SQLDB: SQLDB{DB: database}}
 	gate := NewRepoDependencyAcceptanceUnitGate(txDB)
 	const (
@@ -320,7 +320,7 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 	defer cancel()
 	database, cleanup := openSharedIntentRescaleProofDB(t, ctx, dsn)
 	defer cleanup()
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intents.NewSharedIntentStore(SQLDB{DB: database})
 	txDB := &txCapturingSQLDB{SQLDB: SQLDB{DB: database}}
 	gate := NewRepoDependencyAcceptanceUnitGate(txDB)
 	const (
@@ -346,8 +346,8 @@ func TestRepoDependencyAcceptanceUnitGateConnectionLossCannotTransferActiveShard
 			callbackCtx context.Context,
 			reader dependency.RepoDependencyProjectionIntentReader,
 		) error {
-			if _, ok := reader.(*SharedIntentStore); !ok {
-				return fmt.Errorf("transaction reader type = %T, want *SharedIntentStore", reader)
+			if _, ok := reader.(*intents.SharedIntentStore); !ok {
+				return fmt.Errorf("transaction reader type = %T, want *intents.SharedIntentStore", reader)
 			}
 			pid, pidErr := postgresBackendPID(callbackCtx, txDB.latestTx())
 			if pidErr != nil {
@@ -425,7 +425,7 @@ func openSharedIntentRescaleProofDB(t *testing.T, ctx context.Context, dsn strin
 	if err != nil {
 		t.Fatalf("open gate proof connection pool: %v", err)
 	}
-	if _, err := database.ExecContext(ctx, SharedIntentSchemaSQL()); err != nil {
+	if _, err := database.ExecContext(ctx, intents.SharedIntentSchemaSQL()); err != nil {
 		_ = database.Close()
 		t.Fatalf("create gate proof tables: %v", err)
 	}

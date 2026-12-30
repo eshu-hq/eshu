@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 // TestContentWriterWriteDerivesConfigArtifactsLive is the built-path proof
@@ -32,7 +33,7 @@ func TestContentWriterWriteDerivesConfigArtifactsLive(t *testing.T) {
 	}
 	pool := SQLDB{DB: db}
 
-	deriver, err := NewConfigArtifactWriteDeriver(ctx, pool, func(string) string { return "" }, nil)
+	deriver, err := contentstore.NewConfigArtifactWriteDeriver(ctx, pool, func(string) string { return "" }, nil)
 	if err != nil {
 		t.Fatalf("NewConfigArtifactWriteDeriver() error = %v", err)
 	}
@@ -41,7 +42,7 @@ func TestContentWriterWriteDerivesConfigArtifactsLive(t *testing.T) {
 	}
 
 	instruments, reader := newDeriveMeter(t)
-	writer := NewContentWriter(pool).WithInstruments(instruments).WithConfigArtifactDeriver(deriver)
+	writer := contentstore.NewContentWriter(pool).WithInstruments(instruments).WithConfigArtifactDeriver(deriver)
 	mat := content.Materialization{
 		RepoID:       "repo-live-1",
 		ScopeID:      "scope-1",

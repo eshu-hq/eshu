@@ -37,8 +37,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	factimpact "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/impact"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -46,7 +48,7 @@ func TestBuildReducerServiceWiresAdvisoryCatalogRollupMaintainerByDefault(t *tes
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	intentStore := postgres.NewSharedIntentStore(database)
+	intentStore := intentsstore.NewSharedIntentStore(database)
 	service, err := buildReducerService(
 		context.Background(),
 		database,
@@ -83,7 +85,7 @@ func TestBuildReducerServiceDisablesAdvisoryCatalogRollupMaintainerOnKillSwitch(
 	t.Parallel()
 
 	database := &fakeReducerTransactionalDB{}
-	intentStore := postgres.NewSharedIntentStore(database)
+	intentStore := intentsstore.NewSharedIntentStore(database)
 	service, err := buildReducerService(
 		context.Background(),
 		database,
@@ -364,7 +366,7 @@ func TestBuildReducerServiceWiresCrossScopeProducerReadiness(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(logged, nil))
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
 	)
 	if err != nil {
@@ -452,7 +454,7 @@ func TestBuildReducerServiceWiresCrossScopeProducerReadinessForSupplyChainImpact
 	logger := slog.New(slog.NewTextHandler(logged, nil))
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
 	)
 	if err != nil {
@@ -824,7 +826,7 @@ func TestBuildReducerServiceWiresAWSRelationshipSiblingAndECSTfstate(t *testing.
 	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, exec,
-		postgres.NewSharedIntentStore(database), reader, reader,
+		intentsstore.NewSharedIntentStore(database), reader, reader,
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
 	)
 	if err != nil {
@@ -884,7 +886,7 @@ func TestBuildReducerServiceWiresGlobalExposureTargetsAndCloudflareWAF(t *testin
 	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 	service, err := buildReducerService(
 		context.Background(), database, graphExec, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), reader, reader,
+		intentsstore.NewSharedIntentStore(database), reader, reader,
 		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, logger, nil,
 	)
 	if err != nil {
@@ -1356,9 +1358,9 @@ func TestSupplyChainImpactFanOutIsWiredBesideTheWriterWithTheQueueLeaseOwner(t *
 	if scHandlers.SupplyChainImpactWriter == nil {
 		t.Fatal("SupplyChainImpactWriter is nil with a beginner database")
 	}
-	store, ok := scHandlers.SupplyChainImpactFanOut.(postgres.SupplyChainImpactFanOutStore)
+	store, ok := scHandlers.SupplyChainImpactFanOut.(supplyfanout.SupplyChainImpactFanOutStore)
 	if !ok {
-		t.Fatalf("SupplyChainImpactFanOut = %T, want postgres.SupplyChainImpactFanOutStore", scHandlers.SupplyChainImpactFanOut)
+		t.Fatalf("SupplyChainImpactFanOut = %T, want supplyfanout.SupplyChainImpactFanOutStore", scHandlers.SupplyChainImpactFanOut)
 	}
 	if store.LeaseOwner != reducerWorkQueueLeaseOwner {
 		t.Fatalf("fan-out lease owner = %q, want the work queue's %q", store.LeaseOwner, reducerWorkQueueLeaseOwner)
@@ -1393,7 +1395,7 @@ func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 	}
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
-		postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
+		intentsstore.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string { return replica[key] }), nil, nil, nil, nil,
 	)
 	if err != nil {
@@ -1421,7 +1423,7 @@ func TestSupplyChainImpactLoadsClaimsAndFanOutShareOneHandle(t *testing.T) {
 	if assetTriggers.IsNil() {
 		t.Fatal("SupplyChainImpactHandler.AssetDirtyTriggers is nil after buildReducerService")
 	}
-	if gotType, wantType := assetTriggers.Elem().Type(), reflect.TypeOf(postgres.SupplyChainImpactAssetDirtyTriggerStore{}); gotType != wantType {
+	if gotType, wantType := assetTriggers.Elem().Type(), reflect.TypeOf(supplyfanout.SupplyChainImpactAssetDirtyTriggerStore{}); gotType != wantType {
 		t.Fatalf("AssetDirtyTriggers = %s, want %s", gotType, wantType)
 	}
 	port := wiringField(t, handler, "FanOut").Elem()

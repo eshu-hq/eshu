@@ -186,7 +186,7 @@ func TestWinnersFullSweepPostCommitWakeLogsWarnOnlyOnError(t *testing.T) {
 			var buf bytes.Buffer
 			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
 			instruments, reader := newEnqueueInstruments(t)
-			store := NewSupplyChainImpactWinnersStore(&requeueWakeFake{reopened: 1, commitErr: tc.commitErr}).WithInstruments(instruments).WithLogger(logger)
+			store := winners.NewSupplyChainImpactWinnersStore(&requeueWakeFake{reopened: 1, commitErr: tc.commitErr}).WithInstruments(instruments).WithLogger(logger)
 			err := winners.WakeFullSweepAfterCommit(store, context.Background(), time.Unix(1000, 0).UTC())
 			if (err != nil) != tc.wantWarn {
 				t.Fatalf("err = %v, wantErr = %v", err, tc.wantWarn)

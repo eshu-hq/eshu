@@ -22,6 +22,7 @@ import (
 	servicecatalog "github.com/eshu-hq/eshu/go/internal/reducer/catalog/service"
 	securityalert "github.com/eshu-hq/eshu/go/internal/reducer/security/alert"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // The frozen fact-read oracles below are the statements the two loaders ran
@@ -129,7 +130,7 @@ func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 	b2cSeedScopes(t, ctx, db)
 	now, _ := time.Parse(time.RFC3339, b2cNow)
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  SupplyChainImpactBeginner{Beginner: SQLDB{DB: db}},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: SQLDB{DB: db}},
 		Now: func() time.Time { return now },
 	}
 	write := func(w supplychaincore.SupplyChainImpactWrite) {

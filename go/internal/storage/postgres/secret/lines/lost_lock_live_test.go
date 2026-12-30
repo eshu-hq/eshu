@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
+	"github.com/jackc/pgx/v5"
 )
 
 // lostLockRun is a bootstrap-index run in miniature: a deferred pool whose hook
@@ -58,7 +58,7 @@ func startLostLockRun(t *testing.T, idleSessionTimeout string) *lostLockRun {
 
 func (r *lostLockRun) writeRest(t *testing.T) error {
 	t.Helper()
-	writer := postgres.NewContentWriter(postgres.SQLDB{DB: r.pool})
+	writer := contentstore.NewContentWriter(postgres.SQLDB{DB: r.pool})
 	for _, repo := range testRepos[3:] {
 		if _, err := writer.Write(r.ctx, contentMaterialization(repo)); err != nil {
 			return err

@@ -7,6 +7,21 @@
       "TestReducerContentionGateCrossScopeReadinessDeferralKeepsItsAttemptBudget"
     ]
   },
+  "go/internal/storage/postgres/queue/reducer/failure_evidence_live_test.go": {
+    "group": "readiness_a_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerQueueClaimCarriesFailureEvidenceLive",
+      "TestWinnersStaleWaitParksWakesAndDrainsLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/reducer/zero_refresh_live_test.go": {
+    "group": "readiness_a_queue",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",
+    "tests": [
+      "TestReducerQueueZeroRefreshIntentLive"
+    ]
+  },
   "go/internal/storage/postgres/queue/reducer/shared_edge_target_readiness_live_test.go": {
     "group": "readiness_a_queue",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer",

@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	postgresdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -42,7 +42,7 @@ const (
 )
 
 // ProbeFunc reads PostgreSQL replica replay lag and index-build progress.
-type ProbeFunc func(ctx context.Context) (postgres.StableKeyFillPauseState, error)
+type ProbeFunc func(ctx context.Context) (supplyevidence.StableKeyFillPauseState, error)
 
 // Config configures a Gate constructed with New.
 type Config struct {
@@ -56,10 +56,10 @@ type Config struct {
 	MaxConcurrent int
 
 	// Probe reads replication lag and active index builds. When nil, New builds
-	// a postgres.StableKeyFillProbe backed by DB.
+	// a supplyevidence.StableKeyFillProbe backed by DB.
 	Probe ProbeFunc
 
-	// DB backs the default postgres.StableKeyFillProbe when Probe is nil. If
+	// DB backs the default supplyevidence.StableKeyFillProbe when Probe is nil. If
 	// both Probe and DB are nil, Acquire fails closed with PauseReasonProbeError.
 	DB postgresdb.Queryer
 
@@ -75,7 +75,7 @@ type Config struct {
 // periodic reducer maintenance loops.
 type Gate struct {
 	slots       chan struct{}
-	limits      postgres.StableKeyFillLimits
+	limits      supplyevidence.StableKeyFillLimits
 	probe       ProbeFunc
 	logger      *slog.Logger
 	instruments *telemetry.Instruments
@@ -96,11 +96,11 @@ func New(cfg Config) *Gate {
 	}
 	probe := cfg.Probe
 	if probe == nil {
-		probe = postgres.StableKeyFillProbe{DB: cfg.DB}.Read
+		probe = supplyevidence.StableKeyFillProbe{DB: cfg.DB}.Read
 	}
 	return &Gate{
 		slots: make(chan struct{}, maxConcurrent),
-		limits: postgres.StableKeyFillLimits{
+		limits: supplyevidence.StableKeyFillLimits{
 			MaxReplayLag:     maxReplayLag,
 			MinFreeDiskBytes: 0,
 		},

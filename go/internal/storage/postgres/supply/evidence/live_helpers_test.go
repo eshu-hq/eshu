@@ -23,6 +23,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -289,14 +290,14 @@ func fanOutLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	return ctx, db
 }
 
-func fanOutLiveStore(db *sql.DB) postgres.SupplyChainImpactFanOutStore {
-	return postgres.SupplyChainImpactFanOutStore{
+func fanOutLiveStore(db *sql.DB) fanout.SupplyChainImpactFanOutStore {
+	return fanout.SupplyChainImpactFanOutStore{
 		Beginner: supportsSettledBeginner{db: db}, DB: supportsSettledDB{SQLDB: postgres.SQLDB{DB: db}, db: db}, LeaseOwner: fanOutLiveOwner,
 	}
 }
 
-func fanOutLiveQueue(db *sql.DB) postgres.ReducerQueue {
-	queue := postgres.NewReducerQueue(postgres.SQLDB{DB: db}, fanOutLiveOwner, time.Minute)
+func fanOutLiveQueue(db *sql.DB) reducerqueue.ReducerQueue {
+	queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, fanOutLiveOwner, time.Minute)
 	queue.RetryDelay = time.Second
 	queue.MaxAttempts = 5
 	queue.ClaimDomains = []reducercontract.Domain{reducercontract.DomainSupplyChainImpact}

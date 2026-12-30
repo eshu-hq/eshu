@@ -20,6 +20,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -38,7 +39,7 @@ const (
 // (SQLSTATE 40P01), and the newer generation always ends accepted.
 func TestSharedIntentAcceptanceWriterReversedBatchesDoNotDeadlockLive(t *testing.T) {
 	fixture := openAcceptanceMonotonicFixture(t)
-	writer := NewSharedIntentAcceptanceWriter(SQLDB{DB: fixture.db})
+	writer := intentsstore.NewSharedIntentAcceptanceWriter(SQLDB{DB: fixture.db})
 
 	for trial := 0; trial < acceptanceDeadlockTrials; trial++ {
 		runID := fmt.Sprintf("deadlock-%d", trial)
@@ -121,11 +122,11 @@ VALUES ($1, $2, 'manual', $3, $4, 'pending')`,
 			generationID, fixture.scopeID, times[0], times[1])
 	}
 
-	store := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row("run-order", observedEarlyIngestedLate, base)}); err != nil {
+	store := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-order", observedEarlyIngestedLate, base)}); err != nil {
 		t.Fatalf("Upsert(ingested-late) error = %v", err)
 	}
-	stale, err := store.UpsertReportingStale(ctx, []SharedProjectionAcceptance{fixture.row("run-order", observedLateIngestedEarly, base)})
+	stale, err := store.UpsertReportingStale(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-order", observedLateIngestedEarly, base)})
 	if err != nil {
 		t.Fatalf("Upsert(observed-late) error = %v", err)
 	}
@@ -184,13 +185,13 @@ func generationIngestedAt(t *testing.T, fixture acceptanceMonotonicFixture, gene
 // applies and fills the key.
 func TestSharedProjectionAcceptanceLegacyNullKeyRejectsStaleLive(t *testing.T) {
 	fixture := openAcceptanceMonotonicFixture(t)
-	store := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
+	store := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
 	ctx := t.Context()
 	now := time.Now().UTC()
 
 	t.Run("older-incoming", func(t *testing.T) {
 		setLegacyNullKey(t, fixture, "legacy-stale", fixture.genNew)
-		stale, err := store.UpsertReportingStale(ctx, []SharedProjectionAcceptance{fixture.row("legacy-stale", fixture.genOld, now)})
+		stale, err := store.UpsertReportingStale(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("legacy-stale", fixture.genOld, now)})
 		if err != nil {
 			t.Fatalf("UpsertReportingStale() error = %v", err)
 		}
@@ -206,7 +207,7 @@ func TestSharedProjectionAcceptanceLegacyNullKeyRejectsStaleLive(t *testing.T) {
 
 	t.Run("same-generation-fills-key", func(t *testing.T) {
 		setLegacyNullKey(t, fixture, "legacy-same", fixture.genNew)
-		stale, err := store.UpsertReportingStale(ctx, []SharedProjectionAcceptance{fixture.row("legacy-same", fixture.genNew, now)})
+		stale, err := store.UpsertReportingStale(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("legacy-same", fixture.genNew, now)})
 		if err != nil {
 			t.Fatalf("UpsertReportingStale() error = %v", err)
 		}
@@ -225,8 +226,8 @@ func TestSharedProjectionAcceptanceLegacyNullKeyAdvancesLive(t *testing.T) {
 	fixture := openAcceptanceMonotonicFixture(t)
 	setLegacyNullKey(t, fixture, "legacy-advance", fixture.genOld)
 
-	stale, err := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db}).UpsertReportingStale(t.Context(),
-		[]SharedProjectionAcceptance{fixture.row("legacy-advance", fixture.genNew, time.Now().UTC())})
+	stale, err := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db}).UpsertReportingStale(t.Context(),
+		[]intentsstore.SharedProjectionAcceptance{fixture.row("legacy-advance", fixture.genNew, time.Now().UTC())})
 	if err != nil {
 		t.Fatalf("UpsertReportingStale() error = %v", err)
 	}
@@ -269,7 +270,7 @@ func TestSharedProjectionAcceptanceLegacyNullKeyInvisibleGenerationAdvancesLive(
 func TestSharedIntentAcceptanceWriterStaleWriteCounterLive(t *testing.T) {
 	fixture := openAcceptanceMonotonicFixture(t)
 	instruments, reader := newStaleWriteInstruments(t)
-	writer := NewSharedIntentAcceptanceWriterWithInstruments(SQLDB{DB: fixture.db}, instruments)
+	writer := intentsstore.NewSharedIntentAcceptanceWriterWithInstruments(SQLDB{DB: fixture.db}, instruments)
 	ctx := t.Context()
 	base := time.Now().UTC().Truncate(time.Microsecond)
 

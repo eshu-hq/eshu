@@ -21,6 +21,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retire"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -136,7 +137,7 @@ func TestRunnerEndToEndPostgresLive(t *testing.T) {
 	retID := "sr_e2e_pg_1"
 	fenced, err := pgStore.FenceScopes(ctx, postgres.ScopeRetirementFenceRequest{
 		Items:              []postgres.ScopeRetirementMarkItem{{RetirementID: retID, ScopeID: scopeA, ScopeIDHash: sha256Hex(scopeA)}},
-		ReasonCode:         postgres.RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         sha256Hex("e2e orphan cleanup"),
 		ActorClass:         "operator",
 		ActorIDHash:        sha256Hex("op-e2e"),

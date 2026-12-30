@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -135,7 +135,7 @@ CROSS JOIN generate_series(1, 5) g`, facts.ReducerSupplyChainImpactFindingFactKi
 // byte-prefix guard pins the MATERIALIZED premise the proof relies on.
 func TestHolderAdaptiveSplitRowIdentityLive(t *testing.T) {
 	ctx, db := fanOutLiveDB(t)
-	trimmed := strings.TrimSpace(postgres.FindSupplyChainImpactHoldersQuery)
+	trimmed := strings.TrimSpace(supplyfanout.FindSupplyChainImpactHoldersQuery)
 	if !strings.HasPrefix(trimmed, holderCoveringCTEHead) {
 		t.Fatal("derived split is not a byte-prefix of the shipped constant")
 	}
@@ -150,14 +150,14 @@ func TestHolderAdaptiveSplitRowIdentityLive(t *testing.T) {
 
 	ids := []string{adaptSplitHot, adaptSplitWarm, adaptSplitCold1, adaptSplitCold2, adaptSplitCold3}
 	startMulti := time.Now()
-	want := queryScopes(t, ctx, db, postgres.FindSupplyChainImpactHoldersQuery, ids, adaptSplitOwn)
+	want := queryScopes(t, ctx, db, supplyfanout.FindSupplyChainImpactHoldersQuery, ids, adaptSplitOwn)
 	multiElapsed := time.Since(startMulti)
 
 	var singles []string
 	var singleElapsed, singleMax time.Duration
 	for _, id := range ids {
 		start := time.Now()
-		got := queryScopes(t, ctx, db, postgres.FindSupplyChainImpactHoldersQuery, []string{id}, adaptSplitOwn)
+		got := queryScopes(t, ctx, db, supplyfanout.FindSupplyChainImpactHoldersQuery, []string{id}, adaptSplitOwn)
 		elapsed := time.Since(start)
 		singleElapsed += elapsed
 		if elapsed > singleMax {
@@ -466,7 +466,7 @@ func TestHolderMassProbeCappedLive(t *testing.T) {
 	}
 
 	startExplain := time.Now()
-	rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+postgres.HolderMassProbeQuery,
+	rows, err := db.QueryContext(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+supplyfanout.HolderMassProbeQuery,
 		[]string{capProbeHotMember, capProbeWarmCVE, capProbeColdMember, capProbeDual, capProbeCrossCVE})
 	if err != nil {
 		t.Fatalf("EXPLAIN the probe: %v", err)

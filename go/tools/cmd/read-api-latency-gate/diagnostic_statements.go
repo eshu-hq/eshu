@@ -16,8 +16,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -263,9 +263,9 @@ func (s *diagnosticSQLSelector) QueryContext(_ context.Context, query string, ar
 
 func diagnosticActiveWorkSQL(asOf time.Time) (string, []any, error) {
 	selector := &diagnosticSQLSelector{}
-	_, err := postgres.ReadActiveWorkSummaryEntries(context.Background(), selector, asOf.UTC())
+	_, err := statusstore.ReadActiveWorkSummaryEntries(context.Background(), selector, asOf.UTC())
 	sum := sha256.Sum256([]byte(selector.query))
-	if selector.calls != 1 || !errors.Is(err, errDiagnosticSQLSelected) || len(selector.args) != 1 || hex.EncodeToString(sum[:]) != postgres.ActiveWorkSummarySourceSHA256() {
+	if selector.calls != 1 || !errors.Is(err, errDiagnosticSQLSelected) || len(selector.args) != 1 || hex.EncodeToString(sum[:]) != statusstore.ActiveWorkSummarySourceSHA256() {
 		return "", nil, errors.New("diagnostic production statement selection failed")
 	}
 	return selector.query, selector.args, nil
@@ -397,7 +397,7 @@ func (d *diagnosticStatements) writeSupplementaryPlan() error {
 		EndUnixNano   int64          `json:"end_unix_nano"`
 		Plan          map[string]any `json:"plan"`
 		Errors        []string       `json:"errors"`
-	}{1, readErr == nil, "supplementary execution; no request attribution", postgres.ActiveWorkSummarySourceSHA256(), asOf.UnixNano(), start, time.Now().UnixNano(), plan, failures}
+	}{1, readErr == nil, "supplementary execution; no request attribution", statusstore.ActiveWorkSummarySourceSHA256(), asOf.UnixNano(), start, time.Now().UnixNano(), plan, failures}
 	file, err := os.CreateTemp(filepath.Dir(d.path), ".plan-diagnostic-*")
 	if err != nil {
 		return errors.New("create diagnostic plan report failed")

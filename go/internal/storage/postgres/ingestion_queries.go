@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scope"
 )
@@ -232,7 +233,7 @@ func upsertIngestionScope(
 	if err := rows.Err(); err != nil {
 		return scopeGateRefusedRetiring, "", fmt.Errorf("scope gate rows: %w", err)
 	}
-	if gateState.Valid && gateState.String == RetirementStateComplete {
+	if gateState.Valid && gateState.String == retirementstore.RetirementStateComplete {
 		return scopeGateReadmitted, retirementID.String, nil
 	}
 	return scopeGateAdmitted, "", nil

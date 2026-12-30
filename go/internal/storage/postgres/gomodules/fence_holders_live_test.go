@@ -25,6 +25,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/testutil/supportssync"
 )
@@ -363,7 +364,7 @@ func TestFenceReopensHoldersInDeadLetterLockOrderLive(t *testing.T) {
 		ctx context.Context, tx db.ExecQueryer, holder, sourceScopeID, sourceGenerationID string, now time.Time,
 	) error {
 		order = append(order, holder)
-		return postgres.ReopenSupplyChainImpactHolderInTransaction(ctx, tx, holder, sourceScopeID, sourceGenerationID, now)
+		return supplyfanout.ReopenSupplyChainImpactHolderInTransaction(ctx, tx, holder, sourceScopeID, sourceGenerationID, now)
 	})
 	result, err := store.FenceStaleGoEvidence(ctx, []scannercomponent.StaleEvidenceFence{fence}, time.Now().UTC())
 	if err != nil || result.Fenced != 1 || result.HoldersReopened != 3 {

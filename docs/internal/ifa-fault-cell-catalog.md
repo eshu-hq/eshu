@@ -257,7 +257,7 @@ coordinator's slots, so `scripts/test-verify-ifa-fault-injection.sh` does not co
 - **impact family (#10880 PR-C2).** The supply-chain impact domain writes no graph, so the graph-dump digest of
   the Compose cells cannot see it. A cassette-driven family runs the real replay driver, the projector queue's own
   claim and ack, the projector's `BuildSupplyChainImpactReducerIntent`, the real reducer queue and the real impact
-  handler in process (`go/internal/storage/postgres/supply_chain_impact_family_live_test.go` and
+  handler in process (`go/internal/storage/postgres/supply/winners/supply_chain_impact_family_live_test.go` and
   `..._faults_live_test.go`), at 1, 2 and 4 workers, against an armed database. Its digest covers the supports and
   winners tables (without `intent_id`, `cause` and the winners' materialization stamp). Cells: fault-free at 1, 2
   and 4 workers (equal digests, one execution per work item, zero dead letters); kill-after-claim (a really claimed

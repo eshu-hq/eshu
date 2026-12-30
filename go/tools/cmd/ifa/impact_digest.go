@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/impactdigest"
 )
 
@@ -74,7 +75,7 @@ func runImpactDigestCommand(ctx context.Context, args []string, stdout, stderr i
 	defer func() { _ = db.Close() }()
 
 	if o.resweep {
-		if _, _, _, _, err := rebuildWinnersOnce(ctx, postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})); err != nil {
+		if _, _, _, _, err := rebuildWinnersOnce(ctx, supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})); err != nil {
 			return fmt.Errorf("ifa impact-digest: winners resweep: %w", err)
 		}
 	}

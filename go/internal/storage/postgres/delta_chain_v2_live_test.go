@@ -26,10 +26,13 @@ import (
 	searchdocs "github.com/eshu-hq/eshu/go/internal/search/docs"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -440,7 +443,7 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 	}
 
 	// Reader 4: StatusStore.ComputeChangedSinceDelta folds F -> D1 -> D2 vs prior F.
-	cs, err := NewStatusStore(sqlDB).ComputeChangedSinceDelta(ctx, changedsince.Filter{
+	cs, err := statusstore.NewStatusStore(sqlDB).ComputeChangedSinceDelta(ctx, changedsince.Filter{
 		ScopeID:           scopeID,
 		SinceGenerationID: "r-f",
 		SampleLimit:       25,
@@ -535,7 +538,7 @@ func TestDeltaFastPathProjectorEquivalenceLive(t *testing.T) {
 	database, ctx := openGenerationRetentionMigratedSchema(t)
 	sqlDB := SQLDB{DB: database}
 	factStore := NewFactStore(sqlDB)
-	contentWriter := NewContentWriter(sqlDB)
+	contentWriter := contentstore.NewContentWriter(sqlDB)
 	now := time.Now().UTC().Truncate(time.Second)
 
 	makeRepoFacts := func(scopeID, repoID, genID string, at time.Time, isDelta bool, changed, deleted []any, files map[string]string, funcs map[string][]string) []facts.Envelope {
@@ -955,7 +958,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 		}
 
 		// 3. Changed-since
-		cs, err := NewStatusStore(sqlDB).ComputeChangedSinceDelta(ctx, changedsince.Filter{
+		cs, err := statusstore.NewStatusStore(sqlDB).ComputeChangedSinceDelta(ctx, changedsince.Filter{
 			ScopeID: scopeID, SinceGenerationID: "rf3-f", SampleLimit: 25,
 		})
 		if err != nil || cs.Unavailable {
@@ -1109,7 +1112,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 
 		for name, st := range map[string]supplychainindex.Store{
 			"direct":          supplychainindex.NewStore(sqlDB),
-			"manifest_reader": supplychainindex.NewStore(sqlDB).WithManifestReader(SupplyChainImpactFanOutStore{Beginner: sqlDB, DB: sqlDB}),
+			"manifest_reader": supplychainindex.NewStore(sqlDB).WithManifestReader(supplyfanout.SupplyChainImpactFanOutStore{Beginner: sqlDB, DB: sqlDB}),
 		} {
 			envs, refused, err := st.LoadEffectiveAssetManifestEnvelopes(ctx, scopeID, "m4a-d2")
 			if err != nil || refused {

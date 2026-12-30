@@ -11,6 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // seedLegacyVulnIntelSupports plants quiescent legacy supports rows: an
@@ -74,7 +76,7 @@ func markCutoverReady(tb testing.TB, ctx context.Context, db *sql.DB, store supp
 INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at, updated_at)
 VALUES ($1, 1, NOW(), NOW())
 ON CONFLICT (marker_name) DO UPDATE SET contract_version = 1, completed_at = NOW()`,
-		postgres.SupplyChainImpactOwnerScopeFillV2Marker); err != nil {
+		supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker); err != nil {
 		tb.Fatalf("seed owner_scope_fill_v2 complete: %v", err)
 	}
 	if ready, err := store.IsCutoverReady(ctx); err != nil || !ready {
@@ -369,7 +371,7 @@ ON CONFLICT (fact_id) DO NOTHING`); err != nil {
 
 // drainWinnersKeyed runs the production keyed winners tick until the dirty
 // log drains, failing on a skipped tick or an undrained log.
-func drainWinnersKeyed(tb testing.TB, ctx context.Context, winners postgres.SupplyChainImpactWinnersStore) {
+func drainWinnersKeyed(tb testing.TB, ctx context.Context, winners supplywinners.SupplyChainImpactWinnersStore) {
 	tb.Helper()
 	for i := 0; i < 20; i++ {
 		res, err := winners.ResweepWinnersKeyed(ctx)
@@ -394,7 +396,7 @@ func TestRetractLegacyVulnIntelKeyedTickConvergesLive(t *testing.T) {
 	ctx, db := openStage2B1LiveDB(t, "s2b3_legacy_retract_keyed")
 	sqldb := postgres.SQLDB{DB: db}
 	store := supplychainindex.NewStore(sqldb)
-	winners := postgres.SupplyChainImpactWinnersStore{DB: sqldb}
+	winners := supplywinners.SupplyChainImpactWinnersStore{DB: sqldb}
 	drainWinnersKeyed(t, ctx, winners)
 	markCutoverReady(t, ctx, db, store)
 	seedLegacyVulnIntelSupports(t, ctx, db)

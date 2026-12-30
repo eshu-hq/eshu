@@ -427,15 +427,15 @@ class PostgresScheduledContractTests(unittest.TestCase):
             "go/internal/storage/postgres/ingestion_backfill_partition_integration_test.go",
             "go/internal/storage/postgres/ingestion_backfill_span_attributes_test.go",
             "go/internal/storage/postgres/ingestion_reopen_partition_memo_gate_integration_test.go",
-            "go/internal/storage/postgres/reducer_queue_claim_bench_live_test.go",
+            "go/internal/storage/postgres/queue/reducer/claim_bench_live_test.go",
             "go/internal/storage/postgres/queue/reducer/minimal_claim_schema_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_helpers_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_inputs_test.go",
             "go/internal/storage/postgres/relationship_family_binary_proof_manifest_test.go",
             "go/internal/storage/postgres/relationship_family_odu_proof_helpers_test.go",
             "go/internal/storage/postgres/active_generation_index_bench_live_test.go",
-            "go/internal/storage/postgres/status_active_work_plan_states_test.go",
-            "go/internal/storage/postgres/status_active_work_plan_test.go",
+            "go/internal/storage/postgres/status/store/status_active_work_plan_states_test.go",
+            "go/internal/storage/postgres/status/store/status_active_work_plan_test.go",
             "go/internal/storage/postgres/testfixtures/deferred_partition.go",
         ):
             with self.subTest(helper=helper):

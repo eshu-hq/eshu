@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // Default and maximum scope counts of ListTerminalFailures.
@@ -87,7 +88,7 @@ WITH cand AS MATERIALIZED (
     LEFT JOIN LATERAL (
         SELECT k.acknowledged_at
         FROM collector_terminal_failure_acknowledgements AS k
-        WHERE ` + workflowTerminalFailureAckCovers + `
+        WHERE ` + statusstore.WorkflowTerminalFailureAckCovers + `
         LIMIT 1
     ) AS k ON TRUE
     WHERE t.collector_kind = $1
@@ -98,7 +99,7 @@ WITH cand AS MATERIALIZED (
       AND NOT EXISTS (
           SELECT 1
           FROM workflow_work_items AS s
-          WHERE ` + workflowTerminalFailureResolvedBy + `
+          WHERE ` + statusstore.WorkflowTerminalFailureResolvedBy + `
             AND s.updated_at >= $3
       )
 ), page AS (
@@ -145,7 +146,7 @@ func (s *TerminalFailureAckStore) ListTerminalFailures(ctx context.Context, filt
 	if !found {
 		return TerminalFailureListPage{}, nil
 	}
-	cutoff := terminalFailureCutoff(s.now(), instance.scanInterval)
+	cutoff := statusstore.TerminalFailureCutoff(s.now(), instance.scanInterval)
 	rows, err := s.db.QueryContext(ctx, terminalFailureListQuery, kind, instanceID, cutoff, filter.Cursor, limit+1)
 	if err != nil {
 		return TerminalFailureListPage{}, fmt.Errorf("list collector terminal failures: %w", err)

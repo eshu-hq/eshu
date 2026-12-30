@@ -33,15 +33,6 @@ func fillIDs(arg any) []string {
 	return []string(*ids)
 }
 
-type massProbeTx struct{ *fakeExecQueryer }
-
-func (massProbeTx) Commit() error   { return nil }
-func (massProbeTx) Rollback() error { return nil }
-
-type massProbeBeginner struct{ tx massProbeTx }
-
-func (b massProbeBeginner) Begin(context.Context) (db.Transaction, error) { return b.tx, nil }
-
 type fakeRetryLSNReader struct {
 	attempts int
 	queryers []db.Queryer
@@ -60,19 +51,6 @@ func (r *fakeRetryLSNReader) ReadAtOrAfterLSN(ctx context.Context, _ string, fn 
 	}
 	return nil
 }
-
-type flagRows struct {
-	flags []bool
-	at    int
-}
-
-func (r *flagRows) Next() bool { r.at++; return r.at <= len(r.flags) }
-func (r *flagRows) Scan(dest ...any) error {
-	*dest[0].(*bool) = r.flags[r.at-1]
-	return nil
-}
-func (*flagRows) Err() error   { return nil }
-func (*flagRows) Close() error { return nil }
 
 // staticOnlyExpansion returns the canned envelopes as a complete static
 // load without touching the database, so the proof isolates the loader's
@@ -94,20 +72,6 @@ func onboardingProofIntent() reducercontract.Intent {
 		GenerationID: "onboarding-proof-generation-1",
 		Domain:       reducercontract.DomainSupplyChainImpact,
 	}
-}
-
-func upsertArgStrings(t *testing.T, arg any) []string {
-	switch values := arg.(type) {
-	case array.StringArray:
-		return []string(values)
-	case *array.StringArray:
-		return []string(*values)
-	}
-	if t != nil {
-		t.Helper()
-		t.Fatalf("argument %#v is not an array.StringArray", arg)
-	}
-	panic(fmt.Sprintf("argument %#v is not an array.StringArray", arg))
 }
 
 func lessKey(a, b [3]string) bool {

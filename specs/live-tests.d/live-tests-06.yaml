@@ -141,12 +141,12 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
+  - file: go/internal/storage/postgres/facts/impact/file_repo_id_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
+  - file: go/internal/storage/postgres/facts/impact/repo_scope_probe_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -236,7 +236,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/generation_retention_pending_replay_live_test.go
+  - file: go/internal/storage/postgres/retention/generation/pending_replay_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -485,7 +485,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_fence_lifecycle_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_fence_lifecycle_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"
@@ -510,7 +510,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/projector_queue_claim_source_filter_concurrency_live_test.go
+  - file: go/internal/storage/postgres/queue/projector/claim_source_filter_concurrency_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL claim proof"

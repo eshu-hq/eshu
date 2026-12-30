@@ -10,9 +10,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/jackc/pgx/v5"
 )
 
 var testRepos = []string{"repo-a", "repo-b", "repo-c", "repo-d", "repo-e", "repo-f"}

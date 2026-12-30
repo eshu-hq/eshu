@@ -14,6 +14,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // supportsSyncChunk bounds the supports one sync transaction writes.
@@ -31,7 +32,7 @@ const supportsSyncChunk = 500
 func SyncSupportsFromFacts(t testing.TB, ctx context.Context, database *sql.DB) {
 	t.Helper()
 	store := storagepostgres.SQLDB{DB: database}
-	syncSupportsFromFacts(t, ctx, store, storagepostgres.SupplyChainImpactBeginner{Beginner: store})
+	syncSupportsFromFacts(t, ctx, store, supplywinners.SupplyChainImpactBeginner{Beginner: store})
 }
 
 // SyncSupportsFromFactsTx is SyncSupportsFromFacts inside a proof's own open
@@ -45,7 +46,7 @@ func SyncSupportsFromFacts(t testing.TB, ctx context.Context, database *sql.DB) 
 func SyncSupportsFromFactsTx(t testing.TB, ctx context.Context, tx *sql.Tx) {
 	t.Helper()
 	own := supportsSyncOwnTx{storagepostgres.SQLTx{Tx: tx}}
-	syncSupportsFromFacts(t, ctx, own, storagepostgres.SupplyChainImpactBeginner{Beginner: own})
+	syncSupportsFromFacts(t, ctx, own, supplywinners.SupplyChainImpactBeginner{Beginner: own})
 }
 
 // supportsSyncOwnTx hands an open proof transaction to a beginner that begins
@@ -56,7 +57,7 @@ func (tx supportsSyncOwnTx) Begin(context.Context) (db.Transaction, error) { ret
 func (supportsSyncOwnTx) Commit() error                                    { return nil }
 func (supportsSyncOwnTx) Rollback() error                                  { return nil }
 
-func syncSupportsFromFacts(t testing.TB, ctx context.Context, queryer db.ExecQueryer, beginner storagepostgres.SupplyChainImpactBeginner) {
+func syncSupportsFromFacts(t testing.TB, ctx context.Context, queryer db.ExecQueryer, beginner supplywinners.SupplyChainImpactBeginner) {
 	t.Helper()
 	rows, err := queryer.QueryContext(ctx, `
 SELECT fact_id, scope_id, generation_id, fact_kind, COALESCE(stable_fact_key, ''),
@@ -101,7 +102,7 @@ WHERE f.fact_id = s.fact_id AND f.is_tombstone = TRUE`); err != nil {
 }
 
 // syncSupportsChunk upserts one chunk of supports in one writer transaction.
-func syncSupportsChunk(ctx context.Context, beginner storagepostgres.SupplyChainImpactBeginner, chunk []write.VersionedRow) error {
+func syncSupportsChunk(ctx context.Context, beginner supplywinners.SupplyChainImpactBeginner, chunk []write.VersionedRow) error {
 	tx, err := beginner.BeginSupplyChainImpactTx(ctx)
 	if err != nil {
 		return fmt.Errorf("begin supports sync transaction: %w", err)

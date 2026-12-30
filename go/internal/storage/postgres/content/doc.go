@@ -6,9 +6,9 @@
 // entities, references, fingerprints, repository refs, and config
 // artifacts), maintains ref delta bases, and counts content-policy raw
 // rows. It is a clean leaf of storage/postgres with no upward or
-// parent-package imports. The parent package keeps compatibility aliases
-// for existing callers. Content search index lifecycle stays in the
-// parent package with the schema lane.
+// parent-package imports. Callers import this package directly;
+// content search index lifecycle stays in the parent package with the
+// schema lane.
 //
 // [ContentWriter] writes one materialization as upserts guarded so an
 // unchanged replay (only indexed_at differs) leaves row versions

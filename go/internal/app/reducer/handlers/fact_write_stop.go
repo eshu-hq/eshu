@@ -4,8 +4,8 @@
 package handlers
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -22,6 +22,6 @@ import (
 // that assembly's database. A reducer process assembles its service once,
 // so per-assembly construction preserves the single-watch behavior without
 // process-global state.
-func factWriteStopWatchFor(database db.ExecQueryer, instruments *telemetry.Instruments) *postgres.SupplyChainImpactFactWriteStopWatch {
-	return &postgres.SupplyChainImpactFactWriteStopWatch{DB: database, Instruments: instruments}
+func factWriteStopWatchFor(database db.ExecQueryer, instruments *telemetry.Instruments) *supplyevidence.SupplyChainImpactFactWriteStopWatch {
+	return &supplyevidence.SupplyChainImpactFactWriteStopWatch{DB: database, Instruments: instruments}
 }

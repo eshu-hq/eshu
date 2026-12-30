@@ -56,17 +56,17 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
         self.assertEqual(FRAGMENTS.fragment_index(cut), 8)
         self.assertEqual(
             FRAGMENTS.fragment_index(
-                "go/internal/storage/postgres/reducer_waiting_winners_park_race_live_test.go"
+                "go/internal/storage/postgres/readiness/wait/reducer_waiting_winners_park_race_live_test.go"
             ),
             7,
         )
 
     def test_part7_boundary_tracks_promoted_authorized_loader_removal(self) -> None:
-        cve_chunks = "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go"
+        cut = "go/internal/storage/postgres/supply/winners/supply_chain_impact_landing_distinct_total_cost_live_test.go"
         engaged = "go/internal/storage/postgres/supply/evidence/authorized_loader_engaged_live_test.go"
-        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[-1], cve_chunks)
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[-1], cut)
         self.assertNotIn(engaged, FRAGMENTS.FRAGMENT_BOUNDARIES)
-        self.assertEqual(FRAGMENTS.fragment_index(cve_chunks), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
+        self.assertEqual(FRAGMENTS.fragment_index(cut), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
         self.assertEqual(FRAGMENTS.fragment_index(engaged), len(FRAGMENTS.FRAGMENT_BOUNDARIES) - 1)
 
     def test_part2_boundary_and_all_boundaries_exist_without_retired_query_paths(self) -> None:

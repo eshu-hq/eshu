@@ -19,6 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/reachability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -32,7 +36,7 @@ var fenceLiveEvidenceCommit = strings.Repeat("e", 40)
 func fenceStore(t *testing.T, database *sql.DB) Store {
 	t.Helper()
 	settleSupports(t, database)
-	return NewStore(postgres.SQLDB{DB: database}).WithHolderReopener(postgres.ReopenSupplyChainImpactHolderInTransaction)
+	return NewStore(postgres.SQLDB{DB: database}).WithHolderReopener(supplyfanout.ReopenSupplyChainImpactHolderInTransaction)
 }
 
 // seedStampedEvidence writes a repository's go-reachability scope holding kinds, with
@@ -352,7 +356,7 @@ func TestFenceLogsTheGenerationAndALaterTickConsumesItLive(t *testing.T) {
 	database := openStoreProof(t)
 	repository := seedRepository(t, database, 1, "go.mod")
 	scopeID, generationID := seedStampedEvidence(t, database, repository, fenceLiveEvidenceCommit, 3*fenceLiveInterval, "vulnerability.go_module_evidence")
-	winners := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: database})
+	winners := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: database})
 	winners.MaxKeyFraction = 1000
 	if _, err := winners.ResweepWinnersKeyed(t.Context()); err != nil {
 		t.Fatalf("drain the seed's capture: %v", err)
@@ -419,7 +423,7 @@ func TestTerminalFailureReleasesTheNextPlanLive(t *testing.T) {
 		Mode: workflow.CollectorModeScheduled, Enabled: true, ClaimsEnabled: true, Configuration: `{}`,
 		CreatedAt: now, UpdatedAt: now, LastObservedAt: now,
 	}
-	control := postgres.NewWorkflowControlStore(postgres.SQLDB{DB: database})
+	control := workflowcontrol.NewWorkflowControlStore(postgres.SQLDB{DB: database})
 	if err := control.ReconcileCollectorInstances(t.Context(), now, []workflow.DesiredCollectorInstance{{
 		InstanceID: instance.InstanceID, CollectorKind: instance.CollectorKind, Mode: instance.Mode,
 		Enabled: true, ClaimsEnabled: true, Configuration: instance.Configuration,
@@ -511,22 +515,22 @@ func retireInterplayRepository(t *testing.T, database *sql.DB, repoID, gitScopeI
 	t.Helper()
 	ctx := t.Context()
 	handle := postgres.SQLDB{DB: database}
-	if _, err := postgres.NewRetirementStore(handle).InsertPending(ctx, postgres.RetirementRequest{
+	if _, err := retirementstore.NewRetirementStore(handle).InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: retirementID, RepoID: repoID, ScopeID: gitScopeID,
-		ReasonCode: postgres.RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "key-" + retirementID,
 	}); err != nil {
 		t.Fatalf("InsertPending %s: %v", retirementID, err)
 	}
-	if _, err := postgres.NewRetirementFencer(handle, handle).FenceRepository(ctx, postgres.FenceRequest{
-		Retirements:        []postgres.FenceRetirement{{RetirementID: retirementID, RepoID: repoID, ScopeID: gitScopeID}},
-		ReasonCode:         postgres.RetirementReasonOperatorRetired,
+	if _, err := retirementstore.NewRetirementFencer(handle, handle).FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements:        []retirementstore.FenceRetirement{{RetirementID: retirementID, RepoID: repoID, ScopeID: gitScopeID}},
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "key-" + retirementID,
 	}); err != nil {
 		t.Fatalf("FenceRepository %s: %v", retirementID, err)
 	}
-	purged, err := postgres.NewRetirementPurger(handle, handle).PurgeRetired(ctx, postgres.PurgeRequest{RepoIDs: []string{repoID}})
+	purged, err := retirementstore.NewRetirementPurger(handle, handle).PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{repoID}})
 	if err != nil {
 		t.Fatalf("PurgeRetired %s: %v", retirementID, err)
 	}
@@ -548,7 +552,7 @@ func TestFencePurgeInterplayLedgerLive(t *testing.T) {
 	database := openStoreProof(t)
 	handle := postgres.SQLDB{DB: database}
 
-	assertLedgerMatchesPreview := func(retirementID string, preview postgres.RetirementPreview, ledger map[string]int64) {
+	assertLedgerMatchesPreview := func(retirementID string, preview retirementstore.RetirementPreview, ledger map[string]int64) {
 		t.Helper()
 		if ledger["ingestion_scopes"] != preview.Scopes ||
 			ledger["derived_ingestion_scopes"] != preview.DerivedScopes ||
@@ -602,7 +606,7 @@ func TestFencePurgeInterplayLedgerLive(t *testing.T) {
 	if state := readScopeState(t, database, scopeA, generationA); state.pointer.Valid || state.status != "superseded" {
 		t.Fatalf("fenced scope state = %+v, want a NULL pointer and superseded", state)
 	}
-	previewA, err := postgres.NewRetirementStore(handle).Preview(t.Context(), repoA, []string{gitA})
+	previewA, err := retirementstore.NewRetirementStore(handle).Preview(t.Context(), repoA, []string{gitA})
 	if err != nil {
 		t.Fatalf("preview %s: %v", repoA, err)
 	}
@@ -610,7 +614,7 @@ func TestFencePurgeInterplayLedgerLive(t *testing.T) {
 		t.Fatalf("preview = %+v, want 2 scopes, 3 generations, 1 derived scope, 2 derived facts", previewA)
 	}
 	stateA, ledgerA := retireInterplayRepository(t, database, repoA, gitA, "rr_fence_purge_a")
-	if stateA != postgres.RetirementStateComplete {
+	if stateA != retirementstore.RetirementStateComplete {
 		t.Fatalf("tombstone state = %q, want complete", stateA)
 	}
 	assertLedgerMatchesPreview("rr_fence_purge_a", previewA, ledgerA)
@@ -624,7 +628,7 @@ func TestFencePurgeInterplayLedgerLive(t *testing.T) {
 	if len(fencesB) != 1 {
 		t.Fatalf("fences for %s = %+v, want exactly the one skew verdict", scopeB, fencesB)
 	}
-	previewB, err := postgres.NewRetirementStore(handle).Preview(t.Context(), repoB, []string{gitB})
+	previewB, err := retirementstore.NewRetirementStore(handle).Preview(t.Context(), repoB, []string{gitB})
 	if err != nil {
 		t.Fatalf("preview %s: %v", repoB, err)
 	}
@@ -632,7 +636,7 @@ func TestFencePurgeInterplayLedgerLive(t *testing.T) {
 		t.Fatalf("preview = %+v, want 2 scopes, 1 derived scope, 2 derived facts", previewB)
 	}
 	stateB, ledgerB := retireInterplayRepository(t, database, repoB, gitB, "rr_fence_purge_b")
-	if stateB != postgres.RetirementStateComplete {
+	if stateB != retirementstore.RetirementStateComplete {
 		t.Fatalf("tombstone state = %q, want complete", stateB)
 	}
 	assertLedgerMatchesPreview("rr_fence_purge_b", previewB, ledgerB)

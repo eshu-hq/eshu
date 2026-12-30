@@ -26,7 +26,7 @@ import (
 type SupplyChainImpactWinnersSupportsGate = contractsupply.SupplyChainImpactWinnersSupportsGate
 
 // SupplyChainImpactWinnersSupportsGateReader reads the gate. Implemented by
-// postgres.SupplyChainImpactWinnersStore.
+// supplywinners.SupplyChainImpactWinnersStore.
 type SupplyChainImpactWinnersSupportsGateReader = contractsupply.SupplyChainImpactWinnersSupportsGateReader
 
 // path names the metric path label of a tick.

@@ -26,9 +26,13 @@ fake_repo="${tmp}/repo"
 mkdir -p \
 	"${fake_repo}/go/internal/query/supply/chain/impact" \
 	"${fake_repo}/go/internal/storage/postgres" \
+	"${fake_repo}/go/internal/storage/postgres/supply/winners" \
 	"${fake_repo}/go/internal/alpha"
 printf 'package impact\n' >"${fake_repo}/go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"
 printf 'package postgres\n' >"${fake_repo}/go/internal/storage/postgres/a_test.go"
+printf 'package winners\n' >"${fake_repo}/go/internal/storage/postgres/supply/winners/keyed_export_test.go"
+printf 'package winners_test\n' >"${fake_repo}/go/internal/storage/postgres/supply/winners/keyed_fanout_live_test.go"
+printf 'package winners_test\n' >"${fake_repo}/go/internal/storage/postgres/supply/winners/narrow_write_proof_live_test.go"
 printf 'package alpha\n' >"${fake_repo}/go/internal/alpha/a_test.go"
 
 assert_scope() {
@@ -55,10 +59,10 @@ assert_scope "PR #11464 single _live_test.go scopes to 1 shard and 1 pkg" \
 
 # 2. PR #11465 shape: 3 *_test.go files in same package -> deduplicated to 1 pkg.
 assert_scope "PR #11465 multiple _test.go in same pkg dedupes to 1 pkg" \
-	pull_request changed-tests '[1]' './internal/storage/postgres' \
-	'go/internal/storage/postgres/supply_chain_impact_winners_keyed_export_test.go' \
-	'go/internal/storage/postgres/supply_chain_impact_winners_keyed_fanout_live_test.go' \
-	'go/internal/storage/postgres/supply_chain_impact_winners_narrow_write_proof_live_test.go'
+	pull_request changed-tests '[1]' './internal/storage/postgres/supply/winners' \
+	'go/internal/storage/postgres/supply/winners/keyed_export_test.go' \
+	'go/internal/storage/postgres/supply/winners/keyed_fanout_live_test.go' \
+	'go/internal/storage/postgres/supply/winners/narrow_write_proof_live_test.go'
 
 # 3. Multiple packages, all *_test.go -> sorted deduplicated list.
 assert_scope "multi-package _test.go-only PR sorts and dedupes packages" \

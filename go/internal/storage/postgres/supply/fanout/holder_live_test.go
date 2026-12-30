@@ -51,8 +51,8 @@ func fanOutLiveDB(t *testing.T) (context.Context, *sql.DB) {
 	return ctx, db
 }
 
-func fanOutLiveStore(db *sql.DB) postgres.SupplyChainImpactFanOutStore {
-	return postgres.SupplyChainImpactFanOutStore{
+func fanOutLiveStore(db *sql.DB) fanout.SupplyChainImpactFanOutStore {
+	return fanout.SupplyChainImpactFanOutStore{
 		Beginner: supportsSettledBeginner{db: db}, DB: supportsSettledDB{SQLDB: postgres.SQLDB{DB: db}, db: db}, LeaseOwner: fanOutLiveOwner,
 	}
 }

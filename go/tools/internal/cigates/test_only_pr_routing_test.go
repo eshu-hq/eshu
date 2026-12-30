@@ -61,9 +61,9 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 
 	// PR #11465: three *_test.go files under go/internal/storage/postgres/.
 	pr11465 := []string{
-		"go/internal/storage/postgres/supply_chain_impact_winners_keyed_export_test.go",
-		"go/internal/storage/postgres/supply_chain_impact_winners_keyed_fanout_live_test.go",
-		"go/internal/storage/postgres/supply_chain_impact_winners_narrow_write_proof_live_test.go",
+		"go/internal/storage/postgres/supply/winners/keyed_export_test.go",
+		"go/internal/storage/postgres/supply/winners/keyed_fanout_live_test.go",
+		"go/internal/storage/postgres/supply/winners/narrow_write_proof_live_test.go",
 	}
 	planned11465, err := PlanPRWorkflows(defs, pr11465, false, "main", "full", nil)
 	if err != nil {
@@ -239,7 +239,7 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 			(dorny.DornyEveryMatch(mcpNonTest.Filters["non_test"], paths) ||
 				dorny.DornySomeMatch(payloadTree.Filters["payload_tree"], paths))
 	}
-	if payloadSelected([]string{"go/internal/storage/postgres/supply_chain_impact_winners_keyed_export_test.go"}) {
+	if payloadSelected([]string{"go/internal/storage/postgres/supply/winners/keyed_export_test.go"}) {
 		t.Error("contracts payload output unexpectedly selected unrelated _test.go-only PR")
 	}
 	if !payloadSelected([]string{"go/tools/internal/payloadusage/manifest_test.go"}) {

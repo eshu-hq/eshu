@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	retentiongeneration "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
 )
 
 // retentionScaleCandidates is the candidate family shape both scale points
@@ -221,7 +222,7 @@ VALUES ('contention/' || $1, $1, $2, 'content', 'contention', 'git', 'contention
 			lockedScope, generation)
 		insertDone = time.Now()
 	}()
-	result, err := NewGenerationRetentionStore(probe).PruneSupersededGenerations(ctx, GenerationRetentionPolicy{
+	result, err := retentiongeneration.NewGenerationRetentionStore(probe).PruneSupersededGenerations(ctx, retentiongeneration.GenerationRetentionPolicy{
 		MinSupersededGenerations: 1,
 		MaxSupersededAge:         time.Hour,
 		BatchGenerationLimit:     100,

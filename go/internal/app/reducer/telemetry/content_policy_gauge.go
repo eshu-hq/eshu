@@ -12,7 +12,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	contentpolicy "github.com/eshu-hq/eshu/go/internal/content/policy"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 )
@@ -81,5 +82,5 @@ func ContentPolicyRawRowsObserverFor(database *sql.DB) telemetry.ContentPolicyRa
 	if pattern == "" {
 		return nil
 	}
-	return postgres.NewContentPolicyRawRowsStore(postgres.SQLQueryer{DB: database}, pattern)
+	return contentstore.NewContentPolicyRawRowsStore(statusstore.SQLQueryer{DB: database}, pattern)
 }

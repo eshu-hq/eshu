@@ -54,7 +54,7 @@ func TestGetSupplyChainAdvisoriesForReposTruncatesOverCallBudget(t *testing.T) {
 	store := NewFactStore(database)
 
 	byRepo, err := store.GetSupplyChainAdvisoriesForRepos(context.Background(), []string{"repo-a", "repo-b"})
-	var truncated *SupplyChainImpactSupportsDrainTruncatedError
+	var truncated *fanout.SupplyChainImpactSupportsDrainTruncatedError
 	if !errors.As(err, &truncated) {
 		t.Fatalf("GetSupplyChainAdvisoriesForRepos() error = %v, want *SupplyChainImpactSupportsDrainTruncatedError (the call must stop at the call budget)", err)
 	}
@@ -132,7 +132,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesFactStreamOverCallBu
 
 	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
 		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
-	var truncated *SupplyChainImpactSupportsDrainTruncatedError
+	var truncated *fanout.SupplyChainImpactSupportsDrainTruncatedError
 	if !errors.As(err, &truncated) {
 		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want *SupplyChainImpactSupportsDrainTruncatedError (the fact stream must stop at the call budget)", err)
 	}
@@ -184,7 +184,7 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t
 
 	got, err := store.ListActiveSecurityAlertReconciliationFacts(context.Background(),
 		securityalert.SecurityAlertReconciliationFactFilter{RepositoryIDs: []string{"acme/app"}})
-	var truncated *SupplyChainImpactSupportsDrainTruncatedError
+	var truncated *fanout.SupplyChainImpactSupportsDrainTruncatedError
 	if !errors.As(err, &truncated) {
 		t.Fatalf("ListActiveSecurityAlertReconciliationFacts() error = %v, want *SupplyChainImpactSupportsDrainTruncatedError (the supports drain must stop on the call remainder)", err)
 	}
@@ -212,16 +212,16 @@ func TestListActiveSecurityAlertReconciliationFactsTruncatesImpactsOnRemainder(t
 // so an operator cannot set a call budget a single fully-capped drain would
 // trip on its own.
 func TestSupplyChainImpactSupportsCallBudgetFromEnv(t *testing.T) {
-	t.Setenv(supplyChainImpactSupportsCallBudgetEnv, "250000")
-	if got := supplyChainImpactSupportsCallBudget(); got != 250000 {
+	t.Setenv(fanout.SupplyChainImpactSupportsCallBudgetEnv, "250000")
+	if got := fanout.SupplyChainImpactSupportsCallBudget(); got != 250000 {
 		t.Fatalf("budget with env 250000 = %d, want 250000", got)
 	}
-	t.Setenv(supplyChainImpactSupportsCallBudgetEnv, "10")
-	if got, want := supplyChainImpactSupportsCallBudget(), supplyChainImpactSupportsDrainDefaultMaxActiveRows; got != want {
+	t.Setenv(fanout.SupplyChainImpactSupportsCallBudgetEnv, "10")
+	if got, want := fanout.SupplyChainImpactSupportsCallBudget(), fanout.SupplyChainImpactSupportsDrainDefaultMaxActiveRows; got != want {
 		t.Fatalf("budget with env 10 = %d, want the per-drain default floor %d", got, want)
 	}
-	t.Setenv(supplyChainImpactSupportsCallBudgetEnv, "not-a-number")
-	if got, want := supplyChainImpactSupportsCallBudget(), supplyChainImpactSupportsCallDefaultMaxActiveRows; got != want {
+	t.Setenv(fanout.SupplyChainImpactSupportsCallBudgetEnv, "not-a-number")
+	if got, want := fanout.SupplyChainImpactSupportsCallBudget(), fanout.SupplyChainImpactSupportsCallDefaultMaxActiveRows; got != want {
 		t.Fatalf("budget with malformed env = %d, want the default %d", got, want)
 	}
 }

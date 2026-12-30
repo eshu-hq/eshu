@@ -10,7 +10,7 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // countingFanOutStore counts every holder read and holder reopen the handler
@@ -26,7 +26,7 @@ import (
 // writes. A regression that adds one of those to the cutover branch is not
 // what this counter catches.
 type countingFanOutStore struct {
-	postgres.SupplyChainImpactFanOutStore
+	supplyfanout.SupplyChainImpactFanOutStore
 	calls atomic.Int64
 }
 
@@ -126,7 +126,7 @@ type passWork struct {
 func instrumentImpactHandler(
 	tb testing.TB,
 	handler *supplychaincore.SupplyChainImpactHandler,
-	store postgres.SupplyChainImpactFanOutStore,
+	store supplyfanout.SupplyChainImpactFanOutStore,
 ) func(reducercontract.Result) passWork {
 	tb.Helper()
 	fanOut := &countingFanOutStore{SupplyChainImpactFanOutStore: store}

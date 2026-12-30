@@ -66,7 +66,7 @@ func linkLedgerScope(t *testing.T, ctx context.Context, database *sql.DB, scopeI
 // given.
 func ledgerReadSummary(t *testing.T, ctx context.Context, database *sql.DB, scopeID, sinceGen string, sampleLimit int, flag bool) changedsince.Summary {
 	t.Helper()
-	store := NewStatusStore(SQLDB{DB: database})
+	store := statusstore.NewStatusStore(SQLDB{DB: database})
 	store.LedgerReadEnabled = flag
 	filter := changedsince.Filter{ScopeID: scopeID, SinceGenerationID: sinceGen, SampleLimit: sampleLimit}.Normalize()
 	summary, err := store.ComputeChangedSinceDelta(ctx, filter)
@@ -131,7 +131,7 @@ func TestChangedSinceLedgerReadMatchesLegacy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewInstruments: %v", err)
 			}
-			store := NewStatusStore(SQLDB{DB: database})
+			store := statusstore.NewStatusStore(SQLDB{DB: database})
 			store.LedgerReadEnabled = true
 			store.Instruments = instruments
 			filter := changedsince.Filter{
@@ -311,7 +311,7 @@ func TestChangedSinceLedgerReadTakesNoLocks(t *testing.T) {
 	if err := tx.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
 		t.Fatalf("pid: %v", err)
 	}
-	store := NewStatusStore(&countingTxQueryer{tx: tx})
+	store := statusstore.NewStatusStore(&countingTxQueryer{tx: tx})
 	store.LedgerReadEnabled = true
 	filter := changedsince.Filter{ScopeID: scopeID, SinceGenerationID: scopeID + "-g0", SampleLimit: 5}.Normalize()
 	if _, err := store.ComputeChangedSinceDelta(ctx, filter); err != nil {

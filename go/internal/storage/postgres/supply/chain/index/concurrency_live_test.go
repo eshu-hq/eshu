@@ -24,6 +24,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 type countingReopener struct {
@@ -79,8 +81,8 @@ func TestStage2B1ConcurrencyReplayZeroDeadlocksLive(t *testing.T) {
 	}
 
 	reopener := &countingReopener{}
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
-		Queue:                       postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb),
+	consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb),
 		Reopener:                    reopener,
 		Workers:                     4,
 		BatchSize:                   8,
@@ -165,7 +167,7 @@ func TestStage2B1ConcurrencyReplayZeroDeadlocksLive(t *testing.T) {
 
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		depth, err := postgres.CountAssetDirtyTriggers(ctx, sqldb)
+		depth, err := supplyfanout.CountAssetDirtyTriggers(ctx, sqldb)
 		if err != nil {
 			t.Fatalf("CountAssetDirtyTriggers: %v", err)
 		}
@@ -177,7 +179,7 @@ func TestStage2B1ConcurrencyReplayZeroDeadlocksLive(t *testing.T) {
 	cancelConsumer()
 	<-consumerDone
 
-	depth, err := postgres.CountAssetDirtyTriggers(ctx, sqldb)
+	depth, err := supplyfanout.CountAssetDirtyTriggers(ctx, sqldb)
 	if err != nil {
 		t.Fatalf("final CountAssetDirtyTriggers: %v", err)
 	}
@@ -204,7 +206,7 @@ func TestStage2B1ConcurrencyReplayZeroDeadlocksLive(t *testing.T) {
 func TestStage2B1KeySyncFencingRefusalOCIAndRealReopenLive(t *testing.T) {
 	ctx, database := openStage2B1LiveDB(t, "s2b1_3abcd")
 	sqldb := postgres.SQLDB{DB: database}
-	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-3abcd"}
+	fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-3abcd"}
 	idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
 
 	// 3A: Pending/superseded/degraded refusals on ManifestReader AND nil-ManifestReader SQL fallback.
@@ -394,8 +396,8 @@ VALUES ($1, 1, 'advisory', 'vuln-intel://test')
 ON CONFLICT (asset_scope_id) DO UPDATE SET dirty_version = supply_chain_impact_asset_dirty_triggers.dirty_version + 1`, repoScope); err != nil {
 		t.Fatalf("enqueue trigger for real fact_work_items reopen: %v", err)
 	}
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
-		Queue:                       postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb),
+	consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
+		Queue:                       supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb),
 		Reopener:                    fanOut,
 		BatchSize:                   16,
 		LeaseDuration:               30 * time.Second,
@@ -716,8 +718,8 @@ func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
 	ctx, database := openStage2B1LiveDB(t, "s2b1_cutover_guard")
 	sqldb := postgres.SQLDB{DB: database}
 	idxStore := supplychainindex.NewStore(sqldb)
-	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
-	fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "cutover-guard-worker"}
+	triggerStore := supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "cutover-guard-worker"}
 
 	const repoA = "git-repository-scope:repository:guard-a"
 	const repoAGen = "gen-guard-a"
@@ -732,7 +734,7 @@ func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
 	}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{DB: sqldb, MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker}
+	ownerV2 := supplyevidence.SupplyChainImpactOwnerScopeFill{DB: sqldb, MarkerName: supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker}
 	for {
 		rep, err := ownerV2.RunStep(ctx)
 		if err != nil {
@@ -794,7 +796,7 @@ func TestStage2B1CutoverReadinessAndStarvationGuardsLive(t *testing.T) {
 	}
 
 	// Part B: Consumer deletes trigger and reopens wi-guard-a -> IsCutoverReady and stepAssetOwnedEval stay false until ACK!
-	consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:                       triggerStore,
 		Reopener:                    fanOut,
 		BatchSize:                   10,
@@ -957,7 +959,7 @@ func TestStage2B1RefusedDeltaScopeDoesNotStallBackfillLive(t *testing.T) {
 	t.Run("deterministic_refused_delta", func(t *testing.T) {
 		ctx, database := openStage2B1LiveDB(t, "s2b1_refused_delta")
 		sqldb := postgres.SQLDB{DB: database}
-		fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-refused-delta"}
+		fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-refused-delta"}
 		idxStore := supplychainindex.NewStore(sqldb).WithManifestReader(fanOut)
 
 		const brokenScope = "git-repository-scope:repository:00-broken-delta"
@@ -1186,7 +1188,7 @@ WHERE asset_scope_id = $1
 	})
 
 	runConcurrentRotationCase(t, "with_manifest_reader", func(_ context.Context, _ *testing.T, sqldb postgres.SQLDB, rotate func()) supplychainindex.Store {
-		fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-rot-mr"}
+		fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-rot-mr"}
 		return supplychainindex.NewStore(sqldb).WithManifestReader(&rotateOnManifestRead{
 			ManifestDependencyGenerationReader: fanOut,
 			rotate:                             rotate,
@@ -1194,7 +1196,7 @@ WHERE asset_scope_id = $1
 	})
 
 	runConcurrentRotationCase(t, "with_manifest_reader_midread_base_missing", func(_ context.Context, _ *testing.T, sqldb postgres.SQLDB, rotate func()) supplychainindex.Store {
-		fanOut := postgres.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-rot-midread"}
+		fanOut := supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Beginner: sqldb, LeaseOwner: "s2b1-rot-midread"}
 		return supplychainindex.NewStore(sqldb).WithManifestReader(&rotateDuringActiveRead{
 			ManifestDependencyGenerationReader: fanOut,
 			rotate:                             rotate,
@@ -1395,9 +1397,9 @@ INSERT INTO fact_work_items (
 		t.Fatalf("seed wi-phase-repo: %v", err)
 	}
 
-	ownerV2 := postgres.SupplyChainImpactOwnerScopeFill{
+	ownerV2 := supplyevidence.SupplyChainImpactOwnerScopeFill{
 		DB:         sqldb,
-		MarkerName: postgres.SupplyChainImpactOwnerScopeFillV2Marker,
+		MarkerName: supplyevidence.SupplyChainImpactOwnerScopeFillV2Marker,
 	}
 	for {
 		rep, err := ownerV2.RunStep(ctx)
@@ -1410,7 +1412,7 @@ INSERT INTO fact_work_items (
 	}
 
 	_, idxStore, fanOut := newImpactHandler(database, nil, true, false, false)
-	triggerStore := postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
+	triggerStore := supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb)
 
 	// Phase 1: AssetIndexBackfillEnabled=true, AssetOwnedEvaluationEnabled=false.
 	phase1Runner := supplychainindex.BackfillRunner{
@@ -1459,7 +1461,7 @@ INSERT INTO fact_work_items (
 	}); err != nil {
 		t.Fatalf("seed premature stage2b1_backfill trigger: %v", err)
 	}
-	phase1Consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	phase1Consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:                       triggerStore,
 		Reopener:                    fanOut,
 		BatchSize:                   10,
@@ -1491,7 +1493,7 @@ INSERT INTO fact_work_items (
 	if step2.Complete || step2.Marker != supplychainindex.MarkerAssetOwnedEvalV1 {
 		t.Fatalf("Phase 2 RunStep(1) = %+v, want MarkerAssetOwnedEvalV1 incomplete after enqueuing triggers", step2)
 	}
-	phase2Consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
+	phase2Consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
 		Queue:                       triggerStore,
 		Reopener:                    fanOut,
 		BatchSize:                   10,

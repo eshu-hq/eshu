@@ -75,9 +75,6 @@ TABLE = {
             "TestReducerContentionGateActiveCodeCallSymbolLoaderSkipsFixturePackageManifests",
             "TestFixtureDirPatternAgreesBetweenPostgresAndGo",
         ),
-        "go/internal/storage/postgres/advisory_groups_synthetic_seed_live_test.go": (
-            "TestAdvisoryGroupsSyntheticSeedLive",
-        ),
         "go/internal/storage/postgres/alert_fanout_cursor_live_test.go": (
             "TestSecurityAlertFanoutCursorLive",
         ),
@@ -89,9 +86,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/alert_reconciliation_partition_read_live_test.go": (
             "TestListSecurityAlertPartitionFactsParityAndPlanLive",
-        ),
-        "go/internal/storage/postgres/alert_shard_planner_cost_live_test.go": (
-            "TestShardPlannerScanCostLive",
         ),
         "go/internal/storage/postgres/alert_shard_retirement_live_test.go": (
             "TestShardRetirementLive",
@@ -173,9 +167,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/content_files_language_covering_index_replay_live_test.go": (
             "TestContentFilesLanguageCoveringIndexReplayConvergesLive",
-        ),
-        "go/internal/storage/postgres/content_policy_findings_live_test.go": (
-            "TestContentPolicyKeepsEveryRawFindingLive",
         ),
         "go/internal/storage/postgres/content_store_policy_upgrade_live_test.go": (
             "TestContentStorePolicyHealsStoredRowsOnTheNextGeneration",

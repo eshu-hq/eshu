@@ -3,6 +3,8 @@
 
 package intents_test
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+)
 
 type sharedIntentResult = fake.Result

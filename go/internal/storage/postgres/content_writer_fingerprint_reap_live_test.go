@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -243,7 +244,7 @@ DELETE FROM content_entities WHERE entity_id IN (
 	t.Logf("legacy band reap under stale statistics: %s", canary[0])
 
 	recorder := &reapPlanRecorder{database: database}
-	writer := NewContentWriter(recorder)
+	writer := contentstore.NewContentWriter(recorder)
 	if _, err := writer.ReapStaleFingerprints(ctx, repoID); err != nil {
 		t.Fatalf("reapStaleFingerprints: %v", err)
 	}

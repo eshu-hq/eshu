@@ -9,12 +9,12 @@ import (
 	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
-func retirementRoundTripTestRequest() RetirementRequest {
-	return RetirementRequest{
+func retirementRoundTripTestRequest() retirementstore.RetirementRequest {
+	return retirementstore.RetirementRequest{
 		RetirementID:       "rr_test01",
 		RepoID:             "git-repo-scope:test",
 		ScopeID:            "git-repo-scope:test@main",
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "reason-hash",
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "key-hash",

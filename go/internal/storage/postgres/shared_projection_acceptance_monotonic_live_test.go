@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -115,8 +116,8 @@ func mustExecAcceptanceFixture(t *testing.T, database *sql.DB, query string, arg
 	}
 }
 
-func (f acceptanceMonotonicFixture) row(sourceRunID, generationID string, at time.Time) SharedProjectionAcceptance {
-	return SharedProjectionAcceptance{
+func (f acceptanceMonotonicFixture) row(sourceRunID, generationID string, at time.Time) intentsstore.SharedProjectionAcceptance {
+	return intentsstore.SharedProjectionAcceptance{
 		ScopeID:          f.scopeID,
 		AcceptanceUnitID: "repository:6679",
 		SourceRunID:      sourceRunID,
@@ -128,7 +129,7 @@ func (f acceptanceMonotonicFixture) row(sourceRunID, generationID string, at tim
 
 func (f acceptanceMonotonicFixture) accepted(t *testing.T, sourceRunID string) string {
 	t.Helper()
-	generationID, found, err := NewSharedProjectionAcceptanceStore(SQLDB{DB: f.db}).
+	generationID, found, err := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: f.db}).
 		Lookup(t.Context(), f.scopeID, "repository:6679", sourceRunID)
 	if err != nil {
 		t.Fatalf("Lookup(%s) error = %v", sourceRunID, err)
@@ -144,14 +145,14 @@ func (f acceptanceMonotonicFixture) accepted(t *testing.T, sourceRunID string) s
 // while a same-generation retry still refreshes the row timestamps.
 func TestSharedProjectionAcceptanceSequentialStaleWriteLive(t *testing.T) {
 	fixture := openAcceptanceMonotonicFixture(t)
-	store := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
+	store := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
 	ctx := t.Context()
 	base := time.Now().UTC().Truncate(time.Microsecond)
 
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row("run-seq", fixture.genNew, base)}); err != nil {
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-seq", fixture.genNew, base)}); err != nil {
 		t.Fatalf("Upsert(G_new) error = %v", err)
 	}
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row("run-seq", fixture.genOld, base.Add(time.Minute))}); err != nil {
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-seq", fixture.genOld, base.Add(time.Minute))}); err != nil {
 		t.Fatalf("Upsert(G_old) error = %v", err)
 	}
 	if got := fixture.accepted(t, "run-seq"); got != fixture.genNew {
@@ -159,7 +160,7 @@ func TestSharedProjectionAcceptanceSequentialStaleWriteLive(t *testing.T) {
 	}
 
 	retryAt := base.Add(2 * time.Minute)
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row("run-seq", fixture.genNew, retryAt)}); err != nil {
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-seq", fixture.genNew, retryAt)}); err != nil {
 		t.Fatalf("Upsert(G_new retry) error = %v", err)
 	}
 	var updatedAt time.Time
@@ -173,10 +174,10 @@ func TestSharedProjectionAcceptanceSequentialStaleWriteLive(t *testing.T) {
 	}
 
 	// Forward progress stays allowed: G_old then G_new advances.
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row("run-fwd", fixture.genOld, base)}); err != nil {
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-fwd", fixture.genOld, base)}); err != nil {
 		t.Fatalf("Upsert(G_old fwd) error = %v", err)
 	}
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row("run-fwd", fixture.genNew, base)}); err != nil {
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row("run-fwd", fixture.genNew, base)}); err != nil {
 		t.Fatalf("Upsert(G_new fwd) error = %v", err)
 	}
 	if got := fixture.accepted(t, "run-fwd"); got != fixture.genNew {
@@ -211,8 +212,8 @@ func TestSharedProjectionAcceptanceConcurrentOutOfOrderLive(t *testing.T) {
 				runID := fmt.Sprintf("run-%s-%d", strings.ReplaceAll(v.name, "/", "-"), trial)
 				if v.preseed {
 					seedAt := time.Now().UTC()
-					if err := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db}).Upsert(
-						t.Context(), []SharedProjectionAcceptance{fixture.row(runID, fixture.genOld, seedAt)},
+					if err := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db}).Upsert(
+						t.Context(), []intentsstore.SharedProjectionAcceptance{fixture.row(runID, fixture.genOld, seedAt)},
 					); err != nil {
 						t.Fatalf("trial %d preseed: %v", trial, err)
 					}
@@ -245,8 +246,8 @@ func runLockWaitTrial(t *testing.T, fixture acceptanceMonotonicFixture, runID, f
 		t.Fatalf("begin first: %v", err)
 	}
 	defer func() { _ = first.Rollback() }()
-	if err := NewSharedProjectionAcceptanceStore(SQLTx{Tx: first}).Upsert(
-		ctx, []SharedProjectionAcceptance{fixture.row(runID, firstGen, at)},
+	if err := intentsstore.NewSharedProjectionAcceptanceStore(SQLTx{Tx: first}).Upsert(
+		ctx, []intentsstore.SharedProjectionAcceptance{fixture.row(runID, firstGen, at)},
 	); err != nil {
 		t.Fatalf("first upsert: %v", err)
 	}
@@ -263,8 +264,8 @@ func runLockWaitTrial(t *testing.T, fixture acceptanceMonotonicFixture, runID, f
 
 	secondDone := make(chan error, 1)
 	go func() {
-		secondDone <- NewSharedProjectionAcceptanceStore(SQLTx{Tx: second}).Upsert(
-			ctx, []SharedProjectionAcceptance{fixture.row(runID, secondGen, at.Add(time.Second))},
+		secondDone <- intentsstore.NewSharedProjectionAcceptanceStore(SQLTx{Tx: second}).Upsert(
+			ctx, []intentsstore.SharedProjectionAcceptance{fixture.row(runID, secondGen, at.Add(time.Second))},
 		)
 	}()
 
@@ -380,13 +381,13 @@ func runPostSnapshotTrial(
 	runX, runY, incomingGen, lateGen string,
 	lateAt time.Time,
 	legacyNullKey bool,
-) []SharedProjectionAcceptance {
+) []intentsstore.SharedProjectionAcceptance {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	at := time.Now().UTC()
-	store := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row(runX, incomingGen, at)}); err != nil {
+	store := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row(runX, incomingGen, at)}); err != nil {
 		t.Fatalf("seed X: %v", err)
 	}
 
@@ -412,13 +413,13 @@ func runPostSnapshotTrial(
 		t.Fatalf("B pid: %v", err)
 	}
 	type upsertOutcome struct {
-		stale []SharedProjectionAcceptance
+		stale []intentsstore.SharedProjectionAcceptance
 		err   error
 	}
 	done := make(chan upsertOutcome, 1)
 	go func() {
-		stale, err := NewSharedProjectionAcceptanceStore(SQLTx{Tx: upserter}).UpsertReportingStale(ctx,
-			[]SharedProjectionAcceptance{
+		stale, err := intentsstore.NewSharedProjectionAcceptanceStore(SQLTx{Tx: upserter}).UpsertReportingStale(ctx,
+			[]intentsstore.SharedProjectionAcceptance{
 				fixture.row(runX, incomingGen, at.Add(time.Second)),
 				fixture.row(runY, incomingGen, at.Add(time.Second)),
 			})
@@ -449,8 +450,8 @@ VALUES ($1, 'repository:6679', $2, $3, $4, $4)`,
 		); err != nil {
 			t.Fatalf("C legacy insert Y: %v", err)
 		}
-	} else if err := NewSharedProjectionAcceptanceStore(SQLTx{Tx: late}).Upsert(ctx,
-		[]SharedProjectionAcceptance{fixture.row(runY, lateGen, at)},
+	} else if err := intentsstore.NewSharedProjectionAcceptanceStore(SQLTx{Tx: late}).Upsert(ctx,
+		[]intentsstore.SharedProjectionAcceptance{fixture.row(runY, lateGen, at)},
 	); err != nil {
 		t.Fatalf("C upsert Y: %v", err)
 	}

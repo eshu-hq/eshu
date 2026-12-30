@@ -20,8 +20,8 @@ import (
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -80,9 +80,9 @@ func (p *recordingPool) coordinatorCount() int {
 	return n
 }
 
-func scrapeStatusStore(pool db.Queryer, enabled bool, staleAfter time.Duration) postgres.StatusStore {
-	return postgres.NewStatusStore(pool).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: enabled, StaleAfter: staleAfter}))
+func scrapeStatusStore(pool db.Queryer, enabled bool, staleAfter time.Duration) statusstore.StatusStore {
+	return statusstore.NewStatusStore(pool).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: enabled, StaleAfter: staleAfter}))
 }
 
 // selectionRecorder is a status reader that records the selection it was asked
@@ -137,7 +137,7 @@ func TestScrapeServesTheStoredRowAndNeverTheLiveStatementLive(t *testing.T) {
 
 	pool := &recordingPool{database: database}
 	process := scrapeStatusStore(pool, true, time.Hour)
-	scrape := func(s postgres.StatusStore) statuspkg.RawSnapshot {
+	scrape := func(s statusstore.StatusStore) statuspkg.RawSnapshot {
 		t.Helper()
 		snapshot, err := s.ReadStatusSnapshotFiltered(ctx, time.Now(), scrapeSelection())
 		if err != nil {
@@ -339,7 +339,7 @@ func TestScrapeBytesEqualWithTheOmittedSectionsPopulatedLive(t *testing.T) {
 
 	pool := &recordingPool{database: database}
 	narrowStore := scrapeStatusStore(pool, false, time.Hour)
-	scrape := func(store postgres.StatusStore, selection *statuspkg.SnapshotSelection) string {
+	scrape := func(store statusstore.StatusStore, selection *statuspkg.SnapshotSelection) string {
 		t.Helper()
 		handler, err := runtime.NewStatusMetricsHandler("collector-git", pinnedReader{inner: store, asOf: asOf, selection: selection})
 		if err != nil {

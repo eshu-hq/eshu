@@ -78,7 +78,7 @@ const (
 
 // HolderReopener reopens one holder scope's supply_chain_impact work on the caller's
 // transaction, stamped with the generation that changed. The composition root binds it
-// to postgres.ReopenSupplyChainImpactHolderInTransaction; it is a function so this leaf
+// to supplyfanout.ReopenSupplyChainImpactHolderInTransaction; it is a function so this leaf
 // package does not import the postgres root.
 type HolderReopener func(
 	ctx context.Context,

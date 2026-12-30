@@ -17,7 +17,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 	secretcrypto "github.com/eshu-hq/eshu/go/internal/security/cipher"
-	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	identitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/identity"
 )
 
 // This file guards the invariant README.md states: no
@@ -446,7 +446,7 @@ func newCredentialInvariantKeyring(t *testing.T, keyID string) *secretcrypto.Key
 
 func sealCredentialInvariantEnvelope(t *testing.T, keyring *secretcrypto.Keyring, plaintext string) string {
 	t.Helper()
-	aad := pgstorage.BootstrapCredentialAAD(pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+	aad := identitystore.BootstrapCredentialAAD(identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID)
 	sealed, err := keyring.Seal([]byte(plaintext), aad)
 	if err != nil {
 		t.Fatalf("Seal() error = %v", err)

@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 // legacyReducerWorkItemID reproduces the pre-#11215 derivation for tests that
@@ -57,8 +58,8 @@ func TestReducerWorkItemIDIsInjective(t *testing.T) {
 	}
 	advisory := func(entityKey string) runtime.ReducerIntent {
 		return runtime.ReducerIntent{
-			ScopeID:      AdvisoryGroupsSyntheticScope,
-			GenerationID: AdvisoryGroupsSyntheticGenesis,
+			ScopeID:      supplyevidence.AdvisoryGroupsSyntheticScope,
+			GenerationID: supplyevidence.AdvisoryGroupsSyntheticGenesis,
 			Domain:       reducercontract.DomainAdvisoryGroupProjection,
 			EntityKey:    entityKey,
 		}

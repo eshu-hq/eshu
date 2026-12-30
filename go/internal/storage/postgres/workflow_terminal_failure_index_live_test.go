@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // seedTerminalFailureIndexBacklog writes a terminal-heavy backlog: one
@@ -44,7 +46,7 @@ func TestCollectorTerminalFailureReadUsesPartialIndexLive(t *testing.T) {
 
 	kinds := []string{"security_alert", "security_alert"}
 	ids := []string{"hot", "recovered"}
-	cutoff := terminalFailureCutoff(f.asOf, 15*time.Minute)
+	cutoff := statusstore.TerminalFailureCutoff(f.asOf, 15*time.Minute)
 	cutoffs := []time.Time{cutoff, cutoff}
 	explain := func(state string) string {
 		t.Helper()

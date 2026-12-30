@@ -9,7 +9,7 @@ run-naming columns, and `Read` returns the digest with the row counts it covers 
 
 Two readers share the one statement:
 
-- the in-process family, `go/internal/storage/postgres/supply_chain_impact_family_live_test.go` and its
+- the in-process family, `go/internal/storage/postgres/supply/winners/supply_chain_impact_family_live_test.go` and its
   faults file, which drive the real queue and handler at 1, 2 and 4 workers;
 - the Compose cell `cell_impact_family`, through `eshu-ifa impact-digest` (`go/tools/cmd/ifa/impact_digest.go`).
 

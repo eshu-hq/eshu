@@ -75,11 +75,12 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_reenqueue_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/reenqueue_live_test.go
     tag: ~
-    class: scheduled
+    class: verified_scheduled
     reason: "untagged live proof gated by env Skip (ESHU_REDUCER_ACK_RECLAIM_PROOF_DSN); #7285 re-projection re-enqueue contract, about 1s on a disposable schema"
-  - file: go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/queue/reducer/aws_cloud_image_readiness_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -89,17 +90,17 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_pre_activation_exits_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/pre_activation_exits_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_pre_activation_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/pre_activation_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/reducer_queue_failure_evidence_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/failure_evidence_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof"
@@ -119,7 +120,7 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL search proof (#11901 Terraform backend canonical active, derived-base, and tfstate row-differential and EXPLAIN plans)"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/generation_retention_lease_live_test.go
+  - file: go/internal/storage/postgres/retention/generation/lease_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "Verified daily PostgreSQL readiness proof (#10792 real GenerationRetentionStore partition lease contention, loss, and before/after IO pacing)"
@@ -242,20 +243,22 @@ tests:
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 2/2 named Go test passes with -json -race (summed test elapsed 4.65s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/shared_intents_generation_pending_index_live_test.go
+  - file: go/internal/storage/postgres/intents/generation_pending_index_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 0.09s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/shared_intents_absent_acceptance_drain_live_test.go
+  - file: go/internal/storage/postgres/intents/absent_acceptance_drain_live_test.go
     tag: ~
-    class: scheduled
+    class: verified_scheduled
     reason: "untagged live proof gated by env Skip; measured ~2s on disposable Postgres 18 (10,100 orphans + healthy + torn, #7853) — promote to blocking with coordinator decision"
-  - file: go/internal/storage/postgres/shared_intents_refresh_fence_live_test.go
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/intents/refresh_fence_live_test.go
     tag: ~
-    class: scheduled
+    class: verified_scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/postgres/shared_intents_upsert_created_at_live_test.go
+    runner: postgres-scheduled
+  - file: go/internal/storage/postgres/intents/upsert_created_at_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 2.29s)"
@@ -275,7 +278,7 @@ tests:
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 3/3 named Go test passes with -json -race (summed test elapsed 11.36s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/status_active_work_semantics_live_test.go
+  - file: go/internal/storage/postgres/status/store/status_active_work_semantics_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 8/8 named Go test passes with -json -race (summed test elapsed 25.26s)"
@@ -325,12 +328,12 @@ tests:
     tag: ~
     class: scheduled
     reason: "untagged live proof gated by env Skip (ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN and ESHU_7320_COST_PROOF=1, plus a server preloading pg_stat_statements); #7320 supersede prior-failure per-row WAL, buffer and TOAST cost, unmeasured cost — promote to blocking with timing evidence"
-  - file: go/internal/storage/postgres/supply_chain_impact_capped_scope_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_capped_scope_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 1/1 named Go test passes with -json -race (summed test elapsed 2.36s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_owner_ceiling_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_owner_ceiling_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "lane-11102: reducer-contention verified 2/2 named Go test passes with -json (summed test elapsed 12.86s; -race not run on the shared host, CI runs it)"
@@ -435,7 +438,7 @@ tests:
     class: dedicated_ci
     reason: "#10972 D4b: reducer-contention enrolled 2 named Go test(s) in scripts/lib/reducer_contention_inventory.json, selected by the TestFindInFlight prefix of the -run filter in .github/workflows/reducer-contention-gate.yml; the set A and set B claim reads against disposable PostgreSQL"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_ack_replay_trigger_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_ack_replay_trigger_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 reality audit: reducer-contention enrolled 1 named Go test(s) in scripts/lib/reducer_contention_inventory.json and the supply-chain -run filter of .github/workflows/reducer-contention-gate.yml; run against disposable PostgreSQL by the coordinator"
@@ -450,7 +453,7 @@ tests:
     class: dedicated_ci
     reason: "#10972 reality audit: reducer-contention enrolled 1 named Go test(s) in scripts/lib/reducer_contention_inventory.json and the supply-chain -run filter of .github/workflows/reducer-contention-gate.yml; run against disposable PostgreSQL by the coordinator"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_repend_cause_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_repend_cause_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 reality audit: reducer-contention enrolled 1 named Go test(s) in scripts/lib/reducer_contention_inventory.json and the supply-chain -run filter of .github/workflows/reducer-contention-gate.yml; run against disposable PostgreSQL by the coordinator"
@@ -460,12 +463,12 @@ tests:
     class: dedicated_ci
     reason: "#10972 reality audit: reducer-contention enrolled 1 named Go test(s) in scripts/lib/reducer_contention_inventory.json and the supply-chain -run filter of .github/workflows/reducer-contention-gate.yml; run against disposable PostgreSQL by the coordinator"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_cicd_completion_bound_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_cicd_completion_bound_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 PR-4: reducer-contention enrolled the ci_cd completion change-gate proofs in scripts/lib/reducer_contention_inventory.json and the supply-chain -run filter of .github/workflows/reducer-contention-gate.yml; run against disposable PostgreSQL by the coordinator"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_cicd_completion_gate_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_cicd_completion_gate_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10972 PR-4: reducer-contention enrolled the ci_cd completion change-gate proofs in scripts/lib/reducer_contention_inventory.json and the supply-chain -run filter of .github/workflows/reducer-contention-gate.yml; run against disposable PostgreSQL by the coordinator"
@@ -555,7 +558,7 @@ tests:
     class: dedicated_ci
     reason: "#9779: reducer-contention enrolled 1 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed (summed test elapsed 0.14s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_scoped_write_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_scoped_write_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9779: reducer-contention enrolled 1 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed (summed test elapsed 0.18s)"
@@ -600,12 +603,12 @@ tests:
     class: dedicated_ci
     reason: "dev-1-5: reducer-contention verified 2/2 named Go test passes with -json -race (summed test elapsed 1.99s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_cve_shard_writer_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_cve_shard_writer_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10354: 5.2 full-shard writer proof (real writer at 334-CVE volume, idempotent replay, retraction, upsert EXPLAIN); reducer-contention runs the named proof with the disposable pair and the skip-is-failure switch (guard TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate). Local run about 5s on postgres:18; wall time is logged, not gated"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_fencing_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_fencing_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 6/6 named Go test passes with -json -race (summed test elapsed 18.66s)"
@@ -630,7 +633,7 @@ tests:
     class: dedicated_ci
     reason: "#11103: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; verifies NVD CVE and OSV GHSA scopes collapse to one canonical CVE winners key in both orders under complete and truncated loads on disposable PostgreSQL 18.7)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_multi_version_winners_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_multi_version_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11113: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; verified locally 1/1 with both arrival-order subtests, 5.11s, disposable PostgreSQL 18)"
@@ -640,60 +643,57 @@ tests:
     class: dedicated_ci
     reason: "#10415: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; verified locally 2/2, 4.69s + 0.14s, disposable PostgreSQL 18.6)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_scope_pass_state_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_scope_pass_state_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10460: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; verified locally 2/2, 4.13s + 0.15s, disposable PostgreSQL 18.6) (sequential #10422 proof)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_fanout_holder_watermark_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_fanout_holder_watermark_live_test.go
     tag: ~
-    class: scheduled
+    class: verified_scheduled
     reason: "#11613 PR1: holder-freshness watermark proofs (succeeded-arm union, shadow would-skip, fail-closed matrix, generation-bound watermark, sentinel pin); env-gated live proofs verified locally on disposable PostgreSQL; scheduled-exempt but selected by the reducer contention gate filter — PR2 skip promotion is the coordinator's"
+    runner: postgres-scheduled
   - file: go/internal/storage/postgres/supply/evidence/manifest_alert_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10061: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; disposable PostgreSQL 18.6)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_go_fence_chain_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_go_fence_chain_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10055: commit-skew fence chain proofs run in the reducer contention gate through the TestGoFence filter"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_holder_reads_supports_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_reads_supports_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11197: every named Go test in the file passes under reducer-contention (the enrolled names are in scripts/lib/reducer_contention_inventory.json; disposable PostgreSQL 18): the repository holder read, the scoped seed read and the out-of-stamp probe equal the retired finding-fact reads on a multi-support corpus"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_holder_family_oracle_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_family_oracle_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11197: the moved fan-out holder family (5-id statement, 16-range key-range read with the open range and foreign-member token arm, over-length fallback, exact mass) equals the retired finding-fact statements kept as the oracle and keeps answering after every finding fact is deleted (disposable PostgreSQL 18)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_holder_reads_contention_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_reads_contention_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11197: the moved holder reads run against the real writer and a cascade-deleting scope with no read error, no deadlock and no torn replacement (disposable PostgreSQL 18, -race, GOMAXPROCS=2)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_holder_pending_list_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_pending_list_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11197: the mass probe keeps its member arm on the GIN once fastupdate is off and its transaction turns enable_seqscan off; RED-1 reproduces the seq scan with a full pending list on about 40,000 supports (disposable PostgreSQL 18)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_holder_supports_plan_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_holder_supports_plan_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11197: every holder statement reads the supports table through its four indexes with no sequential or primary-key scan, and the checker rejects each of four seeded index drops (disposable PostgreSQL 18)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_replace_set_concurrency_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_replace_set_concurrency_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 2/2 named Go test passes with -json -race (summed test elapsed 7.98s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_replace_set_helpers_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "helper-only file for the #6831 replace-set live proofs; rides with supply_chain_impact_replace_set_live_test.go in the blocking reducer contention gate workflow (#7141)"
-  - file: go/internal/storage/postgres/supply_chain_impact_replace_set_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_replace_set_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "linuxdynasty: reducer-contention verified 4/4 named Go test passes with -json -race (summed test elapsed 12.50s)"
@@ -713,7 +713,7 @@ tests:
     class: dedicated_ci
     reason: "#11780: reducer-contention proof that the writer's in-memory supports upsert plan (EXPLAIN VERBOSE) casts no payload per reference while the old subquery-cast render inlines the cast dozens of times, that both statements store the same 120 rows in both EXCEPT ALL directions with each write-on-change guard treating the other's rows as unchanged, and that a changed payload shows as a difference"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_advisory_group_winners_supports_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_advisory_group_supports_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10880 PR-C2 reducer-contention proof, on an armed clone, that the production writer leaves a finding only in supports, the production resweep derives its winner from supports, and the advisory group winners read still returns the purl and the provenance members (the fact_records-only join returned an empty purl and no members for every new winner)"
@@ -723,12 +723,12 @@ tests:
     class: dedicated_ci
     reason: "#10880 PR-C2 role proof: reducer-contention proof, as the least-privilege runtime-writer login of the protected-publish proof (inventory required grants plus the DBA pregrant list), that the finding-fact reject trigger refuses a finding fact with the classified 55000 error and not a missing-privilege 42501 (another fact kind is written first to prove the grant), that the armed check reads pg_trigger as that login and sees a disabled trigger, and that the impact writer path leaves its finding in supports with no finding fact and retracts it through DELETE RETURNING on supports"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_family_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_family_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10880 PR-C2 impact family: reducer-contention proof that the committed supply-chain-demo cassettes, driven through the replay driver, the projector queue's claim and ack, the projector's impact intent builder, the real reducer queue and the real impact handler in process at 1, 2 and 4 workers, leave the same supports-and-winners digest, zero dead letters and one handler execution per impact work item; logs the digest for the PR-C1 head comparison"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_family_faults_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_family_faults_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10880 PR-C2 impact family faults: reducer-contention proof, on an armed database and a short real lease, that a really claimed row dropped by a killed worker is reclaimed with the baseline digest, that a pass parked after its fencing token whose lease expired is rejected by admission and changes zero rows (by row version) while the faulted intent runs exactly twice, that redelivering a succeeded intent writes no row version, and that a dropped support changes the digest and a planted finding-fact write fails with 55000"
@@ -738,12 +738,12 @@ tests:
     class: dedicated_ci
     reason: "#10880 PR-C1 R5: reducer-contention proof that the supports-backed stored read and the three-leg recovery read equal their frozen fact statements on one seed (a NULL key with a twin, with no twin, with an empty twin key, and a support key that differs from its twin; a committed retraction still named without the fact leg), and that the scope-delete capture stages the fact set whatever the delete order"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_supports_fence_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supports_fence_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10880 PR-C1 Q7: reducer-contention proof that a finding written without the supports writer setting (an old writer) marks its scope dirty, a scanner classification retracting it lands while the scope is dirty, and after the backfill drain and one keyed tick the stored winners equal the winners select over the finding facts"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_supports_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supports_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10880 PR-C1 R2 and section 3: reducer-contention proof of the maintainer's supports gate on a real backfill marker (a not-ready period runs nothing and keeps the watermark, the first ready tick runs exactly one full, a restart runs none) and of the winners select over the facts against the supports (EXCEPT ALL both ways empty, and the supports-driven winners table equal to the facts select)"
@@ -758,42 +758,42 @@ tests:
     class: dedicated_ci
     reason: "#10880 B3a: reducer-contention proof that the supports write-on-change guard ignores the per-pass payload keys intent_id and cause: an identical replay rewrites none of 10,000 supports, a content or evidence change rewrites exactly the changed rows, and old and new statements alternate without churn"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_concurrency_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/concurrency_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "lane-9774: reducer-contention verified 5/5 named Go test passes with -json -race (summed test elapsed 15.03s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_contract_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/contract_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11117: reducer-contention covers 1 named Go test (3 subtests) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local run (no -race, loaded host) against disposable PostgreSQL 18.6 passed; two maintainers with the real lease store commit exactly one full for a missing, NULL or lower contract, record the binary contract, then run keyed ticks"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_drain_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/full_drain_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11117: reducer-contention covers 6 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local run (no -race, loaded host) against disposable PostgreSQL 18.6 passed; the full resweep drains the pre-stamp log and staged marks, keeps a late-commit mark queued, rolls the drain back with a failed rebuild, stamps under a residual mark at READ COMMITTED and REPEATABLE READ defaults, and never regresses the watermark on the full or the keyed-cap fallback"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_isolated_schema_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/isolated_schema_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 2 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_admission_order_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_admission_order_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11075: reducer-contention covers 1 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; RED on main by design (admission is FIFO by seq), not yet run against disposable PostgreSQL by this lane"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_chunk_oldest_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_chunk_oldest_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10706: reducer-contention covers 2 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_chunked_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_chunked_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 5 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scanned_budget_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_scanned_budget_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "Dec 6(ii): reducer-contention covers 2 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
@@ -803,182 +803,182 @@ tests:
     class: dedicated_ci
     reason: "#11442: reducer-contention covers 5 named Go tests (TestSupplyChainImpactWinnersScannedVolumeEscapeStartsSweepLive, TestSupplyChainImpactWinnersScannedVolumeUnderThresholdStaysKeyedLive, TestSupplyChainImpactWinnersScannedVolumeEscapeShardLive, TestSupplyChainImpactWinnersScannedVolumeHotOversizeTop1Live, TestSupplyChainImpactWinnersScannedVolumeCountPlanLive) as a balanced shard alternative in scripts/lib/reducer_contention_shards.json and .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate); local run against disposable PostgreSQL 18.6 passed (count-first escape past 2x budget admits nothing and starts the bounded full sweep with reason scanned_volume, just-under-threshold stays keyed, K=16 shard escape, 80,240-copy TOP-1 oversize sweep, index-only count plan)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_drain_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_uniform_hot_drain_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11867, #11868: reducer-contention covers 1 named Go test (TestSupplyChainImpactWinnersResweepUniformHotDrainAcceptanceLive) as its own balanced shard alternative in scripts/lib/reducer_contention_shards.json and .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate, held-out exemption removed); local -race run against disposable PostgreSQL 18.7 passed (marker-absent fallback stops at 10k / 45 admitted, marker-complete TOP-1 drains all 56 idents / 12,600 scanned to dirty depth 0 with exact parity and >10% physical shared-buffer drop)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_uniform_hot_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_uniform_hot_live_test.go
     tag: ~
     class: dedicated_ci
-    reason: "#11867: reducer-contention covers 2 named Go tests (TestSupplyChainImpactWinnersResweepUniformHotShimACostLive and TestSupplyChainImpactWinnersResweepUniformHotProbeABLive) as individual balanced shard alternatives in scripts/lib/reducer_contention_shards.json and .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate); local -race runs against disposable PostgreSQL 18.7 passed (ShimA cost curve with per-tick scanned-copies truncation asserted and slope series logged, ShimB probe A/B with per-ident EXPLAIN BUFFERS); the Decision-6 metering-only negative leg lives in supply_chain_impact_winners_keyed_uniform_hot_lever_test.go and the re-enrolled drain leg rides the dedicated_ci row above"
+    reason: "#11867: reducer-contention covers 2 named Go tests (TestSupplyChainImpactWinnersResweepUniformHotShimACostLive and TestSupplyChainImpactWinnersResweepUniformHotProbeABLive) as individual balanced shard alternatives in scripts/lib/reducer_contention_shards.json and .github/workflows/reducer-contention-gate.yml (filter selection pinned hermetically by TestSupplyChainImpactLiveProofsRunInTheReducerContentionGate); local -race runs against disposable PostgreSQL 18.7 passed (ShimA cost curve with per-tick scanned-copies truncation asserted and slope series logged, ShimB probe A/B with per-ident EXPLAIN BUFFERS); the Decision-6 metering-only negative leg lives in keyed_uniform_hot_lever_test.go and the re-enrolled drain leg rides the dedicated_ci row above"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_contract_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_contract_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 3 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_coalesce_legs_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_coalesce_legs_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9975: reducer-contention covers 1 named Go test via the WinnersNarrow pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_missing_key_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_missing_key_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9975: reducer-contention covers 1 named Go test via the WinnersNarrow pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_missing_key_lenient_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_missing_key_lenient_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11691: reducer-contention covers 2 named Go tests via the WinnersNarrow pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_triple_guard_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_triple_guard_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9975: reducer-contention covers 1 named Go test via the WinnersNarrow pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_fanout_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_fanout_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10839: reducer-contention enrolled 2 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_horizon_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_horizon_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10706: reducer-contention covers 9 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_parity_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_parity_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 2 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_protocol_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_protocol_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 4 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scale_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_scale_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 1 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed (smoke corpus)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scope_plan_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_scope_plan_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10839: reducer-contention covers 1 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_scope_remainder_horizon_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_scope_remainder_horizon_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11145: reducer-contention covers 2 named Go test(s) (4 subtests) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local run (no -race, loaded host) against disposable PostgreSQL 18 passed; a partly applied scope row keeps the watermark under its scope mark and leaves a winners_watermark waiter enqueued after the mark parked until the remainder applies"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_convert_slow_plan_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_convert_slow_plan_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10839: reducer-contention covers 1 named Go test(s) via the WinnersResweep pattern in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_trigger_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_trigger_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 3 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_top1_bound_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_top1_bound_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11120: reducer-contention enrolled 1 named Go test via the WinnersResweepTop1 alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_top1_parity_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_top1_parity_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11120: reducer-contention covers 1 named Go test (2 subtests) via the WinnersKeyedTop1 alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_narrow_write_proof_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/narrow_write_proof_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11142: reducer-contention enrolled 2 named Go test(s) via the Writer and WinnersNarrow alternations in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed (smoke corpus; full corpus measured)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_narrow_replay_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/narrow_replay_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11142: reducer-contention covers this file's 2 named Go tests via the WinnersResweep and WinnersDirty alternations in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_dirty_versioned_upsert_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/dirty_versioned_upsert_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10827: reducer-contention covers this file's named Go tests via the WinnersDirty alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_deadlock_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_keyed_deadlock_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10827: reducer-contention covers this file's named Go tests via the WinnersResweep and WinnersDirty alternations in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_stale_copy_pin_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/stale_copy_pin_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10765: reducer-contention enrolled 1 named Go test(s) in the -run filter of .github/workflows/reducer-contention-gate.yml (the TestSupplyChainImpact...WinnersResweep...Live alternation); local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_detoast_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/detoast_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11120: reducer-contention enrolled 1 named Go test(s) via the WinnersDetoast alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_stream_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_stream_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805/#9975: reducer-contention enrolled 3 named Go test(s) via the WinnersKeyedStream alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_stream_wall_time_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_stream_wall_time_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805/#9975: reducer-contention enrolled 1 named Go test(s) via the WinnersKeyedStream alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_sharding_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/sharding_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11940: reducer-contention covers 5 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_sharding_burst_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/sharding_burst_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11940: reducer-contention covers 2 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed (smoke corpus in CI; 14k burst measured)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_sharding_edge_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_sharding_edge_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11940: reducer-contention covers 3 named Go test(s) via the WinnersResweep alternation in the -run filter of .github/workflows/reducer-contention-gate.yml; local -race run against disposable PostgreSQL 18 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_write_on_change_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/write_on_change_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "lane-9774: reducer-contention verified 2/2 named Go test passes with -json -race (summed test elapsed 5.68s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_chunked_differential_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/full_chunked_differential_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 1 named Go test via the WinnersFullChunked alternation in the -run filter of the reducer-contention gate workflow; local -race run against disposable PostgreSQL 18 passed (5.75s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_chunked_supports_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/full_chunked_supports_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805 round 5: 2 named Go tests run under the existing WinnersFullChunked alternation in the -run filter of the reducer-contention gate workflow (production-writer differential and scale proof); local -race run against disposable PostgreSQL 18 passed (8.59s)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_halving_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/full_sweep_halving_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11119 round 3: reducer-contention enrolled 1 named Go test via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: batches above the floor abort with a real server-side statement_timeout (SQLSTATE 57014), retry the same cursor at half the budget, and the call commits at the floor and heals to the supports oracle; the coordinator's round-4 -race run against disposable PostgreSQL 18.6 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_parity_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/full_sweep_parity_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11119: reducer-contention enrolled 2 named Go tests via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: the bounded full sweep parity oracle against the single-statement supports winner select at budgets 1, 7, 50, 1000 and adaptive, and resume plus two-store compare-and-set race, each with the supports gate asserted open up front; the coordinator's round-4 -race run against disposable PostgreSQL 18.6 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_routes_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/full_sweep_routes_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11119 round 4: reducer-contention enrolled 3 named Go tests via the WinnersFullSweep alternation in the -run filter of the reducer-contention gate workflow: a closed gate writes nothing and the reopened gate starts a new sweep from a NULL cursor, the keyed cap starts and continues the sweep with recorded scope-mark coverage, and the supports-ready full runs as the sweep and is discharged by last_full_s_start; the coordinator's round-4 -race run against disposable PostgreSQL 18.6 passed"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_stored_arm_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/stored_arm_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#9805: reducer-contention enrolled 5 named Go tests via the WinnersStoredOnly, WinnersUnlessCurrent, WinnersDeadKey, WinnersDeadOnly and WinnersFullEnumeration alternations in the -run filter of the reducer-contention gate workflow; local -race run against disposable PostgreSQL 18 passed (summed test elapsed 1.90s)"
@@ -991,10 +991,6 @@ tests:
     tag: ~
     class: scheduled
     reason: "#10901 manual quiet-host-only landing-gate soak (box 4, goal-ops/ruling-10901-autovacuum-soak-r2.md): sustained production-shape waves with per-tick vacuum series, conservation exact, RED-first via ESHU_SOAK_VACUUM_OFF=1; incompatible with shared CI runners so it stays unenrolled from live-postgres-readiness; execution evidence in #10901 (retired evidence record)"
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_staging_autovacuum_soak_support_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#10901 soak harness helpers (wave runner, canary, series sampling) for the box-4 soak test above; same manual quiet-host-only lane, stays unenrolled from live-postgres-readiness"
   - file: go/internal/storage/postgres/supply_chain_suppression_migration_live_test.go
     tag: ~
     class: scheduled
@@ -1021,12 +1017,12 @@ tests:
     class: verified_scheduled
     reason: "Verified daily PostgreSQL ACK and completion proof"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_rekey_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/keyed_rekey_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10408 L4: reducer-contention enrolled TestSupplyChainImpactWinnersResweepRekeyTombstoneDeadKeyConvergesLive and TestSupplyChainImpactWinnersResweepRekeySupersessionDeadKeyConvergesLive in the -run filter of .github/workflows/reducer-contention-gate.yml; local run against disposable PostgreSQL 18.6 passed (0.10s each); one keyed tick deletes the dead winner, drains the log, and matches a fresh recompute with zero audit repairs on both the tombstone and supersession routes"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/supply_chain_impact_rekey_overlap_live_test.go
+  - file: go/internal/storage/postgres/supply/fanout/supply_chain_impact_rekey_overlap_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#10408 L4: reducer-contention enrolled TestRekeyTwoHolderScopesRekeySameComponentLive in the -run filter of .github/workflows/reducer-contention-gate.yml; local run against disposable PostgreSQL 18.6 passed (1.32s at HEAD); two holder scopes re-key the same component in overlapping passes with identical keys, no uniqueness or fencing errors, and both replays converging with no manual rerun"
@@ -1051,7 +1047,7 @@ tests:
     class: dedicated_ci
     reason: "#11916: reducer-contention enrolled TestClaimBatchExpiredLeaseFenceExplainBeforeAfter11916Live and TestSupersedeSweepExpiredHoldExplainBeforeAfter11916Live in .github/workflows/reducer-contention-gate.yml; live PG18 -race before/after EXPLAIN (ANALYZE, BUFFERS) x3 proof on >=10k rows for ClaimBatch and SupersedeStaleReducerGenerations (2.97s and 7.91s on CI PG18)"
     runner: reducer-contention
-  - file: go/internal/storage/postgres/reducer_queue_multi_lane_scaling_live_test.go
+  - file: go/internal/storage/postgres/queue/reducer/multi_lane_scaling_live_test.go
     tag: ~
     class: dedicated_ci
     reason: "#11939: reducer-contention selects TestReducerContentionGateMultiLaneBatchClaimExplainLive and TestReducerContentionGateMultiLaneScalingAndMaintenanceIsolationLive via the TestReducerContentionGate prefix in .github/workflows/reducer-contention-gate.yml; live PG18 -race EXPLAIN (ANALYZE, BUFFERS) proof for all 4 canonical lane domain slices (ANY($2::text[])) plus 8 concurrent worker-lane replicas (2/lane, isolated bounded pools) + 1 MaintenanceOnly (Workers=0) replica proving zero cross-lane stealing, zero duplicates, zero maintenance claims"

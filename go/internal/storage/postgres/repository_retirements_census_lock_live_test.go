@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // runPurgeBehindWriter parks a writer transaction in the middle of its lock
@@ -35,10 +36,10 @@ func runPurgeBehindWriter(
 	partition := "PARTITION:purge-live"
 	scopeIDs := seedPurgeLiveScope(t, ctx, database, partition)
 	seedCensus2eRows(t, ctx, database, partition, scopeIDs)
-	store := NewRetirementStore(SQLDB{DB: database})
-	if _, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
+	if _, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_" + prefix, RepoID: partition, ScopeID: scopeIDs[0],
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: prefix + "-key",
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
@@ -58,13 +59,13 @@ func runPurgeBehindWriter(
 	}
 
 	type outcome struct {
-		result PurgeResult
+		result retirementstore.PurgeResult
 		err    error
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		purger := NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
-		result, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{partition}})
+		purger := retirementstore.NewRetirementPurger(SQLDB{DB: database}, SQLDB{DB: database})
+		result, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{partition}})
 		done <- outcome{result: result, err: err}
 	}()
 

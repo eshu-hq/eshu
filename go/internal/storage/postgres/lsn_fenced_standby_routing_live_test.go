@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	dbpkg "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 func TestLSNFencedGenerationActivationPopulatesCommittedLSNLive(t *testing.T) {
@@ -139,8 +140,8 @@ func TestLSNFencedLagFallbackStandbyHitParityAnd40001Live(t *testing.T) {
 
 	fencedStore := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
 	primaryStore := postgres.NewFactStore(primarySQLDB)
-	fencedFanOut := postgres.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-11938", LSNReader: f.access}
-	primaryFanOut := postgres.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-11938"}
+	fencedFanOut := supplyfanout.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-11938", LSNReader: f.access}
+	primaryFanOut := supplyfanout.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-11938"}
 
 	filter := supplychaincore.SupplyChainImpactFactFilter{
 		CVEIDs:            []string{"CVE-2026-11938"},
@@ -379,7 +380,7 @@ func TestLSNFencedConcurrentWritersAndStandbyReadersRaceLive(t *testing.T) {
 	f := openLSNStandbyLiveFixture(t, 250*time.Millisecond)
 	primarySQLDB := postgres.SQLDB{DB: f.primaryDB}
 	fencedStore := postgres.NewFactStore(primarySQLDB).WithLSNFencedReader(f.access)
-	fencedFanOut := postgres.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-race", LSNReader: f.access}
+	fencedFanOut := supplyfanout.SupplyChainImpactFanOutStore{Beginner: primarySQLDB, DB: primarySQLDB, LeaseOwner: "w-race", LSNReader: f.access}
 
 	type committedWork struct {
 		scopeID, repoID, cveID string

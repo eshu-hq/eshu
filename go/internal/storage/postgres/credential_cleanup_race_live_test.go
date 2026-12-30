@@ -16,11 +16,12 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 func TestCredentialCleanupPurgeRacesTheContentWriterLive(t *testing.T) {
 	proof := openReprojectProof(t)
-	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: NewContentWriter(SQLDB{DB: proof.db})}
+	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: contentstore.NewContentWriter(SQLDB{DB: proof.db})}
 	_, purgeFence := credentialCleanupFences(t)
 	purge := splitSections(t, purgeFence, statementHeadPattern)
 	raw := "npmAuthToken: " + cleanupSeed + "\nnpmRegistryServer: \"https://registry.internal.acme.io/\"\n"
@@ -138,7 +139,7 @@ VALUES ($1, $2, $3, 'reducer_eshu_search_document', fact_domain_family('reducer_
 
 func TestCredentialCleanupPurgeABRacesTheSearchDocumentWriterLive(t *testing.T) {
 	proof := openReprojectProof(t)
-	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: NewContentWriter(SQLDB{DB: proof.db})}
+	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: contentstore.NewContentWriter(SQLDB{DB: proof.db})}
 	_, purgeFence := credentialCleanupFences(t)
 	purge := splitSections(t, purgeFence, statementHeadPattern)
 	rng := rand.New(rand.NewPCG(9166, 1))
@@ -260,7 +261,7 @@ VALUES ($1, $2, 'snapshot', $3, $3, 'pending')`, postGen, scopeID, f.w.Add(time.
 // race proof above is vacuous and this test fails.
 func TestCredentialCleanupPurgeABGuardRemovalDeletesRebuiltLive(t *testing.T) {
 	proof := openReprojectProof(t)
-	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: NewContentWriter(SQLDB{DB: proof.db})}
+	f := &cleanupFixture{t: t, ctx: t.Context(), db: proof.db, w: time.Now().UTC().Truncate(time.Second), writer: contentstore.NewContentWriter(SQLDB{DB: proof.db})}
 	_, purgeFence := credentialCleanupFences(t)
 	purge := splitSections(t, purgeFence, statementHeadPattern)
 	const guardLine = "    AND g.ingested_at < :'w'\n"

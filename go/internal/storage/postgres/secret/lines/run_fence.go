@@ -10,9 +10,8 @@ import (
 	"log/slog"
 	"sync/atomic"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/jackc/pgx/v5"
 )
 
 // DeferredWritersLockID is the second advisory lock object of the bulk-load

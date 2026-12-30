@@ -67,7 +67,7 @@ def build(module):
                         return shard["step"]
                 raise AssertionError(f"no shard owns {pattern}")
 
-            for pattern in ("TestReducerContentionGate", "TestGoFence"):
+            for pattern in ("TestReducerContentionGate", "TestCrossScopeCompletionCICDBoundedAndRecovery11966Live"):
                 self.check(drop(owner(pattern), pattern + "|"), "unselected tests")
 
         def test_a_step_timeout_above_the_bound_is_refused(self) -> None:

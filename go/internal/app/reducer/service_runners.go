@@ -39,6 +39,7 @@ import (
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -117,7 +118,7 @@ func buildMaintenanceRunners(
 	neo4jExec sourcecypher.Executor,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
-	intentStore *postgres.SharedIntentStore,
+	intentStore *intentsstore.SharedIntentStore,
 	relationshipStore *postgres.RelationshipStore,
 	graphWriters appgraph.CanonicalWriters,
 	tracer trace.Tracer,
@@ -189,7 +190,7 @@ func buildMaintenanceRunners(
 
 type maintenanceAttachInput struct {
 	database                         db.ExecQueryer
-	intentStore                      *postgres.SharedIntentStore
+	intentStore                      *intentsstore.SharedIntentStore
 	edgeWriter                       *edgewriter.EdgeWriter
 	workQueue                        reducerqueue.ReducerQueue
 	relationshipStore                *postgres.RelationshipStore
@@ -235,7 +236,7 @@ func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput)
 		EndpointPresenceLookup: in.presence.HandlesRouteLookup,
 		RefreshFenceLookup:     in.intentStore,
 		FirstProjectionLookup:  in.intentStore,
-		UnroutableWriter:       postgres.NewSharedProjectionUnroutableIntentStore(in.database),
+		UnroutableWriter:       intentsstore.NewSharedProjectionUnroutableIntentStore(in.database),
 		Config:                 sharedCfg,
 		Tracer:                 in.tracer,
 		Instruments:            in.instruments,
@@ -255,7 +256,7 @@ func attachMaintenanceRunners(service engine.Service, in maintenanceAttachInput)
 		IntentReader:        in.intentStore,
 		LeaseManager:        in.intentStore,
 		EdgeWriter:          in.edgeWriter,
-		UnroutableWriter:    postgres.NewSharedProjectionUnroutableIntentStore(in.database),
+		UnroutableWriter:    intentsstore.NewSharedProjectionUnroutableIntentStore(in.database),
 		AcceptedGen:         postgres.NewAcceptedGenerationLookup(in.database),
 		AcceptedGenPrefetch: acceptedGenerationPrefetch,
 		ReadinessLookup:     in.graphProjectionReadinessLookup,

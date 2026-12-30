@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -219,7 +220,7 @@ func completionGuardRetire(t *testing.T, f publicAdvisoryProjectionFixture, role
 		seedCompletionGuardItem(t, f, fmt.Sprintf("%s-%02d", instance, i), string(scope.CollectorVulnerabilityIntelligence),
 			instance, scopeID, "pending")
 	}
-	store := NewWorkflowControlStore(SQLDB{DB: role.db})
+	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: role.db})
 	retired, err := store.RetireUnclaimedWorkItems(f.ctx, scope.CollectorVulnerabilityIntelligence, instance, "#11800 proof")
 	if err != nil {
 		return err

@@ -12,6 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
+	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -82,7 +84,7 @@ func TestAWSCloudRuntimeDriftReopenGetsFreshElapsedBoundWhileStatePendingLive(t 
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, awsGenerationID, awsScopeID, "active", clock)
 	seedAWSResourceFactMinimal(t, ctx, sqlDB, awsScopeID, awsGenerationID, arn, "aws_lambda_function", clock)
 
-	queue := NewReducerQueue(SQLDB{DB: sqlDB}, "reducer-reopen-anchor", time.Minute)
+	queue := reducerqueue.NewReducerQueue(SQLDB{DB: sqlDB}, "reducer-reopen-anchor", time.Minute)
 	queue.RetryDelay = time.Minute
 	queue.MaxAttempts = 3
 	queue.Now = func() time.Time { return clock }
@@ -148,12 +150,12 @@ func TestAWSCloudRuntimeDriftReopenGetsFreshElapsedBoundWhileStatePendingLive(t 
 	}
 
 	// --- Step 4: the real Handler, real Postgres, state still pending. ---
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}}
+	loader := awsdrift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}}
 	writer := awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
+		DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
 	}
-	readinessChecker := PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}}
-	fencingTokenIssuer := PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}}
+	readinessChecker := awsdrift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}}
+	fencingTokenIssuer := awsdrift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}}
 	handler := awscloud.AWSCloudRuntimeDriftHandler{
 		EvidenceLoader:     loader,
 		Writer:             writer,

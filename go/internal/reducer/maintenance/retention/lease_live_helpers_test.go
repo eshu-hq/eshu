@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -201,7 +202,7 @@ func measureRetentionLiveScenario(
 	t.Helper()
 
 	schemaDB := postgresproof.OpenIsolatedSchema(t, dsn, "retention_"+label, func(ctx context.Context, db *sql.DB) error {
-		if _, err := db.ExecContext(ctx, postgres.SharedIntentSchemaSQL()); err != nil {
+		if _, err := db.ExecContext(ctx, intentsstore.SharedIntentSchemaSQL()); err != nil {
 			return fmt.Errorf("apply shared intent schema: %w", err)
 		}
 		ddl := `
@@ -311,7 +312,7 @@ func measureRetentionLiveScenario(
 
 	var leaseMgr retention.PartitionLeaseManager
 	if useLease {
-		leaseMgr = postgres.NewSharedIntentStore(postgres.SQLDB{DB: schemaDB})
+		leaseMgr = intentsstore.NewSharedIntentStore(postgres.SQLDB{DB: schemaDB})
 	}
 	newRunner := func(owner string) *retention.Runner {
 		return &retention.Runner{

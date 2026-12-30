@@ -10,8 +10,8 @@ import (
 	"time"
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
@@ -46,7 +46,7 @@ func TestCostBudget_SupplyChainImpact_WritesDoNotGrowWithFindings(t *testing.T) 
 			fake := &postgresExecCountingQueryer{}
 			db, reader := newSupplyChainImpactInstrumentedDB(t, fake)
 			writer := supplychaincore.PostgresSupplyChainImpactWriter{
-				DB:  postgres.SupplyChainImpactBeginner{Beginner: db},
+				DB:  supplywinners.SupplyChainImpactBeginner{Beginner: db},
 				Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 			}
 			findings := make([]supplychaincore.SupplyChainImpactFinding, 0, tc.findings)

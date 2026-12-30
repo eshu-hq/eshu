@@ -15,14 +15,14 @@ import (
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/engine"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-
-	// quietDeltaSpyEdgeWriter records each edge batch with the generation the
-	// handler stamped it under, so a rebound run proves which generation's
-	// snapshot it materialized.
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
+// quietDeltaSpyEdgeWriter records each edge batch with the generation the
+// handler stamped it under, so a rebound run proves which generation's
+// snapshot it materialized.
 type quietDeltaSpyEdgeWriter struct {
 	mu      sync.Mutex
 	written []map[string]any
@@ -94,7 +94,7 @@ func testCrossplaneQuietDeltaReplaySurvivesSupersessionLive(t *testing.T) {
 
 		queue := reducerqueue.NewReducerQueue(postgres.SQLDB{DB: db}, "quiet-delta-proof", time.Minute)
 		sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-			DB:       postgres.SQLQueryer{DB: db},
+			DB:       statusstore.SQLQueryer{DB: db},
 			State:    crossplanestore.NewCrossplaneRedriveStateStore(postgres.SQLDB{DB: db}),
 			Replayer: queue,
 			Owner:    "quiet-delta-proof",

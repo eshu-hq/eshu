@@ -58,7 +58,7 @@ type Options struct {
 	// Getenv reads the process environment. Required.
 	Getenv func(string) string
 	// Postgres is the core store the caller built with
-	// postgres.NewWorkflowControlStore. Required; returned unchanged when
+	// workflowcontrol.NewWorkflowControlStore. Required; returned unchanged when
 	// the claim-plane variable is unset.
 	Postgres collector.ClaimControlStore
 	// CoreOnlyReason, when non-empty, marks a collector that reads workflow

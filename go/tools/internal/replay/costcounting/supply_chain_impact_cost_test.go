@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // supplyChainImpactBudgetRelPath is the committed cost budget for the
@@ -90,7 +91,7 @@ func TestCostBudget_SupplyChainImpact(t *testing.T) {
 	fake := &postgresExecCountingQueryer{}
 	db, reader := newSupplyChainImpactInstrumentedDB(t, fake)
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  postgres.SupplyChainImpactBeginner{Beginner: db},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: db},
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 
@@ -169,7 +170,7 @@ func TestCostBudget_SupplyChainImpact_N1_ExceedsBudget(t *testing.T) {
 	fake := &postgresExecCountingQueryer{}
 	db, reader := newSupplyChainImpactInstrumentedDB(t, fake)
 	writer := supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  postgres.SupplyChainImpactBeginner{Beginner: db},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: db},
 		Now: func() time.Time { return time.Date(2026, time.July, 12, 12, 0, 0, 0, time.UTC) },
 	}
 

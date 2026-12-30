@@ -69,7 +69,7 @@ const passClockSQL = `SELECT clock_timestamp(), to_regclass(format('%I.%I', curr
 
 // Statement is one model's source: the statement a pass runs and the digest
 // of its text. The storage package supplies it (postgres.
-// ReadActiveWorkSummaryEntries and postgres.ActiveWorkSummarySourceSHA256),
+// ReadActiveWorkSummaryEntries and statusstore.ActiveWorkSummarySourceSHA256),
 // so this package never holds the statement's SQL.
 type Statement struct {
 	// ModelKey is the stored row's key.

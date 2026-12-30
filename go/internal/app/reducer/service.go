@@ -34,6 +34,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -127,7 +128,7 @@ func buildReducerServiceWithLSNReader(
 	database db.ExecQueryer,
 	neo4jExec sourcecypher.Executor,
 	cypherExec contractwrite.Executor,
-	intentStore *postgres.SharedIntentStore,
+	intentStore *intentsstore.SharedIntentStore,
 	neo4jReader node.CypherReader,
 	graphReader readport.GraphQuery,
 	getenv func(string) string,
@@ -322,7 +323,7 @@ func loadRuntimeClaimSettings(
 
 type baseServiceInput struct {
 	database                db.ExecQueryer
-	intentStore             *postgres.SharedIntentStore
+	intentStore             *intentsstore.SharedIntentStore
 	workQueue               reducerqueue.ReducerQueue
 	serviceExecutor         engine.Executor
 	edgeWriter              *edgewriter.EdgeWriter

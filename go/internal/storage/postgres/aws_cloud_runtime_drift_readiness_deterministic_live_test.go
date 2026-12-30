@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // seedAWSResourceFactMinimal inserts a bare aws_resource fact (arn +
@@ -117,12 +118,12 @@ func TestAWSCloudRuntimeDriftReadinessDeterministicReproductionLive(t *testing.T
 	seedAWSCloudRuntimeDriftScope(t, ctx, sqlDB, stateScopeID, "terraform_state", "", now)
 	seedAWSCloudRuntimeDriftGeneration(t, ctx, sqlDB, statePendingGenerationID, stateScopeID, "pending", now)
 
-	loader := PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}}
+	loader := awsdrift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}}
 	writer := awscloud.PostgresAWSCloudRuntimeDriftWriter{
-		DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
+		DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}},
 	}
-	readinessChecker := PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}}
-	fencingTokenIssuer := PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}}
+	readinessChecker := awsdrift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}}
+	fencingTokenIssuer := awsdrift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}}
 
 	// --- Phase 1: BEFORE (no ReadinessChecker) --------------------------
 	beforeScopeID := "aws:" + suffix + ":before"

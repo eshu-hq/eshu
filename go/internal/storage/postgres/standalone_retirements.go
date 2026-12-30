@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 const (
@@ -349,7 +350,7 @@ func validateAndSortFenceItems(req ScopeRetirementFenceRequest) ([]ScopeRetireme
 	if len(req.Items) == 0 || len(req.Items) > ScopeRetirementMaxScopes {
 		return nil, fmt.Errorf("scope retirement fence: want 1 to %d scopes, got %d", ScopeRetirementMaxScopes, len(req.Items))
 	}
-	if req.ReasonCode != RetirementReasonOperatorRetired {
+	if req.ReasonCode != retirementstore.RetirementReasonOperatorRetired {
 		return nil, fmt.Errorf("scope retirement fence: reason %q is not operator-driven", req.ReasonCode)
 	}
 	if strings.TrimSpace(req.IdempotencyKeyHash) == "" {

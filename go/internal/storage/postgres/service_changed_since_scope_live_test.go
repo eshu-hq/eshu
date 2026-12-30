@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestServiceChangedSinceBindsGrantToLineageScopeLive drives the production
@@ -65,7 +66,7 @@ VALUES
 		t.Fatalf("seed lineage: %v", err)
 	}
 
-	store := NewStatusStore(SQLDB{DB: db})
+	store := statusstore.NewStatusStore(SQLDB{DB: db})
 	compute := func(t *testing.T, filter changedsince.ServiceFilter) changedsince.ServiceSummary {
 		t.Helper()
 		summary, err := store.ComputeServiceChangedSinceDelta(ctx, filter)

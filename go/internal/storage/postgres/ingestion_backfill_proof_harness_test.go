@@ -49,7 +49,3 @@ func workIDs(generationID string, domains ...string) []string {
 	}
 	return testfixtures.WorkIDs(generationID, domains)
 }
-
-func targetedMaintenanceProofDSN(t *testing.T) string {
-	return testfixtures.TargetedMaintenanceProofDSN(t)
-}

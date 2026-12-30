@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // supportsLiveFactIDs returns the fact ids of every live (non-tombstoned)
@@ -96,7 +97,7 @@ func TestSupplyChainImpactSupportsFollowTheWriterLive(t *testing.T) {
 	}
 
 	// Derived columns equal the winners built from the same supports.
-	if err := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db}).RebuildAllWinners(ctx); err != nil {
+	if err := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db}).RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("RebuildAllWinners: %v", err)
 	}
 	var mismatched int
@@ -177,7 +178,7 @@ func TestSupplyChainImpactSupportsSurviveRacingWritersLive(t *testing.T) {
 	ctx, db := openReplaceSetLiveDB(t)
 	replaceSetSeedSecondScope(t, ctx, db)
 	writer := replaceSetWriter(db)
-	winners := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
+	winners := supplywinners.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db})
 
 	const workers, rounds = 8, 5
 	stop := make(chan struct{})

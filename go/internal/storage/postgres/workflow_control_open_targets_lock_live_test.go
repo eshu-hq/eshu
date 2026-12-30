@@ -15,6 +15,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -42,7 +43,7 @@ import (
 // keeps the regression test at the sensitivity the evidence was recorded at.
 const workflowOpenTargetsLockRaceRuns = 25
 
-func workflowOpenTargetsLockLiveStore(t *testing.T) (*sql.DB, *WorkflowControlStore, context.Context) {
+func workflowOpenTargetsLockLiveStore(t *testing.T) (*sql.DB, *workflowcontrol.WorkflowControlStore, context.Context) {
 	t.Helper()
 
 	dsn := os.Getenv("ESHU_POSTGRES_DSN")
@@ -56,7 +57,7 @@ func workflowOpenTargetsLockLiveStore(t *testing.T) (*sql.DB, *WorkflowControlSt
 	db.SetMaxOpenConns(16)
 	t.Cleanup(func() { _ = db.Close() })
 
-	store := NewWorkflowControlStore(SQLDB{DB: db})
+	store := workflowcontrol.NewWorkflowControlStore(SQLDB{DB: db})
 	// Schema DDL gets its own deadline so cold setup under host load cannot eat
 	// the proof's budget, matching awsCloudRuntimeDriftAdmissionLiveDB.
 	schemaCtx, cancelSchema := context.WithTimeout(context.Background(), 2*time.Minute)

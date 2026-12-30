@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestChangedSinceDuplicatePayloadSetsLive proves counts and samples classify
@@ -32,7 +33,7 @@ func TestChangedSinceDuplicatePayloadSetsLive(t *testing.T) {
 		{"probe", "current", "test", "retired", `{"v":"A"}`, true},
 	})
 
-	categories, err := NewStatusStore(&countingTxQueryer{tx: tx}).
+	categories, err := statusstore.NewStatusStore(&countingTxQueryer{tx: tx}).
 		ChangedSinceCategoriesPage(ctx, "probe", "prior", "current", 10, 0)
 	if err != nil {
 		t.Fatalf("changed-since diff: %v", err)

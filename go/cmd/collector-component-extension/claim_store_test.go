@@ -10,7 +10,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/claim/store"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
 )
 
@@ -37,8 +37,8 @@ func TestBuildClaimedServiceRefusesClaimPlane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildClaimedService(unset) error = %v, want nil", err)
 	}
-	if _, ok := service.ControlStore.(*postgres.WorkflowControlStore); !ok {
-		t.Fatalf("unset ControlStore = %T, want *postgres.WorkflowControlStore", service.ControlStore)
+	if _, ok := service.ControlStore.(*workflowcontrol.WorkflowControlStore); !ok {
+		t.Fatalf("unset ControlStore = %T, want *workflowcontrol.WorkflowControlStore", service.ControlStore)
 	}
 	if fenced, ok := service.Committer.(interface{ ClaimPlaneFenced() bool }); ok && fenced.ClaimPlaneFenced() {
 		t.Fatalf("core Committer = %T fences on the claim plane, want the in-tree fence (#9376)", service.Committer)

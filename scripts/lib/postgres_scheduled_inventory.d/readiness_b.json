@@ -58,16 +58,6 @@
       "TestScannerAnalysisPairBatchDisengagedWiringLive"
     ]
   },
-  "go/internal/storage/postgres/generation_retention_pending_replay_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestGenerationRetentionMultiWorkerContentionNoDeadlockLive",
-      "TestGenerationRetentionPendingReplayExplainCaptureLive",
-      "TestGenerationRetentionRelockConcurrentClaimAndWriteMarkerInterleavingLive",
-      "TestGenerationRetentionSparesReplayedPendingFailedGenerationLive"
-    ]
-  },
   "go/internal/storage/postgres/generation_warning_readback_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -118,28 +108,6 @@
       "TestMaterializeIaCReachabilityLivePostgres"
     ]
   },
-  "go/internal/storage/postgres/reducer_queue_aws_cloud_image_readiness_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReducerQueueAWSCloudImageClaimGateReadinessLive"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_pre_activation_exits_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReducerContentionGatePreActivationDeferralExits"
-    ]
-  },
-  "go/internal/storage/postgres/reducer_queue_pre_activation_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestReducerContentionGateOlderGenerationSupersessionStaysTerminal",
-      "TestReducerContentionGatePreActivationGenerationRunsAfterActivation"
-    ]
-  },
   "go/internal/storage/postgres/repo_dependency_dead_letter_isolation_live_test.go": {
     "group": "readiness_b",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
@@ -154,22 +122,6 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
     "tests": [
       "TestRepositoryFreshnessResolveNoJITAndEquivalenceLive"
-    ]
-  },
-  "go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestFileRepoIDLiveDifferentialAgainstLegacy",
-      "TestFileRepoIDLivePlanGuard"
-    ]
-  },
-  "go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go": {
-    "group": "readiness_b",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestRepositoryScopeProbeLiveDifferentialAgainstNoIndexBaseline",
-      "TestRepositoryScopeProbeLivePlanGuard"
     ]
   },
   "go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go": {

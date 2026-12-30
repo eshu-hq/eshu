@@ -12,7 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -32,7 +32,7 @@ func TestReaderCountsEachModelReadUnderItsOwnModelKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	storedAt := sourceTestNow.Add(-10 * time.Second)
-	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
 	store := readerStore(q, true)
 	store.Instruments = instruments
 	readSnapshot(t, store)
@@ -88,12 +88,12 @@ func TestScrapeWithTheReaderOffAttributesOnlyModelReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	storedAt := sourceTestNow.Add(-10 * time.Second)
-	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
 	// A stored coordinator row too, so both models serve stored and nothing
 	// runs live: without it the flag-off scrape would correctly fall back
 	// to the live coordinator statement, which is a different attribution
 	// than this test pins.
-	q.coordRow = coordStoredRow(t, storedAt, pgstatus.CoordinatorSummarySourceSHA256(), liveCoordinator(t))
+	q.coordRow = coordStoredRow(t, storedAt, statusstore.CoordinatorSummarySourceSHA256(), liveCoordinator(t))
 	store := readerStore(q, false)
 	store.Instruments = instruments
 	scrapeSnapshot(t, store)

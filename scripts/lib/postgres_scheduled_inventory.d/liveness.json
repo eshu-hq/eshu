@@ -33,13 +33,6 @@
       "TestUnchangedReconcileStoresNothingLive"
     ]
   },
-  "go/internal/storage/postgres/projector_queue_dead_letter_live_test.go": {
-    "group": "liveness",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
-    "tests": [
-      "TestProjectorDeadLetterGuardCellsLive"
-    ]
-  },
   "go/internal/storage/postgres/recovery_replay_superseded_live_test.go": {
     "group": "liveness",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

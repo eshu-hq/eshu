@@ -16,7 +16,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/liveness"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 const (
@@ -163,9 +163,9 @@ func LoadSupplyChainImpactWinnersShards(getenv func(string) string) (int, error)
 	case "", "1":
 		return 1, nil
 	case "16":
-		return postgres.SupplyChainImpactWinnersShardCount, nil
+		return supplywinners.SupplyChainImpactWinnersShardCount, nil
 	default:
-		return 0, fmt.Errorf("%s=%q: want 1 or %d", supplyChainImpactWinnersShardsEnv, raw, postgres.SupplyChainImpactWinnersShardCount)
+		return 0, fmt.Errorf("%s=%q: want 1 or %d", supplyChainImpactWinnersShardsEnv, raw, supplywinners.SupplyChainImpactWinnersShardCount)
 	}
 }
 

@@ -5,11 +5,14 @@ package telemetry
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
@@ -67,5 +70,17 @@ func TestContentPolicyRawRowsGaugeServesTheSnapshot(t *testing.T) {
 func TestContentPolicyRawRowsGaugeSkipsWithoutAPolicy(t *testing.T) {
 	if err := RegisterContentPolicyRawRowsGauge(nil, &telemetry.Instruments{}, nil, nil); err != nil {
 		t.Fatalf("a nil observer must be a no-op, got %v", err)
+	}
+}
+
+func TestContentPolicyRawRowsObserverForUsesLeafStores(t *testing.T) {
+	t.Parallel()
+
+	obs := ContentPolicyRawRowsObserverFor(&sql.DB{})
+	if obs == nil {
+		t.Fatal("ContentPolicyRawRowsObserverFor() = nil, want non-nil contentstore.ContentPolicyRawRowsStore")
+	}
+	if _, ok := obs.(contentstore.ContentPolicyRawRowsStore); !ok {
+		t.Fatalf("ContentPolicyRawRowsObserverFor() = %T, want contentstore.ContentPolicyRawRowsStore", obs)
 	}
 }

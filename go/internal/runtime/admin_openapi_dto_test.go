@@ -11,10 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
 	legacyworkload "github.com/eshu-hq/eshu/go/internal/graph/legacy/workload"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
+	"gopkg.in/yaml.v3"
 )
 
 type runtimeAdminOpenAPIDoc struct {

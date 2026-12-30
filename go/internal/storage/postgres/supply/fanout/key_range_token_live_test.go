@@ -11,6 +11,7 @@ import (
 
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // keyRangeTokenBodySHA256 is the frozen v4 body digest, the same pin as
@@ -232,7 +233,7 @@ func TestHolderKeyRangeTokenAgreementLive(t *testing.T) {
 		for i := 0; i < statements; i++ {
 			var hit bool
 			if err := sqldb.QueryRowContext(ctx, `SELECT COALESCE(`+postgres.SupplyChainImpactForeignMemberTokensFunction+`($1, $2::jsonb) && $3::text[], false)`,
-				tc.factID, tc.payload, postgres.HolderMemberTokens([]string{tc.lookup}, i, statements)).Scan(&hit); err != nil {
+				tc.factID, tc.payload, supplyfanout.HolderMemberTokens([]string{tc.lookup}, i, statements)).Scan(&hit); err != nil {
 				t.Fatalf("token overlap %+v statement %d: %v", tc, i+1, err)
 			}
 			if hit {

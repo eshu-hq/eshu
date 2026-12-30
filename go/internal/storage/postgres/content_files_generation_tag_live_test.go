@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/content"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -304,7 +305,7 @@ func TestReducerContentionGateContentGenerationTagDangledAndNullTagReadDirty(t *
 // so later reads can pin content to the generation that wrote it.
 func TestReducerContentionGateContentWriterStampsGenerationTag(t *testing.T) {
 	ctx, database := openContentGenerationTagSchema(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 	_, err := writer.Write(ctx, content.Materialization{
 		RepoID:       "repo-stamp",
 		ScopeID:      "scope-stamp",
@@ -336,7 +337,7 @@ func TestReducerContentionGateContentWriterStampsGenerationTag(t *testing.T) {
 // stays eligible for the migration-169 backfill guard.
 func TestReducerContentionGateContentWriterBlankGenerationStoresNull(t *testing.T) {
 	ctx, database := openContentGenerationTagSchema(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 	_, err := writer.Write(ctx, content.Materialization{
 		RepoID:       "repo-blank",
 		ScopeID:      "scope-blank",

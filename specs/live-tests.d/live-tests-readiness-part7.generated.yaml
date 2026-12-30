@@ -1,78 +1,48 @@
 tests:
-  - file: go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_landing_distinct_total_cost_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#9994 disposable PostgreSQL 18 proof that the chunked vulnerability_cve_id key probe returns the same rows as the whole statement at every size across chunk boundaries, in every id order, and stays on its anchor index under force_custom_plan and force_generic_plan at every chunk length, at stock random_page_cost and at 1.1; dropping the anchor is the RED control; wall time is logged, not gated"
+    reason: "#10901 landing replay (host-independent): distinct-key total-cost replay, staging-vs-direct with full collapse accounting and a pre-registered max regression bound"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_cve_chunks_walk_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_landing_multibatch_interleave_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#9994 disposable PostgreSQL 18 proof that every key probe on the CVE index stays on its anchor up to the statement bound on a fixture that reproduces the advisory-index walk above it."
+    reason: "#10901 landing replay (host-independent): production-shape multi-statement writer transactions interleaved with collapse-in-tick at 2/4 writers, zero 40P01 with no retry and exact conservation"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_cve_stats_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10050 disposable PostgreSQL 18 proof that migration 283's extended-statistics object on payload->>'cve_id' holds every key probe on the CVE index on its anchor past the advisory-index walk the fixture reproduces without it; dropping the object is the RED control"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_disengaged_build_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9299 disposable PostgreSQL proof that the disengaged impact load runs the full legacy expansion, so the os-package advisory evidence reaches the build and a finding is derived exactly as the unwired legacy path derives it"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_evidence_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8880 disposable PostgreSQL 18 proofs that the supply-chain impact active-evidence loader returns byte-identical rows, order, and truncation to the frozen pre-#8880 statement across the arm matrix, and spends at least 100x fewer shared buffers than it on a scaled TOASTed file corpus under both plan_cache_mode values; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_evidence_plan_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#8880 disposable PostgreSQL 18 proof that every supply-chain impact active-evidence branch plans on its catalog anchor under force_generic_plan and force_custom_plan, and that dropping each new anchor index (RED) moves the plan off it at higher buffer cost until the migration statement rebuilds it (GREEN); wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11327 real PostgreSQL proof that a supply-chain impact pass, which takes the shared go-evidence lock as the last statements before its commit, and the Go-modules fence cannot both commit around the same go scope: a fence between the Go evidence load and the pass write aborts the pass with the non-counting class, a pass that spends 3 s in its writes loses to a fence that takes its lock at once, a fence behind a pass paused between recheck and commit waits then reopens it, and a second pass queues behind a waiting fence"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_marker_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11327 real PostgreSQL proof of the owed marker that follows the go-evidence lock: the recorded footprint of a changed pass through the real handler, 40 rounds each of a fence queued behind a pass paused before its marker and of a fence-style reopen holding the marker's row, a retirement-style table lock under the marker, and a marker row held 3 s while a fence on that go scope times out and detaches nothing"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_protected_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11327 real PostgreSQL proof, through the least-privilege runtime-writer login and the protected-scan authorization and publication, that a pass taking the shared go-evidence lock last and a Go-modules fence reopening that pass's own work item never deadlock in 40 rounds"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_race_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11327 real PostgreSQL race proofs of the go-evidence lock: 40 rounds of the fence reopening the work item of a pass already in flight (zero deadlocks), a successor ack that commits while a pass holds the shared lock for 3 s and ends on the successor, a multi-repository pass with fences on two of its go scopes in parallel, the recheck covering exactly the pairs the loader resolved, and 40 free-interleaving rounds whose invariant is that no support derived from a retracted generation survives without a reopened holder"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_suppression_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11327 real PostgreSQL proof for the suppression family before the go-evidence lock: 40 rounds of a pass whose suppression diff really runs racing a fence that reopens its work item with zero deadlocks and a clean recorded footprint, and the production suppression candidate read returning under a 1 s lock_timeout while a side transaction holds LOCK TABLE fact_work_items IN EXCLUSIVE MODE"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_holder_10643_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10643 disposable PostgreSQL 18 proof for HolderMassProbeQuery/HolderRoutingMassQuery short-circuit (One-Time Filter + 0/0 EXCEPT ALL) and WITH RECURSIVE loose index scan on migrations 380/381 (0/0 EXCEPT ALL); isolated schemas; under 1 s locally; enrolled in the live-postgres-readiness runner"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_protected_static_publish_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_protected_static_publish_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#9299 disposable PostgreSQL proof that a complete protected static impact write commits its finding fact and authority revision instead of dead-lettering on the missing publication transaction"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_sbom_product_convergence_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_sbom_product_convergence_live_test.go
     tag: ~
     class: postgres_ci
     reason: "#11743 disposable PostgreSQL 18 end-to-end and multi-worker -race contention proof for NVD-to-SBOM arrival-order convergence: exercises real PostgresSupplyChainImpactWriter affected_product diff, SupplyChainImpactHandler.Handle, reducerqueue.ReducerQueue, FindSBOMProductHolderCandidates, unchanged rescan zero-fanout, retracted product finding retraction, and >256 SBOM-holder continuation preserving fanout_sbom_remaining sentinel stamps under concurrent workers; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_sbom_product_holders_live_test.go
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_staging_collapse_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "#11743 disposable PostgreSQL 18 proof for NVD-to-SBOM arrival-order convergence: validates FindSBOMProductHolderCandidates active/superseded/tombstone/escaped-colon/uppercase semantics, pins EXPLAIN (ANALYZE, BUFFERS) on fact_records_sbom_component_cpe_product_idx under custom, force_generic_plan, and forced-bitmap regimes with seeded-RED drop verification, and proves ReopenHolderDetailed + FindQueuedHolderScopes sentinel full-pass reopen/widen/replay-flag queue semantics; wall time is logged, not gated"
+    reason: "#10837 direction C landing proofs: shared staging collapse conservation (version/captured_at/source arithmetic, one-row control, re-mark survival, budget split with staging-union horizon), writer-vs-collapse interleave at 1/2/4 writers with zero 40P01, worst-partition collapse cost, and key-ordered EXPLAIN pins"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_staging_late_seq_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11129 ranged-collapse late-commit proofs: a mark that commits below the tick's lo after the bound read, one that commits a lower in-range seq after the fold's snapshot, and one that lands mid-tick all survive; the stamp stays under every unapplied mark's captured_at; the conservation identity holds"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_staging_plan_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11129 staging-read plan pins: no keyed per-tick staging statement, gauge sample, or rebuild-stamp minimum plans a Seq Scan of the staging table at a seeded backlog, under fresh and pre-burst stats, custom and generic plans"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_staging_work_mem_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#11129 collapse work_mem scoping: the two collapse arms run under the raised transaction-local work_mem, the session value is back before the fold returns, and the session keeps its own setting after the tick commits; a session already above the collapse value keeps it"
+    runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/supply/winners/supply_chain_impact_writer_txn_replay_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#10851 conditions 1, 4 and 6: cross-backend resweep-claim mutual exclusion, the multi-batch writer-txn replay held open across a concurrent collapse-in-tick settle with zero 40P01 and exact conservation"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_supports_many_repositories_live_test.go
     tag: ~
@@ -93,61 +63,6 @@ tests:
     tag: ~
     class: postgres_ci
     reason: "#11198 and #11199 repository-arm bounds on real PostgreSQL, on the index migration 346 builds: for a repository of 160,000 supports the shipped supports page statement (the reconciliation repository arm and the service-catalog loader's one arm) reads page 1, a midpoint page and the last page in at most 6,000 buffers with no temp under force_generic_plan and force_custom_plan, the midpoint costs at most 1.5 times page 1, and the same pages stay within 7,000 buffers after every twentieth row of the repository was rewritten and nothing was vacuumed"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_upstream_nvd_widen_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9994 disposable PostgreSQL 18 proof that the #9914 widened upstream probe — the CVE key probe over all five vulnerability kinds — holds its anchor on an NVD-bearing store at the 120-id chunk bound under custom and generic plans; the no-statistics control must walk, so a hold proves the measurement and not the fixture"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_enrichment_carry_11466_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11466 disposable PostgreSQL 18 proof of the durable set-once-per-value enrichment first-carry stamp: a seeded EPSS rescore and KEV listing drive the real finding build and the production writer, the real full and keyed resweeps stamp first_carried_at per (canonical_key, enrichment_source) with set-once-per-value semantics, the QA-shaped lag join measures a finite arrival-to-rescore lag after the stamp where none was measurable before it, rewrites and same-value re-ingests never move the stamp, a KEV delist moves it observably, a backfilled value is stamped but excluded from the steady-state cohort, and concurrent resweeps leave exactly one stamp row; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_hotkey_staging_shim_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10837 prove-theory shim for direction C: N writers (1,2,4) mark the same 162 hot keys through the staging plain INSERT and the shipped capture upsert on one host and run, plus GROUP BY collapse over a 162x150 staged wave, a mostly-distinct worst-partition wave, and a staging vacuum note; the pre-registered kill is the same-run staging/upsert p95 ratio at the 4-writer stratum, and the 3.41ms absolute envelope is a host-bound reference that is logged, not gated (#12127)"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_keyed_settle_skip_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9975 drain discriminator: the applied drain skip split (rows queued outside the chunk vs inside with a moved version) on scratch PostgreSQL 18, with a mid-tick version bump emulating the convert self-bump effect and a staged re-mark folded between passes emulating the next-tick collapse re-bump"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_landing_distinct_total_cost_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10901 landing replay (host-independent): distinct-key total-cost replay, staging-vs-direct with full collapse accounting and a pre-registered max regression bound"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_landing_multibatch_interleave_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10901 landing replay (host-independent): production-shape multi-statement writer transactions interleaved with collapse-in-tick at 2/4 writers, zero 40P01 with no retry and exact conservation"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_staging_collapse_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10837 direction C landing proofs: shared staging collapse conservation (version/captured_at/source arithmetic, one-row control, re-mark survival, budget split with staging-union horizon), writer-vs-collapse interleave at 1/2/4 writers with zero 40P01, worst-partition collapse cost, and key-ordered EXPLAIN pins"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_staging_late_seq_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11129 ranged-collapse late-commit proofs: a mark that commits below the tick's lo after the bound read, one that commits a lower in-range seq after the fold's snapshot, and one that lands mid-tick all survive; the stamp stays under every unapplied mark's captured_at; the conservation identity holds"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_staging_plan_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11129 staging-read plan pins: no keyed per-tick staging statement, gauge sample, or rebuild-stamp minimum plans a Seq Scan of the staging table at a seeded backlog, under fresh and pre-burst stats, custom and generic plans"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_staging_work_mem_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#11129 collapse work_mem scoping: the two collapse arms run under the raised transaction-local work_mem, the session value is back before the fold returns, and the session keeps its own setting after the tick commits; a session already above the collapse value keeps it"
-    runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_winners_writer_txn_replay_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10851 conditions 1, 4 and 6: cross-backend resweep-claim mutual exclusion, the multi-batch writer-txn replay held open across a concurrent collapse-in-tick settle with zero 40P01 and exact conservation"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/terms_foreign_key_migration_budget_live_test.go
     tag: ~

@@ -27,7 +27,7 @@
 //
 // Helpers shared with the root package — the active fact-work-item CTE
 // family, the active collector scopes CTE, and the retention hash —
-// live in internal/pgshared so neither package imports the other. The
-// root package re-exports the stores under compatibility aliases until
-// external callers move to this import.
+// live in internal/pgshared so neither package imports the other.
+// Callers import this package directly; root storage/postgres keeps no
+// compatibility aliases.
 package store

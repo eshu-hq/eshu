@@ -208,6 +208,29 @@ func seedCensus2eRows(t *testing.T, ctx context.Context, database *sql.DB, parti
 // retired repository's ("PARTITION:purge-live", "purge-live-main",
 // "purge-live-ref") by a suffix, so any purge or count predicate that matches
 // by prefix instead of exactly would reach it.
+const censusNeighborPartition = "PARTITION:purge-live-2"
+
+var censusNeighborScopes = []string{"purge-live-main-2", "purge-live-ref-2"}
+
+func seedCensusNeighbor(t *testing.T, ctx context.Context, database *sql.DB) (string, []string) {
+	t.Helper()
+	for _, scopeID := range censusNeighborScopes {
+		if _, err := database.ExecContext(ctx, `INSERT INTO ingestion_scopes
+			(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+			 observed_at, ingested_at, status, active_generation_id, payload)
+			VALUES ($1, 'repository', 'git', $2, 'git_collector', $3, NOW(), NOW(), 'active', NULL, '{}'::jsonb)`,
+			scopeID, "key-"+scopeID, censusNeighborPartition); err != nil {
+			t.Fatalf("seed neighbor scope %s: %v", scopeID, err)
+		}
+		if _, err := database.ExecContext(ctx, `INSERT INTO scope_generations
+			(generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, payload)
+			VALUES ($1, $2, 'push', NOW(), NOW(), 'active', '{}'::jsonb)`, scopeID+"-gen-old", scopeID); err != nil {
+			t.Fatalf("seed neighbor generation %s: %v", scopeID, err)
+		}
+	}
+	seedCensus2eRows(t, ctx, database, censusNeighborPartition, censusNeighborScopes)
+	return censusNeighborPartition, censusNeighborScopes
+}
 
 // Purge live seed helpers copied from the external purge proofs.
 

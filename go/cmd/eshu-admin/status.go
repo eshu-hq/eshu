@@ -16,7 +16,7 @@ import (
 
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 const defaultStatusFormat = "text"
@@ -53,7 +53,7 @@ func runStatus(
 		_ = db.Close()
 	}()
 
-	statusStore := newAdminStatusStore(postgres.SQLQueryer{DB: db}, getenv)
+	statusStore := newAdminStatusStore(statusstore.SQLQueryer{DB: db}, getenv)
 	if err := statusStore.StartupError(); err != nil {
 		return err
 	}
@@ -67,8 +67,8 @@ func runStatus(
 	)
 }
 
-func newAdminStatusStore(queryer postgres.SQLQueryer, getenv func(string) string) postgres.StatusStore {
-	return postgres.NewInstrumentedStatusStoreFromEnv(queryer, nil, getenv)
+func newAdminStatusStore(queryer statusstore.SQLQueryer, getenv func(string) string) statusstore.StatusStore {
+	return statusstore.NewInstrumentedStatusStoreFromEnv(queryer, nil, getenv)
 }
 
 func renderStatus(

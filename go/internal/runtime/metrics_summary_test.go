@@ -13,8 +13,8 @@ import (
 	"time"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -74,9 +74,9 @@ func emptyStoreQueryer() *fake.ExecQueryer {
 	}}}
 }
 
-func scrapeStore(queryer *fake.ExecQueryer, readerOn bool) postgres.StatusStore {
-	return postgres.NewStatusStore(queryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: readerOn, StaleAfter: 33 * time.Second}))
+func scrapeStore(queryer *fake.ExecQueryer, readerOn bool) statusstore.StatusStore {
+	return statusstore.NewStatusStore(queryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: readerOn, StaleAfter: 33 * time.Second}))
 }
 
 // TestStatusMetricsStatementInventory runs the production StatusStore over an
@@ -142,7 +142,7 @@ func scrapeRow(t *testing.T, asOf time.Time) [][]any {
 		t.Fatal(err)
 	}
 	return [][]any{{
-		summary.ModelActiveWorkSummary, summary.SchemaVersion, postgres.ActiveWorkSummarySourceSHA256(),
+		summary.ModelActiveWorkSummary, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(),
 		asOf, asOf, float64(300), 2, payload,
 	}}
 }
@@ -182,8 +182,8 @@ func TestStatusMetricsExportsTheSummaryMarker(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	queryer := newSummaryScrapeQueryer(now)
-	store := postgres.NewStatusStore(queryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
+	store := statusstore.NewStatusStore(queryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
 
 	// No row yet: the zero summary.
 	body := scrapeBody(t, store)
@@ -229,11 +229,11 @@ func TestStatusMetricsWithTheReaderOffServeTheStoredSummary(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	offQueryer := newSummaryScrapeQueryer(now)
-	offStore := postgres.NewStatusStore(offQueryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
+	offStore := statusstore.NewStatusStore(offQueryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
 	onQueryer := newSummaryScrapeQueryer(now)
-	onStore := postgres.NewStatusStore(onQueryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
+	onStore := statusstore.NewStatusStore(onQueryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
 
 	// Fresh rows 10 s old for both stored models: stale 0, the stored ages,
 	// and the stored queue age advanced, byte-identical to the reader-on
@@ -284,10 +284,10 @@ func TestStatusMetricsWithTheReaderOffServeTheStoredSummary(t *testing.T) {
 	// A process that never served a row: the reader-on process exports the
 	// zero summary (stale 1, NaN age); the reader-off process runs the live
 	// statement instead (reason flag_off).
-	freshOff := postgres.NewStatusStore(newSummaryScrapeQueryer(now)).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
-	freshOn := postgres.NewStatusStore(newSummaryScrapeQueryer(now)).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
+	freshOff := statusstore.NewStatusStore(newSummaryScrapeQueryer(now)).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
+	freshOn := statusstore.NewStatusStore(newSummaryScrapeQueryer(now)).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
 	offBody = scrapeBody(t, freshOff)
 	onBody = scrapeBody(t, freshOn)
 	if offBody == onBody {
@@ -312,8 +312,8 @@ func TestStatusMetricsWithTheReaderOffDecidesPerModel(t *testing.T) {
 	// live coordinator statement runs for the missing coordinator row.
 	activeQueryer := newSummaryScrapeQueryer(now)
 	activeQueryer.rows = scrapeRow(t, now.Add(-10*time.Second))
-	activeStore := postgres.NewStatusStore(activeQueryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
+	activeStore := statusstore.NewStatusStore(activeQueryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
 	body := scrapeBody(t, activeStore)
 	assertGauge(t, body, "collector-git", "eshu_runtime_status_summary_stale", "0")
 	assertLine(t, body, `eshu_runtime_queue_oldest_outstanding_age_seconds{service_name="collector-git"} 15`)
@@ -328,8 +328,8 @@ func TestStatusMetricsWithTheReaderOffDecidesPerModel(t *testing.T) {
 	// the live active-work statement runs for the missing row.
 	coordQueryer := newSummaryScrapeQueryer(now)
 	coordQueryer.coordRows = coordinatorScrapeRow(t, now.Add(-10*time.Second))
-	coordStore := postgres.NewStatusStore(coordQueryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
+	coordStore := statusstore.NewStatusStore(coordQueryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: false, StaleAfter: 33 * time.Second}))
 	body = scrapeBody(t, coordStore)
 	assertLine(t, body, `eshu_runtime_status_summary_stale{model_key="coordinator_snapshot",service_name="collector-git"} 0`)
 	assertLine(t, body, `eshu_runtime_coordinator_active_claims{service_name="collector-git"} 3`)
@@ -410,8 +410,8 @@ func TestStatusMetricsDatabaseErrorFailsTheScrape(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	queryer := newSummaryScrapeQueryer(now)
-	store := postgres.NewStatusStore(queryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
+	store := statusstore.NewStatusStore(queryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
 	queryer.rows = scrapeRow(t, now.Add(-time.Second))
 	scrapeBody(t, store) // the process holds a last row
 
@@ -447,8 +447,8 @@ func TestStatusMetricsAfterARestartDuringAWriterOutageServeTheStaleRow(t *testin
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	queryer := newSummaryScrapeQueryer(now)
 	queryer.rows = scrapeRow(t, now.Add(-100*time.Second))
-	store := postgres.NewStatusStore(queryer).WithSummaryReader(
-		postgres.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
+	store := statusstore.NewStatusStore(queryer).WithSummaryReader(
+		statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second}))
 
 	body := scrapeBody(t, store)
 	assertGauge(t, body, "collector-git", "eshu_runtime_status_summary_stale", "1")

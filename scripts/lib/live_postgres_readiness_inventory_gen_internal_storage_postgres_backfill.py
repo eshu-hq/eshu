@@ -14,6 +14,10 @@ TABLE = {
         "go/internal/storage/postgres/backfill/memo_stall_live_test.go": (
             "TestBackfillMemoProbeAndAdvisoryLockStallLiveProof",
         ),
+        "go/internal/storage/postgres/backfill/repository_catalog_projection_live_test.go": (
+            "TestLoadRepositoryCatalogProjectionMatchesWholePayloadDecode",
+            "TestLoadRepositoryCatalogExcludesNonGitRepositoryFacts",
+        ),
         "go/internal/storage/postgres/backfill/scoped_load_park_live_test.go": (
             "TestPerPartitionParkPublishesHealthySiblingsLive",
         ),

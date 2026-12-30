@@ -14,6 +14,7 @@ import (
 
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -265,5 +266,5 @@ func openIngesterQueueObserver(
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return postgres.NewQueueObserverStore(postgres.SQLQueryer{DB: gaugeDB}), gaugeDB, closeFn, nil
+	return postgres.NewQueueObserverStore(statusstore.SQLQueryer{DB: gaugeDB}), gaugeDB, closeFn, nil
 }

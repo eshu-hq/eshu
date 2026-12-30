@@ -39,6 +39,7 @@ import (
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
 	pgcloudposture "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudposture"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	pgobs "github.com/eshu-hq/eshu/go/internal/storage/postgres/observabilityassets"
 	producerreadiness "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/producer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -81,7 +82,7 @@ func buildCoreDefaultHandlers(in defaultHandlersInput) registry.DefaultHandlers 
 	resolutionProducer := postgres.NewResolutionProducerLookup(in.database)
 	admissionDecisionWriter := handlers.NewAdmissionDecisionWriter(in.database)
 	codeCallIntentWriter := postgres.NewCodeCallIntentWriterWithInstruments(in.database, in.instruments)
-	repoDependencyIntentWriter := postgres.NewSharedIntentAcceptanceWriterWithInstruments(in.database, in.instruments)
+	repoDependencyIntentWriter := intentsstore.NewSharedIntentAcceptanceWriterWithInstruments(in.database, in.instruments)
 
 	return registry.DefaultHandlers{
 		DeployableUnitCorrelationHandler: reducercorr.DeployableUnitCorrelationHandler{

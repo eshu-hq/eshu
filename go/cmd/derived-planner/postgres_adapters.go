@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 	derivedreach "github.com/eshu-hq/eshu/go/internal/workflow/planner/reachability"
@@ -63,7 +64,7 @@ func (r coreOnlyGoModuleRepositoryReader) ListGoModuleRepositories(
 func buildVulnerabilityAdapters(sqlDB *sql.DB, planner *derivedvuln.Planner) {
 	pgDB := postgres.SQLDB{DB: sqlDB}
 	factStore := postgres.NewFactStore(pgDB)
-	slotStore := postgres.NewWorkflowControlStore(pgDB)
+	slotStore := workflowcontrol.NewWorkflowControlStore(pgDB)
 
 	planner.OwnedPackageTargetReader = factStore
 	planner.SlotProgressAdvancer = slotStore

@@ -15,11 +15,11 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
-	"gopkg.in/yaml.v3"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"gopkg.in/yaml.v3"
 )
 
 const (

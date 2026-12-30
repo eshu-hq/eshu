@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // planGuardKeys is the all-arms filter the guard plans: one key per arm, each
@@ -266,8 +268,8 @@ SELECT fact_id FROM supply_chain_impact_finding_supports WHERE package_id = $1 O
 OFFSET (SELECT count(*) / 2 FROM supply_chain_impact_finding_supports WHERE package_id = $1) LIMIT 1`, guardPackage).Scan(&cursor); err != nil {
 		t.Fatalf("pick a midpoint cursor: %v", err)
 	}
-	first := supplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 0)
-	next := supplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 5)
+	first := supplyfanout.SupplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 0)
+	next := supplyfanout.SupplyChainImpactSupportsPageQuery(securityAlertReconciliationSupportsArms, 5)
 
 	modes, pages := planGuardCases()
 	for _, mode := range modes {
@@ -288,8 +290,8 @@ OFFSET (SELECT count(*) / 2 FROM supply_chain_impact_finding_supports WHERE pack
 	// The service-catalog loader's one-arm statement: the same guard on the
 	// repository index alone, both modes, both pages.
 	repoKey := "'{" + envOr("B2C_PLAN_GUARD_REPOSITORY", "repo:hot-r1") + "}'"
-	scFirst := supplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0)
-	scNext := supplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 2)
+	scFirst := supplyfanout.SupplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 0)
+	scNext := supplyfanout.SupplyChainImpactSupportsPageQuery(supplyChainAdvisoriesForReposArms, 2)
 	for _, mode := range modes {
 		for _, page := range pages {
 			t.Run("service catalog/"+mode+"/"+page+" page is green", func(t *testing.T) {

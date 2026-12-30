@@ -174,9 +174,9 @@ FRAGMENT_BOUNDARIES = (
     "go/internal/storage/postgres/generation_prior_check_live_test.go",
     "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
-    "go/internal/storage/postgres/reducer_queue_active_indexes_11941_live_test.go",
+    "go/internal/storage/postgres/queue/reducer/active_indexes_11941_live_test.go",
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",
-    "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go",
+    "go/internal/storage/postgres/supply/winners/supply_chain_impact_landing_distinct_total_cost_live_test.go",
 )
 FRAGMENT_DIR = "specs/live-tests.d/"
 MAX_FRAGMENT_LINES = 499

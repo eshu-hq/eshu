@@ -15,6 +15,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestStatusReadinessOnLivePostgres exercises the production checker with a
@@ -42,7 +43,7 @@ func TestStatusReadinessOnLivePostgres(t *testing.T) {
 	defer cancel()
 
 	started := time.Now()
-	if err := NewStatusStore(SQLQueryer{DB: database}).CheckStatusReadiness(ctx); err != nil {
+	if err := statusstore.NewStatusStore(statusstore.SQLQueryer{DB: database}).CheckStatusReadiness(ctx); err != nil {
 		t.Fatalf("CheckStatusReadiness() within one second: %v", err)
 	}
 	t.Logf("core schema readiness completed in %s", time.Since(started))
@@ -52,7 +53,7 @@ func TestStatusReadinessChecksCoreSchemaWithoutAggregates(t *testing.T) {
 	t.Parallel()
 
 	queryer := &readinessQueryer{applied: true}
-	store := NewStatusStore(queryer)
+	store := statusstore.NewStatusStore(queryer)
 	if err := store.CheckStatusReadiness(context.Background()); err != nil {
 		t.Fatalf("CheckStatusReadiness() error = %v", err)
 	}
@@ -100,7 +101,7 @@ func TestStatusReadinessRejectsPartialMigration(t *testing.T) {
 	// A database stopped before the latest migration has the older status
 	// tables, but cannot serve all current queue and status queries.
 	queryer := &fakeQueryer{responses: []fakeRows{{rows: [][]any{{false}}}}}
-	err := NewStatusStore(queryer).CheckStatusReadiness(context.Background())
+	err := statusstore.NewStatusStore(queryer).CheckStatusReadiness(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "migration") {
 		t.Fatalf("CheckStatusReadiness() error = %v, want missing-migration error", err)
 	}
@@ -110,7 +111,7 @@ func TestStatusReadinessRejectsMissingReceiptResult(t *testing.T) {
 	t.Parallel()
 
 	queryer := &fakeQueryer{responses: []fakeRows{{}}}
-	if err := NewStatusStore(queryer).CheckStatusReadiness(context.Background()); err == nil {
+	if err := statusstore.NewStatusStore(queryer).CheckStatusReadiness(context.Background()); err == nil {
 		t.Fatal("CheckStatusReadiness() accepted a query without a receipt result")
 	}
 }
@@ -119,7 +120,7 @@ func TestStatusReadinessFailsOnMissingSchema(t *testing.T) {
 	t.Parallel()
 
 	queryer := &fakeQueryer{responses: []fakeRows{{err: errors.New("relation does not exist")}}}
-	err := NewStatusStore(queryer).CheckStatusReadiness(context.Background())
+	err := statusstore.NewStatusStore(queryer).CheckStatusReadiness(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "relation does not exist") {
 		t.Fatalf("CheckStatusReadiness() error = %v, want missing-relation error", err)
 	}
@@ -131,7 +132,7 @@ func TestStatusReadinessHonorsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	queryer := &recordingQueryer{}
-	err := NewStatusStore(queryer).CheckStatusReadiness(ctx)
+	err := statusstore.NewStatusStore(queryer).CheckStatusReadiness(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("CheckStatusReadiness() error = %v, want context canceled", err)
 	}

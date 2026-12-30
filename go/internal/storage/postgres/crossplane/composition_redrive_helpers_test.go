@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/kubernetes/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	crossplanestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 type compositionRedriveSpyWriter struct {
@@ -144,7 +145,7 @@ func testCrossplaneCompositionRedriveBehaviorLive(t *testing.T) {
 	queue.ClaimDomain = reducer.DomainCrossplaneSatisfiedByMaterialization
 
 	sweeper := crossplanestore.CrossplaneSatisfiedByRedriveSweeper{
-		DB:       postgres.SQLQueryer{DB: database},
+		DB:       statusstore.SQLQueryer{DB: database},
 		State:    stateStore,
 		Replayer: queue,
 		Owner:    "comp-redrive-projector",

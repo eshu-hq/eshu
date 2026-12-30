@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgdb "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
 	"go.opentelemetry.io/otel/metric"
@@ -76,7 +77,7 @@ func buildObservedReducerService(
 		Tracer:      tracer,
 		Instruments: instruments,
 	}
-	intentStore := postgres.NewSharedIntentStore(instrumentedDB)
+	intentStore := intentsstore.NewSharedIntentStore(instrumentedDB)
 	identityCache, err := postgres.NewIdentityEpochCache(
 		instruments,
 		identityCacheMaxBytes(getenv),

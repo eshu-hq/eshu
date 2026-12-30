@@ -3,7 +3,9 @@
 
 package reducer
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/internal/pgshared"
+)
 
 // oldReducerBatchCandidateSelectQuery is the pre-rewrite (#3624 Track 2)
 // candidate SELECT frozen verbatim as a read-only reference, with only the

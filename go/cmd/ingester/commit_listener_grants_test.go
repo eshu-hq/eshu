@@ -12,10 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow/component"
+	"gopkg.in/yaml.v3"
 )
 
 // commitGrantsTestManifest returns the scorecard manifest with its emitted

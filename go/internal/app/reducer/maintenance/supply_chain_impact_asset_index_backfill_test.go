@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -24,8 +24,8 @@ func TestAssetIndexBackfillPassPausesAndLogsReason(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	steps := 0
 	outcome, err := runAssetIndexBackfillPass(context.Background(),
-		func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{ReplayLag: 90 * time.Second}, nil
+		func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{ReplayLag: 90 * time.Second}, nil
 		},
 		func(context.Context) (supplychainindex.BackfillStepReport, error) {
 			steps++
@@ -68,8 +68,8 @@ func TestAssetIndexBackfillRunnerWiringAndPhase1Gate(t *testing.T) {
 	}
 	steps := 0
 	outcome, err := runAssetIndexBackfillPass(context.Background(),
-		func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		},
 		func(context.Context) (supplychainindex.BackfillStepReport, error) {
 			steps++

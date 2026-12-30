@@ -14,7 +14,7 @@ import (
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/status/generation"
 	"github.com/eshu-hq/eshu/go/internal/status/shared"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 func TestRenderStatusOutputsTextFromSharedStatusReport(t *testing.T) {
@@ -202,10 +202,10 @@ func TestRunStatusReturnsPostgresConfigErrorWhenDSNMissing(t *testing.T) {
 func TestNewAdminStatusStoreValidatesClaimPlaneEnv(t *testing.T) {
 	t.Parallel()
 
-	if st := newAdminStatusStore(postgres.SQLQueryer{}, func(string) string { return "" }); st.StartupError() != nil {
+	if st := newAdminStatusStore(statusstore.SQLQueryer{}, func(string) string { return "" }); st.StartupError() != nil {
 		t.Fatalf("unset StartupError = %v, want nil", st.StartupError())
 	}
-	if st := newAdminStatusStore(postgres.SQLQueryer{}, func(key string) string {
+	if st := newAdminStatusStore(statusstore.SQLQueryer{}, func(key string) string {
 		if key == "ESHU_WORKFLOW_CLAIM_PLANE_URL" {
 			return "http://claim-plane.internal:8080"
 		}
@@ -213,7 +213,7 @@ func TestNewAdminStatusStoreValidatesClaimPlaneEnv(t *testing.T) {
 	}); st.StartupError() != nil {
 		t.Fatalf("valid url StartupError = %v, want nil", st.StartupError())
 	}
-	bad := newAdminStatusStore(postgres.SQLQueryer{}, func(key string) string {
+	bad := newAdminStatusStore(statusstore.SQLQueryer{}, func(key string) string {
 		if key == "ESHU_WORKFLOW_CLAIM_PLANE_URL" {
 			return "ftp://claim-plane.internal"
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -81,8 +82,8 @@ func newLiveWriter(database *sql.DB) *statussummary.Runner {
 		DB: postgres.SQLDB{DB: database},
 		Statement: statussummary.Statement{
 			ModelKey:     store.ModelActiveWorkSummary,
-			SourceSHA256: postgres.ActiveWorkSummarySourceSHA256(),
-			Compute:      postgres.ReadActiveWorkSummaryEntries,
+			SourceSHA256: statusstore.ActiveWorkSummarySourceSHA256(),
+			Compute:      statusstore.ReadActiveWorkSummaryEntries,
 		},
 		Interval: statussummary.DefaultInterval,
 	}
@@ -153,9 +154,9 @@ func assertRowEqualsLive(ctx context.Context, t *testing.T, database *sql.DB) st
 	t.Helper()
 	row, live := readRowAndLive(ctx, t, database)
 	if row.SchemaVersion != store.SchemaVersion || row.RowCount != len(row.Entries) ||
-		row.SourceSHA256 != postgres.ActiveWorkSummarySourceSHA256() {
+		row.SourceSHA256 != statusstore.ActiveWorkSummarySourceSHA256() {
 		t.Fatalf("stored row version/count/digest = %d/%d/%s, want %d/%d/%s", row.SchemaVersion, row.RowCount,
-			row.SourceSHA256, store.SchemaVersion, len(row.Entries), postgres.ActiveWorkSummarySourceSHA256())
+			row.SourceSHA256, store.SchemaVersion, len(row.Entries), statusstore.ActiveWorkSummarySourceSHA256())
 	}
 	if !reflect.DeepEqual(row.Entries, live) {
 		t.Fatalf("stored row (%d entries) differs from the live statement at as_of %s (%d entries):\nstored: %v\nlive:   %v",
@@ -178,7 +179,7 @@ func readRowAndLive(ctx context.Context, t *testing.T, database *sql.DB) (store.
 	if err != nil {
 		t.Fatalf("read stored row: %v", err)
 	}
-	live, err := postgres.ReadActiveWorkSummaryEntries(ctx, queryer, row.AsOf)
+	live, err := statusstore.ReadActiveWorkSummaryEntries(ctx, queryer, row.AsOf)
 	if err != nil {
 		t.Fatalf("run the live statement at %s: %v", row.AsOf, err)
 	}

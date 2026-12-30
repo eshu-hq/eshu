@@ -29,6 +29,7 @@ import (
 	cypherretry "github.com/eshu-hq/eshu/go/internal/storage/cypher/retry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
 )
 
@@ -55,7 +56,7 @@ func TestRepoDependencyIfaQuarantineLive(t *testing.T) {
 	sqlDB, cleanupDB := openRepoDependencyQuarantineProofDB(t)
 	defer cleanupDB()
 	database := postgres.SQLDB{DB: sqlDB}
-	store := postgres.NewSharedIntentStore(database)
+	store := intentsstore.NewSharedIntentStore(database)
 	gate := postgres.NewRepoDependencyAcceptanceUnitGate(database)
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -216,7 +217,7 @@ type repoDependencyQuarantinedLease struct {
 	expiresAt      time.Time
 }
 
-func prepareRepoDependencyQuarantinePhase(ctx context.Context, t *testing.T, database *sql.DB, store *postgres.SharedIntentStore, exec liveExecutor, odu ifa.Odu, artifactIDs []string, rows []model.Row) {
+func prepareRepoDependencyQuarantinePhase(ctx context.Context, t *testing.T, database *sql.DB, store *intentsstore.SharedIntentStore, exec liveExecutor, odu ifa.Odu, artifactIDs []string, rows []model.Row) {
 	t.Helper()
 	repoDependencyQuarantineDatabases.Store(store, postgres.SQLDB{DB: database})
 	t.Cleanup(func() { repoDependencyQuarantineDatabases.Delete(store) })
@@ -247,7 +248,7 @@ func repoDependencyIfaAcceptedGeneration(rows []model.Row) model.AcceptedGenerat
 
 func startRepoDependencyQuarantineRunner(
 	ctx context.Context,
-	store *postgres.SharedIntentStore,
+	store *intentsstore.SharedIntentStore,
 	gate *postgres.RepoDependencyAcceptanceUnitGate,
 	writer model.EdgeWriter,
 	acceptedGeneration model.AcceptedGenerationLookup,
@@ -296,7 +297,7 @@ func startRepoDependencyQuarantineRunner(
 func runRepoDependencyQuarantineUntil(
 	ctx context.Context,
 	t *testing.T,
-	store *postgres.SharedIntentStore,
+	store *intentsstore.SharedIntentStore,
 	gate *postgres.RepoDependencyAcceptanceUnitGate,
 	writer model.EdgeWriter,
 	acceptedGeneration model.AcceptedGenerationLookup,

@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	awscloud "github.com/eshu-hq/eshu/go/internal/reducer/aws/cloud"
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive is the #9320
@@ -113,10 +114,10 @@ func TestDeadLetterReplayGetsBoundedFreshReadinessGraceLive(t *testing.T) {
 			"(it kept the original enqueue %v)", replayed.CycleStartedAt, replayedAt, replayed.EnqueuedAt)
 	}
 	handler := awscloud.AWSCloudRuntimeDriftHandler{
-		EvidenceLoader:     PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}},
-		Writer:             awscloud.PostgresAWSCloudRuntimeDriftWriter{DB: AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}}},
-		ReadinessChecker:   PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}},
-		FencingTokenIssuer: PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}},
+		EvidenceLoader:     awsdrift.PostgresAWSCloudRuntimeDriftEvidenceLoader{DB: SQLDB{DB: sqlDB}},
+		Writer:             awscloud.PostgresAWSCloudRuntimeDriftWriter{DB: awsdrift.AWSCloudRuntimeDriftAdmissionBeginner{Beginner: SQLDB{DB: sqlDB}}},
+		ReadinessChecker:   awsdrift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}},
+		FencingTokenIssuer: awsdrift.PostgresAWSCloudRuntimeDriftFencingTokenIssuer{DB: SQLDB{DB: sqlDB}},
 		Now:                func() time.Time { return clock },
 	}
 	_, deferErr := handler.Handle(ctx, replayed)

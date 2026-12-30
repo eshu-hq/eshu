@@ -87,6 +87,20 @@ func TestUpsertIngestionScopeGateAdmitsWithoutTombstone(t *testing.T) {
 	if outcome != scopeGateAdmitted {
 		t.Fatalf("outcome = %v, want scopeGateAdmitted", outcome)
 	}
+
+	// Non-complete non-null gate states also remain admitted without readmission.
+	txNonComplete := &fakeTx{
+		queryResponses: []queueFakeRows{
+			{rows: [][]any{{sql.NullString{String: "other", Valid: true}, sql.NullString{}}}},
+		},
+	}
+	nonCompleteOutcome, _, err := upsertIngestionScope(context.Background(), txNonComplete, testRetiringScopeValue(), testRetiringScopeGeneration())
+	if err != nil {
+		t.Fatalf("upsertIngestionScope(non-complete): %v", err)
+	}
+	if nonCompleteOutcome != scopeGateAdmitted {
+		t.Fatalf("non-complete outcome = %v, want scopeGateAdmitted", nonCompleteOutcome)
+	}
 }
 
 // TestUpsertIngestionScopeGateReadmitsComplete proves re-admission: a
@@ -123,14 +137,4 @@ func testRetiringScopeGeneration() scope.ScopeGeneration {
 		Status:       scope.GenerationStatusPending,
 		TriggerKind:  scope.TriggerKindSnapshot,
 	}
-}
-
-// fakeExecArgsContain reports whether any exec argument equals want.
-func fakeExecArgsContain(args []any, want string) bool {
-	for _, arg := range args {
-		if value, ok := arg.(string); ok && value == want {
-			return true
-		}
-	}
-	return false
 }

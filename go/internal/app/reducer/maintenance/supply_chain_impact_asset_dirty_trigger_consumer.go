@@ -17,6 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/registry"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -175,9 +177,9 @@ func startAssetDirtyTriggerConsumerIfEnabled(
 	claimOwnerPrefix := LoadProcessUniqueProjectionLeaseOwner(getenv, "", "asset-dirty-trigger-consumer")
 	return startSupplyChainImpactAssetDirtyTriggerConsumer(ctx, cfg, func(runCtx context.Context) error {
 		sqldb := postgres.SQLDB{DB: database}
-		consumer := postgres.SupplyChainImpactAssetDirtyTriggerConsumer{
-			Queue:                       postgres.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(instruments),
-			Reopener:                    postgres.SupplyChainImpactFanOutStore{DB: sqldb, Instruments: instruments},
+		consumer := supplyfanout.SupplyChainImpactAssetDirtyTriggerConsumer{
+			Queue:                       supplyfanout.NewSupplyChainImpactAssetDirtyTriggerStore(sqldb).WithInstruments(instruments),
+			Reopener:                    supplyfanout.SupplyChainImpactFanOutStore{DB: sqldb, Instruments: instruments},
 			Instruments:                 instruments,
 			ClaimOwnerPrefix:            claimOwnerPrefix,
 			Workers:                     cfg.Workers,
@@ -234,8 +236,8 @@ func defaultLegacyVulnIntelRetractConfig() legacyVulnIntelRetractConfig {
 // retractStepLimits returns the pause limits for the retraction sweep: the
 // same replica-lag and free-disk floors as the sibling owner_scope_fill, so a
 // lagging replica or a running CREATE INDEX CONCURRENTLY holds the sweep back.
-func retractStepLimits() postgres.StableKeyFillLimits {
-	return postgres.StableKeyFillLimits{
+func retractStepLimits() supplyevidence.StableKeyFillLimits {
+	return supplyevidence.StableKeyFillLimits{
 		MaxReplayLag:     defaultRetractMaxReplayLag,
 		MinFreeDiskBytes: defaultRetractMinFreeDiskB,
 	}
@@ -299,7 +301,7 @@ func runLegacyVulnIntelRetractLoop(
 	logger *slog.Logger,
 ) error {
 	store := supplychainindex.NewStore(postgres.SQLDB{DB: database}).WithInstruments(instruments)
-	probe := postgres.StableKeyFillProbe{DB: postgres.SQLDB{DB: database}}
+	probe := supplyevidence.StableKeyFillProbe{DB: postgres.SQLDB{DB: database}}
 	limits := retractStepLimits()
 	for {
 		var completed bool
@@ -336,8 +338,8 @@ func runLegacyVulnIntelRetractLoop(
 func runLegacyVulnIntelRetractStep(
 	ctx context.Context,
 	store supplychainindex.Store,
-	probe postgres.StableKeyFillProbe,
-	limits postgres.StableKeyFillLimits,
+	probe supplyevidence.StableKeyFillProbe,
+	limits supplyevidence.StableKeyFillLimits,
 	cfg legacyVulnIntelRetractConfig,
 	logger *slog.Logger,
 ) (bool, error) {

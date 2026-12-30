@@ -64,14 +64,9 @@ var (
 	sbomAttestationAttachmentFactKinds      = activefacts.SBOMAttestationAttachmentFactKinds
 	sbomAttestationAttachmentCollectorKinds = activefacts.SBOMAttestationAttachmentCollectorKinds
 
-	lowerCleanedStringFilterValues       = activefacts.LowerCleanedStringFilterValues
-	normalizeSupplyChainImpactFactFilter = activefacts.NormalizeSupplyChainImpactFactFilter
-	supplyChainImpactFactFilterEmpty     = activefacts.SupplyChainImpactFactFilterEmpty
-	supplyChainImpactParamValues         = activefacts.SupplyChainImpactParamValues
-	supplyChainImpactBranchValues        = activefacts.SupplyChainImpactBranchValues
-	supplyChainImpactBranchRuns          = activefacts.SupplyChainImpactBranchRuns
-	supplyChainImpactBranchStatements    = activefacts.SupplyChainImpactBranchStatements
-	listActiveStreamingFactRows          = activefacts.ListActiveStreamingFactRows
+	supplyChainImpactParamValues  = activefacts.SupplyChainImpactParamValues
+	supplyChainImpactBranchValues = activefacts.SupplyChainImpactBranchValues
+	listActiveStreamingFactRows   = activefacts.ListActiveStreamingFactRows
 )
 
 func (s FactStore) env() activefacts.Env {

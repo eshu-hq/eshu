@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // TestRetentionBoundP3 is P3 of arbiter ruling arb-7127-3d, inverted by
@@ -39,7 +39,7 @@ func TestRetentionBoundP3(t *testing.T) {
 			links, activations, headless)
 	}
 
-	summary, err := postgres.NewStatusStore(l.store).ComputeChangedSinceDelta(l.ctx, changedsince.Filter{
+	summary, err := statusstore.NewStatusStore(l.store).ComputeChangedSinceDelta(l.ctx, changedsince.Filter{
 		ScopeID: "scope-p3", SinceGenerationID: "x0", SampleLimit: 5,
 	})
 	if err != nil {

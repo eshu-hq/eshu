@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/facts/write"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	pgstore "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // WinnersSourcesPerGroup is the number of source facts seeded per canonical
@@ -166,7 +167,7 @@ func SeedWinnersSupports(ctx context.Context, db *sql.DB, facts []WinnersFinding
 	if err != nil {
 		return err
 	}
-	tx, err := (pgstore.SupplyChainImpactBeginner{Beginner: pgstore.SQLDB{DB: db}}).BeginSupplyChainImpactTx(ctx)
+	tx, err := (supplywinners.SupplyChainImpactBeginner{Beginner: pgstore.SQLDB{DB: db}}).BeginSupplyChainImpactTx(ctx)
 	if err != nil {
 		return fmt.Errorf("begin winners supports seed: %w", err)
 	}
@@ -202,7 +203,7 @@ func SeedWinnersSupportsFromDSN(ctx context.Context, postgresDSN string, facts [
 // reducer runs beside this gate, so a skip would mean an unexpected writer
 // and an unreconciled table.
 func RebuildWinnersReadModel(ctx context.Context, db *sql.DB) (inserted, updated, deleted, unchanged int64, err error) {
-	store := pgstore.NewSupplyChainImpactWinnersStore(pgstore.SQLDB{DB: db})
+	store := supplywinners.NewSupplyChainImpactWinnersStore(pgstore.SQLDB{DB: db})
 	result, err := store.ResweepWinners(ctx)
 	if err != nil {
 		return 0, 0, 0, 0, fmt.Errorf("rebuild supply chain impact winners: %w", err)
@@ -401,6 +402,6 @@ func openWinnersWatermarkKeeper(ctx context.Context, postgresDSN string, log io.
 		_ = db.Close()
 		return nil, nil, fmt.Errorf("ping postgres for the winners watermark keeper: %w", err)
 	}
-	store := pgstore.NewSupplyChainImpactWinnersStore(pgstore.SQLDB{DB: db})
+	store := supplywinners.NewSupplyChainImpactWinnersStore(pgstore.SQLDB{DB: db})
 	return newWinnersWatermarkKeeper(store, log), func() { _ = db.Close() }, nil
 }

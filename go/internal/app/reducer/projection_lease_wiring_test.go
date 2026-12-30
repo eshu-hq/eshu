@@ -25,9 +25,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/dependency"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	reachabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 	reducerqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/reducer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -236,7 +236,7 @@ func TestBuildReducerServiceWiresCodeValueFlowStaleCleanup(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(string) string { return "" }),
@@ -349,7 +349,7 @@ func TestNewRepoDependencyProjectionRunnerWiresGenerationFreshness(t *testing.T)
 
 	database := &replayFreshnessWiringDB{}
 	runner := newRepoDependencyProjectionRunner(
-		postgres.NewSharedIntentStore(database), database, nil, reducerqueue.ReducerQueue{},
+		intentsstore.NewSharedIntentStore(database), database, nil, reducerqueue.ReducerQueue{},
 		nil, nil, nil, dependency.RepoDependencyProjectionRunnerConfig{}, nil, nil, nil,
 	)
 	if runner.GenerationFreshness == nil {
@@ -378,7 +378,7 @@ func TestBuildReducerServiceWiresSharedProjectionLeaseOwner(t *testing.T) {
 		db,
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(db),
+		intentsstore.NewSharedIntentStore(db),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(name string) string {
@@ -547,7 +547,7 @@ func TestBuildReducerServiceWiresIdentityCacheEnvDisable(t *testing.T) {
 		&fakeReducerTransactionalDB{},
 		stubGraphExecutor{},
 		stubCypherExecutor{},
-		postgres.NewSharedIntentStore(&fakeReducerTransactionalDB{}),
+		intentsstore.NewSharedIntentStore(&fakeReducerTransactionalDB{}),
 		stubCypherReader{},
 		stubCypherReader{},
 		obligationConsumerDisabledGetenv(func(key string) string {

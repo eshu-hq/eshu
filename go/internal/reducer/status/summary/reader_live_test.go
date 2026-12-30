@@ -16,7 +16,7 @@ import (
 
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -40,7 +40,7 @@ func snapshotPair(ctx context.Context, t *testing.T, database *sql.DB) (model, l
 	queryer := txQueryer{tx}
 	selection := statuspkg.SnapshotSelection{}.WithoutTerraformStateEvidence()
 
-	reader := postgres.NewStatusStore(queryer).WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: time.Hour}))
+	reader := statusstore.NewStatusStore(queryer).WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: time.Hour}))
 	model, err = reader.ReadStatusSnapshotFiltered(ctx, time.Now(), selection)
 	if err != nil {
 		t.Fatalf("read through the stored summary: %v", err)
@@ -49,7 +49,7 @@ func snapshotPair(ctx context.Context, t *testing.T, database *sql.DB) (model, l
 	if source.Source != statuspkg.ActiveWorkSourceModel || source.Reason != statuspkg.ActiveWorkReasonFresh {
 		t.Fatalf("active_work_source = %+v, want model/fresh (the row must be served for the comparison to mean anything)", source)
 	}
-	off := postgres.NewStatusStore(queryer).WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{}))
+	off := statusstore.NewStatusStore(queryer).WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{}))
 	live, err = off.ReadStatusSnapshotFiltered(ctx, source.AsOf.Add(source.Age), selection)
 	if err != nil {
 		t.Fatalf("read live: %v", err)
@@ -188,8 +188,8 @@ func TestReaderFallsBackAndNeverMixesWhenTheRowIsStaleLive(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		snapshot, err := postgres.NewStatusStore(txQueryer{tx}).
-			WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: staleAfter})).
+		snapshot, err := statusstore.NewStatusStore(txQueryer{tx}).
+			WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: staleAfter})).
 			ReadStatusSnapshotFiltered(ctx, time.Now(), selection)
 		if err != nil {
 			t.Fatalf("ReadStatusSnapshotFiltered() error = %v", err)

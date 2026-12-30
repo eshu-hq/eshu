@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
 
@@ -292,7 +293,7 @@ func TestContentEntitiesWriteCostBenchLive(t *testing.T) {
 		}
 	}
 	write := func(ctx context.Context, db *sql.DB, h *entityBenchStageHandler, repo string) time.Duration {
-		writer := NewContentWriter(SQLDB{DB: db}).WithBatchConcurrency(4)
+		writer := contentstore.NewContentWriter(SQLDB{DB: db}).WithBatchConcurrency(4)
 		if h != nil {
 			writer = writer.WithLogger(slog.New(h))
 		}
@@ -383,7 +384,7 @@ GROUP BY 1, 2`)
 	for i, c := range dbs {
 		base := mat(fmt.Sprintf("bench-base-%d", i))
 		base.ScopeID = "scope-" + base.RepoID
-		w := NewContentWriter(SQLDB{DB: c.db}).WithBatchConcurrency(4)
+		w := contentstore.NewContentWriter(SQLDB{DB: c.db}).WithBatchConcurrency(4)
 		if _, err := w.Write(c.ctx, base); err != nil {
 			t.Fatalf("seed base %s: %v", c.name, err)
 		}

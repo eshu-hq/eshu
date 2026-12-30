@@ -4,6 +4,9 @@
 package entrypoints
 
 import (
+	"go/parser"
+	"go/token"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,6 +67,8 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 		`app.NewHostedWithStatusServer(`,
 		`StoreName:   "collector_pagerduty",`,
 		`"github.com/eshu-hq/eshu/go/internal/contract/invariant"`,
+		`statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"`,
+		`statusstore.NewInstrumentedStatusStore(statusstore.SQLQueryer{DB: db}, instruments),`,
 		`invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))`,
 		`// Managed collector entrypoint. Update go/internal/collector/entrypoints/collector_entrypoints.yaml, then rerun scripts/generate-collector-entrypoints.sh.`,
 	} {
@@ -73,6 +78,10 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 	}
 
 	configFile := generatedFile(t, files, "config.go")
+	assertImportedPackages(t, "config.go", configFile,
+		manifest.Source.ImportPath,
+		"github.com/eshu-hq/eshu/go/internal/scope",
+	)
 	for _, want := range []string{
 		`envCollectorInstanceID = "ESHU_PAGERDUTY_COLLECTOR_INSTANCE_ID"`,
 		`sourceConfig, err := loadPagerDutySourceConfig(instance, getenv)`,
@@ -89,6 +98,10 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 	}
 
 	serviceFile := generatedFile(t, files, "service.go")
+	assertImportedPackages(t, "service.go", serviceFile,
+		manifest.Source.ImportPath,
+		"github.com/eshu-hq/eshu/go/internal/scope",
+	)
 	for _, want := range []string{
 		`"github.com/eshu-hq/eshu/go/internal/replay/cassette"`,
 		`func buildCassetteService(`,
@@ -106,6 +119,8 @@ func TestGenerateClaimedCollectorEntrypoint(t *testing.T) {
 		// backpressure is enabled (#10882). Like every pin in this list these are
 		// substring checks on the rendered text; the generated source is not
 		// compiled or run here.
+		`workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"`,
+		`controlStore := workflowcontrol.NewWorkflowControlStore(database)`,
 		`controlStore.Instruments = instruments`,
 		`Postgres:    controlStore,`,
 		`claimStore.Store.(collector.SourceBackpressureChecker)`,
@@ -150,6 +165,27 @@ func generatedFileNames(files []GeneratedFile) []string {
 		names = append(names, file.Name)
 	}
 	return names
+}
+
+func assertImportedPackages(t *testing.T, name, src string, wantPaths ...string) {
+	t.Helper()
+	parsed, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
+	if err != nil {
+		t.Fatalf("parse imports of %s: %v\n%s", name, err, src)
+	}
+	imported := make(map[string]bool, len(parsed.Imports))
+	for _, imp := range parsed.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			t.Fatalf("unquote import %s in %s: %v", imp.Path.Value, name, err)
+		}
+		imported[path] = true
+	}
+	for _, want := range wantPaths {
+		if !imported[want] {
+			t.Fatalf("generated %s missing import %q (imported: %v):\n%s", name, want, imported, src)
+		}
+	}
 }
 
 func sameStrings(got []string, want []string) bool {

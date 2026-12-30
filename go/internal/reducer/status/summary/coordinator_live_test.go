@@ -18,7 +18,7 @@ import (
 
 	statussummary "github.com/eshu-hq/eshu/go/internal/reducer/status/summary"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	store "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 )
 
@@ -28,8 +28,8 @@ func newLiveWriterWithCoordinator(database *sql.DB) *statussummary.Runner {
 	writer := newLiveWriter(database)
 	writer.Companions = []statussummary.Statement{{
 		ModelKey:     store.ModelCoordinatorSnapshot,
-		SourceSHA256: postgres.CoordinatorSummarySourceSHA256(),
-		Compute:      postgres.ReadCoordinatorSummaryEntries,
+		SourceSHA256: statusstore.CoordinatorSummarySourceSHA256(),
+		Compute:      statusstore.ReadCoordinatorSummaryEntries,
 	}}
 	return writer
 }
@@ -119,7 +119,7 @@ func coordinatorRowAndLive(ctx context.Context, t *testing.T, database *sql.DB) 
 	if err != nil {
 		t.Fatalf("read the coordinator row: %v", err)
 	}
-	live, err := postgres.ReadCoordinatorSummaryEntries(ctx, queryer, row.AsOf)
+	live, err := statusstore.ReadCoordinatorSummaryEntries(ctx, queryer, row.AsOf)
 	if err != nil {
 		t.Fatalf("run the live coordinator read at %s: %v", row.AsOf, err)
 	}
@@ -163,7 +163,7 @@ func TestCoordinatorModelServedEqualToLiveLive(t *testing.T) {
 				t.Fatalf("RunOnce() = %+v, want ok for both models", pass)
 			}
 			row, live := coordinatorRowAndLive(ctx, t, database)
-			if row.SourceSHA256 != postgres.CoordinatorSummarySourceSHA256() || row.SchemaVersion != store.SchemaVersion || row.RowCount != len(row.Entries) {
+			if row.SourceSHA256 != statusstore.CoordinatorSummarySourceSHA256() || row.SchemaVersion != store.SchemaVersion || row.RowCount != len(row.Entries) {
 				t.Fatalf("stored row version/digest/count = %d/%s/%d", row.SchemaVersion, row.SourceSHA256, row.RowCount)
 			}
 			if !reflect.DeepEqual(row.Entries, live) {
@@ -181,8 +181,8 @@ func TestCoordinatorModelServedEqualToLiveLive(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback() }()
-			on := postgres.NewStatusStore(txQueryer{tx}).WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: time.Hour}))
-			off := postgres.NewStatusStore(txQueryer{tx}).WithSummaryReader(postgres.NewStatusSummaryReaderWithConfig(store.ReadConfig{}))
+			on := statusstore.NewStatusStore(txQueryer{tx}).WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{Enabled: true, StaleAfter: time.Hour}))
+			off := statusstore.NewStatusStore(txQueryer{tx}).WithSummaryReader(statusstore.NewStatusSummaryReaderWithConfig(store.ReadConfig{}))
 			model, err := on.ReadStatusSnapshotFiltered(ctx, time.Now(), statuspkg.SnapshotSelection{})
 			if err != nil {
 				t.Fatal(err)

@@ -21,7 +21,7 @@ type SupplyChainImpactSupportsWrite = contractsupply.SupplyChainImpactSupportsWr
 
 // SupplyChainImpactSupportsMaintainer is the optional surface a write
 // transaction offers for keeping the per-support table current (#10880 PR-B1,
-// migration 338). postgres.SupplyChainImpactBeginner's transaction implements
+// migration 338). supplywinners.SupplyChainImpactBeginner's transaction implements
 // it. WriteSupplyChainImpactFindingRows refuses a transaction without it.
 //
 // The upsert runs in the pass's transaction, under the conflict-domain lock the

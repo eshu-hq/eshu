@@ -22,6 +22,9 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/coordination"
+	projectorqueue "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 )
 
 // TestGoEvidenceRetirementAndFail40RoundContentionLive proves AC3: 40 rounds
@@ -72,7 +75,7 @@ func TestGoEvidenceRetirementAndFail40RoundContentionLive(t *testing.T) {
 					defer wg.Done()
 					for attempt := range 20 {
 						err := queue.Ack(c.ctx, succWork, projectorruntime.Result{})
-						if err == nil || errors.Is(err, failure.ErrWorkSuperseded) || errors.Is(err, postgres.ErrProjectorClaimRejected) {
+						if err == nil || errors.Is(err, failure.ErrWorkSuperseded) || errors.Is(err, projectorqueue.ErrProjectorClaimRejected) {
 							return
 						}
 						if isDeadlockErr(err) {
@@ -90,9 +93,9 @@ func TestGoEvidenceRetirementAndFail40RoundContentionLive(t *testing.T) {
 				go func() {
 					defer wg.Done()
 					if isRetirement {
-						req := postgres.FenceRequest{
-							Retirements:        []postgres.FenceRetirement{{RetirementID: fmt.Sprintf("rr_11357_r%02d", round), RepoID: repoID, ScopeID: gitScope}},
-							ReasonCode:         postgres.RetirementReasonOperatorRetired,
+						req := retirementstore.FenceRequest{
+							Retirements:        []retirementstore.FenceRetirement{{RetirementID: fmt.Sprintf("rr_11357_r%02d", round), RepoID: repoID, ScopeID: gitScope}},
+							ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 							ActorClass:         "operator",
 							IdempotencyKeyHash: fmt.Sprintf("key-11357-r%02d", round),
 						}
@@ -121,7 +124,7 @@ func TestGoEvidenceRetirementAndFail40RoundContentionLive(t *testing.T) {
 			})
 		}
 
-		beginner := recheckHookBeginner{inner: postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
+		beginner := recheckHookBeginner{inner: supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: c.db}}}
 		switch round % 3 {
 		case 0:
 			beginner.beforeLock = func(context.Context) { launchActors(); wg.Wait() }

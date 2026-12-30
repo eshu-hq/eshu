@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -28,7 +29,7 @@ type publicAdvisoryProjectionFixture struct {
 	ctx         context.Context
 	admin       *sql.DB
 	coordinator *scannerProofRole
-	store       *WorkflowControlStore
+	store       *workflowcontrol.WorkflowControlStore
 }
 
 func newPublicAdvisoryProjectionFixture(t *testing.T) publicAdvisoryProjectionFixture {
@@ -57,7 +58,7 @@ func newPublicAdvisoryProjectionFixture(t *testing.T) publicAdvisoryProjectionFi
 	}
 	return publicAdvisoryProjectionFixture{
 		ctx: ctx, admin: database, coordinator: principals.coordinator,
-		store: NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db}),
+		store: workflowcontrol.NewWorkflowControlStore(SQLDB{DB: principals.coordinator.db}),
 	}
 }
 
@@ -200,11 +201,11 @@ VALUES ('run-8803', 'schedule', 'running', $1, $1)`, tf.asOf)
 // ownerBackfill runs the backfill the way bootstrap-data-plane does: over a
 // connection whose role owns scanner_advisory_owned_instances.
 func (f publicAdvisoryProjectionFixture) ownerBackfill(logs *bytes.Buffer) (workflow.CollectorInstanceProjectionRepair, error) {
-	return BackfillCollectorInstanceProjections(f.ctx, SQLDB{DB: f.admin}, slog.New(slog.NewTextHandler(logs, nil)))
+	return workflowcontrol.BackfillCollectorInstanceProjections(f.ctx, SQLDB{DB: f.admin}, slog.New(slog.NewTextHandler(logs, nil)))
 }
 
 func (f publicAdvisoryProjectionFixture) nonOwnerBackfill(logs *bytes.Buffer) (workflow.CollectorInstanceProjectionRepair, error) {
-	return BackfillCollectorInstanceProjections(f.ctx, SQLDB{DB: f.coordinator.db}, slog.New(slog.NewTextHandler(logs, nil)))
+	return workflowcontrol.BackfillCollectorInstanceProjections(f.ctx, SQLDB{DB: f.coordinator.db}, slog.New(slog.NewTextHandler(logs, nil)))
 }
 
 // TestOwnerRoleBackfillProjectsEnabledOwnedRowWithUndeclaredPolicyLive is the
@@ -336,8 +337,8 @@ func TestNonOwnerBackfillFailsClosedAndOwnerRerunIsIdempotentLive(t *testing.T) 
 
 	var logs bytes.Buffer
 	got, err := f.nonOwnerBackfill(&logs)
-	var typed *CollectorInstanceProjectionBackfillSuppressedError
-	if !errors.Is(err, ErrCollectorInstanceProjectionBackfillSuppressed) || !errors.As(err, &typed) || typed.Suppressed != 1 || got.Suppressed != 1 {
+	var typed *workflowcontrol.CollectorInstanceProjectionBackfillSuppressedError
+	if !errors.Is(err, workflowcontrol.ErrCollectorInstanceProjectionBackfillSuppressed) || !errors.As(err, &typed) || typed.Suppressed != 1 || got.Suppressed != 1 {
 		t.Fatalf("non-owner backfill = %+v, %v; want the typed suppressed error with suppressed=1", got, err)
 	}
 	if row := projectionRow(t, f.ctx, f.admin, "osv-owned"); row.current {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 // fingerprintReapEquivalenceCases seed one repository each and then make some
@@ -105,7 +106,7 @@ func testFingerprintReapMatchesAntiJoin(t *testing.T, analyzed bool) {
 	if analyzed {
 		analyzeFingerprintReapTables(ctx, t, database)
 	}
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 	for _, tc := range fingerprintReapEquivalenceCases {
 		oracleFP, oracleBand := legacyStaleFingerprintRows(ctx, t, database, tc.repoID)
 		beforeFP, beforeBand := allFingerprintRowKeys(ctx, t, database)
@@ -141,7 +142,7 @@ func testFingerprintReapMatchesAntiJoin(t *testing.T, analyzed bool) {
 // their fp and band rows while the moved function keeps fresh ones.
 func TestContentWriterWriteReapsChurnedFingerprintSideRowsLive(t *testing.T) {
 	ctx, database := openFingerprintReapLiveDB(t)
-	writer := NewContentWriter(SQLDB{DB: database})
+	writer := contentstore.NewContentWriter(SQLDB{DB: database})
 	const repoID = "repository:write_churn"
 
 	generation := func(generationID string, functions map[string]int) content.Materialization {

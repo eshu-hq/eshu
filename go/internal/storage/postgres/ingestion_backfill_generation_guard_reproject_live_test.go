@@ -13,6 +13,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -460,4 +461,39 @@ WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("no reconcile waited on the scope lock in schema %s", schema)
+}
+
+type deadLetterOutcome struct {
+	status       string
+	pointer      sql.NullString
+	scopeStatus  string
+	deadLettered bool
+}
+
+func (p *reprojectProof) failNextProjectorWork(generation string) {
+	p.t.Helper()
+	ctx := context.Background()
+	queue := projectorqueue.NewProjectorQueue(SQLDB{DB: p.db}, "dead-letter-proof", time.Minute)
+	work, ok, err := queue.Claim(ctx)
+	if err != nil || !ok || work.Generation.GenerationID != generation {
+		p.t.Fatalf("claim = %q ok=%v err=%v, want %s", work.Generation.GenerationID, ok, err, generation)
+	}
+	if err := queue.Fail(ctx, work, errors.New("proof: non-retryable projection failure")); err != nil {
+		p.t.Fatalf("fail %s: %v", generation, err)
+	}
+}
+
+func (p *reprojectProof) deadLetterOutcomeFor(generation string) deadLetterOutcome {
+	p.t.Helper()
+	var outcome deadLetterOutcome
+	if err := p.db.QueryRowContext(context.Background(), `
+SELECT generation.status, scope.active_generation_id, scope.status,
+       generation.payload ? 'reconcile_dead_lettered_at'
+FROM scope_generations AS generation
+JOIN ingestion_scopes AS scope ON scope.scope_id = generation.scope_id
+WHERE generation.generation_id = $1`, generation).Scan(
+		&outcome.status, &outcome.pointer, &outcome.scopeStatus, &outcome.deadLettered); err != nil {
+		p.t.Fatalf("read %s outcome: %v", generation, err)
+	}
+	return outcome
 }

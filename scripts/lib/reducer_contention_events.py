@@ -64,6 +64,18 @@ PROOF_STEPS = {
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence": (
         "Run supply evidence package proofs",
     ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents": (
+        "Run shared intents package proofs",
+    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store": (
+        "Run status store package proofs",
+    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/generation": (
+        "Run generation retention package proofs",
+    ),
+    "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners": (
+        "Run supply winners package proofs",
+    ),
 }
 # Indexes into the storage/postgres PROOF_STEPS entry of the four shards
 # (#11252, #11696, #11867). reducer_contention_shards.json assigns alternatives to them.
@@ -80,7 +92,7 @@ SUITE_SHARDS = {
 MAX_STEP_TIMEOUT_SECONDS = 1400
 CONTRACT_STEP = "Verify contention runner contract"
 GO_CAPTURE = re.compile(
-    r"^go test (\./internal/(?:storage/postgres/workflow/control|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres|query)/) "
+    r"^go test (\./internal/(?:storage/postgres/workflow/control|storage/postgres/intents|storage/postgres/status/store|storage/postgres/retention/generation|storage/postgres/supply/winners|storage/postgres/supply/fanout|storage/postgres/supply/evidence|storage/postgres/readiness/wait|storage/postgres/queue/(?:projector|reducer)|storage/postgres|query)/) "
     r"-run '([^']+)' -json -race -count=1 -timeout ([0-9]+)s(?: -v)? "
     r'\| tee "(\$\{RUNNER_TEMP\}/contention-[\w-]+\.jsonl)"$'
 )

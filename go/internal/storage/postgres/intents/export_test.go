@@ -3,7 +3,9 @@
 
 package intents
 
-import "github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+import (
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+)
 
 // Exported SQL constants for external intents_test proofs.
 const (

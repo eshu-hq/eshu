@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/status/collector"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 )
 
 // MaxTerminalFailureAckReasonLength bounds the operator's acknowledgement
@@ -147,7 +148,7 @@ type terminalFailureInstanceSource interface {
 type configuredTerminalFailureInstances struct{}
 
 func (configuredTerminalFailureInstances) activeInstance(ctx context.Context, queryer db.Queryer, kind, instanceID string) (ackInstanceValues, bool, error) {
-	instances, err := listCoordinatorCollectorInstances(ctx, queryer)
+	instances, err := statusstore.ListCoordinatorCollectorInstances(ctx, queryer)
 	if err != nil {
 		return ackInstanceValues{}, false, err
 	}
@@ -165,7 +166,7 @@ func (configuredTerminalFailureInstances) activeInstance(ctx context.Context, qu
 // kind-only reading, because no stored configuration says it was
 // extension-hosted.
 func (configuredTerminalFailureInstances) hostedFlags(ctx context.Context, queryer db.Queryer, records []TerminalFailureAckRecord, _ []string) ([]bool, error) {
-	instances, err := listCoordinatorCollectorInstances(ctx, queryer)
+	instances, err := statusstore.ListCoordinatorCollectorInstances(ctx, queryer)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +200,7 @@ WHERE t.collector_kind = $1
   AND NOT EXISTS (
       SELECT 1
       FROM workflow_work_items AS s
-      WHERE ` + workflowTerminalFailureResolvedBy + `
+      WHERE ` + statusstore.WorkflowTerminalFailureResolvedBy + `
   )
 ORDER BY t.updated_at DESC, t.work_item_id ASC
 LIMIT 1
@@ -330,7 +331,7 @@ func (s *TerminalFailureAckStore) resolveTarget(ctx context.Context, queryer db.
 	if !found {
 		return TerminalFailureAckTarget{}, ErrTerminalFailureAckInstanceNotFound
 	}
-	cutoff := terminalFailureCutoff(s.now(), instance.scanInterval)
+	cutoff := statusstore.TerminalFailureCutoff(s.now(), instance.scanInterval)
 	rows, err := queryer.QueryContext(ctx, terminalFailureAckTargetQuery, req.CollectorKind, req.InstanceID, req.ScopeID, cutoff)
 	if err != nil {
 		return TerminalFailureAckTarget{}, fmt.Errorf("read collector terminal failure acknowledgement target: %w", err)

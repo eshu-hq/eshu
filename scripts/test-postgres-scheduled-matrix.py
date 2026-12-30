@@ -136,7 +136,9 @@ class ScheduledMatrixTest(unittest.TestCase):
         self.assertEqual(
             MODULE.READINESS_GROUPS,
             ("readiness_a", "readiness_b", "readiness_c",
-         "readiness_a_queue", "readiness_b_queue"))
+         "readiness_a_queue", "readiness_b_queue",
+             "readiness_a_generation", "readiness_b_generation",
+             "readiness_b_facts_impact", "readiness_b_supply_winners"))
         self.assertNotIn("readiness", MODULE.PACKAGES)
         self.assertNotIn("readiness", MODULE.GROUP_TIMEOUTS)
         for group in MODULE.READINESS_GROUPS:

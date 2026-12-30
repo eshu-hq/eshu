@@ -38,6 +38,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 const (
@@ -230,7 +231,7 @@ func (h *deltaProjHarness) project() {
 		FactStore:    NewFactStore(database).WithLogger(h.factLog),
 		Runner: runtime.Runtime{
 			CanonicalWriter: h.canonical,
-			ContentWriter:   NewContentWriter(database),
+			ContentWriter:   contentstore.NewContentWriter(database),
 			IntentWriter:    reducerqueue.NewReducerQueue(database, "proof-8779-reducer", time.Minute),
 		},
 		WorkSink:           queue,

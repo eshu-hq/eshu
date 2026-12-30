@@ -14,9 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deadclient"
+	"github.com/jackc/pgx/v5"
 )
 
 func envOf(value string) func(string) string {

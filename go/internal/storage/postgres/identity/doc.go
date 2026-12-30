@@ -17,6 +17,5 @@
 // The package is a storage leaf: it imports only Postgres leaf helpers
 // (db, scalars, tenant), the conformance capability catalog, and the
 // standard library, and never imports storage/postgres root or upward
-// reducer/projector/query packages. Root storage/postgres re-exports the
-// public surface through aliases for existing callers.
+// reducer/projector/query packages. Callers import this package directly.
 package identity

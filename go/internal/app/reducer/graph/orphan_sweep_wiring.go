@@ -33,6 +33,7 @@ import (
 	taintstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/taint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // deployableUnitGapPostgres is the #8316 Postgres seam the sweep cycle uses
@@ -311,13 +312,13 @@ func RepositoryRetirementGraphDepsFor(
 // purge seam: the runner package stays a leaf and never imports the
 // parent postgres package.
 type retirementClaimedPurger struct {
-	purger postgres.RetirementPurger
+	purger retirementstore.RetirementPurger
 }
 
 func (a retirementClaimedPurger) PurgeClaimedRetirement(
 	ctx context.Context, req retirementrunner.ClaimedPurgeRequest,
 ) (retirementrunner.ClaimedPurgeResult, error) {
-	result, err := a.purger.PurgeClaimedRetirement(ctx, postgres.ClaimedPurgeRequest{
+	result, err := a.purger.PurgeClaimedRetirement(ctx, retirementstore.ClaimedPurgeRequest{
 		RetirementID: req.RetirementID,
 		LeaseOwner:   req.LeaseOwner,
 		LeaseEpoch:   req.LeaseEpoch,
@@ -373,13 +374,13 @@ func RepositoryRetirementRunnerFor(
 		hostname = "reducer"
 	}
 	store := pgretirement.NewStore(database)
-	barrierStore := postgres.NewRetirementBarrierStore(database)
+	barrierStore := retirementstore.NewRetirementBarrierStore(database)
 	graphPort := graphadapter.New(graphDeps)
 	beginner, ok := database.(db.Beginner)
 	if !ok {
 		return nil, fmt.Errorf("repository retirement runner purge stage requires a transactional database (db.Beginner)")
 	}
-	purger := postgres.NewRetirementPurger(database, beginner)
+	purger := retirementstore.NewRetirementPurger(database, beginner)
 	purger.Instruments = instruments
 	purger.Options.Logger = logger
 	runner := &retirementrunner.Runner{
@@ -389,7 +390,7 @@ func RepositoryRetirementRunnerFor(
 			&retirementrunner.QuiesceStage{
 				Store: store,
 				Reassert: func(ctx context.Context, scopeIDs []string) (retirementrunner.QuiesceCounts, error) {
-					counts, err := postgres.ReassertScopesQuiesced(ctx, database, scopeIDs)
+					counts, err := retirementstore.ReassertScopesQuiesced(ctx, database, scopeIDs)
 					if err != nil {
 						return retirementrunner.QuiesceCounts{}, err
 					}

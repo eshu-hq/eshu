@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -47,12 +48,12 @@ func openRetirementMarkRaceDB(t *testing.T) (*sql.DB, context.Context) {
 }
 
 // markRaceRequest builds the mark request one racing writer sends.
-func markRaceRequest(repo string, writer int, key string) RetirementRequest {
-	return RetirementRequest{
+func markRaceRequest(repo string, writer int, key string) retirementstore.RetirementRequest {
+	return retirementstore.RetirementRequest{
 		RetirementID:       fmt.Sprintf("rr_%s_%02d", repo, writer),
 		RepoID:             repo,
 		ScopeID:            repo + "@main",
-		ReasonCode:         RetirementReasonOperatorRetired,
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ReasonHash:         "sha256:race-reason",
 		ActorClass:         "operator",
 		ActorIDHash:        "sha256:race-actor",
@@ -69,8 +70,8 @@ func raceMarks(
 	ctx context.Context,
 	database *sql.DB,
 	writers int,
-	mark func(int) (RetirementRecord, error),
-) ([]RetirementRecord, []error) {
+	mark func(int) (retirementstore.RetirementRecord, error),
+) ([]retirementstore.RetirementRecord, []error) {
 	t.Helper()
 	pulse, err := database.BeginTx(ctx, nil)
 	if err != nil {
@@ -80,7 +81,7 @@ func raceMarks(
 	if _, err := pulse.ExecContext(ctx, `LOCK TABLE repository_retirements IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		t.Fatalf("lock pulse: %v", err)
 	}
-	records := make([]RetirementRecord, writers)
+	records := make([]retirementstore.RetirementRecord, writers)
 	errs := make([]error, writers)
 	var wg sync.WaitGroup
 	for i := range writers {
@@ -132,7 +133,7 @@ func openRetirementRows(t *testing.T, ctx context.Context, database *sql.DB, rep
 
 // requireOneResumedRow fails unless every writer succeeded with the same
 // open row and the repository holds exactly that one open row.
-func requireOneResumedRow(t *testing.T, ctx context.Context, database *sql.DB, repo string, records []RetirementRecord, errs []error) {
+func requireOneResumedRow(t *testing.T, ctx context.Context, database *sql.DB, repo string, records []retirementstore.RetirementRecord, errs []error) {
 	t.Helper()
 	for i, err := range errs {
 		if err != nil {
@@ -143,7 +144,7 @@ func requireOneResumedRow(t *testing.T, ctx context.Context, database *sql.DB, r
 		if rec.RetirementID != records[0].RetirementID {
 			t.Fatalf("%s writer %d got %s, writer 0 got %s: same key must return one row", repo, i, rec.RetirementID, records[0].RetirementID)
 		}
-		if rec.State != RetirementStatePending || rec.Phase != RetirementPhaseFenced {
+		if rec.State != retirementstore.RetirementStatePending || rec.Phase != retirementstore.RetirementPhaseFenced {
 			t.Fatalf("%s writer %d got %s/%s, want pending/fenced", repo, i, rec.State, rec.Phase)
 		}
 	}
@@ -159,16 +160,16 @@ func requireOneResumedRow(t *testing.T, ctx context.Context, database *sql.DB, r
 // A later different-key mark is still refused as already open.
 func TestRetirementMarkConcurrentSameKeyLive(t *testing.T) {
 	database, ctx := openRetirementMarkRaceDB(t)
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 	for r := range markRaceRepositories {
 		repo := fmt.Sprintf("PARTITION:mark-race-%02d", r)
-		records, errs := raceMarks(t, ctx, database, markRaceWriters, func(i int) (RetirementRecord, error) {
+		records, errs := raceMarks(t, ctx, database, markRaceWriters, func(i int) (retirementstore.RetirementRecord, error) {
 			return store.InsertPending(ctx, markRaceRequest(repo, i, "sha256:race-key"))
 		})
 		requireOneResumedRow(t, ctx, database, repo, records, errs)
 
 		_, err := store.InsertPending(ctx, markRaceRequest(repo, 99, "sha256:other-key"))
-		if !errors.Is(err, ErrRetirementAlreadyOpen) {
+		if !errors.Is(err, retirementstore.ErrRetirementAlreadyOpen) {
 			t.Fatalf("%s different key err = %v, want ErrRetirementAlreadyOpen", repo, err)
 		}
 		if n := openRetirementRows(t, ctx, database, repo); n != 1 {
@@ -182,10 +183,10 @@ func TestRetirementMarkConcurrentSameKeyLive(t *testing.T) {
 // every loser is refused as already open, never a raw unique violation.
 func TestRetirementMarkConcurrentDifferentKeysLive(t *testing.T) {
 	database, ctx := openRetirementMarkRaceDB(t)
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 	for r := range markRaceRepositories {
 		repo := fmt.Sprintf("PARTITION:mark-keys-%02d", r)
-		_, errs := raceMarks(t, ctx, database, markRaceWriters, func(i int) (RetirementRecord, error) {
+		_, errs := raceMarks(t, ctx, database, markRaceWriters, func(i int) (retirementstore.RetirementRecord, error) {
 			return store.InsertPending(ctx, markRaceRequest(repo, i, fmt.Sprintf("sha256:key-%02d", i)))
 		})
 		won := 0
@@ -193,7 +194,7 @@ func TestRetirementMarkConcurrentDifferentKeysLive(t *testing.T) {
 			switch {
 			case err == nil:
 				won++
-			case errors.Is(err, ErrRetirementAlreadyOpen):
+			case errors.Is(err, retirementstore.ErrRetirementAlreadyOpen):
 			default:
 				t.Fatalf("%s writer %d: %v, want success or ErrRetirementAlreadyOpen", repo, i, err)
 			}
@@ -216,15 +217,15 @@ func TestRetirementMarkerConcurrentSameKeyInTransactionLive(t *testing.T) {
 	beginner := SQLDB{DB: database}
 	for r := range markRaceRepositories {
 		repo := fmt.Sprintf("PARTITION:marker-race-%02d", r)
-		records, errs := raceMarks(t, ctx, database, markRaceWriters, func(i int) (RetirementRecord, error) {
+		records, errs := raceMarks(t, ctx, database, markRaceWriters, func(i int) (retirementstore.RetirementRecord, error) {
 			tx, err := beginner.Begin(ctx)
 			if err != nil {
-				return RetirementRecord{}, err
+				return retirementstore.RetirementRecord{}, err
 			}
-			rec, err := NewRetirementStore(tx).InsertPending(ctx, markRaceRequest(repo, i, "sha256:race-key"))
+			rec, err := retirementstore.NewRetirementStore(tx).InsertPending(ctx, markRaceRequest(repo, i, "sha256:race-key"))
 			if err != nil {
 				_ = tx.Rollback()
-				return RetirementRecord{}, err
+				return retirementstore.RetirementRecord{}, err
 			}
 			return rec, tx.Commit()
 		})
@@ -241,7 +242,7 @@ func TestRetirementMarkerConcurrentSameKeyInTransactionLive(t *testing.T) {
 func TestRetirementMarkConflictWithoutOpenRowLive(t *testing.T) {
 	database, ctx := openRetirementMarkRaceDB(t)
 	requireRetirementUniqueIndexes(t, ctx, database)
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 	closed := markRaceRequest("PARTITION:mark-pk-closed", 0, "sha256:closed-key")
 	if _, err := store.InsertPending(ctx, closed); err != nil {
 		t.Fatalf("seed closed row: %v", err)
@@ -255,7 +256,7 @@ func TestRetirementMarkConflictWithoutOpenRowLive(t *testing.T) {
 		req := markRaceRequest(repo, 1, "sha256:new-key")
 		req.RetirementID = closed.RetirementID
 		_, err := store.InsertPending(ctx, req)
-		if !errors.Is(err, ErrRetirementMarkUnresolved) || errors.Is(err, ErrRetirementAlreadyOpen) {
+		if !errors.Is(err, retirementstore.ErrRetirementMarkUnresolved) || errors.Is(err, retirementstore.ErrRetirementAlreadyOpen) {
 			t.Fatalf("%s primary-key collision err = %v, want ErrRetirementMarkUnresolved only", repo, err)
 		}
 		if n := openRetirementRows(t, ctx, database, repo); n != 0 {
@@ -280,7 +281,7 @@ func TestRetirementMarkConflictWithoutOpenRowLive(t *testing.T) {
 	// Primary-key collision while the repository has a different-key open row.
 	req := markRaceRequest("PARTITION:mark-pk-closed", 2, "sha256:third-key")
 	req.RetirementID = closed.RetirementID
-	if _, err := store.InsertPending(ctx, req); !errors.Is(err, ErrRetirementAlreadyOpen) {
+	if _, err := store.InsertPending(ctx, req); !errors.Is(err, retirementstore.ErrRetirementAlreadyOpen) {
 		t.Fatalf("collision with a different-key open row err = %v, want ErrRetirementAlreadyOpen", err)
 	}
 }
@@ -338,15 +339,15 @@ func TestRetirementMarkerRepeatableReadLoserFailsSerializationLive(t *testing.T)
 	if _, err := tx.ExecContext(ctx, `SELECT count(*) FROM repository_retirements`); err != nil {
 		t.Fatalf("take snapshot: %v", err)
 	}
-	if _, err := NewRetirementStore(SQLDB{DB: database}).InsertPending(ctx, markRaceRequest(repo, 0, "sha256:race-key")); err != nil {
+	if _, err := retirementstore.NewRetirementStore(SQLDB{DB: database}).InsertPending(ctx, markRaceRequest(repo, 0, "sha256:race-key")); err != nil {
 		t.Fatalf("winning mark: %v", err)
 	}
-	_, err = NewRetirementStore(SQLTx{Tx: tx}).InsertPending(ctx, markRaceRequest(repo, 1, "sha256:race-key"))
+	_, err = retirementstore.NewRetirementStore(SQLTx{Tx: tx}).InsertPending(ctx, markRaceRequest(repo, 1, "sha256:race-key"))
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "40001" {
 		t.Fatalf("repeatable read loser err = %v, want SQLSTATE 40001", err)
 	}
-	if errors.Is(err, ErrRetirementAlreadyOpen) || errors.Is(err, ErrRetirementMarkUnresolved) {
+	if errors.Is(err, retirementstore.ErrRetirementAlreadyOpen) || errors.Is(err, retirementstore.ErrRetirementMarkUnresolved) {
 		t.Fatalf("repeatable read loser err = %v, want only the serialization failure", err)
 	}
 }
@@ -356,7 +357,7 @@ func TestRetirementMarkerRepeatableReadLoserFailsSerializationLive(t *testing.T)
 // State="failed" to the loser whose reset UPDATE matched zero rows via EPQ.
 func TestRetirementSameKeyFailedResetConcurrentLive(t *testing.T) {
 	database, ctx := openRetirementMarkRaceDB(t)
-	store := NewRetirementStore(SQLDB{DB: database})
+	store := retirementstore.NewRetirementStore(SQLDB{DB: database})
 	repo := "PARTITION:failed-reset-race"
 	seed := markRaceRequest(repo, 0, "sha256:reset-race-key")
 	if _, err := store.InsertPending(ctx, seed); err != nil {
@@ -369,7 +370,7 @@ func TestRetirementSameKeyFailedResetConcurrentLive(t *testing.T) {
 	}
 	const workers = 6
 	start := make(chan struct{})
-	records := make([]RetirementRecord, workers)
+	records := make([]retirementstore.RetirementRecord, workers)
 	errs := make([]error, workers)
 	var wg sync.WaitGroup
 	for i := range workers {
@@ -386,7 +387,7 @@ func TestRetirementSameKeyFailedResetConcurrentLive(t *testing.T) {
 		if errs[i] != nil {
 			t.Fatalf("worker %d InsertPending: %v", i, errs[i])
 		}
-		if records[i].RetirementID != seed.RetirementID || records[i].State != RetirementStatePending {
+		if records[i].RetirementID != seed.RetirementID || records[i].State != retirementstore.RetirementStatePending {
 			t.Fatalf("worker %d got %+v, want %s state=pending", i, records[i], seed.RetirementID)
 		}
 	}

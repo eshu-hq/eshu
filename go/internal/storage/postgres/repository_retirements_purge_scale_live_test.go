@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // seedPurgeScaleScope writes one scope with generationCount superseded
@@ -111,19 +113,19 @@ func runPurgeScale(t *testing.T, ctx context.Context, database SQLDB, partition 
 		result.generations += int(gens)
 		result.facts += int(facts)
 	}
-	store := NewRetirementStore(database)
-	if _, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(database)
+	if _, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: retirementID, RepoID: partition, ScopeID: scopes[0],
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "scale-key-" + retirementID,
 	}); err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
-	fencer := NewRetirementFencer(database, database)
+	fencer := retirementstore.NewRetirementFencer(database, database)
 	fenceStart := time.Now()
-	fenceResult, err := fencer.FenceRepository(ctx, FenceRequest{
-		Retirements:        []FenceRetirement{{RetirementID: retirementID, RepoID: partition, ScopeID: scopes[0]}},
-		ReasonCode:         RetirementReasonOperatorRetired,
+	fenceResult, err := fencer.FenceRepository(ctx, retirementstore.FenceRequest{
+		Retirements:        []retirementstore.FenceRetirement{{RetirementID: retirementID, RepoID: partition, ScopeID: scopes[0]}},
+		ReasonCode:         retirementstore.RetirementReasonOperatorRetired,
 		ActorClass:         "operator",
 		IdempotencyKeyHash: "scale-key-" + retirementID,
 	})
@@ -134,9 +136,9 @@ func runPurgeScale(t *testing.T, ctx context.Context, database SQLDB, partition 
 	if len(fenceResult.ScopeIDs) != len(scopes) {
 		t.Fatalf("fenced scopes = %v, want %v", fenceResult.ScopeIDs, scopes)
 	}
-	purger := NewRetirementPurger(database, database)
+	purger := retirementstore.NewRetirementPurger(database, database)
 	purgeStart := time.Now()
-	purgeResult, err := purger.PurgeRetired(ctx, PurgeRequest{RepoIDs: []string{partition}})
+	purgeResult, err := purger.PurgeRetired(ctx, retirementstore.PurgeRequest{RepoIDs: []string{partition}})
 	if err != nil {
 		t.Fatalf("PurgeRetired: %v", err)
 	}
@@ -149,7 +151,7 @@ func runPurgeScale(t *testing.T, ctx context.Context, database SQLDB, partition 
 		FROM repository_retirements WHERE retirement_id = $1`, retirementID).Scan(&state, &phase, &ledger); err != nil {
 		t.Fatalf("tombstone readback: %v", err)
 	}
-	if state != string(RetirementStateComplete) || phase != string(RetirementPhaseDone) {
+	if state != string(retirementstore.RetirementStateComplete) || phase != string(retirementstore.RetirementPhaseDone) {
 		t.Fatalf("tombstone = %s/%s, want complete/done", state, phase)
 	}
 	t.Logf("tombstone ledger: %s", ledger)

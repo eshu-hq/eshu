@@ -1,0 +1,16 @@
+{
+  "go/internal/storage/postgres/intents/absent_acceptance_drain_live_test.go": {
+    "group": "claim_intents",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents",
+    "tests": [
+      "TestAbsentAcceptanceOrphansStarveHealthyIntentLive"
+    ]
+  },
+  "go/internal/storage/postgres/intents/refresh_fence_live_test.go": {
+    "group": "claim_intents",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents",
+    "tests": [
+      "TestSharedIntentStoreGenerationRefreshFenceAgainstPostgres"
+    ]
+  }
+}

@@ -261,7 +261,7 @@ func TestProjectorQueueAckRefusesConfigStateDriftTriggerWhenLeaseOwnerIsBootstra
 	queue := ProjectorQueue{
 		database: fake,
 		// The SAME exported constant cmd/bootstrap-index/wiring.go passes to
-		// postgres.NewProjectorQueue -- not a re-typed literal, so a rename
+		// projectorqueue.NewProjectorQueue -- not a re-typed literal, so a rename
 		// of the constant's value cannot desync this test from the guard it
 		// exercises.
 		LeaseOwner:              BootstrapIndexProjectorLeaseOwner,

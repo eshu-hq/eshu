@@ -21,7 +21,7 @@ import (
 type SupplyChainImpactTx = contractsupply.SupplyChainImpactTx
 
 // SupplyChainImpactBeginner opens the transaction for one impact write.
-// Production wires postgres.SupplyChainImpactBeginner over the reducer's
+// Production wires supplywinners.SupplyChainImpactBeginner over the reducer's
 // instrumented database.
 type SupplyChainImpactBeginner interface {
 	BeginSupplyChainImpactTx(context.Context) (SupplyChainImpactTx, error)

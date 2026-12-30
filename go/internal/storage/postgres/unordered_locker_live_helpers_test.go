@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu/go/internal/recovery"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Shared fixture for the #8261 repros: the multi-row fact_work_items lockers

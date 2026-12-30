@@ -21,7 +21,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
 	secretcrypto "github.com/eshu-hq/eshu/go/internal/security/cipher"
-	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	identitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/identity"
 )
 
 // Bootstrap admin credential retrieval and reset (epic #4962, issue #4963),
@@ -71,7 +71,7 @@ func RetrieveInitialCredential(
 	keyring *secretcrypto.Keyring,
 ) (BootstrapCredentialPayload, error) {
 	auditAppender := newAdminCredentialAuditAppender(database)
-	store := pgstorage.NewIdentitySubjectStore(database)
+	store := identitystore.NewIdentitySubjectStore(database)
 	payload, keyID, err := openBootstrapCredentialPayload(ctx, store, keyring)
 	auditBootstrapCredentialRetrieved(ctx, auditAppender, keyID, err)
 	if err != nil {
@@ -130,7 +130,7 @@ func resetInitialCredential(
 	keyring *secretcrypto.Keyring,
 	username string,
 ) (BootstrapCredentialPayload, string, error) {
-	store := pgstorage.NewIdentitySubjectStore(database)
+	store := identitystore.NewIdentitySubjectStore(database)
 
 	auditKeyID := ""
 	username = strings.TrimSpace(username)
@@ -168,7 +168,7 @@ func resetInitialCredential(
 	if err != nil {
 		return BootstrapCredentialPayload{}, auditKeyID, fmt.Errorf("encode replacement credential payload: %w", err)
 	}
-	aad := pgstorage.BootstrapCredentialAAD(pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+	aad := identitystore.BootstrapCredentialAAD(identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID)
 	sealed, err := keyring.Seal(payload, aad)
 	if err != nil {
 		return BootstrapCredentialPayload{}, auditKeyID, fmt.Errorf("seal replacement credential: %w", err)
@@ -195,9 +195,9 @@ func resetInitialCredential(
 		return BootstrapCredentialPayload{}, auditKeyID, fmt.Errorf("generate replacement mfa factor id: %w", err)
 	}
 	recoveryCodeHash := identityHash(recoveryCode)
-	resetErr := store.ResetBootstrapCredential(ctx, pgstorage.ResetBootstrapCredentialInput{
-		TenantID:               pgstorage.BootstrapAdminTenantID,
-		WorkspaceID:            pgstorage.BootstrapAdminWorkspaceID,
+	resetErr := store.ResetBootstrapCredential(ctx, identitystore.ResetBootstrapCredentialInput{
+		TenantID:               identitystore.BootstrapAdminTenantID,
+		WorkspaceID:            identitystore.BootstrapAdminWorkspaceID,
 		UsernameHash:           identityHash(username),
 		SealedCredential:       sealed,
 		KeyID:                  keyID,
@@ -209,12 +209,12 @@ func resetInitialCredential(
 		ResetAt:                now,
 	})
 	if resetErr != nil {
-		if errors.Is(resetErr, pgstorage.ErrBootstrapCredentialNotFound) {
+		if errors.Is(resetErr, identitystore.ErrBootstrapCredentialNotFound) {
 			return BootstrapCredentialPayload{}, auditKeyID, errors.New(
 				"no bootstrap credential exists for this deployment (the admin was seeded from ESHU_ADMIN_USERNAME/PASSWORD and has no generated envelope, or ESHU_AUTH_BOOTSTRAP_MODE is sso-only/disabled); there is nothing to reset",
 			)
 		}
-		if errors.Is(resetErr, pgstorage.ErrBootstrapCredentialUsernameMismatch) {
+		if errors.Is(resetErr, identitystore.ErrBootstrapCredentialUsernameMismatch) {
 			return BootstrapCredentialPayload{}, auditKeyID, errors.New(
 				"the supplied --username does not match the deployment's current bootstrap owner username (for example, if the super-user was renamed during first-run setup); pass --username with the current login username",
 			)
@@ -273,9 +273,9 @@ func reopenSetup(
 	if !confirm {
 		return setupAuditReasonReopenDenied, errors.New("reopening first-run setup requires explicit confirmation; pass --confirm alongside ESHU_AUTH_SETUP_REOPEN=true")
 	}
-	store := pgstorage.NewIdentitySubjectStore(database)
-	if err := store.ReopenSetup(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID); err != nil {
-		if errors.Is(err, pgstorage.ErrBootstrapCredentialNotFound) {
+	store := identitystore.NewIdentitySubjectStore(database)
+	if err := store.ReopenSetup(ctx, identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID); err != nil {
+		if errors.Is(err, identitystore.ErrBootstrapCredentialNotFound) {
 			return setupAuditReasonReopenFailed, errors.New(
 				"no bootstrap credential row exists for this deployment (the admin was seeded from ESHU_ADMIN_USERNAME/PASSWORD, or ESHU_AUTH_BOOTSTRAP_MODE is sso-only/disabled); there is no setup wizard state to reopen",
 			)
@@ -293,10 +293,10 @@ func reopenSetup(
 // specific envelope that was opened.
 func openBootstrapCredentialPayload(
 	ctx context.Context,
-	store *pgstorage.IdentitySubjectStore,
+	store *identitystore.IdentitySubjectStore,
 	keyring *secretcrypto.Keyring,
 ) (BootstrapCredentialPayload, string, error) {
-	envelope, found, err := store.SelectBootstrapCredential(ctx, pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+	envelope, found, err := store.SelectBootstrapCredential(ctx, identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID)
 	if err != nil {
 		return BootstrapCredentialPayload{}, "", fmt.Errorf("select bootstrap credential: %w", err)
 	}
@@ -306,7 +306,7 @@ func openBootstrapCredentialPayload(
 		)
 	}
 
-	aad := pgstorage.BootstrapCredentialAAD(pgstorage.BootstrapAdminTenantID, pgstorage.BootstrapAdminWorkspaceID)
+	aad := identitystore.BootstrapCredentialAAD(identitystore.BootstrapAdminTenantID, identitystore.BootstrapAdminWorkspaceID)
 	plaintext, err := keyring.Open(envelope.SealedCredential, aad)
 	if err != nil {
 		if errors.Is(err, secretcrypto.ErrDecrypt) {

@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 const repositoryArmRows = 160000
@@ -90,7 +92,7 @@ FROM generate_series(1, $4::int) AS i`, b2cScopeA, b2cGenA, repositoryArmRows, r
 // repository's drain under one plan cache mode for the arms of one loader, and
 // returns each page's top-node buffers.
 func repositoryArmPages(
-	t *testing.T, ctx context.Context, db *sql.DB, conn *sql.Conn, mode string, arms []supplyChainImpactSupportsArm, repos []string,
+	t *testing.T, ctx context.Context, db *sql.DB, conn *sql.Conn, mode string, arms []supplyfanout.SupplyChainImpactSupportsArm, repos []string,
 ) (page1, mid, last int) {
 	t.Helper()
 	var midID, lastID string
@@ -104,8 +106,8 @@ SELECT fact_id FROM supply_chain_impact_finding_supports WHERE repository_id = A
 OFFSET (SELECT count(*) - 250 FROM supply_chain_impact_finding_supports WHERE repository_id = ANY($1::text[])) LIMIT 1`, pqArray(repos)).Scan(&lastID); err != nil {
 		t.Fatalf("pick last page: %v", err)
 	}
-	first := supplyChainImpactSupportsPageQuery(arms, 0)
-	next := supplyChainImpactSupportsPageQuery(arms, len(arms)+1)
+	first := supplyfanout.SupplyChainImpactSupportsPageQuery(arms, 0)
+	next := supplyfanout.SupplyChainImpactSupportsPageQuery(arms, len(arms)+1)
 	// The arms bind one array per parameter: the repository array first, the
 	// rest empty, so the same keys string serves both loaders' arms.
 	keys := "'{" + strings.Join(repos, ",") + "}'" + strings.Repeat(",'{}'", len(arms)-1)
@@ -204,7 +206,7 @@ func TestRepositoryArmBoundsLive(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 
 	check := func(t *testing.T, limit int) {
-		for loader, arms := range map[string][]supplyChainImpactSupportsArm{
+		for loader, arms := range map[string][]supplyfanout.SupplyChainImpactSupportsArm{
 			"reconciliation":  securityAlertReconciliationSupportsArms,
 			"service catalog": supplyChainAdvisoriesForReposArms,
 		} {

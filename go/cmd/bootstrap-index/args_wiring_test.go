@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/githost"
+	"github.com/eshu-hq/eshu/go/internal/content"
+	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	contentstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/content"
 )
 
 // TestApplyBootstrapArgOverridesForceMarksReindex proves the #7982 wiring:
@@ -98,5 +101,37 @@ func TestBuildBootstrapCollectorWarnsWhenForceLeavesFilesystemMode(t *testing.T)
 	}
 	if !strings.Contains(logs.String(), "--force applies to filesystem source mode only") {
 		t.Fatalf("logs missing force-mode warning; got %q", logs.String())
+	}
+}
+
+// TestBuildBootstrapProjectorWiresContentWriter proves buildBootstrapProjector
+// attaches a non-nil contentstore.ContentWriter to the projector runtime.
+func TestBuildBootstrapProjectorWiresContentWriter(t *testing.T) {
+	t.Parallel()
+
+	deps, err := buildBootstrapProjector(
+		context.Background(),
+		&fakeBootstrapSQLDB{},
+		&noopCanonicalWriter{},
+		func(string) string { return "" },
+		nil, nil, nil,
+	)
+	if err != nil {
+		t.Fatalf("buildBootstrapProjector() error = %v, want nil", err)
+	}
+	rt, ok := deps.runner.(runtime.Runtime)
+	if !ok {
+		t.Fatalf("deps.runner type = %T, want runtime.Runtime", deps.runner)
+	}
+	if rt.ContentWriter == nil {
+		t.Fatal("buildBootstrapProjector().runner.ContentWriter = nil, want non-nil contentstore.ContentWriter")
+	}
+	writer, ok := rt.ContentWriter.(contentstore.ContentWriter)
+	if !ok {
+		t.Fatalf("runner.ContentWriter type = %T, want contentstore.ContentWriter", rt.ContentWriter)
+	}
+	_, err = writer.Write(context.Background(), content.Materialization{})
+	if err == nil || !strings.Contains(err.Error(), "repo_id is required") {
+		t.Fatalf("runner.ContentWriter.Write(empty) error = %v, want repo_id is required", err)
 	}
 }

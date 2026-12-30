@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -306,7 +307,7 @@ func verify13040PartitionedPruningAndParityLive(t *testing.T, ctx context.Contex
 		},
 		{
 			name:         "package_holders_alert_candidates",
-			query:        findAlertHolderCandidatesQuery,
+			query:        supplyevidence.FindAlertHolderCandidatesQuery,
 			stripTargets: []string{"AND fact.domain_family = 'supply_chain'"},
 			args:         []any{[]string{"repo-13040"}, "scope:other"},
 			wantLeaves:   []string{"fact_records_supply_chain"},
@@ -314,7 +315,7 @@ func verify13040PartitionedPruningAndParityLive(t *testing.T, ctx context.Contex
 		},
 		{
 			name:         "manifest_generation_repository_union",
-			query:        manifestGenerationRepositoryQuery,
+			query:        supplyevidence.ManifestGenerationRepositoryQuery,
 			stripTargets: []string{"AND fact.domain_family = 'code'"},
 			args:         []any{"scope:13040:code", "gen:13040:code"},
 			wantLeaves:   []string{"fact_records_code"},
@@ -322,7 +323,7 @@ func verify13040PartitionedPruningAndParityLive(t *testing.T, ctx context.Contex
 		},
 		{
 			name:         "manifest_generation_tombstone",
-			query:        manifestGenerationTombstoneQuery,
+			query:        supplyevidence.ManifestGenerationTombstoneQuery,
 			stripTargets: []string{"AND fact.domain_family = 'code'"},
 			args:         []any{"scope:13040:code", "gen:13040:code"},
 			wantLeaves:   []string{"fact_records_code"},

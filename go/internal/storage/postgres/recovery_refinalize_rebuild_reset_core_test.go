@@ -16,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/recovery"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // TestRefinalizeRebuildResetDeletesOnlySucceededReducerWorkForAffectedGenerations
@@ -84,7 +85,7 @@ func TestRefinalizeRebuildResetReopensSharedIntentsForAffectedGenerationsOnly(t 
 	scopeID, activeGeneration, retiredGeneration := refinalizeResetScope(t, ctx, database, suffix)
 
 	completed := time.Now().UTC()
-	store := NewSharedIntentStore(SQLDB{DB: database})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: database})
 	rows := []sharedintent.Row{
 		{
 			IntentID:         "refinalize-reset-active-intent-" + suffix,

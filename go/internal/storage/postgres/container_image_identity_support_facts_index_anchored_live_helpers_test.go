@@ -92,6 +92,17 @@ func applyIdentitySupportIndexAnchoredSchema(ctx context.Context, database *sql.
 	return nil
 }
 
+func sqlTextArrayLiteral(values []string) string {
+	if len(values) == 0 {
+		return "ARRAY[]::text[]"
+	}
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = "'" + strings.ReplaceAll(v, "'", "''") + "'"
+	}
+	return "ARRAY[" + strings.Join(quoted, ",") + "]::text[]"
+}
+
 func sqlNullableTextArrayExpr(values []string, raw string) string {
 	if raw != "" {
 		return raw

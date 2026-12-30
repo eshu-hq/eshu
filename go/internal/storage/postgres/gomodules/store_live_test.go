@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/reachability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -230,7 +231,7 @@ func TestGoModulePageAdmissionIsIdempotentLive(t *testing.T) {
 		Mode: workflow.CollectorModeScheduled, Enabled: true, ClaimsEnabled: true, Configuration: `{}`,
 		CreatedAt: now, UpdatedAt: now, LastObservedAt: now,
 	}
-	control := postgres.NewWorkflowControlStore(postgres.SQLDB{DB: database})
+	control := workflowcontrol.NewWorkflowControlStore(postgres.SQLDB{DB: database})
 	if err := control.ReconcileCollectorInstances(t.Context(), now, []workflow.DesiredCollectorInstance{{
 		InstanceID: instance.InstanceID, CollectorKind: instance.CollectorKind, Mode: instance.Mode,
 		Enabled: true, ClaimsEnabled: true, Configuration: instance.Configuration,

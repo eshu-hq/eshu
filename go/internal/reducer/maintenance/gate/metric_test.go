@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -25,15 +25,15 @@ func TestGateAcquireRecordsPauseCounter(t *testing.T) {
 	sentinel := errors.New("probe boom")
 	cases := []struct {
 		name  string
-		state postgres.StableKeyFillPauseState
+		state supplyevidence.StableKeyFillPauseState
 		err   error
 	}{
-		{"index", postgres.StableKeyFillPauseState{IndexBuilding: true}, nil},
-		{"lag", postgres.StableKeyFillPauseState{ReplayLag: time.Hour}, nil},
-		{"probe", postgres.StableKeyFillPauseState{}, sentinel},
+		{"index", supplyevidence.StableKeyFillPauseState{IndexBuilding: true}, nil},
+		{"lag", supplyevidence.StableKeyFillPauseState{ReplayLag: time.Hour}, nil},
+		{"probe", supplyevidence.StableKeyFillPauseState{}, sentinel},
 	}
 	for _, tc := range cases {
-		g := New(Config{MaxConcurrent: 1, Instruments: inst, Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
+		g := New(Config{MaxConcurrent: 1, Instruments: inst, Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
 			return tc.state, tc.err
 		}})
 		if _, reason, _ := g.Acquire(context.Background(), map[string]string{"index": "search_document_sweeper", "lag": "config_state_drift_catchup_sweeper", "probe": "secret_lines_repair"}[tc.name]); reason == "" {
@@ -41,8 +41,8 @@ func TestGateAcquireRecordsPauseCounter(t *testing.T) {
 		}
 	}
 	// Concurrency limit.
-	g := New(Config{MaxConcurrent: 1, Instruments: inst, Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-		return postgres.StableKeyFillPauseState{}, nil
+	g := New(Config{MaxConcurrent: 1, Instruments: inst, Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+		return supplyevidence.StableKeyFillPauseState{}, nil
 	}})
 	rel, _, _ := g.Acquire(context.Background(), "package_manifest_backfill")
 	if _, reason, _ := g.Acquire(context.Background(), "infra_inventory_reconcile"); reason != PauseReasonConcurrencyLimit {

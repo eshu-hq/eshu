@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	workflowcontrol "github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/control"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -80,7 +81,7 @@ func buildClaimedService(
 	// eshu_dp_workflow_claim_pacing_* series; a nil value silences them. The leg
 	// consults, and so records them, only when config.SourceBackpressure.Enabled()
 	// holds (#10882).
-	controlStore := postgres.NewWorkflowControlStore(database)
+	controlStore := workflowcontrol.NewWorkflowControlStore(database)
 	controlStore.Instruments = instruments
 	claimStore, err := store.New(context.Background(), store.Options{
 		Service:     "{{.RuntimeName}}",

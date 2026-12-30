@@ -5,6 +5,8 @@ package postgres
 
 import (
 	"testing"
+
+	retirementstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement/store"
 )
 
 // TestRetirementCaptureGraphKeysLive proves the 2c capture seam: the keys
@@ -41,18 +43,18 @@ func TestRetirementCaptureGraphKeysLive(t *testing.T) {
 		 'cap-src-2', NOW(), NOW(), '{"local_path": "/repo/cap"}'::jsonb, fact_domain_family('repository'))`); err != nil {
 		t.Fatalf("seed facts: %v", err)
 	}
-	store := NewRetirementStore(sqlDB)
-	marker, err := store.InsertPending(ctx, RetirementRequest{
+	store := retirementstore.NewRetirementStore(sqlDB)
+	marker, err := store.InsertPending(ctx, retirementstore.RetirementRequest{
 		RetirementID: "rr_capture_live", RepoID: "PARTITION:cap",
 		ScopeID:    "cap-main",
-		ReasonCode: RetirementReasonOperatorRetired, ActorClass: "operator",
+		ReasonCode: retirementstore.RetirementReasonOperatorRetired, ActorClass: "operator",
 		IdempotencyKeyHash: "capture-live-key",
 	})
 	if err != nil {
 		t.Fatalf("InsertPending: %v", err)
 	}
 
-	keys, err := CaptureGraphRetractKeys(ctx, sqlDB, "PARTITION:cap")
+	keys, err := retirementstore.CaptureGraphRetractKeys(ctx, sqlDB, "PARTITION:cap")
 	if err != nil {
 		t.Fatalf("CaptureGraphRetractKeys: %v", err)
 	}
@@ -63,20 +65,20 @@ func TestRetirementCaptureGraphKeysLive(t *testing.T) {
 		t.Fatalf("root = %q, want /repo/cap (fact path wins)", keys.Root)
 	}
 
-	stored, err := StoreGraphRetractKeys(ctx, sqlDB, marker.RetirementID, keys)
+	stored, err := retirementstore.StoreGraphRetractKeys(ctx, sqlDB, marker.RetirementID, keys)
 	if err != nil || !stored {
 		t.Fatalf("StoreGraphRetractKeys first = %v, %v; want true, nil", stored, err)
 	}
 	// Write-once: a second store with different values keeps the first.
-	stored, err = StoreGraphRetractKeys(ctx, sqlDB, marker.RetirementID,
-		GraphRetractKeys{ScopeIDs: []string{"other"}, Root: "/other"})
+	stored, err = retirementstore.StoreGraphRetractKeys(ctx, sqlDB, marker.RetirementID,
+		retirementstore.GraphRetractKeys{ScopeIDs: []string{"other"}, Root: "/other"})
 	if err != nil {
 		t.Fatalf("StoreGraphRetractKeys second: %v", err)
 	}
 	if stored {
 		t.Fatal("second store reported stored; the capture must be write-once")
 	}
-	readBack, err := ReadGraphRetractKeys(ctx, sqlDB, marker.RetirementID)
+	readBack, err := retirementstore.ReadGraphRetractKeys(ctx, sqlDB, marker.RetirementID)
 	if err != nil {
 		t.Fatalf("ReadGraphRetractKeys: %v", err)
 	}
@@ -86,10 +88,10 @@ func TestRetirementCaptureGraphKeysLive(t *testing.T) {
 
 	// Unknown repos fail closed instead of capturing an empty key set the
 	// graph phase would then run unbounded.
-	if _, err := CaptureGraphRetractKeys(ctx, sqlDB, "PARTITION:absent"); err == nil {
+	if _, err := retirementstore.CaptureGraphRetractKeys(ctx, sqlDB, "PARTITION:absent"); err == nil {
 		t.Error("capture for an unknown repo must fail closed")
 	}
-	if _, err := CaptureGraphRetractKeys(ctx, sqlDB, "  "); err == nil {
+	if _, err := retirementstore.CaptureGraphRetractKeys(ctx, sqlDB, "  "); err == nil {
 		t.Error("capture for an empty repo must fail closed")
 	}
 }
@@ -114,7 +116,7 @@ func TestRetirementCaptureGraphKeysScopeFallbackLive(t *testing.T) {
 		VALUES ('capfb-gen-1', 'capfb-main', 'manual', NOW(), NOW(), 'active')`); err != nil {
 		t.Fatalf("seed generation: %v", err)
 	}
-	keys, err := CaptureGraphRetractKeys(ctx, sqlDB, "PARTITION:capfb")
+	keys, err := retirementstore.CaptureGraphRetractKeys(ctx, sqlDB, "PARTITION:capfb")
 	if err != nil {
 		t.Fatalf("CaptureGraphRetractKeys: %v", err)
 	}

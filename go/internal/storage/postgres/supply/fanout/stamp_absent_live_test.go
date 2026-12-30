@@ -14,6 +14,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyfanout "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
 )
 
 // The arbiter's Amendment 1 for #10972: an absent stored stamp (key missing,
@@ -162,7 +163,7 @@ func TestReopenWidensAPendingHolderToSetLessInTheFenceTransactionLive(t *testing
 	defer func() { _ = tx.Rollback() }()
 	now := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	for _, holder := range []string{"h-fence-stamped", "h-fence-unstamped"} {
-		if err := postgres.ReopenSupplyChainImpactHolderInTransaction(ctx, postgres.SQLTx{Tx: tx}, holder, "scope:fence", "gen-fence", now); err != nil {
+		if err := supplyfanout.ReopenSupplyChainImpactHolderInTransaction(ctx, postgres.SQLTx{Tx: tx}, holder, "scope:fence", "gen-fence", now); err != nil {
 			t.Fatalf("fence reopen %s: %v", holder, err)
 		}
 	}

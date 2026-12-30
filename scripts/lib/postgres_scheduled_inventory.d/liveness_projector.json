@@ -19,6 +19,21 @@
       "TestProjectorQueueAdmissionRefinalizeCycleLive"
     ]
   },
+  "go/internal/storage/postgres/queue/projector/dead_letter_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorDeadLetterGuardCellsLive"
+    ]
+  },
+  "go/internal/storage/postgres/queue/projector/delta_baseline_concurrency_live_test.go": {
+    "group": "liveness_projector",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",
+    "tests": [
+      "TestProjectorDeltaBaselineAckWaitsOutIngestionCommit",
+      "TestProjectorDeltaBaselineConcurrentAcks"
+    ]
+  },
   "go/internal/storage/postgres/queue/projector/delta_baseline_edge_live_test.go": {
     "group": "liveness_projector",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue/projector",

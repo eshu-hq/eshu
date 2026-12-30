@@ -20,7 +20,3 @@ var validateClaimMutationTenantBoundary = pgshared.ValidateClaimMutationTenantBo
 const sourceBackpressureLatchQuery = pgshared.SourceBackpressureLatchQuery
 
 var sourceClaimableSignalQuery = pgshared.SourceClaimableSignalQuery
-
-var claimableReadySQL = pgshared.ClaimableReadySQL
-
-var boundedSourceSignalQuery = pgshared.BoundedSourceSignalQuery

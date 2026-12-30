@@ -13,6 +13,7 @@ import (
 
 	sharedintent "github.com/eshu-hq/eshu/go/internal/contract/intent"
 	reducerroot "github.com/eshu-hq/eshu/go/internal/contract/reducer"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 const repoDependencyLeaseOwnerActiveSQL = `
@@ -81,7 +82,7 @@ func (g *RepoDependencyAcceptanceUnitGate) WithAcceptanceUnit(
 		return false, nil
 	}
 
-	txStore := NewSharedIntentStore(tx)
+	txStore := intentsstore.NewSharedIntentStore(tx)
 	if err := fn(ctx, txStore); err != nil {
 		return true, err
 	}

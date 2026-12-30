@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	sharedintent "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/model"
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // Mutation proofs for the two dedup guards the #4594 rebuild reset deliberately
@@ -82,7 +83,7 @@ func TestOrdinarySharedIntentUpsertStillRefusesToClearCompletedAt(t *testing.T) 
 		CompletedAt:      &completed,
 	}
 
-	store := NewSharedIntentStore(SQLDB{DB: db})
+	store := intentsstore.NewSharedIntentStore(SQLDB{DB: db})
 	if err := store.UpsertIntents(ctx, []sharedintent.Row{row}); err != nil {
 		t.Fatalf("seed shared intent: %v", err)
 	}

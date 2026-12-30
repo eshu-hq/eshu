@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 func TestNewDefaultsAndOverrides(t *testing.T) {
@@ -47,9 +47,9 @@ func TestGateAcquireAdmitsAndReleasesIdempotently(t *testing.T) {
 	g := New(Config{
 		MaxConcurrent: 1,
 		MaxReplayLag:  60 * time.Second,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
 			probeCalls++
-			return postgres.StableKeyFillPauseState{ReplayLag: 5 * time.Second}, nil
+			return supplyevidence.StableKeyFillPauseState{ReplayLag: 5 * time.Second}, nil
 		},
 	})
 
@@ -84,7 +84,7 @@ func TestGateAcquirePauseConditionsReleaseSlot(t *testing.T) {
 	sentinel := errors.New("pg_stat_replication permission denied")
 	for _, tc := range []struct {
 		name         string
-		state        postgres.StableKeyFillPauseState
+		state        supplyevidence.StableKeyFillPauseState
 		probeErr     error
 		wantReason   string
 		wantErr      error
@@ -92,13 +92,13 @@ func TestGateAcquirePauseConditionsReleaseSlot(t *testing.T) {
 	}{
 		{
 			name:         "index_build_pauses",
-			state:        postgres.StableKeyFillPauseState{IndexBuilding: true},
+			state:        supplyevidence.StableKeyFillPauseState{IndexBuilding: true},
 			wantReason:   PauseReasonIndexBuild,
 			wantLogLevel: "level=WARN",
 		},
 		{
 			name:         "replay_lag_over_limit_pauses",
-			state:        postgres.StableKeyFillPauseState{ReplayLag: 61 * time.Second},
+			state:        supplyevidence.StableKeyFillPauseState{ReplayLag: 61 * time.Second},
 			wantReason:   PauseReasonReplayLag,
 			wantLogLevel: "level=WARN",
 		},
@@ -111,12 +111,12 @@ func TestGateAcquirePauseConditionsReleaseSlot(t *testing.T) {
 		},
 		{
 			name:       "replay_lag_at_limit_admitted",
-			state:      postgres.StableKeyFillPauseState{ReplayLag: 60 * time.Second},
+			state:      supplyevidence.StableKeyFillPauseState{ReplayLag: 60 * time.Second},
 			wantReason: "",
 		},
 		{
 			name:       "unknown_disk_ignored_because_min_free_disk_zero",
-			state:      postgres.StableKeyFillPauseState{DiskKnown: false, FreeDiskBytes: 0},
+			state:      supplyevidence.StableKeyFillPauseState{DiskKnown: false, FreeDiskBytes: 0},
 			wantReason: "",
 		},
 	} {
@@ -129,9 +129,9 @@ func TestGateAcquirePauseConditionsReleaseSlot(t *testing.T) {
 				MaxConcurrent: 1,
 				MaxReplayLag:  60 * time.Second,
 				Logger:        logger,
-				Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
+				Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
 					if returnHealthy.Load() {
-						return postgres.StableKeyFillPauseState{}, nil
+						return supplyevidence.StableKeyFillPauseState{}, nil
 					}
 					return tc.state, tc.probeErr
 				},
@@ -209,8 +209,8 @@ func TestGateAcquireNilAndUninitializedAndCanceled(t *testing.T) {
 	}{
 		{name: "zero-value", gate: &Gate{}},
 		{name: "slots-only", gate: &Gate{slots: make(chan struct{}, 1)}},
-		{name: "probe-only", gate: &Gate{probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		{name: "probe-only", gate: &Gate{probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		}}},
 	} {
 		if rel, reason, err := tc.gate.Acquire(context.Background(), "loop"); err == nil || reason != PauseReasonProbeError || rel != nil {
@@ -225,9 +225,9 @@ func TestGateAcquireNilAndUninitializedAndCanceled(t *testing.T) {
 	g := New(Config{
 		MaxConcurrent: 1,
 		Logger:        logger,
-		Probe: func(ctx context.Context) (postgres.StableKeyFillPauseState, error) {
+		Probe: func(ctx context.Context) (supplyevidence.StableKeyFillPauseState, error) {
 			cancelInFlight()
-			return postgres.StableKeyFillPauseState{}, ctx.Err()
+			return supplyevidence.StableKeyFillPauseState{}, ctx.Err()
 		},
 	})
 	if rel, reason, err := g.Acquire(inFlightCtx, "loop"); !errors.Is(err, context.Canceled) || reason != "" || rel != nil {
@@ -237,8 +237,8 @@ func TestGateAcquireNilAndUninitializedAndCanceled(t *testing.T) {
 		t.Fatalf("shutdown cancel must not log WARN, got: %q", logs.String())
 	}
 	// Slot must be free after cancellation.
-	g.probe = func(context.Context) (postgres.StableKeyFillPauseState, error) {
-		return postgres.StableKeyFillPauseState{}, nil
+	g.probe = func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+		return supplyevidence.StableKeyFillPauseState{}, nil
 	}
 	rel, reason, err = g.Acquire(context.Background(), "loop")
 	if err != nil || reason != "" || rel == nil {
@@ -262,8 +262,8 @@ func TestGateAcquireBoundsConcurrencyUnderRace(t *testing.T) {
 		MaxConcurrent: maxConcurrent,
 		MaxReplayLag:  60 * time.Second,
 		Logger:        logger,
-		Probe: func(context.Context) (postgres.StableKeyFillPauseState, error) {
-			return postgres.StableKeyFillPauseState{}, nil
+		Probe: func(context.Context) (supplyevidence.StableKeyFillPauseState, error) {
+			return supplyevidence.StableKeyFillPauseState{}, nil
 		},
 	})
 

@@ -20,6 +20,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/fanout"
+	supplywinners "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/winners"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -245,7 +246,7 @@ var replaceSetLiveNow = time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
 // replaceSetWriter builds the production writer over the live isolated schema.
 func replaceSetWriter(db *sql.DB) supplychaincore.PostgresSupplyChainImpactWriter {
 	return supplychaincore.PostgresSupplyChainImpactWriter{
-		DB:  postgres.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
+		DB:  supplywinners.SupplyChainImpactBeginner{Beginner: postgres.SQLDB{DB: db}},
 		Now: func() time.Time { return replaceSetLiveNow },
 	}
 }

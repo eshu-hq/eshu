@@ -34,19 +34,12 @@ TABLE = {
             "TestUpsertFactBatchSameScopeGenerationResaveStaysIdempotentLive",
             "TestUpsertStreamingFactsStopsAtTheFirstConflictingBatchLive",
         ),
-        "go/internal/storage/postgres/fact_key_foreign_key_drop_live_test.go": (
-            "TestBootstrapDropsEveryFactRecordsForeignKeyLive",
-            "TestFactKeyForeignKeyDropMigrationsAreDeadlockFreeLive",
-        ),
         "go/internal/storage/postgres/fact_key_foreign_key_reverse_live_test.go": (
             "TestFactKeyForeignKeyReverseProcedureLive",
             "TestFactKeyForeignKeyDropFailsLoudlyWhenKeyTableStaysBusyLive",
         ),
         "go/internal/storage/postgres/fact_key_orphan_census_live_test.go": (
             "TestFactKeyOrphanCensusCountsPlantedOrphansLive",
-        ),
-        "go/internal/storage/postgres/fact_records_autovacuum_reloptions_live_test.go": (
-            "TestFactRecordsAutovacuumReloptionsMigrationLive",
         ),
         "go/internal/storage/postgres/fact_records_partition_cutover_cleanup_live_test.go": (
             "TestContainerImageIdentityCurrentSupportsDomainFamilyPruningLive",

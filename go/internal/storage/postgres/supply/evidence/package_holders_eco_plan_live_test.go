@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	supplyevidence "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/evidence"
 )
 
 const ecoPlanOwn = "eco:own"
@@ -24,7 +24,7 @@ var ecoPlanHolders = []string{"eco:hold-a", "eco:hold-b", "eco:hold-c"}
 // constant: a hand-frozen copy would drift and go false-green.
 func ecoPlanQuery(t *testing.T) string {
 	t.Helper()
-	q := strings.ReplaceAll(postgres.FindPackageHolderCandidatesQuery,
+	q := strings.ReplaceAll(supplyevidence.FindPackageHolderCandidatesQuery,
 		"$1::text[]", "ARRAY['npm','node','nodejs','javascript','typescript']")
 	return strings.ReplaceAll(q, "$2", "'"+ecoPlanOwn+"'")
 }
@@ -164,8 +164,8 @@ func TestFindPackageHolderCandidatesEcoIndexPlanLive(t *testing.T) {
 	for _, tc := range []struct {
 		name, left, right string
 	}{
-		{"shipped EXCEPT ALL legacy", postgres.FindPackageHolderCandidatesQuery, legacyFindPackageHolderCandidatesQuery},
-		{"legacy EXCEPT ALL shipped", legacyFindPackageHolderCandidatesQuery, postgres.FindPackageHolderCandidatesQuery},
+		{"shipped EXCEPT ALL legacy", supplyevidence.FindPackageHolderCandidatesQuery, legacyFindPackageHolderCandidatesQuery},
+		{"legacy EXCEPT ALL shipped", legacyFindPackageHolderCandidatesQuery, supplyevidence.FindPackageHolderCandidatesQuery},
 	} {
 		var diff int64
 		if err := conn.QueryRowContext(ctx,

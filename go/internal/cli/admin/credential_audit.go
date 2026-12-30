@@ -12,8 +12,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit"
-	pgstorage "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/governance/audit"
+	identitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/identity"
 )
 
 // GovernanceAuditAppender records validation-safe governance audit events.
@@ -139,8 +139,8 @@ func auditSetupReopened(
 		Decision:    decision,
 		ReasonCode:  reason,
 		OccurredAt:  time.Now().UTC(),
-		TenantID:    pgstorage.BootstrapAdminTenantID,
-		WorkspaceID: pgstorage.BootstrapAdminWorkspaceID,
+		TenantID:    identitystore.BootstrapAdminTenantID,
+		WorkspaceID: identitystore.BootstrapAdminWorkspaceID,
 	}}); err != nil {
 		return fmt.Errorf("append governance audit event: %w", err)
 	}
@@ -167,7 +167,7 @@ func auditBootstrapCredentialCLIEvent(ctx context.Context, appender GovernanceAu
 		ReasonCode:    reason,
 		CorrelationID: correlationID,
 		OccurredAt:    time.Now().UTC(),
-		TenantID:      pgstorage.BootstrapAdminTenantID,
-		WorkspaceID:   pgstorage.BootstrapAdminWorkspaceID,
+		TenantID:      identitystore.BootstrapAdminTenantID,
+		WorkspaceID:   identitystore.BootstrapAdminWorkspaceID,
 	}})
 }

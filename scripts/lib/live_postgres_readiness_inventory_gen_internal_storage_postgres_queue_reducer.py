@@ -7,6 +7,13 @@ Do not edit by hand; regenerate with
 
 TABLE = {
     "./internal/storage/postgres/queue/reducer": {
+        "go/internal/storage/postgres/queue/reducer/active_indexes_11941_live_test.go": (
+            "TestReducerQueueActiveIndexes11941Live",
+        ),
+        "go/internal/storage/postgres/queue/reducer/advisory_coalescing_live_test.go": (
+            "TestAdvisoryCoalescingLifecycleLive",
+            "TestAdvisoryCoalescingTerminalReopenLive",
+        ),
         "go/internal/storage/postgres/queue/reducer/audit_repark_live_test.go": (
             "TestWaitingAuditReparkCommitsBeforeReconcileLive",
             "TestWaitingAuditReconcileSkipsUncommittedReparkLive",
@@ -59,6 +66,14 @@ TABLE = {
             "TestFailBatchWideBlockingSetParksCleanlyLive",
             "TestFailBatchScaledAllWideParksCleanlyLive",
         ),
+        "go/internal/storage/postgres/queue/reducer/bounded_shutdown_live_test.go": (
+            "TestBoundedShutdownReleaseFreezesBudgetLive",
+            "TestBoundedShutdownReleaseCapFlipsLive",
+            "TestUnboundedShutdownReleaseStillCountsLive",
+            "TestBoundedShutdownReleaseCoexistsWithReplayLive",
+            "TestBoundedShutdownReleaseCoexistsWithFlaggedReplayLive",
+            "TestBoundedShutdownFlaggedTerminalFlipReopensLive",
+        ),
         "go/internal/storage/postgres/queue/reducer/code_call_delta_scope_live_test.go": (
             "TestCodeCallDeltaScopeUnusableDeadLettersOnFirstAttemptLive",
         ),
@@ -75,8 +90,16 @@ TABLE = {
             "TestClaimBatchDoesNotStarveNewerDomainsBehindOlderBacklog",
             "TestClaimBatchFairnessRankExcludesNonClaimableRows",
         ),
+        "go/internal/storage/postgres/queue/reducer/fail_park_atomic_live_test.go": (
+            "TestReducerQueueFailParkIsAtomicAgainstPostgres",
+        ),
         "go/internal/storage/postgres/queue/reducer/fail_park_deadlock_retry_live_test.go": (
             "TestReducerQueueFailParkDeadlockRetryLive",
+        ),
+        "go/internal/storage/postgres/queue/reducer/fail_park_lockorder_live_test.go": (
+            "TestReducerQueueFailParkActivationLockOrderLive",
+            "TestReducerQueueFailParkBackendKilledMidTransactionLive",
+            "TestReducerQueueFailParkLatencyLive",
         ),
         "go/internal/storage/postgres/queue/reducer/fanout_origin_strip_live_test.go": (
             "TestFlaggedRetryStripsFanoutOriginLive",
@@ -85,6 +108,27 @@ TABLE = {
             "TestFlaggedRetryConcurrentFlagRaceLive",
             "TestFlaggedRetryClaimRunsFullPassLive",
             "TestFailRetryExplainNoPlanRegressionLive",
+        ),
+        "go/internal/storage/postgres/queue/reducer/flagged_fail_live_test.go": (
+            "TestFlaggedFailSafeClassReopensLive",
+            "TestFlaggedFailUnsafeClassPreservesLive",
+            "TestFlaggedFailEmptyClassReopensLive",
+            "TestFlaggedFailOrderIndependenceLive",
+            "TestFlaggedFailConcurrentFlagRaceLive",
+            "TestFlaggedDeadLetterReplayConsumesFlagLive",
+        ),
+        "go/internal/storage/postgres/queue/reducer/heartbeat_startup_window_live_test.go": (
+            "TestReducerServiceClosesLeaseExpiryStartupWindowAgainstPostgres",
+        ),
+        "go/internal/storage/postgres/queue/reducer/producer_refinalize_live_test.go": (
+            "TestOwnGateWaitsThroughRefinalizeReResolutionLive",
+        ),
+        "go/internal/storage/postgres/queue/reducer/producer_terminal_live_test.go": (
+            "TestOwnGateProducerDeadLetteredConsumerDeadLettersLive",
+            "TestOwnGateProducerRetryingConsumerKeepsDeferringLive",
+        ),
+        "go/internal/storage/postgres/queue/reducer/replay_baseline_live_test.go": (
+            "TestReducerReplayBaselineLiveCycle",
         ),
         "go/internal/storage/postgres/queue/reducer/retouch_live_test.go": (
             "TestReducerQueueRetouchLive",
@@ -113,6 +157,21 @@ TABLE = {
         ),
         "go/internal/storage/postgres/queue/reducer/service_catalog_runtime_readiness_live_test.go": (
             "TestReducerContentionGateServiceCatalogRuntimeFenceKeepsItsAttemptBudget",
+        ),
+        "go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_batch_live_test.go": (
+            "TestReducerContentionGateServiceCatalogRetriggerBatchAckAndTelemetry",
+        ),
+        "go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_fence_live_test.go": (
+            "TestReducerContentionGateServiceCatalogFenceWaitsOnRunsOnIntent",
+            "TestReducerContentionGateServiceCatalogConcurrentAcksReopenOnce",
+        ),
+        "go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_live_test.go": (
+            "TestReducerContentionGateServiceCatalogRetriggerRepairsNoProducerGeneration",
+            "TestReducerContentionGateServiceCatalogRetriggerFlagsClaimedRow",
+            "TestReducerContentionGateServiceCatalogRetriggerFlagsFirstRunWithoutDecisions",
+        ),
+        "go/internal/storage/postgres/queue/reducer/service_catalog_runtime_retrigger_window_live_test.go": (
+            "TestReducerContentionGateServiceCatalogRetriggerFlagsRunThatNewlyNamesRepo",
         ),
         "go/internal/storage/postgres/queue/reducer/unstamped_redrive_10972_live_test.go": (
             "Test10972UnstampedRedriveLive",

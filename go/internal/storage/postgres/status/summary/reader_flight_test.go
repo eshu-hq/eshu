@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
-	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	statusstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/status/store"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/status/summary"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -29,14 +29,14 @@ func TestReaderSharesOneLiveStatementAcrossPerTransactionStores(t *testing.T) {
 
 	const requests = 50
 	q := &sourceQueryer{installed: true, liveGate: make(chan struct{}), liveStarted: make(chan struct{}, 1)}
-	reader := pgstatus.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
+	reader := statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
 	var wg sync.WaitGroup
 	snapshots := make([]statuspkg.RawSnapshot, requests)
 	for i := 0; i < requests; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			store := pgstatus.NewStatusStore(q).WithSummaryReader(reader) // one store per transaction
+			store := statusstore.NewStatusStore(q).WithSummaryReader(reader) // one store per transaction
 			asOf := sourceTestNow.Add(time.Duration(i) * time.Millisecond)
 			snapshot, err := store.ReadStatusSnapshotFiltered(context.Background(), asOf, statuspkg.FullSnapshotSelection())
 			if err != nil {
@@ -82,10 +82,10 @@ func TestReaderFollowerStopsWhenItsRequestContextEnds(t *testing.T) {
 	t.Parallel()
 
 	q := &sourceQueryer{installed: true, liveGate: make(chan struct{}), liveStarted: make(chan struct{}, 1)}
-	reader := pgstatus.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
+	reader := statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
 	leaderDone := make(chan error, 1)
 	go func() {
-		_, err := pgstatus.NewStatusStore(q).WithSummaryReader(reader).
+		_, err := statusstore.NewStatusStore(q).WithSummaryReader(reader).
 			ReadStatusSnapshotFiltered(context.Background(), sourceTestNow, statuspkg.FullSnapshotSelection())
 		leaderDone <- err
 	}()
@@ -94,7 +94,7 @@ func TestReaderFollowerStopsWhenItsRequestContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	followerDone := make(chan error, 1)
 	go func() {
-		_, err := pgstatus.NewStatusStore(q).WithSummaryReader(reader).
+		_, err := statusstore.NewStatusStore(q).WithSummaryReader(reader).
 			ReadStatusSnapshotFiltered(ctx, sourceTestNow, statuspkg.FullSnapshotSelection())
 		followerDone <- err
 	}()
@@ -123,14 +123,14 @@ func TestReaderSharedLiveResultsAreIndependentCopies(t *testing.T) {
 	t.Parallel()
 
 	q := &sourceQueryer{installed: true, liveGate: make(chan struct{}), liveStarted: make(chan struct{}, 1)}
-	reader := pgstatus.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
+	reader := statusstore.NewStatusSummaryReaderWithConfig(summary.ReadConfig{Enabled: true, StaleAfter: 33 * time.Second})
 	results := make([]statuspkg.RawSnapshot, 2)
 	var wg sync.WaitGroup
 	for i := range results {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], _ = pgstatus.NewStatusStore(q).WithSummaryReader(reader).
+			results[i], _ = statusstore.NewStatusStore(q).WithSummaryReader(reader).
 				ReadStatusSnapshotFiltered(context.Background(), sourceTestNow, statuspkg.FullSnapshotSelection())
 		}()
 	}
@@ -158,7 +158,7 @@ func TestReaderRollingUpgradeFlipsBackToTheModel(t *testing.T) {
 	if got := readSnapshot(t, store).ActiveWorkSource; got.Source != statuspkg.ActiveWorkSourceLiveFallback || got.Reason != statuspkg.ActiveWorkReasonVersion {
 		t.Fatalf("first read source = %+v, want live_fallback/version", got)
 	}
-	q.row = storedRow(storedAt.Add(time.Second), summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))
+	q.row = storedRow(storedAt.Add(time.Second), summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))
 	if got := readSnapshot(t, store).ActiveWorkSource; got.Source != statuspkg.ActiveWorkSourceModel || got.Reason != statuspkg.ActiveWorkReasonFresh {
 		t.Fatalf("second read source = %+v, want model/fresh after the writer flipped the digest", got)
 	}
@@ -173,7 +173,7 @@ func TestReaderRecordsTheModelReadUnderItsOwnLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	storedAt := sourceTestNow.Add(-10 * time.Second)
-	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, pgstatus.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
+	q := &sourceQueryer{installed: true, row: storedRow(storedAt, summary.SchemaVersion, statusstore.ActiveWorkSummarySourceSHA256(), 4, encodedEntries(t, goodEntries()...))}
 	store := readerStore(q, true)
 	store.Instruments = instruments
 	readSnapshot(t, store)

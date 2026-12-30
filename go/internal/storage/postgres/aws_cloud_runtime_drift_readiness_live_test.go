@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	awsdrift "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/drift"
 )
 
 // TestPostgresAWSCloudRuntimeDriftReadinessCheckerLive is the deterministic
@@ -23,7 +25,7 @@ import (
 // (state caught up).
 func TestPostgresAWSCloudRuntimeDriftReadinessCheckerLive(t *testing.T) {
 	sqlDB, ctx := awsCloudRuntimeDriftAdmissionLiveDB(t)
-	checker := PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}}
+	checker := awsdrift.PostgresAWSCloudRuntimeDriftReadinessChecker{DB: SQLDB{DB: sqlDB}}
 	now := time.Now().UTC()
 
 	suffix := fmt.Sprintf("5837-readiness-%d", time.Now().UnixNano())

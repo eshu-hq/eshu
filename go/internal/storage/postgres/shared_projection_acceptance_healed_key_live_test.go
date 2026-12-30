@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	intentsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/intents"
 )
 
 // TestSharedProjectionAcceptanceSameGenerationRetryKeepsHealedKeyLive pins the
@@ -42,13 +44,13 @@ func runInvisibleGenerationRetryTrial(
 	fixture acceptanceMonotonicFixture,
 	runX, runY, lateGen string,
 	lateAt time.Time,
-) []SharedProjectionAcceptance {
+) []intentsstore.SharedProjectionAcceptance {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	at := time.Now().UTC()
-	store := NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
-	if err := store.Upsert(ctx, []SharedProjectionAcceptance{fixture.row(runX, fixture.genNew, at)}); err != nil {
+	store := intentsstore.NewSharedProjectionAcceptanceStore(SQLDB{DB: fixture.db})
+	if err := store.Upsert(ctx, []intentsstore.SharedProjectionAcceptance{fixture.row(runX, fixture.genNew, at)}); err != nil {
 		t.Fatalf("seed X: %v", err)
 	}
 
@@ -74,13 +76,13 @@ func runInvisibleGenerationRetryTrial(
 		t.Fatalf("B pid: %v", err)
 	}
 	type upsertOutcome struct {
-		stale []SharedProjectionAcceptance
+		stale []intentsstore.SharedProjectionAcceptance
 		err   error
 	}
 	done := make(chan upsertOutcome, 1)
 	go func() {
-		stale, err := NewSharedProjectionAcceptanceStore(SQLTx{Tx: upserter}).UpsertReportingStale(ctx,
-			[]SharedProjectionAcceptance{
+		stale, err := intentsstore.NewSharedProjectionAcceptanceStore(SQLTx{Tx: upserter}).UpsertReportingStale(ctx,
+			[]intentsstore.SharedProjectionAcceptance{
 				fixture.row(runX, fixture.genNew, at.Add(time.Second)),
 				fixture.row(runY, lateGen, at.Add(time.Second)),
 			})
@@ -102,8 +104,8 @@ VALUES ($1, $2, 'manual', $3, $3, 'pending')`,
 	); err != nil {
 		t.Fatalf("C insert late generation: %v", err)
 	}
-	if err := NewSharedProjectionAcceptanceStore(SQLTx{Tx: late}).Upsert(ctx,
-		[]SharedProjectionAcceptance{fixture.row(runY, lateGen, at)},
+	if err := intentsstore.NewSharedProjectionAcceptanceStore(SQLTx{Tx: late}).Upsert(ctx,
+		[]intentsstore.SharedProjectionAcceptance{fixture.row(runY, lateGen, at)},
 	); err != nil {
 		t.Fatalf("C upsert Y: %v", err)
 	}
