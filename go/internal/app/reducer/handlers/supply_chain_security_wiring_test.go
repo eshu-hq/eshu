@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	appgraph "github.com/eshu-hq/eshu/go/internal/app/reducer/graph"
+	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
@@ -59,5 +60,17 @@ func TestSupplyChainSecurityHandlersWireTheAuthorizedLoader(t *testing.T) {
 	bare := BuildSupplyChainSecurityHandlers(nil, postgres.FactStore{}, nil, appgraph.EndpointPresenceWirings{}, nil)
 	if bare.SupplyChainImpactAuthorizedEvidenceLoader != nil {
 		t.Fatalf("loader = %T with a nil database, want nil", bare.SupplyChainImpactAuthorizedEvidenceLoader)
+	}
+
+	writer, ok := built.SecurityAlertReconciliationWriter.(securityalert.PostgresSecurityAlertReconciliationWriter)
+	if !ok {
+		t.Fatalf("SecurityAlertReconciliationWriter = %T, want PostgresSecurityAlertReconciliationWriter", built.SecurityAlertReconciliationWriter)
+	}
+	if writer.ReadModel == nil {
+		t.Fatal("SecurityAlertReconciliationWriter.ReadModel is nil for transactional database, want security_alert_reconciliations_current store wired")
+	}
+	bareWriter, ok := bare.SecurityAlertReconciliationWriter.(securityalert.PostgresSecurityAlertReconciliationWriter)
+	if !ok || bareWriter.ReadModel != nil {
+		t.Fatalf("bare SecurityAlertReconciliationWriter.ReadModel = %T, want nil", bareWriter.ReadModel)
 	}
 }

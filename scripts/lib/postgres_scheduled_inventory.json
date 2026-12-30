@@ -2,6 +2,7 @@
   "version": "postgres-scheduled-inventory/v1",
   "fragments": [
     "postgres_scheduled_inventory.d/ack_family.json",
+    "postgres_scheduled_inventory.d/alert_reconciliation_readmodel.json",
     "postgres_scheduled_inventory.d/aws_cloud.json",
     "postgres_scheduled_inventory.d/claim.json",
     "postgres_scheduled_inventory.d/cloud_posture.json",

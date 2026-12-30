@@ -5,6 +5,7 @@ package dns
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -31,8 +32,10 @@ func NewStore(database db.ExecQueryer) *Store {
 
 // ReplaceGenerationRecords atomically upserts all materialized DNS records for
 // (scopeID, generationID) and deletes any stale rows previously stored under
-// the same (scopeID, generationID). Retrying the same generation converges
-// deterministically without mutating other generations.
+// the same (scopeID, generationID). When backed by a transactional database,
+// it serializes writers per scope, skips late retries of superseded
+// generations, and prunes superseded generations once the active generation
+// writes so stale rows do not accumulate in dns_records_current.
 func (s *Store) ReplaceGenerationRecords(
 	ctx context.Context,
 	scopeID string,
@@ -55,6 +58,7 @@ func (s *Store) ReplaceGenerationRecords(
 	txCtx := db.WithQuerySummary(ctx, "clouddns.replace_generation_records")
 	exec := s.DB
 	var tx db.Transaction
+	var activeGen string
 	if beginner, ok := s.DB.(db.Beginner); ok {
 		tx, err = beginner.Begin(txCtx)
 		if err != nil {
@@ -66,8 +70,15 @@ func (s *Store) ReplaceGenerationRecords(
 			}
 		}()
 		exec = tx
-		if _, err := exec.ExecContext(txCtx, lockScopeGenerationSQL, scopeID, generationID); err != nil {
-			return fmt.Errorf("lock dns_records_current generation: %w", err)
+		if _, err := exec.ExecContext(txCtx, lockScopeSQL, scopeID); err != nil {
+			return fmt.Errorf("lock dns_records_current scope: %w", err)
+		}
+		activeGen, err = activeScopeGeneration(txCtx, tx, scopeID)
+		if err != nil {
+			return err
+		}
+		if activeGen != "" && activeGen != generationID {
+			return nil
 		}
 	}
 
@@ -90,6 +101,12 @@ func (s *Store) ReplaceGenerationRecords(
 		}
 	}
 
+	if tx != nil && activeGen == generationID {
+		if _, err := exec.ExecContext(txCtx, deleteSupersededGenerationRecordsSQL, scopeID, generationID); err != nil {
+			return fmt.Errorf("prune superseded dns_records_current generations: %w", err)
+		}
+	}
+
 	if tx != nil {
 		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("commit dns_records_current transaction: %w", err)
@@ -97,6 +114,31 @@ func (s *Store) ReplaceGenerationRecords(
 		tx = nil
 	}
 	return nil
+}
+
+func activeScopeGeneration(ctx context.Context, q db.Queryer, scopeID string) (string, error) {
+	rows, err := q.QueryContext(ctx, activeScopeGenerationSQL, scopeID)
+	if err != nil {
+		return "", fmt.Errorf("read dns_records_current scope active generation: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return "", fmt.Errorf("iterate dns_records_current scope active generation: %w", err)
+		}
+		return "", nil
+	}
+	var active sql.NullString
+	if err := rows.Scan(&active); err != nil {
+		return "", fmt.Errorf("scan dns_records_current scope active generation: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("iterate dns_records_current scope active generation: %w", err)
+	}
+	if !active.Valid {
+		return "", nil
+	}
+	return strings.TrimSpace(active.String), nil
 }
 
 func normalizeWriteBatch(scopeID, generationID string, records []Record) ([]Record, []string, error) {
@@ -252,7 +294,12 @@ func arrayTimeArg(values []time.Time) array.StringArray {
 	return out
 }
 
-const lockScopeGenerationSQL = `SELECT pg_advisory_xact_lock(hashtextextended($1 || '|' || $2, 0))`
+const lockScopeSQL = `SELECT pg_advisory_xact_lock(hashtextextended('dns_records_current|' || $1, 0))`
+
+const activeScopeGenerationSQL = `
+SELECT active_generation_id
+FROM ingestion_scopes
+WHERE scope_id = $1`
 
 const deleteAllGenerationRecordsSQL = `
 DELETE FROM dns_records_current
@@ -264,6 +311,11 @@ DELETE FROM dns_records_current
 WHERE scope_id = $1
   AND generation_id = $2
   AND NOT (record_uid = ANY($3::text[]))`
+
+const deleteSupersededGenerationRecordsSQL = `
+DELETE FROM dns_records_current
+WHERE scope_id = $1
+  AND generation_id <> $2`
 
 const upsertBatchSQL = `
 WITH input AS (

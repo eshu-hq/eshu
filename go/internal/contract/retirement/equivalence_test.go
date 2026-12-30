@@ -63,6 +63,9 @@ func TestRetireTableDispositionLookup(t *testing.T) {
 	if _, ok := RetireTableDispositionFor("__no_such_table__"); ok {
 		t.Fatal("unclassified table must not return a disposition")
 	}
+	if entry, ok := RetireTableDispositionFor("security_alert_reconciliations_current"); !ok || entry.Disposition == "" {
+		t.Fatalf("RetireTableDispositionFor(security_alert_reconciliations_current) = (%+v, %v), want classified entry", entry, ok)
+	}
 	if len(StandaloneScopeTableDispositions()) == 0 {
 		t.Fatal("StandaloneScopeTableDispositions must not be empty")
 	}

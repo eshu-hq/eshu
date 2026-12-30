@@ -42,6 +42,7 @@ PACKAGES = {
     "gcp_iam_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/gcp/iam/readmodel",
     "vault_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
     "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
+    "alert_reconciliation_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/reconciliation",
     "reducer_lock_session": "github.com/eshu-hq/eshu/go/internal/app/reducer/maintenance",
 }
 
@@ -101,11 +102,12 @@ DSNS = {
     "gcp_iam_readmodel": "ESHU_GCP_IAM_BINDINGS_READ_MODEL_PROOF_DSN",
     "vault_readmodel": "ESHU_VAULT_INVENTORY_READ_MODEL_PROOF_DSN",
     "workitem_readmodel": "ESHU_WORK_ITEMS_READ_MODEL_PROOF_DSN",
+    "alert_reconciliation_readmodel": "ESHU_SECURITY_ALERT_RECONCILIATION_STORE_PROOF_DSN",
 }
 
 # #12262: the goal 5 current-state read model proof groups in the bulk leg.
 # Each opts in to its disposable clone with the DISPOSABLE twin of its DSN env.
-READ_MODEL_PROOF_GROUPS = ("gcp_iam_readmodel", "vault_readmodel", "workitem_readmodel")
+READ_MODEL_PROOF_GROUPS = ("gcp_iam_readmodel", "vault_readmodel", "workitem_readmodel", "alert_reconciliation_readmodel")
 READ_MODEL_PROOF_STEPS = tuple(
     step for group in READ_MODEL_PROOF_GROUPS
     for step in (f"Create fresh {group} database", f"Run {group} proofs")
@@ -153,6 +155,7 @@ DATABASES = {
     "gcp_iam_readmodel": "eshu_gcp_iam_readmodel_scheduled",
     "vault_readmodel": "eshu_vault_readmodel_scheduled",
     "workitem_readmodel": "eshu_workitem_readmodel_scheduled",
+    "alert_reconciliation_readmodel": "eshu_alert_reconciliation_readmodel_scheduled",
 }
 
 ADMIN_ENVS = {
@@ -217,6 +220,7 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "gcp_iam_readmodel": (2, 4),
     "vault_readmodel": (1, 3),
     "workitem_readmodel": (1, 3),
+    "alert_reconciliation_readmodel": (1, 1),
     "reducer_lock_session": (1, 1),
 }
 
@@ -370,6 +374,7 @@ PR_PATHS = {
     "go/internal/storage/postgres/gcp/iam/readmodel/*.go",
     "go/internal/storage/postgres/vault/readmodel/*.go",
     "go/internal/storage/postgres/workitem/readmodel/*.go",
+    "go/internal/storage/postgres/security/alerts/reconciliation/*.go",
     "go/internal/storage/postgres/terraform/catalog/*.go",
     "go/internal/storage/postgres/testdata/**",
     "go/internal/storage/postgres/tfstate/backend_canonical.go",

@@ -401,3 +401,8 @@ tests:
     class: verified_scheduled
     reason: "#12364, #12346: postgres-scheduled fanout group (ESHU_POSTGRES_DSN); PR-triggered scheduled-lane twin of the #11198/#11199 supports-reader equality proof on isolated-schema live PostgreSQL 18, comparing ListActiveSecurityAlertReconciliationFacts and GetSupplyChainAdvisoriesForRepos against the frozen finding-fact oracles across all filter shapes and old-writer sync"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/security/alerts/reconciliation/store_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#13544: postgres-scheduled alert_reconciliation_readmodel group; proves migration 004 security_alert_reconciliations_current 18-array UNNEST upsert, CVE/GHSA TEXT[] decode, timestamptz round-trip, scope advisory lock, concurrent sibling-partition preservation, active-generation flip pruning, late superseded retry skip, empty-generation PruneSupersededGenerations, and ON DELETE CASCADE on live PostgreSQL 18"
+    runner: postgres-scheduled

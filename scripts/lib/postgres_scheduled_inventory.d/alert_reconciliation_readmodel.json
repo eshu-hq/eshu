@@ -1,0 +1,9 @@
+{
+  "go/internal/storage/postgres/security/alerts/reconciliation/store_live_test.go": {
+    "group": "alert_reconciliation_readmodel",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/reconciliation",
+    "tests": [
+      "TestAlertReconciliationStoreLiveUpsertFlipSupersededAndConcurrentPartitions"
+    ]
+  }
+}

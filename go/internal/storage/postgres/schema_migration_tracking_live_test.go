@@ -476,8 +476,12 @@ func TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive(t *testing.T) {
 	if full, deferred := baselineReceiptCount(t, ctx, db, migrations.BaselinePublicOnlyPath); full != 1 || deferred != 0 {
 		t.Fatalf("002 receipts full=%d deferred=%d, want 1/0", full, deferred)
 	}
-	if full, _ := baselineReceiptCount(t, ctx, db, migrations.CurrentPath); full != 1 {
+	const path003 = "go/internal/storage/postgres/migrations/003_kubernetes_live_object_ownership_current.sql"
+	if full, _ := baselineReceiptCount(t, ctx, db, path003); full != 1 {
 		t.Fatalf("003 receipts full=%d, want 1 (applied idempotently)", full)
+	}
+	if full, _ := baselineReceiptCount(t, ctx, db, migrations.CurrentPath); full != 1 {
+		t.Fatalf("current migration receipts full=%d, want 1 (applied idempotently)", full)
 	}
 	if full, _ := baselineReceiptCount(t, ctx, db, legacy557Path); full != 1 {
 		t.Fatalf("legacy 557 receipt lost: full=%d", full)
@@ -489,7 +493,7 @@ func TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive(t *testing.T) {
 	// 558 (byte-identical to 003, same checksum pin) instead of 003.
 	// Adoption state is already in place; 003 must re-apply cleanly as a
 	// no-op and the 558 receipt must survive untouched.
-	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations WHERE path = $1", migrations.CurrentPath); err != nil {
+	if _, err := db.ExecContext(ctx, "DELETE FROM eshu_schema_migrations WHERE path = $1", path003); err != nil {
 		t.Fatalf("rewind 003 receipt: %v", err)
 	}
 	if _, err := db.ExecContext(ctx,
@@ -502,7 +506,7 @@ func TestBootstrapAdoptsV1BaselinesOnPreSquashSchemaLive(t *testing.T) {
 	if err := ApplyBootstrap(ctx, SQLDB{DB: db}); err != nil {
 		t.Fatalf("apply over 597-row ledger: %v", err)
 	}
-	if full, _ := baselineReceiptCount(t, ctx, db, migrations.CurrentPath); full != 1 {
+	if full, _ := baselineReceiptCount(t, ctx, db, path003); full != 1 {
 		t.Fatalf("003 receipts after 597 drill full=%d, want 1", full)
 	}
 	if full, _ := baselineReceiptCount(t, ctx, db, "go/internal/storage/postgres/migrations/558_kubernetes_live_object_ownership_current.sql"); full != 1 {
@@ -757,7 +761,7 @@ func TestBootstrapAdoptionFailsClosedOnUnknownDeferred004Live(t *testing.T) {
 
 func migrationSQLForCurrent003() string {
 	for _, def := range BootstrapDefinitions() {
-		if def.Path == migrations.CurrentPath {
+		if def.Path == "go/internal/storage/postgres/migrations/003_kubernetes_live_object_ownership_current.sql" {
 			return def.SQL
 		}
 	}

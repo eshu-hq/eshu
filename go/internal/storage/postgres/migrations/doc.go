@@ -12,7 +12,10 @@
 // Wave 2A (v1.0 squash, Option A) collapsed the pre-squash sequence into
 // 001_baseline.sql (full + a committed deferred variant body),
 // 002_baseline_public_only.sql (PublicOnly authority baseline), and
-// 003_kubernetes_live_object_ownership_current.sql (renamed 558, verbatim).
+// 003_kubernetes_live_object_ownership_current.sql (renamed 558, verbatim),
+// followed by post-baseline additive migrations (004+, starting with
+// 004_security_alert_reconciliations_current.sql and
+// 005_dns_records_current_provider_keyset_idx.sql).
 // Regenerate with scripts/generate-postgres-v1-baseline.sh; never hand-edit
 // a shipped baseline. It also exports single-source
 // index-expression helpers (CloudResourceOwnerSearchTextSQL,

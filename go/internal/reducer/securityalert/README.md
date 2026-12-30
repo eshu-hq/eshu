@@ -25,7 +25,7 @@ moved out of the flat `internal/reducer` root under and owns the
 | `SecurityAlertReconciliationHandler` | `reconciliation_handler.go` | the reducer handler: fact loading, dedup, pending-impact deferral, quarantine recording |
 | impact fence | `reconciliation_impact_fence.go` | `resolveImpactWait`: the non-counting wait while the same scope generation's `supply_chain_impact` work is in flight, the counting wait below the handler cap, and the visible give-up at it |
 | `SecurityAlertReconciliationDomainDefinition` | `reconciliation_domain.go` | the additive domain registration |
-| `PostgresSecurityAlertReconciliationWriter` | `reconciliation_writer.go` | the batched Postgres fact writer |
+| `PostgresSecurityAlertReconciliationWriter` | `reconciliation_writer.go` | the batched Postgres fact writer and optional `security_alert_reconciliations_current` read-model mirror |
 | `SecurityAlertReconciliationStatus` and its constants | `reconciliation_status.go` | the comparison outcome enum |
 | `ProviderSecurityAlert` / `SecurityAlertConsumption` / `SecurityAlertImpact` | `reconciliation_types.go` | the decoded alert, dependency-consumption, and impact-evidence shapes the matching logic joins |
 

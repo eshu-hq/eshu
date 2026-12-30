@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,11 +54,43 @@ type SecurityAlertReconciliationWriter interface {
 	) (SecurityAlertReconciliationWriteResult, error)
 }
 
+// ReconciliationReadModelRow carries the scalar fields projected into
+// security_alert_reconciliations_current alongside each reconciliation fact.
+type ReconciliationReadModelRow struct {
+	ScopeID                 string
+	GenerationID            string
+	FactID                  string
+	Provider                string
+	ProviderAlertID         string
+	ProviderAlertNumber     string
+	ProviderRepositoryID    string
+	PayloadScopeID          string
+	RepositoryID            string
+	PackageID               string
+	ProviderState           string
+	ReconciliationStatus    string
+	SourceFreshness         string
+	CollectionCoverageState string
+	CVEIDs                  []string
+	GHSAIDs                 []string
+	ObservedAt              time.Time
+	IngestedAt              time.Time
+}
+
+// ReconciliationReadModelWriter persists reducer-owned reconciliation verdicts
+// into the current-state read model table (security_alert_reconciliations_current).
+type ReconciliationReadModelWriter interface {
+	UpsertSecurityAlertReconciliationRows(context.Context, []ReconciliationReadModelRow) error
+	PruneSupersededSecurityAlertReconciliations(context.Context, string, string) error
+}
+
 // PostgresSecurityAlertReconciliationWriter stores provider alert
-// reconciliation decisions in the shared fact store.
+// reconciliation decisions in the shared fact store and, when ReadModel is
+// wired, mirrors them into security_alert_reconciliations_current.
 type PostgresSecurityAlertReconciliationWriter struct {
-	DB  factwrite.Execer
-	Now func() time.Time
+	DB        factwrite.Execer
+	ReadModel ReconciliationReadModelWriter
+	Now       func() time.Time
 }
 
 // WriteSecurityAlertReconciliations persists provider alert reconciliation
@@ -76,16 +109,18 @@ func (w PostgresSecurityAlertReconciliationWriter) WriteSecurityAlertReconciliat
 	}
 	now := factwrite.Now(w.Now)
 	rows := make([]factwrite.Row, 0, len(write.Decisions))
+	var readModelRows []ReconciliationReadModelRow
 	for _, decision := range write.Decisions {
 		scopeID := securityAlertReconciliationWriteScopeID(write, decision)
 		generationID := securityAlertReconciliationWriteGenerationID(write, decision)
+		factID := securityAlertReconciliationFactID(write, decision)
 		payload := securityAlertReconciliationPayload(write, decision)
 		payloadJSON, err := json.Marshal(payload)
 		if err != nil {
 			return SecurityAlertReconciliationWriteResult{}, fmt.Errorf("marshal security alert reconciliation payload: %w", err)
 		}
 		rows = append(rows, factwrite.Row{
-			FactID:           securityAlertReconciliationFactID(write, decision),
+			FactID:           factID,
 			ScopeID:          scopeID,
 			GenerationID:     generationID,
 			FactKind:         securityAlertReconciliationFactKind,
@@ -98,11 +133,44 @@ func (w PostgresSecurityAlertReconciliationWriter) WriteSecurityAlertReconciliat
 			IngestedAt:       now,
 			Payload:          string(payloadJSON),
 		})
+		if w.ReadModel != nil {
+			readModelRows = append(readModelRows, ReconciliationReadModelRow{
+				ScopeID:                 scopeID,
+				GenerationID:            generationID,
+				FactID:                  factID,
+				Provider:                decision.Provider,
+				ProviderAlertID:         decision.ProviderAlertID,
+				ProviderAlertNumber:     strconv.FormatInt(decision.ProviderAlertNumber, 10),
+				ProviderRepositoryID:    decision.ProviderRepositoryID,
+				PayloadScopeID:          scopeID,
+				RepositoryID:            decision.RepositoryID,
+				PackageID:               decision.PackageID,
+				ProviderState:           decision.ProviderState,
+				ReconciliationStatus:    string(decision.Status),
+				SourceFreshness:         payloadcore.FirstNonBlank(decision.SourceFreshness, "active"),
+				CollectionCoverageState: payloadcore.FirstNonBlank(decision.CollectionCoverageState, "complete"),
+				CVEIDs:                  payloadcore.UniqueSortedStrings(decision.CVEIDs),
+				GHSAIDs:                 payloadcore.UniqueSortedStrings(decision.GHSAIDs),
+				ObservedAt:              now,
+				IngestedAt:              now,
+			})
+		}
 	}
 	// Bounded chunked bulk insert: decisions are upserted in O(N/batchSize)
 	// round-trips rather than one ExecContext per decision.
 	if err := factwrite.BatchInsertFacts(ctx, w.DB, rows); err != nil {
 		return SecurityAlertReconciliationWriteResult{}, fmt.Errorf("write security alert reconciliation fact: %w", err)
+	}
+	if w.ReadModel != nil {
+		if len(readModelRows) > 0 {
+			if err := w.ReadModel.UpsertSecurityAlertReconciliationRows(ctx, readModelRows); err != nil {
+				return SecurityAlertReconciliationWriteResult{}, fmt.Errorf("write security alert reconciliation read model: %w", err)
+			}
+		} else if scopeID, generationID := strings.TrimSpace(write.ScopeID), strings.TrimSpace(write.GenerationID); scopeID != "" && generationID != "" {
+			if err := w.ReadModel.PruneSupersededSecurityAlertReconciliations(ctx, scopeID, generationID); err != nil {
+				return SecurityAlertReconciliationWriteResult{}, fmt.Errorf("prune security alert reconciliation read model: %w", err)
+			}
+		}
 	}
 	return SecurityAlertReconciliationWriteResult{
 		CanonicalWrites: 0,
