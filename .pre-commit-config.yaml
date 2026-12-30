@@ -384,7 +384,7 @@ repos:
         name: pre-push proof gate verifier tests
         entry: scripts/tests/test-prepush-proof-gate.sh
         language: script
-        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_cte\.py|_grandfather\.py|_js\.py|\.py)|scripts/tests/test-prepush-proof-gate-equiv\.sh|scripts/tests/test-prepush-proof-gate-equiv-go-move\.sh|scripts/tests/test-prepush-proof-gate-readiness\.sh|scripts/tests/test-prepush-proof-gate-cte\.sh|scripts/tests/test-prepush-proof-gate\.sh)$'
+        files: '^(\.pre-commit-config\.yaml|scripts/dev/prepush-proof-gate\.(py|sh)|scripts/lib/prepush_proof_gate(_cte\.py|_grandfather\.py|_js\.py|_scripts\.py|\.py)|scripts/tests/test-prepush-proof-gate-equiv\.sh|scripts/tests/test-prepush-proof-gate-equiv-go-move\.sh|scripts/tests/test-prepush-proof-gate-readiness\.sh|scripts/tests/test-prepush-proof-gate-cte\.sh|scripts/tests/test-prepush-proof-gate\.sh)$'
         pass_filenames: false
         require_serial: true
         stages: [pre-commit]

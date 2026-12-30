@@ -38,7 +38,7 @@ func newLaneFixture(t *testing.T) laneFixture {
 		"go/pkg/pkg.go":                            "package pkg\n",
 		"AGENTS.md":                                "rules\n",
 		"go/pkg/testdata/golden.txt":               "one\ntwo\n",
-		"scripts/test-guard.sh":                    "set -euo pipefail\ncheck_one\ncheck_two\n",
+		"scripts/tests/test-guard.sh":              "set -euo pipefail\ncheck_one\ncheck_two\n",
 		"docs/public/reference/local-testing/x.md": "x\n",
 		".pre-commit-config.yaml":                  "      - id: hooked\n        entry: scripts/dev/prepush-hooked.sh\n",
 		"scripts/dev/prepush-hooked.sh":            "exec python3 scripts/dev/prepush-hooked.py\n",

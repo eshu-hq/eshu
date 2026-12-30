@@ -291,6 +291,83 @@ test_agents_audit_and_ifa_companion_tests() {
   printf 'echo path\n' >"${dir}/scripts/tests/test-ifa-fault-injection-path-select-cases.sh"
   commit_all "${dir}" "update ifa row with unrelated path-select test"
   expect_fail "${dir}" "${out}" "ifa rows paired only with path-select test" "[FAIL] focused-tests" "scripts/lib/ifa_family_registry/rows/01_demo.sh"
+
+  test_scripts_tests_reachability
+}
+
+test_scripts_tests_reachability() {
+  # GREEN 1: scripts/lib helper sourced directly by a changed test in scripts/tests/.
+  local dir="${tmp_root}/scripts-ref-direct-pass" out="${tmp_root}/scripts-ref-direct-pass.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'source "${repo}/scripts/lib/demo-helper.sh"\n' >"${dir}/scripts/tests/test-demo-feature.sh"
+  commit_all "${dir}" "update helper and referencing test"
+  expect_pass "${dir}" "${out}" "direct source ref from scripts/tests"
+
+  # GREEN 2: transitive 2-hop source chain from scripts/tests -> mid helper -> leaf helper.
+  dir="${tmp_root}/scripts-ref-2hop-pass" out="${tmp_root}/scripts-ref-2hop-pass.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'leaf_fn() { echo ok; }\n' >"${dir}/scripts/lib/leaf-cases.sh"
+  printf 'source "${lib}/leaf-cases.sh"\n' >"${dir}/scripts/lib/mid-helper.sh"
+  printf 'source "${lib}/mid-helper.sh"\n' >"${dir}/scripts/tests/test-chain.sh"
+  commit_all "${dir}" "update 2-hop helper chain and test"
+  expect_pass "${dir}" "${out}" "2-hop source ref from scripts/tests"
+
+  # GREEN 3: Python scripts/lib module imported by changed scripts/tests/*.py.
+  dir="${tmp_root}/scripts-ref-py-pass" out="${tmp_root}/scripts-ref-py-pass.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'VAL = 1\n' >"${dir}/scripts/lib/demo_py_mod.py"
+  printf 'import demo_py_mod\nassert demo_py_mod.VAL == 1\n' >"${dir}/scripts/tests/test-py-consumer.py"
+  commit_all "${dir}" "update python lib module and importing test"
+  expect_pass "${dir}" "${out}" "python import ref from scripts/tests"
+
+  # GREEN 4: relative ../lib path resolved from scripts/tests/.
+  dir="${tmp_root}/scripts-ref-rel-pass" out="${tmp_root}/scripts-ref-rel-pass.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'source "${script_dir}/../lib/demo-helper.sh"\n' >"${dir}/scripts/tests/test-rel-consumer.sh"
+  commit_all "${dir}" "update helper and relative-path test"
+  expect_pass "${dir}" "${out}" "relative ../lib source ref from scripts/tests"
+
+  # RED 1: unrelated test in scripts/tests/ does not cover helper.
+  dir="${tmp_root}/scripts-ref-unrelated-fail" out="${tmp_root}/scripts-ref-unrelated-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'echo unrelated\n' >"${dir}/scripts/tests/test-unrelated.sh"
+  commit_all "${dir}" "update helper with unrelated test"
+  expect_fail "${dir}" "${out}" "unrelated scripts/tests file fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 2: comment-only reference in shell test does not satisfy coverage.
+  dir="${tmp_root}/scripts-ref-sh-comment-fail" out="${tmp_root}/scripts-ref-sh-comment-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf '# source scripts/lib/demo-helper.sh\necho noop\n' >"${dir}/scripts/tests/test-comment-spoof.sh"
+  commit_all "${dir}" "comment-only ref spoof"
+  expect_fail "${dir}" "${out}" "shell comment-only ref fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
+
+  # RED 3: docstring-only or standalone-string reference in python test fails closed.
+  dir="${tmp_root}/scripts-ref-py-doc-fail" out="${tmp_root}/scripts-ref-py-doc-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'VAL = 1\n' >"${dir}/scripts/lib/demo_py_mod.py"
+  printf '"""scripts/lib/demo_py_mod.py"""\nimport os\n"scripts/lib/demo_py_mod.py"\nassert os.name\n' >"${dir}/scripts/tests/test-doc-spoof.py"
+  commit_all "${dir}" "docstring and bare string ref spoof"
+  expect_fail "${dir}" "${out}" "python docstring/bare-string ref fails closed" "[FAIL] focused-tests" "scripts/lib/demo_py_mod.py"
+
+  # RED 4: mismatched directory prefix on unique basename fails closed.
+  dir="${tmp_root}/scripts-ref-wrong-dir-fail" out="${tmp_root}/scripts-ref-wrong-dir-fail.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/scripts/lib" "${dir}/scripts/tests"
+  printf 'helper_fn() { echo ok; }\n' >"${dir}/scripts/lib/demo-helper.sh"
+  printf 'bash other/dir/demo-helper.sh\n' >"${dir}/scripts/tests/test-wrong-dir.sh"
+  commit_all "${dir}" "wrong directory prefix ref"
+  expect_fail "${dir}" "${out}" "mismatched directory prefix fails closed" "[FAIL] focused-tests" "scripts/lib/demo-helper.sh"
 }
 
 test_equiv_go_doc_only_namespace() {

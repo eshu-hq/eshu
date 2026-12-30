@@ -60,6 +60,7 @@ on:
       - 'go/tools/internal/**'
       - 'scripts/ci/**'
       - 'scripts/lib/**'
+      - 'scripts/tests/test-ifa-*.py'
       - 'scripts/tests/test-ifa-*.sh'
       - 'scripts/tests/test-verify-ifa-*.sh'
       - 'scripts/verify-ifa-*.sh'

@@ -72,7 +72,8 @@ func TestLaneSpecPathClasses(t *testing.T) {
 		{"CONTRIBUTING.md", true, true, false},
 		{".pre-commit-config.yaml", true, true, false},
 		{SpecPath, true, true, false},
-		{"scripts/test-thing.sh", true, false, true},
+		{"scripts/tests/test-thing.sh", true, false, true},
+		{"scripts/tests/suites/test-live-thing.sh", true, false, true},
 		{"scripts/dev/pre-existing-not-hook.sh", true, true, false},
 	} {
 		if got := spec.TierS.FileClasses.matches(tc.path); got != tc.class {

@@ -253,7 +253,7 @@ To re-enable everything, revert in this order and run each check after its step:
    `contracts.yml`, `scripts/verify-nornicdb-ci-off.py`, its two
    scanner modules (`scripts/lib/nornicdb_ci_off_scan.py` and
    `scripts/lib/nornicdb_ci_off_shell.py`), and its four test files
-   (`scripts/test-verify-nornicdb-ci-off*.py`). Do this last: until then the guard refuses any live NornicDB leg.
+   (`scripts/tests/test-verify-nornicdb-ci-off*.py`). Do this last: until then the guard refuses any live NornicDB leg.
 5. The replay-coverage dashboard needs no replay-tier step: #10223 restored the
    tier on Neo4j and the dashboard is 457/457. (If a future owner order switches
    a proof gate off again, regenerate the dashboard with

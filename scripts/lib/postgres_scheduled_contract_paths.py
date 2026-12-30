@@ -187,7 +187,7 @@ PR_PATHS = {
     "scripts/tests/test-postgres-scheduled-rerun.py",
     "scripts/tests/test-postgres-scheduled-runner.py",
     "scripts/tests/test-postgres-scheduled-workflow.py",
-    "scripts/tests/test-verify-live-tests-ledger.sh",
+    "scripts/tests/suites/test-verify-live-tests-ledger.sh",
     "scripts/verify-live-tests-ledger.sh",
     "specs/ci/gates.d/gates-09.yaml",
     "specs/ci-gates.v1.yaml",

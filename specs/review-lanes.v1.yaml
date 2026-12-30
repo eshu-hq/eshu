@@ -86,7 +86,7 @@ excluded_paths:
 # lines without removing one). Appended lines that match a skip pattern fail too.
 test_class:
   basename_globs: ["*_test.go", "*.golden"]
-  path_globs: ["scripts/test-*.sh"]
+  path_globs: ["scripts/tests/test-*.sh", "scripts/tests/test-*.py", "scripts/tests/test_*.py", "scripts/tests/suites/test-*"]
   path_segments: ["testdata", "fixtures", "golden"]
 
 # An added line matching one of these fails tier S: a way to turn a test off.

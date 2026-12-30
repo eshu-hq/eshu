@@ -421,6 +421,8 @@ def check_focused_tests(repo_dir, merge_base, changed_files, added_or_modified, 
     ]
     if uncovered:
         uncovered = equiv_lib.filter_non_behavioral_uncovered(repo_dir, merge_base, uncovered, modified_same_path)
+    if uncovered and any(f.startswith("scripts/") for f in uncovered):
+        uncovered = equiv_lib.filter_scripts_test_covered(repo_dir, uncovered, test_files, run_git)
     if not uncovered:
         return None
 

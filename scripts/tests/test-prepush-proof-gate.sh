@@ -45,7 +45,7 @@ init_fixture_repo() {
     "${dir}/go/internal/query" "${dir}/go/cmd/ingester" "${dir}/apps/console/src"
   cp "${gate_sh}" "${dir}/scripts/dev/prepush-proof-gate.sh"
   cp "${gate_py}" "${dir}/scripts/dev/prepush-proof-gate.py"
-  for lib_f in prepush_proof_gate.py prepush_proof_gate_cte.py prepush_proof_gate_grandfather.py prepush_proof_gate_js.py; do
+  for lib_f in prepush_proof_gate.py prepush_proof_gate_cte.py prepush_proof_gate_grandfather.py prepush_proof_gate_js.py prepush_proof_gate_scripts.py; do
     [[ -f "${repo_root}/scripts/lib/${lib_f}" ]] && cp "${repo_root}/scripts/lib/${lib_f}" "${dir}/scripts/lib/${lib_f}"
   done
   chmod +x "${dir}/scripts/dev/prepush-proof-gate.sh" "${dir}/scripts/dev/prepush-proof-gate.py"
