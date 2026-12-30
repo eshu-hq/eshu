@@ -8,12 +8,6 @@ package offlinetier_test
 import (
 	"context"
 	"fmt"
-	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
-	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
-	"github.com/eshu-hq/eshu/go/internal/relationships"
-	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"os"
 	"reflect"
 	"slices"
@@ -22,6 +16,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/reducer/crossrepo"
+	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
+	"github.com/eshu-hq/eshu/go/tools/internal/ifa"
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 // --- merged from repo_dependency_ifa_concurrency_fixture_test.go ---

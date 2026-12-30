@@ -6,6 +6,12 @@ package offlinetier_test
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
 	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
@@ -15,11 +21,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/tools/internal/replay/offlinetier"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
-	"time"
 )
 
 // --- merged from canonical_import_edge_fixture_test.go ---

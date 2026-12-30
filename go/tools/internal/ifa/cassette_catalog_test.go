@@ -5,7 +5,6 @@ package ifa
 
 import (
 	"encoding/json"
-	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/tools/internal/cigates/dorny"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
