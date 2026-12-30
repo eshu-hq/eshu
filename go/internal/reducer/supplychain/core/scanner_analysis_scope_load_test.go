@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // scanScopedSupplyChainImpactFactLoader is a scope/generation-aware
@@ -161,7 +162,7 @@ func TestSupplyChainImpactHandlerLoadsScannerAnalysisFromOSPackageScanScope(t *t
 		intentGenerationID = "generation-intel-5463"
 		scanScopeID        = "scan-target-debian-app-os-package-crossscope"
 		scanGenerationID   = "generation-scan-5463"
-		imageRef           = "registry.example/debian-app@" + testScannerAnalysisImageDigest
+		imageRef           = "registry.example/debian-app@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := facts.Envelope{
@@ -181,12 +182,12 @@ func TestSupplyChainImpactHandlerLoadsScannerAnalysisFromOSPackageScanScope(t *t
 			"purl":                   "pkg:deb/debian/openssl@3.0.11-1~deb12u2?arch=amd64&distro=debian-12",
 		},
 	}
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
 
 	loader := &scanScopedSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-crossscope",
 					"CVE-2026-5463",
 					"debian",
@@ -196,7 +197,7 @@ func TestSupplyChainImpactHandlerLoadsScannerAnalysisFromOSPackageScanScope(t *t
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-crossscope",
 					"CVE-2026-5463",
 					"debian",
@@ -234,11 +235,11 @@ func TestSupplyChainImpactHandlerLoadsScannerAnalysisFromOSPackageScanScope(t *t
 		t.Fatalf("len(Findings) = %d, want 1: %#v", got, writer.write.Findings)
 	}
 	got := writer.write.Findings[0]
-	if got.SubjectDigest != testScannerAnalysisImageDigest {
+	if got.SubjectDigest != testutil.ScannerAnalysisImageDigest {
 		t.Fatalf(
 			"SubjectDigest = %q, want the scan-scope scanner_worker.analysis digest %q; "+
 				"the sibling analysis fact must be loaded from the os_package's own scope (%s), not the intent's scope (%s)",
-			got.SubjectDigest, testScannerAnalysisImageDigest, scanScopeID, intentScopeID,
+			got.SubjectDigest, testutil.ScannerAnalysisImageDigest, scanScopeID, intentScopeID,
 		)
 	}
 	if got.ImageRef != imageRef {

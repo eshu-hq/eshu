@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // TestHandlerPublishesRetractedFindingAndReportsItToOperators proves the whole
@@ -31,15 +31,15 @@ func TestHandlerPublishesRetractedFindingAndReportsItToOperators(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 	scopeFacts := append(
-		[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-3001", "nvd", "CVE-2026-3001", "Rejected", "CVE-2026-3002")},
-		retractionPackageEvidence("CVE-2026-3001", "nvd", "CVE-2026-3001")...,
+		[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-3001", "nvd", "CVE-2026-3001", "Rejected", "CVE-2026-3002")},
+		testutil.RetractionPackageEvidence("CVE-2026-3001", "nvd", "CVE-2026-3001")...,
 	)
 	// A second, live CVE in the same pass proves the count is per finding and
 	// the live finding stays active.
 	scopeFacts = append(scopeFacts,
-		vulnerabilityCVEFact("cve-live", "CVE-2026-3003", 8.0),
-		vulnerabilityAffectedPackageFact("affected-live", "CVE-2026-3003", "pkg:npm/live", "npm", "live", "1.0.0", "1.0.1"),
-		packageConsumptionFactWithRange("consume-live", "pkg:npm/live", testImpactRepositoryID, "1.0.0"),
+		testutil.VulnerabilityCVEFact("cve-live", "CVE-2026-3003", 8.0),
+		testutil.VulnerabilityAffectedPackageFact("affected-live", "CVE-2026-3003", "pkg:npm/live", "npm", "live", "1.0.0", "1.0.1"),
+		testutil.PackageConsumptionFactWithRange("consume-live", "pkg:npm/live", testutil.RepositoryID, "1.0.0"),
 	)
 	writer := &recordingSupplyChainImpactWriter{}
 	handler := SupplyChainImpactHandler{

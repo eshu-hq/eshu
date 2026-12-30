@@ -10,16 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
-
-// digestVersionRow binds one installed debian curl row to a scan scope that a
-// sibling analysis resolves to a digest, the shape #10057 is about: one image
-// digest holding more than one installed version under one package key.
-func digestVersionRow(version, factID, scope, generation string) facts.Envelope {
-	envelope := debianCurl("12", version).envelope()
-	envelope.FactID, envelope.ScopeID, envelope.GenerationID = factID, scope, generation
-	return envelope
-}
 
 // digestVersionsFixture is one digest, one scan scope, and the sibling
 // analysis that resolves the scope to the digest.
@@ -27,7 +19,7 @@ func digestVersionsFixture(seed int) (digest, scope, generation string, analysis
 	digest = fmt.Sprintf("sha256:%064x", seed)
 	scope = fmt.Sprintf("image://digest-versions/%d", seed)
 	generation = fmt.Sprintf("gen-%d", seed)
-	return digest, scope, generation, scannerWorkerAnalysisFact(scope, generation, digest, "registry.example/app@"+digest)
+	return digest, scope, generation, testutil.ScannerWorkerAnalysisFact(scope, generation, digest, "registry.example/app@"+digest)
 }
 
 // debianCurlFixedAt1_0_4 is a vendor-sourced debian-12 curl fact that names
@@ -36,7 +28,7 @@ func debianCurlFixedAt1_0_4() facts.Envelope {
 	return facts.Envelope{
 		FactID: "affected-dsa", FactKind: chain.VulnerabilityAffectedPackageFactKind,
 		Payload: map[string]any{
-			"cve_id": vendorLineCVE, "advisory_id": "DSA-10057-1", "source": "debian", "ecosystem": "deb",
+			"cve_id": testutil.VendorLineCVE, "advisory_id": "DSA-10057-1", "source": "debian", "ecosystem": "deb",
 			"package_id": "pkg:deb/debian/curl", "package_name": "curl",
 			"purl": "pkg:deb/debian/curl?distro=debian-12", "fixed_versions": []any{"1:1.0-4"},
 		},
@@ -70,10 +62,10 @@ func TestDigestHoldingTwoVersionsYieldsOneFindingPerVersion(t *testing.T) {
 	t.Parallel()
 	digest, scope, generation, analysis := digestVersionsFixture(0x57)
 	rows := []facts.Envelope{
-		digestVersionRow("1:1.0-3", "os-v3", scope, generation),
-		digestVersionRow("1:1.0-4", "os-v4", scope, generation),
+		testutil.DigestVersionRow("1:1.0-3", "os-v3", scope, generation),
+		testutil.DigestVersionRow("1:1.0-4", "os-v4", scope, generation),
 	}
-	cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+	cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 	cases := []struct {
 		name     string
 		advisory []facts.Envelope
@@ -82,7 +74,7 @@ func TestDigestHoldingTwoVersionsYieldsOneFindingPerVersion(t *testing.T) {
 	}{
 		{
 			name:     "exact-version fact names the low version",
-			advisory: []facts.Envelope{cve, withDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-12"), analysis},
+			advisory: []facts.Envelope{cve, testutil.WithDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-12"), analysis},
 			want: map[string]SupplyChainImpactStatus{
 				"1:1.0-3": SupplyChainImpactAffectedExact,
 				"1:1.0-4": SupplyChainImpactPossiblyAffected,
@@ -129,15 +121,15 @@ func TestDigestScannedTwiceAtOneVersionKeepsOneFinding(t *testing.T) {
 	t.Parallel()
 	digest, scope, generation, analysis := digestVersionsFixture(0x58)
 	scopeTwo, generationTwo := scope+"/rescan", generation+"-rescan"
-	analysisTwo := scannerWorkerAnalysisFact(scopeTwo, generationTwo, digest, "registry.example/app@"+digest)
+	analysisTwo := testutil.ScannerWorkerAnalysisFact(scopeTwo, generationTwo, digest, "registry.example/app@"+digest)
 	advisory := []facts.Envelope{
-		vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5),
-		withDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-12"),
+		testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5),
+		testutil.WithDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-12"),
 		analysis, analysisTwo,
 	}
 	rows := []facts.Envelope{
-		digestVersionRow("1:1.0-3", "os-first", scope, generation),
-		digestVersionRow("1:1.0-3", "os-second", scopeTwo, generationTwo),
+		testutil.DigestVersionRow("1:1.0-3", "os-first", scope, generation),
+		testutil.DigestVersionRow("1:1.0-3", "os-second", scopeTwo, generationTwo),
 	}
 	findings := assertFleetOrderIndependent(t, advisory, rows)
 	if len(findings) != 1 {
@@ -156,21 +148,21 @@ func TestSBOMBaseDigestHoldingTwoVersionsYieldsOneFindingPerVersion(t *testing.T
 	t.Parallel()
 	subject := "sha256:" + strings.Repeat("c", 64)
 	digest, scope, generation, analysis := digestVersionsFixture(0x59)
-	attached := debianCurl("12", "1:1.0-3").envelope()
+	attached := testutil.DebianCurl("12", "1:1.0-3").Envelope()
 	attached.FactID, attached.ScopeID, attached.GenerationID = "os-attached", "image://digest-versions/attached", "gen-attached"
 	advisory := []facts.Envelope{
-		vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5),
+		testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5),
 		debianCurlFixedAt1_0_4(),
 		analysis,
-		scannerWorkerAnalysisFact(attached.ScopeID, attached.GenerationID, subject, "registry.example/app@"+subject),
-		sbomComponentImpactFactWithPackageIDVersion("component-curl", "doc-curl", "pkg:deb/debian/curl@1:1.0-3", "pkg:deb/debian/curl", "1:1.0-3"),
-		sbomAttachmentImpactFact("attachment-curl", "doc-curl", subject),
-		containerImageIdentityImpactFact("image-curl", subject, testImpactRepositoryID),
+		testutil.ScannerWorkerAnalysisFact(attached.ScopeID, attached.GenerationID, subject, "registry.example/app@"+subject),
+		testutil.SBOMComponentImpactFactWithPackageIDVersion("component-curl", "doc-curl", "pkg:deb/debian/curl@1:1.0-3", "pkg:deb/debian/curl", "1:1.0-3"),
+		testutil.SBOMAttachmentImpactFact("attachment-curl", "doc-curl", subject),
+		testutil.ContainerImageIdentityImpactFact("image-curl", subject, testutil.RepositoryID),
 	}
 	rows := []facts.Envelope{
 		attached,
-		digestVersionRow("1:1.0-3", "os-v3", scope, generation),
-		digestVersionRow("1:1.0-4", "os-v4", scope, generation),
+		testutil.DigestVersionRow("1:1.0-3", "os-v3", scope, generation),
+		testutil.DigestVersionRow("1:1.0-4", "os-v4", scope, generation),
 	}
 	findings := assertFleetOrderIndependent(t, advisory, rows)
 	var onDigest []SupplyChainImpactFinding

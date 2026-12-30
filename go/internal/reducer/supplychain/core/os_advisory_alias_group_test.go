@@ -12,56 +12,17 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
-const aliasGroupTestPackageID = "npm://registry.npmjs.org/parse-server"
-
 const aliasGroupTestRepoID = "repository:supply-chain-demo/example-service"
-
-// aliasCVEFact builds a vulnerability.cve envelope with an explicit alias
-// list, so grouping tests state exactly the alias edges the test needs
-// instead of inheriting the self-alias default of
-// vulnerabilityCVEFactWithProvenance.
-func aliasCVEFact(factID, cveID, source, advisoryID string, aliases ...string) facts.Envelope {
-	raw := make([]any, 0, len(aliases))
-	for _, alias := range aliases {
-		raw = append(raw, alias)
-	}
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityCVEFactKind,
-		Payload: map[string]any{
-			"cve_id":      cveID,
-			"advisory_id": advisoryID,
-			"source":      source,
-			"aliases":     raw,
-		},
-	}
-}
-
-// aliasAffectedPackageFact builds a vulnerability.affected_package envelope
-// for the shared npm fixture package of the alias-grouping tests.
-func aliasAffectedPackageFact(factID, cveID, source, advisoryID string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityAffectedPackageFactKind,
-		Payload: map[string]any{
-			"cve_id":       cveID,
-			"advisory_id":  advisoryID,
-			"source":       source,
-			"package_id":   aliasGroupTestPackageID,
-			"ecosystem":    "npm",
-			"package_name": "parse-server",
-		},
-	}
-}
 
 // aliasGroupConsumption anchors the shared fixture package to a repository so
 // the package findings the grouping tests assert are retained.
 func aliasGroupConsumption(factID string) facts.Envelope {
-	return packageConsumptionCorrelationEnvelope(factID, aliasGroupTestRepoID, aliasGroupTestPackageID, "package.json")
+	return testutil.PackageConsumptionCorrelationEnvelope(factID, aliasGroupTestRepoID, testutil.AliasGroupTestPackageID, "package.json")
 }
 
 // aliasGroupFindingsByCVE builds findings for envelopes and indexes them by
@@ -103,14 +64,14 @@ func TestAliasGroupingMergesGHSAAndCVELateAlias(t *testing.T) {
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		aliasCVEFact("ghsa-cve", "GHSA-2026-0001", "osv", "GHSA-2026-0001", "GHSA-2026-0001"),
-		aliasAffectedPackageFact("ghsa-pkg", "GHSA-2026-0001", "osv", "GHSA-2026-0001"),
-		aliasCVEFact("nvd-cve", "CVE-2026-0001", "nvd", "CVE-2026-0001", "CVE-2026-0001", "GHSA-2026-0001"),
-		aliasAffectedPackageFact("nvd-pkg", "CVE-2026-0001", "nvd", "CVE-2026-0001"),
+		testutil.AliasCVEFact("ghsa-cve", "GHSA-2026-0001", "osv", "GHSA-2026-0001", "GHSA-2026-0001"),
+		testutil.AliasAffectedPackageFact("ghsa-pkg", "GHSA-2026-0001", "osv", "GHSA-2026-0001"),
+		testutil.AliasCVEFact("nvd-cve", "CVE-2026-0001", "nvd", "CVE-2026-0001", "CVE-2026-0001", "GHSA-2026-0001"),
+		testutil.AliasAffectedPackageFact("nvd-pkg", "CVE-2026-0001", "nvd", "CVE-2026-0001"),
 		aliasGroupConsumption("cons-1"),
 	}
 
-	for name, order := range orderings(envelopes) {
+	for name, order := range testutil.Orderings(envelopes) {
 		byCVE := aliasGroupFindingsByCVE(t, order)
 		if len(byCVE) != 1 {
 			t.Fatalf("%s: findings = %d (%v), want exactly 1 CVE-keyed finding", name, len(byCVE), sortedFindingKeys(byCVE))
@@ -135,18 +96,18 @@ func TestAliasGroupingBridgeCaseIsOrderIndependent(t *testing.T) {
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		aliasCVEFact("x-cve", "GHSA-x", "osv", "GHSA-x", "GHSA-x", "CVE-2"),
-		aliasAffectedPackageFact("x-pkg", "GHSA-x", "osv", "GHSA-x"),
-		aliasCVEFact("y-cve", "GHSA-y", "osv", "GHSA-y", "GHSA-y", "CVE-1", "CVE-2"),
-		aliasAffectedPackageFact("y-pkg", "GHSA-y", "osv", "GHSA-y"),
-		aliasCVEFact("cve1-cve", "CVE-1", "nvd", "CVE-1", "CVE-1"),
-		aliasAffectedPackageFact("cve1-pkg", "CVE-1", "nvd", "CVE-1"),
-		aliasCVEFact("cve2-cve", "CVE-2", "nvd", "CVE-2", "CVE-2"),
-		aliasAffectedPackageFact("cve2-pkg", "CVE-2", "nvd", "CVE-2"),
+		testutil.AliasCVEFact("x-cve", "GHSA-x", "osv", "GHSA-x", "GHSA-x", "CVE-2"),
+		testutil.AliasAffectedPackageFact("x-pkg", "GHSA-x", "osv", "GHSA-x"),
+		testutil.AliasCVEFact("y-cve", "GHSA-y", "osv", "GHSA-y", "GHSA-y", "CVE-1", "CVE-2"),
+		testutil.AliasAffectedPackageFact("y-pkg", "GHSA-y", "osv", "GHSA-y"),
+		testutil.AliasCVEFact("cve1-cve", "CVE-1", "nvd", "CVE-1", "CVE-1"),
+		testutil.AliasAffectedPackageFact("cve1-pkg", "CVE-1", "nvd", "CVE-1"),
+		testutil.AliasCVEFact("cve2-cve", "CVE-2", "nvd", "CVE-2", "CVE-2"),
+		testutil.AliasAffectedPackageFact("cve2-pkg", "CVE-2", "nvd", "CVE-2"),
 		aliasGroupConsumption("cons-bridge"),
 	}
 
-	for name, order := range orderings(envelopes) {
+	for name, order := range testutil.Orderings(envelopes) {
 		byCVE := aliasGroupFindingsByCVE(t, order)
 		if len(byCVE) != 1 {
 			t.Fatalf("%s: findings = %d (%v), want exactly 1 CVE-1 finding", name, len(byCVE), sortedFindingKeys(byCVE))
@@ -180,18 +141,18 @@ func TestAliasGroupingKeepsDSATwentyUpstreamFindings(t *testing.T) {
 		cve := fmt.Sprintf("CVE-2026-%04d", i)
 		upstreams = append(upstreams, cve)
 		envelopes = append(envelopes,
-			aliasCVEFact(fmt.Sprintf("nvd-cve-%d", i), cve, "nvd", cve, cve),
-			aliasAffectedPackageFact(fmt.Sprintf("nvd-pkg-%d", i), cve, "nvd", cve),
+			testutil.AliasCVEFact(fmt.Sprintf("nvd-cve-%d", i), cve, "nvd", cve, cve),
+			testutil.AliasAffectedPackageFact(fmt.Sprintf("nvd-pkg-%d", i), cve, "nvd", cve),
 		)
 	}
 	upstreamPayload["upstream"] = upstreams
 	envelopes = append(envelopes,
 		facts.Envelope{FactID: "dsa-cve", FactKind: chain.VulnerabilityCVEFactKind, Payload: upstreamPayload},
-		aliasAffectedPackageFact("dsa-pkg", "DEBIAN-CVE-2026-0100", "debian", dsaAdvisory),
+		testutil.AliasAffectedPackageFact("dsa-pkg", "DEBIAN-CVE-2026-0100", "debian", dsaAdvisory),
 		aliasGroupConsumption("cons-dsa"),
 	)
 
-	for name, order := range orderings(envelopes) {
+	for name, order := range testutil.Orderings(envelopes) {
 		byCVE := aliasGroupFindingsByCVE(t, order)
 		if len(byCVE) != 20 {
 			t.Fatalf("%s: findings = %d (%v), want 20 (one per upstream CVE)", name, len(byCVE), sortedFindingKeys(byCVE))
@@ -218,14 +179,14 @@ func TestAliasGroupingQuarantinesOversizeComponent(t *testing.T) {
 	const target = "CVE-2026-0900"
 	var envelopes []facts.Envelope
 	envelopes = append(envelopes,
-		aliasCVEFact("target-cve", target, "nvd", target, target),
-		aliasAffectedPackageFact("target-pkg", target, "nvd", target),
+		testutil.AliasCVEFact("target-cve", target, "nvd", target, target),
+		testutil.AliasAffectedPackageFact("target-pkg", target, "nvd", target),
 	)
 	for i := 1; i <= 32; i++ {
 		id := fmt.Sprintf("GHSA-2026-q%02d", i)
 		envelopes = append(envelopes,
-			aliasCVEFact(fmt.Sprintf("q-cve-%d", i), id, "osv", id, id, target),
-			aliasAffectedPackageFact(fmt.Sprintf("q-pkg-%d", i), id, "osv", id),
+			testutil.AliasCVEFact(fmt.Sprintf("q-cve-%d", i), id, "osv", id, id, target),
+			testutil.AliasAffectedPackageFact(fmt.Sprintf("q-pkg-%d", i), id, "osv", id),
 		)
 	}
 	envelopes = append(envelopes, aliasGroupConsumption("cons-quarantine"))
@@ -252,10 +213,10 @@ func TestAliasGroupingQuarantinesOversizeRecord(t *testing.T) {
 
 	aliases := []string{"GHSA-2026-r1", "CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003", "CVE-2026-1004", "CVE-2026-1005"}
 	envelopes := []facts.Envelope{
-		aliasCVEFact("big-cve", "GHSA-2026-r1", "osv", "GHSA-2026-r1", aliases...),
-		aliasAffectedPackageFact("big-pkg", "GHSA-2026-r1", "osv", "GHSA-2026-r1"),
-		aliasCVEFact("other-cve", "CVE-2026-1001", "nvd", "CVE-2026-1001", "CVE-2026-1001"),
-		aliasAffectedPackageFact("other-pkg", "CVE-2026-1001", "nvd", "CVE-2026-1001"),
+		testutil.AliasCVEFact("big-cve", "GHSA-2026-r1", "osv", "GHSA-2026-r1", aliases...),
+		testutil.AliasAffectedPackageFact("big-pkg", "GHSA-2026-r1", "osv", "GHSA-2026-r1"),
+		testutil.AliasCVEFact("other-cve", "CVE-2026-1001", "nvd", "CVE-2026-1001", "CVE-2026-1001"),
+		testutil.AliasAffectedPackageFact("other-pkg", "CVE-2026-1001", "nvd", "CVE-2026-1001"),
 		aliasGroupConsumption("cons-record-cap"),
 	}
 
@@ -288,19 +249,19 @@ func TestAliasGroupingQuarantinesOversizeRecord(t *testing.T) {
 func TestAliasGroupingWithdrawnBridgeContributesNoEdge(t *testing.T) {
 	t.Parallel()
 
-	withdrawn := aliasCVEFact("w-cve", "CVE-2026-0777", "nvd", "CVE-2026-0777", "CVE-2026-0777", "CVE-2026-0888")
+	withdrawn := testutil.AliasCVEFact("w-cve", "CVE-2026-0777", "nvd", "CVE-2026-0777", "CVE-2026-0777", "CVE-2026-0888")
 	withdrawn.Payload["withdrawn_at"] = "2026-06-01T00:00:00Z"
 	envelopes := []facts.Envelope{
 		withdrawn,
-		aliasAffectedPackageFact("w-pkg", "CVE-2026-0777", "nvd", "CVE-2026-0777"),
-		aliasCVEFact("live-cve", "GHSA-2026-w1", "osv", "GHSA-2026-w1", "GHSA-2026-w1", "CVE-2026-0777"),
-		aliasAffectedPackageFact("live-pkg", "GHSA-2026-w1", "osv", "GHSA-2026-w1"),
-		aliasCVEFact("e-cve", "CVE-2026-0888", "nvd", "CVE-2026-0888", "CVE-2026-0888"),
-		aliasAffectedPackageFact("e-pkg", "CVE-2026-0888", "nvd", "CVE-2026-0888"),
+		testutil.AliasAffectedPackageFact("w-pkg", "CVE-2026-0777", "nvd", "CVE-2026-0777"),
+		testutil.AliasCVEFact("live-cve", "GHSA-2026-w1", "osv", "GHSA-2026-w1", "GHSA-2026-w1", "CVE-2026-0777"),
+		testutil.AliasAffectedPackageFact("live-pkg", "GHSA-2026-w1", "osv", "GHSA-2026-w1"),
+		testutil.AliasCVEFact("e-cve", "CVE-2026-0888", "nvd", "CVE-2026-0888", "CVE-2026-0888"),
+		testutil.AliasAffectedPackageFact("e-pkg", "CVE-2026-0888", "nvd", "CVE-2026-0888"),
 		aliasGroupConsumption("cons-withdrawn"),
 	}
 
-	for name, order := range orderings(envelopes) {
+	for name, order := range testutil.Orderings(envelopes) {
 		byCVE := aliasGroupFindingsByCVE(t, order)
 		if len(byCVE) != 2 {
 			t.Fatalf("%s: findings = %d (%v), want 2 (withdrawn-joined group plus untouched CVE-2026-0888)", name, len(byCVE), sortedFindingKeys(byCVE))
@@ -336,10 +297,10 @@ func TestAliasGroupingWriterKeysMoveTogether(t *testing.T) {
 	t.Parallel()
 
 	envelopes := []facts.Envelope{
-		aliasCVEFact("ghsa-cve", "GHSA-2026-0001", "osv", "GHSA-2026-0001", "GHSA-2026-0001"),
-		aliasAffectedPackageFact("ghsa-pkg", "GHSA-2026-0001", "osv", "GHSA-2026-0001"),
-		aliasCVEFact("nvd-cve", "CVE-2026-0001", "nvd", "CVE-2026-0001", "CVE-2026-0001", "GHSA-2026-0001"),
-		aliasAffectedPackageFact("nvd-pkg", "CVE-2026-0001", "nvd", "CVE-2026-0001"),
+		testutil.AliasCVEFact("ghsa-cve", "GHSA-2026-0001", "osv", "GHSA-2026-0001", "GHSA-2026-0001"),
+		testutil.AliasAffectedPackageFact("ghsa-pkg", "GHSA-2026-0001", "osv", "GHSA-2026-0001"),
+		testutil.AliasCVEFact("nvd-cve", "CVE-2026-0001", "nvd", "CVE-2026-0001", "CVE-2026-0001", "GHSA-2026-0001"),
+		testutil.AliasAffectedPackageFact("nvd-pkg", "CVE-2026-0001", "nvd", "CVE-2026-0001"),
 		aliasGroupConsumption("cons-1"),
 	}
 	byCVE := aliasGroupFindingsByCVE(t, envelopes)
@@ -349,7 +310,7 @@ func TestAliasGroupingWriterKeysMoveTogether(t *testing.T) {
 	if identity == "" {
 		t.Fatal("finding identity is empty for a grouped finding")
 	}
-	for _, order := range orderings(envelopes) {
+	for _, order := range testutil.Orderings(envelopes) {
 		again := aliasGroupFindingsByCVE(t, order)["CVE-2026-0001"]
 		if againIdentity := writer.SupplyChainImpactFindingID(again); againIdentity != identity {
 			t.Fatalf("finding identity = %q, want stable %q across fact order", againIdentity, identity)

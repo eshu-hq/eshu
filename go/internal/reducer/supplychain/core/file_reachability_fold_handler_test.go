@@ -11,11 +11,11 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // foldingStatsLoader is the production store's contract in miniature: when the
@@ -57,18 +57,18 @@ func (l *foldingStatsLoader) ListActiveSupplyChainImpactFactsWithStats(
 
 func foldHandlerScopeFacts() []facts.Envelope {
 	return []facts.Envelope{
-		vulnerabilityCVEFact("cve-js-reach", "CVE-2026-118501", 8.8),
-		vulnerabilityAffectedPackageFact("affected-js-reach", "CVE-2026-118501", "pkg:npm/@scope/vulnerable-api", "npm", "@scope/vulnerable-api", "1.2.3", "1.3.0"),
-		packageConsumptionFactWithChain("consume-js-reach", "pkg:npm/@scope/vulnerable-api", testImpactRepositoryID, "1.2.3", []string{"@scope/vulnerable-api"}, 1, true),
+		testutil.VulnerabilityCVEFact("cve-js-reach", "CVE-2026-118501", 8.8),
+		testutil.VulnerabilityAffectedPackageFact("affected-js-reach", "CVE-2026-118501", "pkg:npm/@scope/vulnerable-api", "npm", "@scope/vulnerable-api", "1.2.3", "1.3.0"),
+		testutil.PackageConsumptionFactWithChain("consume-js-reach", "pkg:npm/@scope/vulnerable-api", testutil.RepositoryID, "1.2.3", []string{"@scope/vulnerable-api"}, 1, true),
 	}
 }
 
 func foldHandlerFiles() []facts.Envelope {
 	return []facts.Envelope{
-		jsTSPackageAPIFileFact("file-a", testImpactRepositoryID, "src/server.ts", "typescript",
+		testutil.JSTSPackageAPIFileFact("file-a", testutil.RepositoryID, "src/server.ts", "typescript",
 			[]map[string]any{{"name": "default", "alias": "vulnerableAPI", "source": "@scope/vulnerable-api"}},
 			[]map[string]any{{"name": "vulnerableAPI", "full_name": "vulnerableAPI.createServer"}}, nil),
-		jsTSPackageAPIFileFact("file-b", testImpactRepositoryID, "src/other.ts", "typescript",
+		testutil.JSTSPackageAPIFileFact("file-b", testutil.RepositoryID, "src/other.ts", "typescript",
 			[]map[string]any{{"name": "other", "source": "lodash"}}, nil, nil),
 	}
 }
@@ -326,7 +326,7 @@ func TestSupplyChainImpactHandlerPlacesTheDigestAfterThePassFiles(t *testing.T) 
 	files := foldHandlerFiles()
 	// Two files cite the same package with equal evidence priority, so the
 	// earlier one in pass order must win the finding's evidence.
-	early := jsTSPackageAPIFileFact("file-early", testImpactRepositoryID, "src/early.ts", "typescript",
+	early := testutil.JSTSPackageAPIFileFact("file-early", testutil.RepositoryID, "src/early.ts", "typescript",
 		[]map[string]any{{"name": "default", "alias": "vulnerableAPI", "source": "@scope/vulnerable-api"}},
 		[]map[string]any{{"name": "vulnerableAPI", "full_name": "vulnerableAPI.createServer"}}, nil)
 	scope := append(foldHandlerScopeFacts(), early)

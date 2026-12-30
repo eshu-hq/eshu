@@ -10,6 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // fakeEngagedLoader stands in for the protected authorized loader on an
@@ -80,7 +81,7 @@ func runEngaged9401Pass(t *testing.T, withWarning bool) (SupplyChainImpactFindin
 	// the package-consumption join. Advisory kinds come in as the public set.
 	loader := &goStageImpactLoader{
 		stubSupplyChainImpactFactLoader: &stubSupplyChainImpactFactLoader{scopeFacts: []facts.Envelope{
-			packageConsumptionFactWithRange("engaged-9401-consume", "gomod://proxy.golang.org/github.com/acme/legacy-lib",
+			testutil.PackageConsumptionFactWithRange("engaged-9401-consume", "gomod://proxy.golang.org/github.com/acme/legacy-lib",
 				"repository:r_ea78e8bb", "v0.1.0"),
 		}},
 		goScan: goFacts,
@@ -133,7 +134,7 @@ func TestEngagedHandlerReadsAnUnfinishedGoScanAsAnalysisFailed(t *testing.T) {
 	if finding.RuntimeReachability != string(GoVulnReachabilityAnalysisFailed) {
 		t.Fatalf("engaged CVE-2026-9401 RuntimeReachability = %q, want analysis_failed", finding.RuntimeReachability)
 	}
-	if !containsString(finding.MissingEvidence, liveOrdersWarningMsg) {
+	if !testutil.ContainsString(finding.MissingEvidence, liveOrdersWarningMsg) {
 		t.Fatalf("engaged CVE-2026-9401 MissingEvidence = %#v, want %q", finding.MissingEvidence, liveOrdersWarningMsg)
 	}
 }
@@ -152,7 +153,7 @@ func TestEngagedHandlerWithoutTheWarningReadsModuleOnly(t *testing.T) {
 	if finding.RuntimeReachability != string(GoVulnReachabilityModuleOnly) {
 		t.Fatalf("engaged CVE-2026-9401 without the warning RuntimeReachability = %q, want module_only", finding.RuntimeReachability)
 	}
-	if containsString(finding.MissingEvidence, liveOrdersWarningMsg) {
+	if testutil.ContainsString(finding.MissingEvidence, liveOrdersWarningMsg) {
 		t.Fatalf("MissingEvidence = %#v carries the warning gap with no warning in the set", finding.MissingEvidence)
 	}
 }

@@ -4,19 +4,14 @@
 package core
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // This file documents, as executable test code, how the scanner component
@@ -41,84 +36,17 @@ import (
 //     the trace is reversed;
 //   - position is rendered filename:line:column.
 
-// govulncheckStreamFixture is a recorded govulncheck run: config plus the
-// finding messages, in stream order.
-type govulncheckStreamFixture struct {
-	config   govulncheckConfig
-	findings []govulncheckFinding
-}
-
-type govulncheckConfig struct {
-	ScannerVersion string `json:"scanner_version"`
-	DBLastModified string `json:"db_last_modified"`
-	GoVersion      string `json:"go_version"`
-	ScanLevel      string `json:"scan_level"`
-	ScanMode       string `json:"scan_mode"`
-}
-
-type govulncheckFinding struct {
-	OSV          string            `json:"osv"`
-	FixedVersion string            `json:"fixed_version"`
-	Trace        []govulncheckPath `json:"trace"`
-}
-
-// govulncheckPath mirrors one upstream golang/vuln Frame. Position is an
-// object upstream, not a string.
-type govulncheckPath struct {
-	Module   string `json:"module"`
-	Version  string `json:"version"`
-	Package  string `json:"package"`
-	Function string `json:"function"`
-	Receiver string `json:"receiver"`
-	Position *struct {
-		Filename string `json:"filename"`
-		Offset   int    `json:"offset"`
-		Line     int    `json:"line"`
-		Column   int    `json:"column"`
-	} `json:"position"`
-}
-
-// loadGovulncheckStream decodes a recorded govulncheck JSON stream, keeping
-// the config and finding messages and ignoring osv, SBOM, and progress.
-func loadGovulncheckStream(t *testing.T, name string) govulncheckStreamFixture {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "govulncheck", name))
-	if err != nil {
-		t.Fatalf("read govulncheck fixture %s: %v", name, err)
-	}
-	var out govulncheckStreamFixture
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	for {
-		var message struct {
-			Config  *govulncheckConfig  `json:"config"`
-			Finding *govulncheckFinding `json:"finding"`
-		}
-		if err := decoder.Decode(&message); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			t.Fatalf("decode govulncheck fixture %s: %v", name, err)
-		}
-		if message.Config != nil {
-			out.config = *message.Config
-		}
-		if message.Finding != nil {
-			out.findings = append(out.findings, *message.Finding)
-		}
-	}
-	return out
-}
-
 // deriveGoCallReachabilityFacts applies the emitter rules to a COMPLETE run
 // (exit code 0, config seen) and returns one go_call_reachability envelope per
 // (osv, module), sorted by osv then module.
-func deriveGoCallReachabilityFacts(t *testing.T, stream govulncheckStreamFixture, repositoryID string) []facts.Envelope {
+func deriveGoCallReachabilityFacts(t *testing.T, stream testutil.GovulncheckStreamFixture, repositoryID string) []facts.Envelope {
 	t.Helper()
 	type group struct {
 		osv, module string
-		findings    []govulncheckFinding
+		findings    []testutil.GovulncheckFinding
 	}
 	groups := map[string]*group{}
-	for _, finding := range stream.findings {
+	for _, finding := range stream.Findings {
 		module := finding.Trace[0].Module
 		key := finding.OSV + "\x00" + module
 		if groups[key] == nil {
@@ -134,20 +62,20 @@ func deriveGoCallReachabilityFacts(t *testing.T, stream govulncheckStreamFixture
 	out := make([]facts.Envelope, 0, len(keys))
 	for _, key := range keys {
 		g := groups[key]
-		out = append(out, deriveGoCallReachabilityFact(t, stream.config, g.osv, g.module, g.findings, repositoryID))
+		out = append(out, deriveGoCallReachabilityFact(t, stream.Config, g.osv, g.module, g.findings, repositoryID))
 	}
 	return out
 }
 
 func deriveGoCallReachabilityFact(
 	t *testing.T,
-	config govulncheckConfig,
+	config testutil.GovulncheckConfig,
 	osv, module string,
-	findings []govulncheckFinding,
+	findings []testutil.GovulncheckFinding,
 	repositoryID string,
 ) facts.Envelope {
 	t.Helper()
-	var symbolTraces [][]govulncheckPath
+	var symbolTraces [][]testutil.GovulncheckPath
 	deepestPackage := ""
 	for _, finding := range findings {
 		first := finding.Trace[0]
@@ -198,7 +126,7 @@ func deriveGoCallReachabilityFact(
 // symbol-level scan govulncheck reports that nothing calls the vulnerable
 // surface (not_called); only a scan that itself ran at package or module
 // level reports import or module.
-func coarseLevel(t *testing.T, config govulncheckConfig, coarse string) string {
+func coarseLevel(t *testing.T, config testutil.GovulncheckConfig, coarse string) string {
 	t.Helper()
 	switch config.ScanLevel {
 	case "symbol":
@@ -213,7 +141,7 @@ func coarseLevel(t *testing.T, config govulncheckConfig, coarse string) string {
 
 // eshuTraceFromGovulncheck reverses govulncheck's order (vulnerable symbol
 // first) into Eshu's order (entry point first, vulnerable symbol last).
-func eshuTraceFromGovulncheck(trace []govulncheckPath) []any {
+func eshuTraceFromGovulncheck(trace []testutil.GovulncheckPath) []any {
 	out := make([]any, 0, len(trace))
 	for i := len(trace) - 1; i >= 0; i-- {
 		frame := map[string]any{}
@@ -235,7 +163,7 @@ func eshuTraceFromGovulncheck(trace []govulncheckPath) []any {
 	return out
 }
 
-func renderGovulncheckTrace(trace []govulncheckPath) string {
+func renderGovulncheckTrace(trace []testutil.GovulncheckPath) string {
 	parts := make([]string, 0, len(trace))
 	for _, frame := range trace {
 		parts = append(parts, frame.Package+"."+frame.Function)
@@ -251,7 +179,7 @@ func renderGovulncheckTrace(trace []govulncheckPath) string {
 // indistinguishable from a clean module's: only the exit code tells them apart.
 func deriveGoRunFacts(
 	t *testing.T,
-	stream govulncheckStreamFixture,
+	stream testutil.GovulncheckStreamFixture,
 	exitCode int,
 	stderr, repositoryID string,
 ) ([]facts.Envelope, *facts.Envelope) {

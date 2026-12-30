@@ -10,6 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -62,9 +64,9 @@ func TestDerivedConflictGateSeesGroupedFindings(t *testing.T) {
 	const id = "UBUNTU-CVE-2025-99991"
 	record := func(upstream ...string) []facts.Envelope {
 		if len(upstream) == 0 {
-			return convertedOSVFixture(t, "built-derived-noupstream", false)
+			return testutil.ConvertedOSVFixture(t, "built-derived-noupstream", false)
 		}
-		return convertedOSVFixture(t, "built-derived-upstream", false)
+		return testutil.ConvertedOSVFixture(t, "built-derived-upstream", false)
 	}
 	for name, tc := range map[string]struct {
 		envelopes []facts.Envelope
@@ -78,7 +80,7 @@ func TestDerivedConflictGateSeesGroupedFindings(t *testing.T) {
 
 			advisories, affected := authorizedAdvisories(tc.envelopes)
 			advisories = append(advisories, secondAffectedFact(affected, "7.81.0-1ubuntu1.25"))
-			target := authorizedOSVTarget(0, advisories, authorizedOSVAuthority(advisories), ubuntuCurl("22.04", "7.81.0-1ubuntu1.1"))
+			target := authorizedOSVTarget(0, advisories, authorizedOSVAuthority(advisories), testutil.UbuntuCurl("22.04", "7.81.0-1ubuntu1.1"))
 			findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 			if err != nil {
 				t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)
@@ -90,7 +92,7 @@ func TestDerivedConflictGateSeesGroupedFindings(t *testing.T) {
 			if got.CVEID != tc.wantCVE {
 				t.Errorf("CVEID = %q, want %q", got.CVEID, tc.wantCVE)
 			}
-			assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
+			findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
 			if got.MatchReason != evaluate.SupplyChainVersionReasonAdvisoryFixedConflict {
 				t.Errorf("MatchReason = %q, want %q", got.MatchReason, evaluate.SupplyChainVersionReasonAdvisoryFixedConflict)
 			}
@@ -108,13 +110,13 @@ func TestDerivedConflictGateFiltersAnotherReleaseLineInAGroup(t *testing.T) {
 	t.Parallel()
 
 	const id = "UBUNTU-CVE-2025-99991"
-	jammy, _ := authorizedAdvisories(convertedOSVFixture(t, "built-derived-upstream", false))
-	_, noble := authorizedAdvisories(convertedOSVFixture(t, "built-derived-noble", false))
+	jammy, _ := authorizedAdvisories(testutil.ConvertedOSVFixture(t, "built-derived-upstream", false))
+	_, noble := authorizedAdvisories(testutil.ConvertedOSVFixture(t, "built-derived-noble", false))
 	noble.FactID += "-noble"
-	usn, _ := authorizedAdvisories(convertedOSVFixture(t, "built-derived-usn-noble", false))
+	usn, _ := authorizedAdvisories(testutil.ConvertedOSVFixture(t, "built-derived-usn-noble", false))
 
 	advisories := append(append(jammy, noble), usn...)
-	target := authorizedOSVTarget(0, advisories, authorizedOSVAuthority(advisories), ubuntuCurl("22.04", "7.81.0-1ubuntu1.1"))
+	target := authorizedOSVTarget(0, advisories, authorizedOSVAuthority(advisories), testutil.UbuntuCurl("22.04", "7.81.0-1ubuntu1.1"))
 	findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 	if err != nil {
 		t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)
@@ -123,7 +125,7 @@ func TestDerivedConflictGateFiltersAnotherReleaseLineInAGroup(t *testing.T) {
 		t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.AdvisoryID != id || got.FixedVersion != "7.81.0-1ubuntu1.20" {
 		t.Errorf("advisory/fix = %q/%q, want %q with the jammy fix", got.AdvisoryID, got.FixedVersion, id)
 	}
@@ -204,7 +206,7 @@ func TestDerivedConflictGateSkipsAProductFinding(t *testing.T) {
 		}},
 	}
 	findings := []SupplyChainImpactFinding{{
-		CVEID: cve, AdvisoryID: cve, ProductCriteria: testImpactProductCriteria,
+		CVEID: cve, AdvisoryID: cve, ProductCriteria: testutil.ImpactProductCriteria,
 		Status: SupplyChainImpactAffectedDerived,
 	}}
 	evaluate.MarkAuthorizedFixedVersionConflicts(findings, index, nil)

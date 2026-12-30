@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -55,37 +56,12 @@ const (
 	newestCopyProductMatchB    = "match-10735-beta"
 )
 
-// newestCopyProduct builds the affected_product fact one NVD copy's scope
-// carries, so a copy is a CVE fact plus its product fact. The product payload
-// carries no modified_at; the copy ties to its scope and generation.
-func newestCopyProduct(factID, scopeID, cveID, criteria, matchCriteriaID string) facts.Envelope {
-	envelope := vulnerabilityAffectedProductFact(factID, cveID, criteria, matchCriteriaID, true)
-	envelope.ScopeID = scopeID
-	envelope.GenerationID = "generation:" + scopeID
-	return envelope
-}
-
 // newestCopyNVDProductCVE builds one scope's NVD copy of a product-group CVE
 // with a source-reported score, label, and unzoned NVD-shaped stamp.
 func newestCopyNVDProductCVE(factID, scopeID, cveID string, score float64, label, modifiedAt string) facts.Envelope {
-	envelope := newestCopyCVE(factID, scopeID, cveID, "nvd", cveID, score, modifiedAt, "", "")
+	envelope := testutil.NewestCopyCVE(factID, scopeID, cveID, "nvd", cveID, score, modifiedAt, "", "")
 	envelope.Payload["severity_label"] = label
 	return envelope
-}
-
-// newestCopyProductAnchors anchors every named criteria through one shared
-// SBOM document, attachment, and image identity, so each classified product
-// has the owned anchor the findings gate requires.
-func newestCopyProductAnchors(criteria ...string) []facts.Envelope {
-	envelopes := make([]facts.Envelope, 0, len(criteria)+3)
-	for i, criterion := range criteria {
-		envelopes = append(envelopes, sbomComponentCPEImpactFact(
-			"component-10735-"+string(rune('a'+i)), "doc-10735", criterion))
-	}
-	return append(envelopes,
-		sbomAttachmentImpactFact("attachment-10735", "doc-10735", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-10735", testImpactSubjectDigest, testImpactRepositoryID),
-	)
 }
 
 // productFindingCriteria returns the sorted product criteria of every
@@ -142,17 +118,17 @@ func TestSupplyChainImpactBaselineThenWindowReadsWindowCopy(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				baseline := []facts.Envelope{
 					newestCopyNVDProductCVE(fo.baselineFact, "scope:nvd-baseline", cveID, 7.5, "HIGH", newestCopyProductBaselineStamp),
-					newestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
+					testutil.NewestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
 				}
 				window := []facts.Envelope{
 					newestCopyNVDProductCVE(fo.windowFact, "scope:nvd-window", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-					newestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
+					testutil.NewestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 				}
 				envelopes := append(append([]facts.Envelope{}, baseline...), window...)
 				if !order.baselineLead {
 					envelopes = append(append([]facts.Envelope{}, window...), baseline...)
 				}
-				envelopes = append(envelopes, newestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
+				envelopes = append(envelopes, testutil.NewestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
 
 				findings := BuildSupplyChainImpactFindings(envelopes)
 				if got := len(findings); got != 1 {
@@ -204,11 +180,11 @@ func TestProductPathReadsNewestNVDCopyOnly(t *testing.T) {
 		const cveID = "CVE-2026-9102"
 		envelopes := []facts.Envelope{
 			newestCopyNVDProductCVE("cve-10735-a-base", "scope:nvd-baseline", cveID, 7.5, "HIGH", newestCopyProductBaselineStamp),
-			newestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
+			testutil.NewestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
 			newestCopyNVDProductCVE("cve-10735-b-win", "scope:nvd-window", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-			newestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
+			testutil.NewestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 		}
-		envelopes = append(envelopes, newestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
+		envelopes = append(envelopes, testutil.NewestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
 		findings := BuildSupplyChainImpactFindings(envelopes)
 		if got := len(findings); got != 1 {
 			t.Fatalf("len(findings) = %d, want 1 (the newest copy's product only): %v", got, productFindingCriteria(findings))
@@ -232,11 +208,11 @@ func TestProductPathReadsNewestNVDCopyOnly(t *testing.T) {
 		window.Payload["status"] = "Rejected"
 		retracted := []facts.Envelope{
 			newestCopyNVDProductCVE("cve-10735-a-base", "scope:nvd-baseline", cveID, 7.5, "HIGH", newestCopyProductBaselineStamp),
-			newestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
+			testutil.NewestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
 			window,
-			newestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
+			testutil.NewestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 		}
-		retracted = append(retracted, newestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
+		retracted = append(retracted, testutil.NewestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
 		finding := buildRetractionFinding(t, retracted...)
 		if finding.ProductCriteria != newestCopyProductCriteriaB {
 			t.Fatalf("ProductCriteria = %q, want the retracted winner's %q (the live loser's product drops)",
@@ -283,20 +259,20 @@ func TestProductPathAdmitsTiedCopiesAndDropsOrphans(t *testing.T) {
 
 			tied := []facts.Envelope{
 				newestCopyNVDProductCVE("cve-10735-tie-a", "scope:nvd-tie-a", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-				newestCopyProduct("product-10735-t1", "scope:nvd-tie-a", cveID, criteriaT1, "match-10735-t1"),
+				testutil.NewestCopyProduct("product-10735-t1", "scope:nvd-tie-a", cveID, criteriaT1, "match-10735-t1"),
 				newestCopyNVDProductCVE("cve-10735-tie-b", "scope:nvd-tie-b", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-				newestCopyProduct("product-10735-t2", "scope:nvd-tie-b", cveID, criteriaT2, "match-10735-t2"),
+				testutil.NewestCopyProduct("product-10735-t2", "scope:nvd-tie-b", cveID, criteriaT2, "match-10735-t2"),
 			}
 			rest := []facts.Envelope{
-				newestCopyProduct("product-10735-t3", "scope:nvd-orphan", cveID, criteriaT3, "match-10735-t3"),
+				testutil.NewestCopyProduct("product-10735-t3", "scope:nvd-orphan", cveID, criteriaT3, "match-10735-t3"),
 				newestCopyNVDProductCVE("cve-10735-older", "scope:nvd-older", cveID, 7.5, "HIGH", newestCopyProductBaselineStamp),
-				newestCopyProduct("product-10735-t4", "scope:nvd-older", cveID, criteriaT4, "match-10735-t4"),
+				testutil.NewestCopyProduct("product-10735-t4", "scope:nvd-older", cveID, criteriaT4, "match-10735-t4"),
 			}
 			envelopes := append(append([]facts.Envelope{}, tied...), rest...)
 			if !order.tiedFirst {
 				envelopes = append(append([]facts.Envelope{}, rest...), tied...)
 			}
-			envelopes = append(envelopes, newestCopyProductAnchors(criteriaT1, criteriaT2, criteriaT3, criteriaT4)...)
+			envelopes = append(envelopes, testutil.NewestCopyProductAnchors(criteriaT1, criteriaT2, criteriaT3, criteriaT4)...)
 
 			findings := BuildSupplyChainImpactFindings(envelopes)
 			if got, want := productFindingCriteria(findings), []string{criteriaT1, criteriaT2}; !slices.Equal(got, want) {
@@ -318,11 +294,11 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 	const cveID = "CVE-2026-9105"
 	dropping := []facts.Envelope{
 		newestCopyNVDProductCVE("cve-10735-a-base", "scope:nvd-baseline", cveID, 7.5, "HIGH", newestCopyProductBaselineStamp),
-		newestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
+		testutil.NewestCopyProduct("product-10735-a", "scope:nvd-baseline", cveID, newestCopyProductCriteriaA, newestCopyProductMatchA),
 		newestCopyNVDProductCVE("cve-10735-b-win", "scope:nvd-window", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-		newestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
+		testutil.NewestCopyProduct("product-10735-b", "scope:nvd-window", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 	}
-	dropping = append(dropping, newestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
+	dropping = append(dropping, testutil.NewestCopyProductAnchors(newestCopyProductCriteriaA, newestCopyProductCriteriaB)...)
 
 	t.Run("admission drops the loser", func(t *testing.T) {
 		t.Parallel()
@@ -347,9 +323,9 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 
 		clean := []facts.Envelope{
 			newestCopyNVDProductCVE("cve-10735-only", "scope:nvd-only", cveID, 9.8, "CRITICAL", newestCopyProductWindowStamp),
-			newestCopyProduct("product-10735-only", "scope:nvd-only", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
+			testutil.NewestCopyProduct("product-10735-only", "scope:nvd-only", cveID, newestCopyProductCriteriaB, newestCopyProductMatchB),
 		}
-		clean = append(clean, newestCopyProductAnchors(newestCopyProductCriteriaB)...)
+		clean = append(clean, testutil.NewestCopyProductAnchors(newestCopyProductCriteriaB)...)
 		_, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(clean)
 		if err != nil {
 			t.Fatalf("build error = %v", err)
@@ -364,7 +340,7 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 	t.Run("unreadable key keeps every product", func(t *testing.T) {
 		t.Parallel()
 
-		withQuarantine := append(slices.Clone(dropping), quarantinedCVEFact("cve-10735-quar", cveID, "nvd", cveID))
+		withQuarantine := append(slices.Clone(dropping), testutil.QuarantinedCVEFact("cve-10735-quar", cveID, "nvd", cveID))
 		findings, _, stats, err := evaluate.BuildSupplyChainImpactFindingsAndExclusions(withQuarantine)
 		if err != nil {
 			t.Fatalf("build error = %v", err)
@@ -400,13 +376,13 @@ func TestProductPathReportsDroppedProducts(t *testing.T) {
 // runs against the code before it for a before/after comparison.
 func benchNewestCopyProductGroups(groups int) []facts.Envelope {
 	productIn := func(factID, scopeID, cveID, criteria, matchID string) facts.Envelope {
-		envelope := vulnerabilityAffectedProductFact(factID, cveID, criteria, matchID, true)
+		envelope := testutil.VulnerabilityAffectedProductFact(factID, cveID, criteria, matchID, true)
 		envelope.ScopeID = scopeID
 		envelope.GenerationID = "generation:" + scopeID
 		return envelope
 	}
 	cveIn := func(factID, scopeID, cveID string, score float64, label, modifiedAt string) facts.Envelope {
-		envelope := newestCopyCVE(factID, scopeID, cveID, "nvd", cveID, score, modifiedAt, "", "")
+		envelope := testutil.NewestCopyCVE(factID, scopeID, cveID, "nvd", cveID, score, modifiedAt, "", "")
 		envelope.Payload["severity_label"] = label
 		return envelope
 	}
@@ -426,11 +402,11 @@ func benchNewestCopyProductGroups(groups int) []facts.Envelope {
 	}
 	anchors := make([]facts.Envelope, 0, len(criteria)+2)
 	for i, criterion := range criteria {
-		anchors = append(anchors, sbomComponentCPEImpactFact(fmt.Sprintf("bench-component-%d", i), "doc-bench", criterion))
+		anchors = append(anchors, testutil.SBOMComponentCPEImpactFact(fmt.Sprintf("bench-component-%d", i), "doc-bench", criterion))
 	}
 	return append(envelopes, append(anchors,
-		sbomAttachmentImpactFact("bench-attachment", "doc-bench", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("bench-image", testImpactSubjectDigest, testImpactRepositoryID),
+		testutil.SBOMAttachmentImpactFact("bench-attachment", "doc-bench", testutil.ImpactSubjectDigest),
+		testutil.ContainerImageIdentityImpactFact("bench-image", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 	)...)
 }
 

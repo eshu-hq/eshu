@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestPartialRunNeverReadsNotCalledOrReachable covers a govulncheck run that
@@ -18,22 +20,22 @@ import (
 // reducer must not turn the missing evidence into not_called or reachable.
 func TestPartialRunNeverReadsNotCalledOrReachable(t *testing.T) {
 	t.Parallel()
-	stream := loadGovulncheckStream(t, "toolchain_unsupported_config_only.jsonl")
+	stream := testutil.LoadGovulncheckStream(t, "toolchain_unsupported_config_only.jsonl")
 	stderr, err := os.ReadFile(filepath.Join("testdata", "govulncheck", "toolchain_unsupported.stderr.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stream.findings) != 0 {
-		t.Fatalf("fixture has %d findings, want a config-only stream", len(stream.findings))
+	if len(stream.Findings) != 0 {
+		t.Fatalf("fixture has %d findings, want a config-only stream", len(stream.Findings))
 	}
 
 	// The same config-only stream with exit 0 is a clean module: still no fact.
-	cleanReach, cleanWarning := deriveGoRunFacts(t, stream, 0, "", realShapeRepositoryID)
+	cleanReach, cleanWarning := deriveGoRunFacts(t, stream, 0, "", testutil.RealShapeRepositoryID)
 	if len(cleanReach) != 0 || cleanWarning != nil {
 		t.Fatalf("exit 0 config-only stream = %d facts, warning %v; want a clean module", len(cleanReach), cleanWarning)
 	}
 
-	reach, warning := deriveGoRunFacts(t, stream, 1, string(stderr), realShapeRepositoryID)
+	reach, warning := deriveGoRunFacts(t, stream, 1, string(stderr), testutil.RealShapeRepositoryID)
 	if len(reach) != 0 {
 		t.Fatalf("failed run emitted %d reachability facts, want none", len(reach))
 	}
@@ -41,9 +43,9 @@ func TestPartialRunNeverReadsNotCalledOrReachable(t *testing.T) {
 		t.Fatalf("failed run warning = %#v, want reason toolchain_unsupported", warning)
 	}
 
-	full := loadGovulncheckStream(t, "xtext_v0_3_5_symbol_source.jsonl")
-	envelopes := append(realShapeImpactEnvelopes(t, full, nil), *warning)
-	for osv, got := range supplyChainImpactFindingsByCVE(BuildSupplyChainImpactFindings(envelopes)) {
+	full := testutil.LoadGovulncheckStream(t, "xtext_v0_3_5_symbol_source.jsonl")
+	envelopes := append(testutil.RealShapeImpactEnvelopes(t, full, nil), *warning)
+	for osv, got := range findingtest.SupplyChainImpactFindingsByCVE(BuildSupplyChainImpactFindings(envelopes)) {
 		if got.Reachability == nil {
 			t.Fatalf("%s: Reachability is nil", osv)
 		}
@@ -54,7 +56,7 @@ func TestPartialRunNeverReadsNotCalledOrReachable(t *testing.T) {
 		if got.Reachability.State != SupplyChainReachabilityMissingEvidence || got.RuntimeReachability != string(GoVulnReachabilityAnalysisFailed) {
 			t.Fatalf("%s: state=%q runtime=%q, want missing_evidence/analysis_failed", osv, got.Reachability.State, got.RuntimeReachability)
 		}
-		if !stringSliceContains(got.Reachability.MissingEvidence, "govulncheck call-graph evidence missing") {
+		if !testutil.StringSliceContains(got.Reachability.MissingEvidence, "govulncheck call-graph evidence missing") {
 			t.Fatalf("%s: MissingEvidence = %#v, want the govulncheck gap named", osv, got.Reachability.MissingEvidence)
 		}
 	}
@@ -76,21 +78,21 @@ func TestPartialRunNeverReadsNotCalledOrReachable(t *testing.T) {
 // until the owner decides to emit toolchain module evidence.
 func TestStdlibFindingsStaySilentWithoutToolchainEvidence(t *testing.T) {
 	t.Parallel()
-	stream := loadGovulncheckStream(t, "xtext_v0_3_5_symbol_source.jsonl")
-	reach := deriveGoCallReachabilityFacts(t, stream, realShapeRepositoryID)
+	stream := testutil.LoadGovulncheckStream(t, "xtext_v0_3_5_symbol_source.jsonl")
+	reach := deriveGoCallReachabilityFacts(t, stream, testutil.RealShapeRepositoryID)
 
 	stdlibFacts := 0
-	envelopes := realShapeImpactEnvelopes(t, stream, reach)
+	envelopes := testutil.RealShapeImpactEnvelopes(t, stream, reach)
 	packageID := "gomod://proxy.golang.org/stdlib"
 	seen := map[string]bool{}
-	for _, finding := range stream.findings {
+	for _, finding := range stream.Findings {
 		if finding.Trace[0].Module != "stdlib" || seen[finding.OSV] {
 			continue
 		}
 		seen[finding.OSV] = true
 		envelopes = append(envelopes,
-			vulnerabilityCVEFact("cve-"+finding.OSV, finding.OSV, 7.5),
-			vulnerabilityAffectedPackageGoRangeFact("affected-"+finding.OSV, finding.OSV, packageID, "stdlib", "1.26.9"),
+			testutil.VulnerabilityCVEFact("cve-"+finding.OSV, finding.OSV, 7.5),
+			testutil.VulnerabilityAffectedPackageGoRangeFact("affected-"+finding.OSV, finding.OSV, packageID, "stdlib", "1.26.9"),
 		)
 	}
 	for _, envelope := range reach {
@@ -114,7 +116,7 @@ func TestStdlibFindingsStaySilentWithoutToolchainEvidence(t *testing.T) {
 			t.Fatalf("stdlib advisory %s produced a finding without toolchain evidence: %#v", finding.CVEID, finding)
 		}
 	}
-	if got := len(supplyChainImpactFindingsByCVE(findings)); got != 4 {
+	if got := len(findingtest.SupplyChainImpactFindingsByCVE(findings)); got != 4 {
 		t.Fatalf("findings = %d, want only the 4 x/text advisories", got)
 	}
 	if classified := ClassifyGoVulnerabilityReachability(envelopes); len(classified) != 4 {

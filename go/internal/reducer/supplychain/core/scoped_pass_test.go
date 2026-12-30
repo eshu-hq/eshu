@@ -9,11 +9,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -112,22 +112,22 @@ func differentialEnvelopeMatchesFilter(e facts.Envelope, filter SupplyChainImpac
 // holder rows are.
 func differentialFixture() (scopeFacts, active []facts.Envelope) {
 	scopeFacts = []facts.Envelope{
-		vulnerabilityCVEFact("cve-a", "CVE-2026-9001", 9.8),
-		vulnerabilityAffectedPackageFact("aff-a", "CVE-2026-9001", "pkg:npm/a@1", "npm", "a", "1.0.0", "2.0.0"),
-		vulnerabilityCVEFact("cve-b", "CVE-2026-9002", 7.5),
-		vulnerabilityAffectedPackageFact("aff-b", "CVE-2026-9002", "pkg:npm/b@1", "npm", "b", "1.0.0", "2.0.0"),
-		packageVersionFact("ver-a", "pkg:npm/a@1", "pkg:npm/a@1.0.0", "1.0.0"),
-		packageVersionFact("ver-b", "pkg:npm/b@1", "pkg:npm/b@1.0.0", "1.0.0"),
-		packageConsumptionFactWithRange("con-a", "pkg:npm/a@1", "repo://example/a", "1.0.0"),
-		packageConsumptionFactWithRange("con-b", "pkg:npm/b@1", "repo://example/b", "1.0.0"),
+		testutil.VulnerabilityCVEFact("cve-a", "CVE-2026-9001", 9.8),
+		testutil.VulnerabilityAffectedPackageFact("aff-a", "CVE-2026-9001", "pkg:npm/a@1", "npm", "a", "1.0.0", "2.0.0"),
+		testutil.VulnerabilityCVEFact("cve-b", "CVE-2026-9002", 7.5),
+		testutil.VulnerabilityAffectedPackageFact("aff-b", "CVE-2026-9002", "pkg:npm/b@1", "npm", "b", "1.0.0", "2.0.0"),
+		testutil.PackageVersionFact("ver-a", "pkg:npm/a@1", "pkg:npm/a@1.0.0", "1.0.0"),
+		testutil.PackageVersionFact("ver-b", "pkg:npm/b@1", "pkg:npm/b@1.0.0", "1.0.0"),
+		testutil.PackageConsumptionFactWithRange("con-a", "pkg:npm/a@1", "repo://example/a", "1.0.0"),
+		testutil.PackageConsumptionFactWithRange("con-b", "pkg:npm/b@1", "repo://example/b", "1.0.0"),
 	}
 	active = []facts.Envelope{
-		vulnerabilityAffectedPackageFact("aff-a-x", "CVE-2026-9001", "pkg:npm/a@1", "npm", "a", "1.0.0", "2.0.0"),
-		vulnerabilityAffectedPackageFact("aff-b-x", "CVE-2026-9002", "pkg:npm/b@1", "npm", "b", "1.0.0", "2.0.0"),
-		packageVersionFact("ver-a-x", "pkg:npm/a@1", "pkg:npm/a@1.0.0", "1.0.0"),
-		packageVersionFact("ver-b-x", "pkg:npm/b@1", "pkg:npm/b@1.0.0", "1.0.0"),
-		packageConsumptionFactWithRange("con-a-x", "pkg:npm/a@1", "repo://example/a", "1.0.0"),
-		packageConsumptionFactWithRange("con-b-x", "pkg:npm/b@1", "repo://example/b", "1.0.0"),
+		testutil.VulnerabilityAffectedPackageFact("aff-a-x", "CVE-2026-9001", "pkg:npm/a@1", "npm", "a", "1.0.0", "2.0.0"),
+		testutil.VulnerabilityAffectedPackageFact("aff-b-x", "CVE-2026-9002", "pkg:npm/b@1", "npm", "b", "1.0.0", "2.0.0"),
+		testutil.PackageVersionFact("ver-a-x", "pkg:npm/a@1", "pkg:npm/a@1.0.0", "1.0.0"),
+		testutil.PackageVersionFact("ver-b-x", "pkg:npm/b@1", "pkg:npm/b@1.0.0", "1.0.0"),
+		testutil.PackageConsumptionFactWithRange("con-a-x", "pkg:npm/a@1", "repo://example/a", "1.0.0"),
+		testutil.PackageConsumptionFactWithRange("con-b-x", "pkg:npm/b@1", "repo://example/b", "1.0.0"),
 	}
 	return scopeFacts, active
 }
@@ -284,10 +284,10 @@ func TestScopedPassSeedsFromFindingRows(t *testing.T) {
 	loader := &scopedSeedLoader{
 		stubSupplyChainImpactFactLoader: &stubSupplyChainImpactFactLoader{
 			scopeFacts: []facts.Envelope{
-				vulnerabilityCVEFact("cve-1", "CVE-2026-9001", 9.8),
-				vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-9001", "pkg:npm/example@1", "npm", "example", "1.2.3", "1.3.0"),
-				vulnerabilityCVEFact("cve-2", "CVE-2026-9002", 7.5),
-				vulnerabilityAffectedPackageFact("affected-2", "CVE-2026-9002", "pkg:npm/other@1", "npm", "other", "2.0.0", "2.0.1"),
+				testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-9001", 9.8),
+				testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-9001", "pkg:npm/example@1", "npm", "example", "1.2.3", "1.3.0"),
+				testutil.VulnerabilityCVEFact("cve-2", "CVE-2026-9002", 7.5),
+				testutil.VulnerabilityAffectedPackageFact("affected-2", "CVE-2026-9002", "pkg:npm/other@1", "npm", "other", "2.0.0", "2.0.1"),
 			},
 		},
 		seeds: []ScopedFindingPackage{{
@@ -336,11 +336,11 @@ func TestScopedPassBridgesDistroSpellingViaUpstream(t *testing.T) {
 	t.Parallel()
 
 	const distro, cve = "DEBIAN-CVE-2023-38039", "CVE-2023-38039"
-	record := vulnerabilityCVEFact("rec-1", distro, 0)
+	record := testutil.VulnerabilityCVEFact("rec-1", distro, 0)
 	record.Payload["upstream"] = []string{cve}
-	affected := vulnerabilityAffectedPackageFact("aff-1", distro, "os://debian/curl", "os", "curl", "0", "7.88.1-10+deb12u3")
+	affected := testutil.VulnerabilityAffectedPackageFact("aff-1", distro, "os://debian/curl", "os", "curl", "0", "7.88.1-10+deb12u3")
 	affected.Payload["purl"] = "pkg:deb/debian/curl?arch=source&distro=bookworm"
-	other := vulnerabilityCVEFact("rec-2", "CVE-2024-0001", 9.8)
+	other := testutil.VulnerabilityCVEFact("rec-2", "CVE-2024-0001", 9.8)
 	seeds := []ScopedFindingPackage{{
 		CVEID: cve, AdvisoryID: distro, PackageID: "os://debian/curl",
 		PURL: "pkg:deb/debian/curl?arch=source&distro=bookworm", PackageName: "curl", Ecosystem: "os",
@@ -392,7 +392,7 @@ func TestScopedPassSeedsStampKeysOnUpstreamArm(t *testing.T) {
 	t.Parallel()
 
 	const distro, cve = "DEBIAN-CVE-2023-38039", "CVE-2023-38039"
-	affected := vulnerabilityAffectedPackageFact("aff-1", distro, "os://debian/curl", "os", "curl", "0", "7.88.1-10+deb12u3")
+	affected := testutil.VulnerabilityAffectedPackageFact("aff-1", distro, "os://debian/curl", "os", "curl", "0", "7.88.1-10+deb12u3")
 	seeds := []ScopedFindingPackage{{
 		CVEID: cve, AdvisoryID: distro, PackageID: "os://debian/curl", Ecosystem: "os",
 	}}

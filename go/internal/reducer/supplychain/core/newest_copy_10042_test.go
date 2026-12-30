@@ -12,6 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // These tests pin the newest-copy rule of #10042 (design 10037, section 4),
@@ -33,27 +35,6 @@ const (
 	newestCopyOlder = "2026-10-01T00:00:00Z"
 	newestCopyNewer = "2026-11-01T00:00:00Z"
 )
-
-// newestCopyCVE builds one vulnerability.cve copy in its own scope and
-// generation, the way a per-window advisory generation holds it.
-func newestCopyCVE(
-	factID, scopeID, cveID, source, advisoryID string,
-	score float64, modifiedAt, status, withdrawnAt string,
-) facts.Envelope {
-	envelope := vulnerabilityCVEFactWithProvenance(factID, cveID, source, advisoryID, score, "", "", modifiedAt)
-	if modifiedAt == "" {
-		delete(envelope.Payload, "modified_at")
-	}
-	if status != "" {
-		envelope.Payload["status"] = status
-	}
-	if withdrawnAt != "" {
-		envelope.Payload["withdrawn_at"] = withdrawnAt
-	}
-	envelope.ScopeID = scopeID
-	envelope.GenerationID = "generation:" + scopeID
-	return envelope
-}
 
 // newestCopyPackage builds the affected_package fact the same copy's scope
 // carries, so a copy is a CVE fact plus its package fact.
@@ -118,11 +99,11 @@ func TestNewestCopyRetractsOlderActiveCopy(t *testing.T) {
 			t.Run(tc.name+"/"+order, func(t *testing.T) {
 				t.Parallel()
 				older := []facts.Envelope{
-					newestCopyCVE("cve-older", "scope:w1", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyOlder, "", ""),
+					testutil.NewestCopyCVE("cve-older", "scope:w1", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyOlder, "", ""),
 					newestCopyPackage("pkg-older", "scope:w1", tc.cveID, tc.source, tc.advisoryID, "1.0.1"),
 				}
 				newer := []facts.Envelope{
-					newestCopyCVE("cve-newer", "scope:w2", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyNewer, tc.status, tc.withdrawn),
+					testutil.NewestCopyCVE("cve-newer", "scope:w2", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyNewer, tc.status, tc.withdrawn),
 					newestCopyPackage("pkg-newer", "scope:w2", tc.cveID, tc.source, tc.advisoryID, "1.0.1"),
 				}
 				in := append(append([]facts.Envelope(nil), older...), newer...)
@@ -172,12 +153,12 @@ func TestHandlerSecondHopOlderActiveCopyDoesNotBlockRetraction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			scopeFacts := []facts.Envelope{
-				newestCopyCVE("cve-newer", "scope:w2", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyNewer, tc.status, tc.withdrawn),
+				testutil.NewestCopyCVE("cve-newer", "scope:w2", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyNewer, tc.status, tc.withdrawn),
 				newestCopyPackage("pkg-newer", "scope:w2", tc.cveID, tc.source, tc.advisoryID, "1.0.1"),
 				retractionConsumption(),
 			}
 			olderActive := []facts.Envelope{
-				newestCopyCVE("cve-older", "scope:w1", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyOlder, "", ""),
+				testutil.NewestCopyCVE("cve-older", "scope:w1", tc.cveID, tc.source, tc.advisoryID, 9.8, newestCopyOlder, "", ""),
 				newestCopyPackage("pkg-older", "scope:w1", tc.cveID, tc.source, tc.advisoryID, "1.0.1"),
 			}
 			loader := &stubSupplyChainImpactFactLoader{
@@ -227,9 +208,9 @@ func TestNewestCopySelectionIsIndependentOfLoadOrder(t *testing.T) {
 		cveID      = "CVE-2026-9201"
 		advisoryID = "GHSA-gggg-hhhh-iiii"
 	)
-	oldCVE := newestCopyCVE("fact-z-older", "scope:w1", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", "")
+	oldCVE := testutil.NewestCopyCVE("fact-z-older", "scope:w1", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", "")
 	oldPkg := newestCopyPackage("pkg-z-older", "scope:w1", cveID, "ghsa", advisoryID, "1.0.1")
-	newCVE := newestCopyCVE("fact-a-newer", "scope:w2", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", "")
+	newCVE := testutil.NewestCopyCVE("fact-a-newer", "scope:w2", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", "")
 	newPkg := newestCopyPackage("pkg-a-newer", "scope:w2", cveID, "ghsa", advisoryID, "1.0.2")
 
 	want := newestCopyFinding(t, []facts.Envelope{newCVE, newPkg, retractionConsumption()})
@@ -277,11 +258,11 @@ func TestNewestCopyLiveTiebreakAndUnparseableTimestamps(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			copyA := []facts.Envelope{
-				newestCopyCVE("fact-a", "scope:a", cveID, "ghsa", advisoryID, 9.8, tc.firstTime, "", ""),
+				testutil.NewestCopyCVE("fact-a", "scope:a", cveID, "ghsa", advisoryID, 9.8, tc.firstTime, "", ""),
 				newestCopyPackage("pkg-a", "scope:a", cveID, "ghsa", advisoryID, "1.0.1"),
 			}
 			copyB := []facts.Envelope{
-				newestCopyCVE("fact-b", "scope:b", cveID, "ghsa", advisoryID, 5.0, tc.secondTime, "", ""),
+				testutil.NewestCopyCVE("fact-b", "scope:b", cveID, "ghsa", advisoryID, 5.0, tc.secondTime, "", ""),
 				newestCopyPackage("pkg-b", "scope:b", cveID, "ghsa", advisoryID, "1.0.2"),
 			}
 			winner := copyA
@@ -315,16 +296,16 @@ func TestNewestCopyLeavesOlderCopyOutOfTheGroup(t *testing.T) {
 		advisoryID = "GHSA-mmmm-nnnn-oooo"
 	)
 	finding := newestCopyFinding(t, []facts.Envelope{
-		newestCopyCVE("cve-older", "scope:w1", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", ""),
+		testutil.NewestCopyCVE("cve-older", "scope:w1", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", ""),
 		newestCopyPackage("pkg-older", "scope:w1", cveID, "ghsa", advisoryID, "1.0.1"),
-		newestCopyCVE("cve-newer", "scope:w2", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", ""),
+		testutil.NewestCopyCVE("cve-newer", "scope:w2", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", ""),
 		newestCopyPackage("pkg-newer", "scope:w2", cveID, "ghsa", advisoryID, "1.0.2"),
 		retractionConsumption(),
 	})
-	if findingHasAlternateSeverity(finding, "ghsa", 9.8) {
+	if findingtest.FindingHasAlternateSeverity(finding, "ghsa", 9.8) {
 		t.Fatalf("AlternateSeverities = %#v, want none from the older copy", finding.AlternateSeverities)
 	}
-	if findingHasFixedVersionBranch(finding, "1.0.1", "ghsa") {
+	if findingtest.FindingHasFixedVersionBranch(finding, "1.0.1", "ghsa") {
 		t.Fatalf("FixedVersionBranches = %#v, want only the newest copy's 1.0.2", finding.FixedVersionBranches)
 	}
 	for _, id := range finding.EvidenceFactIDs {
@@ -348,9 +329,9 @@ func TestNewestCopyOlderWithdrawnNewerActiveStaysActiveControl(t *testing.T) {
 		advisoryID = "GHSA-pppp-qqqq-rrrr"
 	)
 	for _, order := range permutations([]facts.Envelope{
-		newestCopyCVE("cve-older", "scope:w1", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", newestCopyOlder),
+		testutil.NewestCopyCVE("cve-older", "scope:w1", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", newestCopyOlder),
 		newestCopyPackage("pkg-older", "scope:w1", cveID, "ghsa", advisoryID, "1.0.1"),
-		newestCopyCVE("cve-newer", "scope:w2", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", ""),
+		testutil.NewestCopyCVE("cve-newer", "scope:w2", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", ""),
 		newestCopyPackage("pkg-newer", "scope:w2", cveID, "ghsa", advisoryID, "1.0.2"),
 		retractionConsumption(),
 	}) {
@@ -379,9 +360,9 @@ func TestGHSAAndOSVSameIDKeepOneSourceRowAndBothEvidenceIDsControl(t *testing.T)
 		advisoryID = "GHSA-ssss-tttt-uuuu"
 	)
 	finding := newestCopyFinding(t, []facts.Envelope{
-		newestCopyCVE("cve-direct", "scope:ghsa", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", ""),
+		testutil.NewestCopyCVE("cve-direct", "scope:ghsa", cveID, "ghsa", advisoryID, 9.8, newestCopyOlder, "", ""),
 		newestCopyPackage("pkg-direct", "scope:ghsa", cveID, "ghsa", advisoryID, "1.0.1"),
-		newestCopyCVE("cve-osv", "scope:osv", cveID, "osv", advisoryID, 9.8, newestCopyNewer, "", ""),
+		testutil.NewestCopyCVE("cve-osv", "scope:osv", cveID, "osv", advisoryID, 9.8, newestCopyNewer, "", ""),
 		newestCopyPackage("pkg-osv", "scope:osv", cveID, "osv", advisoryID, "1.0.1"),
 		retractionConsumption(),
 	})
@@ -427,9 +408,9 @@ func TestGHSADirectWithdrawalWithLiveOSVCopyStaysActiveControl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			finding := newestCopyFinding(t, []facts.Envelope{
-				newestCopyCVE("cve-direct", "scope:ghsa", cveID, "ghsa", advisoryID, 9.8, tc.directUpdated, "", newestCopyNewer),
+				testutil.NewestCopyCVE("cve-direct", "scope:ghsa", cveID, "ghsa", advisoryID, 9.8, tc.directUpdated, "", newestCopyNewer),
 				newestCopyPackage("pkg-direct", "scope:ghsa", cveID, "ghsa", advisoryID, "1.0.1"),
-				newestCopyCVE("cve-osv", "scope:osv", cveID, "osv", advisoryID, 9.8, tc.osvUpdated, "", ""),
+				testutil.NewestCopyCVE("cve-osv", "scope:osv", cveID, "osv", advisoryID, 9.8, tc.osvUpdated, "", ""),
 				newestCopyPackage("pkg-osv", "scope:osv", cveID, "osv", advisoryID, "1.0.1"),
 				retractionConsumption(),
 			})

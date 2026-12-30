@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // osvMavenAdvisory builds an affected-package fact in the shape the OSV
@@ -43,7 +43,7 @@ func runMavenImpact(t *testing.T, advisory facts.Envelope, rows ...facts.Envelop
 	t.Helper()
 	loader := &mavenManifestEntityNameLoader{
 		manifestBackedSupplyChainImpactLoader: manifestBackedSupplyChainImpactLoader{
-			scopeFacts: []facts.Envelope{vulnerabilityCVEFact("cve-9286", "CVE-2026-9286", 7.5), advisory},
+			scopeFacts: []facts.Envelope{testutil.VulnerabilityCVEFact("cve-9286", "CVE-2026-9286", 7.5), advisory},
 		},
 		rows: rows,
 	}
@@ -60,8 +60,8 @@ func runMavenImpact(t *testing.T, advisory facts.Envelope, rows ...facts.Envelop
 }
 
 func mavenManifestRow(manager, path, name string) facts.Envelope {
-	return packageManifestDependencyFactWithMetadata(
-		testImpactRepositoryID, "api", path, name, manager, "2.8.8",
+	return testutil.PackageManifestDependencyFactWithMetadata(
+		testutil.RepositoryID, "api", path, name, manager, "2.8.8",
 		time.Date(2026, 10, 27, 8, 0, 0, 0, time.UTC),
 		map[string]any{"section": "dependencies", "direct_dependency": true},
 	)
@@ -103,8 +103,8 @@ func TestSupplyChainImpactMavenOSVAnchorMatrix(t *testing.T) {
 			if len(findings) != test.want {
 				t.Fatalf("len(Findings) = %d, want %d; requested names = %q", len(findings), test.want, loader.requestedNames)
 			}
-			if test.want == 1 && findings[0].RepositoryID != testImpactRepositoryID {
-				t.Fatalf("RepositoryID = %q, want %q", findings[0].RepositoryID, testImpactRepositoryID)
+			if test.want == 1 && findings[0].RepositoryID != testutil.RepositoryID {
+				t.Fatalf("RepositoryID = %q, want %q", findings[0].RepositoryID, testutil.RepositoryID)
 			}
 		})
 	}

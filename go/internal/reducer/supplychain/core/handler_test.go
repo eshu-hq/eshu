@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func TestSupplyChainImpactHandlerEvaluatesSuppressionAndPersistsDecision(t *testing.T) {
@@ -21,8 +21,8 @@ func TestSupplyChainImpactHandlerEvaluatesSuppressionAndPersistsDecision(t *test
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-			vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+			testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
 			suppressionFactEnvelope(
 				"suppression-1",
 				chain.VulnerabilitySuppressionSourceVEX,
@@ -32,13 +32,13 @@ func TestSupplyChainImpactHandlerEvaluatesSuppressionAndPersistsDecision(t *test
 				"",
 				map[string]any{
 					"cve_id":        "CVE-2026-0001",
-					"package_id":    testImpactPackageID,
-					"repository_id": testImpactRepositoryID,
+					"package_id":    testutil.PackageID,
+					"repository_id": testutil.RepositoryID,
 				},
 			),
 		},
 		active: []facts.Envelope{
-			packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+			testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -83,8 +83,8 @@ func TestSupplyChainImpactHandlerKeepsExpiredSuppressionVisible(t *testing.T) {
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0030", 7.5),
-			vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0030", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0030", 7.5),
+			testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0030", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
 			suppressionFactEnvelope(
 				"suppression-expired",
 				chain.VulnerabilitySuppressionSourcePolicy,
@@ -94,13 +94,13 @@ func TestSupplyChainImpactHandlerKeepsExpiredSuppressionVisible(t *testing.T) {
 				"2026-05-14T00:00:00Z",
 				map[string]any{
 					"cve_id":        "CVE-2026-0030",
-					"package_id":    testImpactPackageID,
-					"repository_id": testImpactRepositoryID,
+					"package_id":    testutil.PackageID,
+					"repository_id": testutil.RepositoryID,
 				},
 			),
 		},
 		active: []facts.Envelope{
-			packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+			testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -135,20 +135,20 @@ func TestSupplyChainImpactHandlerFailsOpenWhenSuppressionCandidatesAreTruncated(
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0042", 8.4),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0042", 8.4),
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-1",
 				"CVE-2026-0042",
-				testImpactPackageID,
+				testutil.PackageID,
 				"npm",
 				"example",
 				"1.2.3",
 				"1.3.0",
 			),
-			packageConsumptionFactWithRange(
+			testutil.PackageConsumptionFactWithRange(
 				"consume-1",
-				testImpactPackageID,
-				testImpactRepositoryID,
+				testutil.PackageID,
+				testutil.RepositoryID,
 				"1.2.3",
 			),
 		},
@@ -162,8 +162,8 @@ func TestSupplyChainImpactHandlerFailsOpenWhenSuppressionCandidatesAreTruncated(
 				"",
 				map[string]any{
 					"cve_id":        "CVE-2026-0042",
-					"package_id":    testImpactPackageID,
-					"repository_id": testImpactRepositoryID,
+					"package_id":    testutil.PackageID,
+					"repository_id": testutil.RepositoryID,
 				},
 			),
 		},
@@ -230,8 +230,8 @@ func TestSupplyChainImpactPayloadIncludesSuppressionState(t *testing.T) {
 	}
 	finding := SupplyChainImpactFinding{
 		CVEID:        "CVE-2026-0001",
-		PackageID:    testImpactPackageID,
-		RepositoryID: testImpactRepositoryID,
+		PackageID:    testutil.PackageID,
+		RepositoryID: testutil.RepositoryID,
 		Suppression: SupplyChainSuppressionDecision{
 			State:         SupplyChainSuppressionStateAcceptedRisk,
 			SuppressionID: "suppression-accepted",

@@ -25,6 +25,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // scopeOnlySupplyChainImpactFactLoader implements the base factload.FactLoader but NOT
@@ -99,11 +100,11 @@ func readinessWithOnlyUnready(unready reducercontract.Domain) *fixedCrossScopeRe
 // what arms the floor for this pass.
 func supplyChainImpactArmedScopeFacts() []facts.Envelope {
 	return []facts.Envelope{
-		vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-		vulnerabilityAffectedPackageFact(
-			"affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0",
+		testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+		testutil.VulnerabilityAffectedPackageFact(
+			"affected-1", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0",
 		),
-		packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+		testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 	}
 }
 
@@ -241,9 +242,9 @@ func TestSupplyChainImpactDoesNotDeferWhenThereIsNothingToLookUp(t *testing.T) {
 		// IDs, purls, CVE IDs and advisory IDs, and no digest, image ref, or
 		// repository ID.
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-			vulnerabilityAffectedPackageFact(
-				"affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0",
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+			testutil.VulnerabilityAffectedPackageFact(
+				"affected-1", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0",
 			),
 		},
 	}
@@ -341,7 +342,7 @@ func TestSupplyChainImpactStillWritesWhenTheProducerHasCommitted(t *testing.T) {
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: supplyChainImpactArmedScopeFacts(),
 		active: []facts.Envelope{
-			containerImageIdentityImpactFact("image-identity", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.ContainerImageIdentityImpactFact("image-identity", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -386,8 +387,8 @@ func TestSupplyChainImpactDefersWhenOnlyOneProducerResolved(t *testing.T) {
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: supplyChainImpactArmedScopeFacts(),
 		active: []facts.Envelope{
-			containerImageIdentityImpactFact("image-identity-1", testImpactSubjectDigest, testImpactRepositoryID),
-			containerImageIdentityImpactFact("image-identity-2", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.ContainerImageIdentityImpactFact("image-identity-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
+			testutil.ContainerImageIdentityImpactFact("image-identity-2", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}

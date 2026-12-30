@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // expandingImpactLoader returns a loader whose active-evidence reads keep
@@ -26,9 +26,9 @@ func expandingImpactLoader() *stubSupplyChainImpactFactLoader {
 	calls := 0
 	return &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-7154", 8.1),
-			vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-7154", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-			packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-7154", 8.1),
+			testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-7154", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+			testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 		},
 		activeForFilter: func(filter SupplyChainImpactFactFilter) []facts.Envelope {
 			if len(filter.PackageIDs) == 0 {

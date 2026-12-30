@@ -8,11 +8,11 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"go.opentelemetry.io/otel/attribute"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -24,7 +24,7 @@ import (
 func TestOSAdvisoryJoinStatsSeparateLoadedFromJoined(t *testing.T) {
 	t.Parallel()
 
-	debian := convertedOSVFixture(t, "file-debian-cve-2023-38039", false)
+	debian := testutil.ConvertedOSVFixture(t, "file-debian-cve-2023-38039", false)
 	tests := []struct {
 		name      string
 		envelopes []facts.Envelope
@@ -34,14 +34,14 @@ func TestOSAdvisoryJoinStatsSeparateLoadedFromJoined(t *testing.T) {
 		// and the bookworm host is listed, so the joined cell reads
 		// release_matched. The rpm rows stay untagged: ALSA/RLSA facts
 		// carry no release tags.
-		{"debian advisory with a debian row", append(append([]facts.Envelope{}, debian...), debianCurl("12", "7.88.1-10+deb12u2").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 1}},
-		{"alma advisory with an alma row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-alsa-2021-4511", false)...), almaCurl("8", "7.61.1-18.el8").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 1, {Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 3}},
-		{"alma advisory with only a rocky row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-alsa-2021-4511", false)...), rockyCurl("8", "7.61.1-18.el8").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 4}},
-		{"rocky advisory with a rocky row", append(append([]facts.Envelope{}, convertedOSVFixture(t, "file-rlsa-2021-1610", false)...), rockyCurl("8", "0:7.61.1-16.el8").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "rocky", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 1}},
-		{"rocky advisory with no row", convertedOSVFixture(t, "file-rlsa-2021-1610", false), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "rocky", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
-		{"debian advisory with only an ubuntu row", append(append([]facts.Envelope{}, debian...), ubuntuCurl("22.04", "7.88.1-10+deb12u2").envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
+		{"debian advisory with a debian row", append(append([]facts.Envelope{}, debian...), testutil.DebianCurl("12", "7.88.1-10+deb12u2").Envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseMatched}: 1}},
+		{"alma advisory with an alma row", append(append([]facts.Envelope{}, testutil.ConvertedOSVFixture(t, "file-alsa-2021-4511", false)...), testutil.AlmaCurl("8", "7.61.1-18.el8").Envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 1, {Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 3}},
+		{"alma advisory with only a rocky row", append(append([]facts.Envelope{}, testutil.ConvertedOSVFixture(t, "file-alsa-2021-4511", false)...), testutil.RockyCurl("8", "7.61.1-18.el8").Envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "alma", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 4}},
+		{"rocky advisory with a rocky row", append(append([]facts.Envelope{}, testutil.ConvertedOSVFixture(t, "file-rlsa-2021-1610", false)...), testutil.RockyCurl("8", "0:7.61.1-16.el8").Envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "rocky", Outcome: evaluate.OsAdvisoryJoinOutcomeJoined, Release: evaluate.OsAdvisoryReleaseUntagged}: 1}},
+		{"rocky advisory with no row", testutil.ConvertedOSVFixture(t, "file-rlsa-2021-1610", false), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "rocky", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
+		{"debian advisory with only an ubuntu row", append(append([]facts.Envelope{}, debian...), testutil.UbuntuCurl("22.04", "7.88.1-10+deb12u2").Envelope()), map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
 		{"debian advisory with no row", debian, map[evaluate.OsAdvisoryJoinKey]int{{Vendor: "debian", Outcome: evaluate.OsAdvisoryJoinOutcomeNotJoined, Release: ""}: 1}},
-		{"npm advisory", convertedOSVFixture(t, "file-ghsa-35jh-r3h4-6jhm", false), nil},
+		{"npm advisory", testutil.ConvertedOSVFixture(t, "file-ghsa-35jh-r3h4-6jhm", false), nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

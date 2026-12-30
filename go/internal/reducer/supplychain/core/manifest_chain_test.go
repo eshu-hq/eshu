@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // chainView is a generation view with the given id and rows.
@@ -42,13 +43,13 @@ func TestManifestChainPinAddedInAnUnstampedGenerationFansOut(t *testing.T) {
 	port, _ := runChain(t, ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		HasBaseline: true,
-		Baseline:    chainView("gen-w", depRow("w-react", "package-lock.json", "react", "18.0.0")),
+		Baseline:    chainView("gen-w", testutil.DepRow("w-react", "package-lock.json", "react", "18.0.0")),
 		Chain: []ManifestDependencyView{chainView("gen-n",
-			depRow("n-react", "package-lock.json", "react", "18.0.0"),
-			depRow("n-left-pad", "package-lock.json", "left-pad", "1.3.0"))},
+			testutil.DepRow("n-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("n-left-pad", "package-lock.json", "left-pad", "1.3.0"))},
 		Current: chainView("gen-n1",
-			depRow("c-react", "package-lock.json", "react", "18.0.0"),
-			depRow("c-left-pad", "package-lock.json", "left-pad", "1.3.0")),
+			testutil.DepRow("c-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("c-left-pad", "package-lock.json", "left-pad", "1.3.0")),
 	})
 	if want := []string{"vuln-intel://osv/c"}; !reflect.DeepEqual(port.reopened, want) {
 		t.Fatalf("reopened = %v, want %v", port.reopened, want)
@@ -66,11 +67,11 @@ func TestManifestChainPinAddedAndRemovedBetweenStampsFansOut(t *testing.T) {
 	port, _ := runChain(t, ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		HasBaseline: true,
-		Baseline:    chainView("gen-w", depRow("w-react", "package-lock.json", "react", "18.0.0")),
+		Baseline:    chainView("gen-w", testutil.DepRow("w-react", "package-lock.json", "react", "18.0.0")),
 		Chain: []ManifestDependencyView{chainView("gen-n",
-			depRow("n-react", "package-lock.json", "react", "18.0.0"),
-			depRow("n-left-pad", "package-lock.json", "left-pad", "1.3.0"))},
-		Current: chainView("gen-n1", depRow("c-react", "package-lock.json", "react", "18.0.0")),
+			testutil.DepRow("n-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("n-left-pad", "package-lock.json", "left-pad", "1.3.0"))},
+		Current: chainView("gen-n1", testutil.DepRow("c-react", "package-lock.json", "react", "18.0.0")),
 	})
 	if want := []string{"vuln-intel://osv/c"}; !reflect.DeepEqual(port.reopened, want) {
 		t.Fatalf("reopened = %v, want %v", port.reopened, want)
@@ -84,7 +85,7 @@ func TestManifestChainPinAddedAndRemovedBetweenStampsFansOut(t *testing.T) {
 func TestManifestChainRevertToBaseFansOut(t *testing.T) {
 	t.Parallel()
 
-	base := []facts.Envelope{depRow("b-react", "web/package-lock.json", "react", "18.0.0")}
+	base := []facts.Envelope{testutil.DepRow("b-react", "web/package-lock.json", "react", "18.0.0")}
 	port, _ := runChain(t, ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		HasBaseline: true,
@@ -93,8 +94,8 @@ func TestManifestChainRevertToBaseFansOut(t *testing.T) {
 			GenerationID: "gen-n",
 			Rows: []facts.Envelope{
 				deltaRepositoryFact([]string{"web/package-lock.json"}, nil),
-				depRow("n-react", "web/package-lock.json", "react", "18.0.0"),
-				depRow("n-left-pad", "web/package-lock.json", "left-pad", "1.3.0"),
+				testutil.DepRow("n-react", "web/package-lock.json", "react", "18.0.0"),
+				testutil.DepRow("n-left-pad", "web/package-lock.json", "left-pad", "1.3.0"),
 			},
 			Base: base,
 		}},
@@ -115,7 +116,7 @@ func TestManifestChainRevertToBaseFansOut(t *testing.T) {
 func TestManifestChainDeltaViewsAreBaseOverlaidOnBothSides(t *testing.T) {
 	t.Parallel()
 
-	base := []facts.Envelope{depRow("b-lodash", "package-lock.json", "lodash", "4.17.21")}
+	base := []facts.Envelope{testutil.DepRow("b-lodash", "package-lock.json", "lodash", "4.17.21")}
 	port, signals := runChain(t, ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		HasBaseline: true,
@@ -145,8 +146,8 @@ func TestManifestChainDegradedFansOutEveryCurrentPin(t *testing.T) {
 		Activation: ManifestGenerationActive,
 		Degraded:   true,
 		Current: chainView("gen-n1",
-			depRow("c-lodash", "package-lock.json", "lodash", "4.17.21"),
-			depRow("c-left-pad", "package-lock.json", "left-pad", "1.3.0")),
+			testutil.DepRow("c-lodash", "package-lock.json", "lodash", "4.17.21"),
+			testutil.DepRow("c-left-pad", "package-lock.json", "left-pad", "1.3.0")),
 	})
 	if want := []string{"vuln-intel://osv/a", "vuln-intel://osv/b", "vuln-intel://osv/c"}; !reflect.DeepEqual(port.reopened, want) {
 		t.Fatalf("reopened = %v, want %v", port.reopened, want)
@@ -164,9 +165,9 @@ func TestManifestChainPrunedIntermediateIsReported(t *testing.T) {
 	_, signals := runChain(t, ManifestDependencyGeneration{
 		Activation:  ManifestGenerationActive,
 		HasBaseline: true,
-		Baseline:    chainView("gen-w", depRow("w-react", "package-lock.json", "react", "18.0.0")),
+		Baseline:    chainView("gen-w", testutil.DepRow("w-react", "package-lock.json", "react", "18.0.0")),
 		ChainPruned: true,
-		Current:     chainView("gen-n1", depRow("c-react", "package-lock.json", "react", "18.0.0")),
+		Current:     chainView("gen-n1", testutil.DepRow("c-react", "package-lock.json", "react", "18.0.0")),
 	})
 	if signals["manifest_trigger_chain_pruned"] != 1 {
 		t.Fatalf("manifest_trigger_chain_pruned = %v, want 1", signals["manifest_trigger_chain_pruned"])
@@ -263,8 +264,8 @@ func TestManifestChainZeroRowFullFansOutThePriorsPackages(t *testing.T) {
 		Activation:  ManifestGenerationActive,
 		HasBaseline: true,
 		Baseline: chainView("gen-w",
-			depRow("w-lodash", "package-lock.json", "lodash", "4.17.21"),
-			depRow("w-left-pad", "package-lock.json", "left-pad", "1.3.0")),
+			testutil.DepRow("w-lodash", "package-lock.json", "lodash", "4.17.21"),
+			testutil.DepRow("w-left-pad", "package-lock.json", "left-pad", "1.3.0")),
 		Current: chainView("gen-n1", facts.Envelope{FactID: "repo-n1", FactKind: "repository"}),
 	})
 	if want := []string{"vuln-intel://osv/a", "vuln-intel://osv/b", "vuln-intel://osv/c"}; !reflect.DeepEqual(port.reopened, want) {
@@ -283,9 +284,9 @@ func TestManifestChainDegradedIgnoresBaselineAndChainViews(t *testing.T) {
 		Activation:  ManifestGenerationActive,
 		Degraded:    true,
 		HasBaseline: true,
-		Baseline:    chainView("gen-w", depRow("w-left-pad", "package-lock.json", "left-pad", "1.3.0")),
-		Chain:       []ManifestDependencyView{chainView("gen-n", depRow("n-left-pad", "package-lock.json", "left-pad", "1.2.0"))},
-		Current:     chainView("gen-n1", depRow("c-lodash", "package-lock.json", "lodash", "4.17.21")),
+		Baseline:    chainView("gen-w", testutil.DepRow("w-left-pad", "package-lock.json", "left-pad", "1.3.0")),
+		Chain:       []ManifestDependencyView{chainView("gen-n", testutil.DepRow("n-left-pad", "package-lock.json", "left-pad", "1.2.0"))},
+		Current:     chainView("gen-n1", testutil.DepRow("c-lodash", "package-lock.json", "lodash", "4.17.21")),
 	})
 	if want := []string{"vuln-intel://osv/a", "vuln-intel://osv/b"}; !reflect.DeepEqual(port.reopened, want) {
 		t.Fatalf("reopened = %v, want %v (degraded fans out current pins only)", port.reopened, want)

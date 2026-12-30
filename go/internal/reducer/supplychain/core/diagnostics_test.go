@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestSupplyChainImpactHandlerSubDurationsAndSignals(t *testing.T) {
@@ -18,20 +18,20 @@ func TestSupplyChainImpactHandlerSubDurationsAndSignals(t *testing.T) {
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-1",
 				"CVE-2026-0001",
-				testImpactPackageID,
+				testutil.PackageID,
 				"npm",
 				"example",
 				"1.2.3",
 				"1.3.0",
 			),
-			packageConsumptionFactWithRange(
+			testutil.PackageConsumptionFactWithRange(
 				"consume-1",
-				testImpactPackageID,
-				testImpactRepositoryID,
+				testutil.PackageID,
+				testutil.RepositoryID,
 				"1.2.3",
 			),
 		},
@@ -94,11 +94,11 @@ func TestSupplyChainImpactHandlerTimesSecurityAlertScoping(t *testing.T) {
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-1",
 				"CVE-2026-0001",
-				testImpactPackageID,
+				testutil.PackageID,
 				"npm",
 				"example",
 				"1.2.3",
@@ -106,19 +106,19 @@ func TestSupplyChainImpactHandlerTimesSecurityAlertScoping(t *testing.T) {
 			),
 			securityAlertRepositoryAlertImpactFact(
 				"alert-1",
-				testImpactRepositoryID,
-				testImpactPackageID,
+				testutil.RepositoryID,
+				testutil.PackageID,
 				"CVE-2026-0001",
 			),
-			packageConsumptionFactWithRange(
+			testutil.PackageConsumptionFactWithRange(
 				"consume-1",
-				testImpactPackageID,
-				testImpactRepositoryID,
+				testutil.PackageID,
+				testutil.RepositoryID,
 				"1.2.3",
 			),
-			packageConsumptionFactWithRange(
+			testutil.PackageConsumptionFactWithRange(
 				"consume-other",
-				testImpactPackageID,
+				testutil.PackageID,
 				"repository:other",
 				"1.2.3",
 			),

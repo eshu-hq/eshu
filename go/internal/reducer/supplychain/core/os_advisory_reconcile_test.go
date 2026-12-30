@@ -10,12 +10,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
-	"go.opentelemetry.io/otel/attribute"
-
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -384,7 +384,7 @@ func TestReconcileAmbiguityBlankingBeforeAlreadyFixed(t *testing.T) {
 	if remediation.Reason != SupplyChainRemediationReasonPackageManagerUnsupported {
 		t.Fatalf("Reason = %q, want package_manager_unsupported", remediation.Reason)
 	}
-	if !containsRemediationMissingEvidence(remediation, SupplyChainRemediationMissingFixedBranchAmbiguous) {
+	if !findingtest.ContainsRemediationMissingEvidence(remediation, SupplyChainRemediationMissingFixedBranchAmbiguous) {
 		t.Fatalf("MissingEvidence = %#v, want fixed branch ambiguity evidence", remediation.MissingEvidence)
 	}
 }

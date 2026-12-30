@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 const fanOutOperatorScope = "operator:vulnerability_suppressions"
@@ -326,8 +326,8 @@ func (w *changeWriter) WriteSupplyChainImpactFindings(ctx context.Context, write
 
 func fanOutHandler(port SupplyChainImpactFanOut, writer SupplyChainImpactWriter, inst *telemetry.Instruments) SupplyChainImpactHandler {
 	scopeFacts := append(
-		[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-9001", "nvd", "CVE-2026-9001", "Rejected")},
-		retractionPackageEvidence("CVE-2026-9001", "nvd", "CVE-2026-9001")...,
+		[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-9001", "nvd", "CVE-2026-9001", "Rejected")},
+		testutil.RetractionPackageEvidence("CVE-2026-9001", "nvd", "CVE-2026-9001")...,
 	)
 	return SupplyChainImpactHandler{
 		FencingTokenIssuer: newTestImpactFencingTokenIssuer(),

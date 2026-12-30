@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestRetractedFindingStaysOnlyWithoutALiveAnchor holds the rule's edges: a live fact
@@ -21,20 +23,20 @@ func TestRetractedFindingStaysOnlyWithoutALiveAnchor(t *testing.T) {
 	t.Parallel()
 
 	withdrawn := unjoinableRetractedCVE("withdrawn")
-	host := ubuntuCurl("22.04", unjoinableVersion).envelope()
+	host := testutil.UbuntuCurl("22.04", unjoinableVersion).Envelope()
 
 	t.Run("a live record that joins decides, as ruling f156 decision 5 reads it", func(t *testing.T) {
 		t.Parallel()
 		envelopes := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("osv"), unjoinableRetractedPackage("os"), unjoinableLivePackage("osv", "os", unjoinablePURL), host,
 		}
-		for order, shuffled := range orderings(envelopes) {
+		for order, shuffled := range testutil.Orderings(envelopes) {
 			findings := BuildSupplyChainImpactFindings(shuffled)
 			if len(findings) != 1 {
 				t.Fatalf("%s: findings = %d, want 1", order, len(findings))
 			}
 			got := findings[0]
-			assertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
+			findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
 			if got.AdvisoryID != "EXT-1" || got.FixedVersion != "1.0-2" || got.AdvisoryRetraction != nil {
 				t.Errorf("%s: advisory/fix/retraction = %q/%q/%#v, want the live record's, with no retraction", order, got.AdvisoryID, got.FixedVersion, got.AdvisoryRetraction)
 			}
@@ -52,10 +54,10 @@ func TestRetractedFindingStaysOnlyWithoutALiveAnchor(t *testing.T) {
 		// live-record-with-consumer limit).
 		base := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("nvd"), unjoinableRetractedPackage("os"), host,
-			packageConsumptionFactWithRange("consumption-1", unjoinablePackageID, testImpactRepositoryID, unjoinableVersion),
+			testutil.PackageConsumptionFactWithRange("consumption-1", unjoinablePackageID, testutil.RepositoryID, unjoinableVersion),
 		}
 		control := BuildSupplyChainImpactFindings(slices.Clone(base))
-		for _, shuffled := range orderings(append(slices.Clone(base), unjoinableLivePackage("nvd", "os", ""))) {
+		for _, shuffled := range testutil.Orderings(append(slices.Clone(base), unjoinableLivePackage("nvd", "os", ""))) {
 			assertRetractedRecordFinding(t, BuildSupplyChainImpactFindings(shuffled), control)
 		}
 	})
@@ -65,14 +67,14 @@ func TestRetractedFindingStaysOnlyWithoutALiveAnchor(t *testing.T) {
 		const digest = "sha256:ab000000000000000000000000000000000000000000000000000000000000ab"
 		// The component carries the group's package id, so every fact of the group
 		// reaches it, the live one with no purl included.
-		component := sbomComponentImpactFactWithPackageIDVersion("comp", "doc-1", "pkg:deb/other/curl", unjoinablePackageID, unjoinableVersion)
+		component := testutil.SBOMComponentImpactFactWithPackageIDVersion("comp", "doc-1", "pkg:deb/other/curl", unjoinablePackageID, unjoinableVersion)
 		component.Payload["name"] = "curl"
 		envelopes := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("nvd"), unjoinableRetractedPackage("os"), unjoinableLivePackage("nvd", "os", ""), host, component,
-			sbomAttachmentImpactFact("att", "doc-1", digest),
-			containerImageIdentityImpactFact("img", digest, "oci-registry://registry.example/app"),
+			testutil.SBOMAttachmentImpactFact("att", "doc-1", digest),
+			testutil.ContainerImageIdentityImpactFact("img", digest, "oci-registry://registry.example/app"),
 		}
-		for order, shuffled := range orderings(envelopes) {
+		for order, shuffled := range testutil.Orderings(envelopes) {
 			findings := BuildSupplyChainImpactFindings(shuffled)
 			if len(findings) == 0 {
 				t.Fatalf("%s: no findings, want the live record's", order)
@@ -89,19 +91,19 @@ func TestRetractedFindingStaysOnlyWithoutALiveAnchor(t *testing.T) {
 		t.Parallel()
 		const npm = "npm://registry.npmjs.org/lodash"
 		envelopes := []facts.Envelope{
-			vulnerabilityCVEFactWithdrawn("ghsa-cve", unjoinableCVE, "osv", "GHSA-1", 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"),
-			vulnerabilityCVEFactWithProvenance("nvd-cve", unjoinableCVE, "nvd", unjoinableCVE, 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
-			vulnerabilityAffectedPackageFactWithSource("ghsa-pkg", unjoinableCVE, "osv", "GHSA-1", npm, "npm", "lodash", "4.17.20", "4.17.21"),
-			vulnerabilityAffectedPackageFactWithSource("nvd-pkg", unjoinableCVE, "nvd", unjoinableCVE, npm, "npm", "lodash", "4.17.20", "4.17.22"),
-			packageConsumptionFactWithRange("consumption-npm", npm, testImpactRepositoryID, "4.17.20"),
+			testutil.VulnerabilityCVEFactWithdrawn("ghsa-cve", unjoinableCVE, "osv", "GHSA-1", 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"),
+			testutil.VulnerabilityCVEFactWithProvenance("nvd-cve", unjoinableCVE, "nvd", unjoinableCVE, 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
+			testutil.VulnerabilityAffectedPackageFactWithSource("ghsa-pkg", unjoinableCVE, "osv", "GHSA-1", npm, "npm", "lodash", "4.17.20", "4.17.21"),
+			testutil.VulnerabilityAffectedPackageFactWithSource("nvd-pkg", unjoinableCVE, "nvd", unjoinableCVE, npm, "npm", "lodash", "4.17.20", "4.17.22"),
+			testutil.PackageConsumptionFactWithRange("consumption-npm", npm, testutil.RepositoryID, "4.17.20"),
 		}
-		for order, shuffled := range orderings(envelopes) {
+		for order, shuffled := range testutil.Orderings(envelopes) {
 			findings := BuildSupplyChainImpactFindings(shuffled)
 			if len(findings) != 1 {
 				t.Fatalf("%s: findings = %d, want 1", order, len(findings))
 			}
 			got := findings[0]
-			assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+			findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 			if got.AdvisoryID != unjoinableCVE || got.FixedVersion != "4.17.22" || got.AdvisoryRetraction != nil {
 				t.Errorf("%s: advisory/fix/retraction = %q/%q/%#v, want the live NVD record's", order, got.AdvisoryID, got.FixedVersion, got.AdvisoryRetraction)
 			}
@@ -113,7 +115,7 @@ func TestRetractedFindingStaysOnlyWithoutALiveAnchor(t *testing.T) {
 		envelopes := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("nvd"), unjoinableRetractedPackage("dpkg"), unjoinableLivePackage("nvd", "dpkg", ""), host,
 		}
-		for order, shuffled := range orderings(envelopes) {
+		for order, shuffled := range testutil.Orderings(envelopes) {
 			for _, got := range BuildSupplyChainImpactFindings(shuffled) {
 				if got.AdvisoryRetraction == nil {
 					t.Errorf("%s: %s %s reads no retraction, taken from a withdrawn list", order, got.AdvisoryID, got.Status)
@@ -127,15 +129,15 @@ func TestRetractedFindingStaysOnlyWithoutALiveAnchor(t *testing.T) {
 		const digest = "sha256:ab000000000000000000000000000000000000000000000000000000000000ab"
 		// The component's own package id differs from the group's, so only the
 		// retracted fact's purl reaches it.
-		component := sbomComponentImpactFactWithPackageIDVersion("comp", "doc-1", unjoinablePURL, "os://ubuntu/curl", unjoinableVersion)
+		component := testutil.SBOMComponentImpactFactWithPackageIDVersion("comp", "doc-1", unjoinablePURL, "os://ubuntu/curl", unjoinableVersion)
 		component.Payload["name"] = "curl"
 		base := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("nvd"), unjoinableRetractedPackage("os"), component,
-			sbomAttachmentImpactFact("att", "doc-1", digest),
-			containerImageIdentityImpactFact("img", digest, "oci-registry://registry.example/app"),
+			testutil.SBOMAttachmentImpactFact("att", "doc-1", digest),
+			testutil.ContainerImageIdentityImpactFact("img", digest, "oci-registry://registry.example/app"),
 		}
 		control := BuildSupplyChainImpactFindings(slices.Clone(base))
-		for _, shuffled := range orderings(append(base, unjoinableLivePackage("nvd", "os", ""))) {
+		for _, shuffled := range testutil.Orderings(append(base, unjoinableLivePackage("nvd", "os", ""))) {
 			assertRetractedRecordFinding(t, BuildSupplyChainImpactFindings(shuffled), control)
 		}
 	})
@@ -178,7 +180,7 @@ func TestAuthorizedScanKeepsARetractedFindingBesideAnUnjoinableLiveRecord(t *tes
 			ProviderID: "nvd", TrustedSourceClass: "nvd", ContentProfile: "supply_chain_impact_v1",
 		},
 	}
-	build := func(t *testing.T, advisories []facts.Envelope, target int, row installedOSRow) []SupplyChainImpactFinding {
+	build := func(t *testing.T, advisories []facts.Envelope, target int, row testutil.InstalledOSRow) []SupplyChainImpactFinding {
 		t.Helper()
 		findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{
 			authorizedOSVTarget(target, advisories, authority, row),
@@ -210,7 +212,7 @@ func TestAuthorizedScanKeepsARetractedFindingBesideAnUnjoinableLiveRecord(t *tes
 			for _, fact := range tc.retracted {
 				withoutLivePackage = append(withoutLivePackage, place(fact, ownScope, ownGeneration))
 			}
-			control := build(t, withoutLivePackage, 0, ubuntuCurl("22.04", unjoinableVersion))
+			control := build(t, withoutLivePackage, 0, testutil.UbuntuCurl("22.04", unjoinableVersion))
 			if len(control) != 1 {
 				t.Fatalf("control findings = %d, want 1: %#v", len(control), control)
 			}
@@ -226,12 +228,12 @@ func TestAuthorizedScanKeepsARetractedFindingBesideAnUnjoinableLiveRecord(t *tes
 				if reverse {
 					slices.Reverse(ordered)
 				}
-				findings := build(t, ordered, 0, ubuntuCurl("22.04", unjoinableVersion))
+				findings := build(t, ordered, 0, testutil.UbuntuCurl("22.04", unjoinableVersion))
 				assertRetractedRecordFinding(t, findings, control)
 				if !tc.wantConflict {
-					assertSupplyChainImpactStatus(t, findings[0], SupplyChainImpactAffectedExact)
+					findingtest.AssertSupplyChainImpactStatus(t, findings[0], SupplyChainImpactAffectedExact)
 				}
-				if findings := build(t, ordered, 1, debianCurl("12", unjoinableVersion)); len(findings) != 0 {
+				if findings := build(t, ordered, 1, testutil.DebianCurl("12", unjoinableVersion)); len(findings) != 0 {
 					t.Errorf("debian target findings = %d, want none: %#v", len(findings), findings)
 				}
 			}
@@ -246,7 +248,7 @@ func TestAuthorizedScanKeepsARetractedFindingBesideAnUnjoinableLiveRecord(t *tes
 func TestAnchorRuleReadsEveryFactOfTheGroup(t *testing.T) {
 	t.Parallel()
 
-	host := ubuntuCurl("22.04", unjoinableVersion).envelope()
+	host := testutil.UbuntuCurl("22.04", unjoinableVersion).Envelope()
 	withdrawn := unjoinableRetractedCVE("withdrawn")
 
 	t.Run("a second live record that joins decides", func(t *testing.T) {
@@ -256,10 +258,10 @@ func TestAnchorRuleReadsEveryFactOfTheGroup(t *testing.T) {
 		second.Payload["advisory_id"] = "OSV-1"
 		envelopes := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("nvd"), unjoinableRetractedPackage("os"),
-			vulnerabilityCVEFactWithProvenance("cve-second", unjoinableCVE, "osv", "OSV-1", 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
+			testutil.VulnerabilityCVEFactWithProvenance("cve-second", unjoinableCVE, "osv", "OSV-1", 7.5, "", "HIGH", "2026-10-01T00:00:00Z"),
 			unjoinableLivePackage("nvd", "os", ""), second, host,
 		}
-		for order, shuffled := range orderings(envelopes) {
+		for order, shuffled := range testutil.Orderings(envelopes) {
 			findings := BuildSupplyChainImpactFindings(shuffled)
 			if len(findings) != 1 {
 				t.Fatalf("%s: findings = %d, want 1", order, len(findings))
@@ -279,13 +281,13 @@ func TestAnchorRuleReadsEveryFactOfTheGroup(t *testing.T) {
 		sibling.Payload["advisory_id"] = "W2-1"
 		base := []facts.Envelope{
 			withdrawn, unjoinableLiveCVE("debian"), unjoinableRetractedPackage("os"), sibling, host,
-			vulnerabilityCVEFactWithdrawn("cve-sibling", unjoinableCVE, "nvd", "W2-1", 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"),
+			testutil.VulnerabilityCVEFactWithdrawn("cve-sibling", unjoinableCVE, "nvd", "W2-1", 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"),
 		}
 		control := BuildSupplyChainImpactFindings(slices.Clone(base))
 		if len(control) != 1 || control[0].AdvisoryRetraction == nil {
 			t.Fatalf("control = %#v, want one retracted finding", control)
 		}
-		for order, shuffled := range orderings(append(slices.Clone(base), unjoinableLivePackage("debian", "os", ""))) {
+		for order, shuffled := range testutil.Orderings(append(slices.Clone(base), unjoinableLivePackage("debian", "os", ""))) {
 			if got := BuildSupplyChainImpactFindings(shuffled); !reflect.DeepEqual(got, control) {
 				t.Errorf("%s: findings differ from the control without the live package fact:\n got %#v\nwant %#v", order, got, control)
 			}
@@ -296,7 +298,7 @@ func TestAnchorRuleReadsEveryFactOfTheGroup(t *testing.T) {
 		t.Parallel()
 		base := []facts.Envelope{withdrawn, unjoinableLiveCVE("nvd"), unjoinableRetractedPackage("os"), host}
 		control := BuildSupplyChainImpactFindings(slices.Clone(base))
-		for _, shuffled := range orderings(append(slices.Clone(base), unjoinableLivePackage("nvd", "dpkg", ""))) {
+		for _, shuffled := range testutil.Orderings(append(slices.Clone(base), unjoinableLivePackage("nvd", "dpkg", ""))) {
 			assertRetractedRecordFinding(t, BuildSupplyChainImpactFindings(shuffled), control)
 		}
 	})

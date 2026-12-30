@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 type statefulImpactStore struct {
@@ -92,11 +92,11 @@ func TestSBOMDocumentRemovalRetractsOwnAndReopensForeignHolders(t *testing.T) {
 		SourceRef:     facts.Ref{SourceSystem: "sbom_attestation"},
 		Payload:       map[string]any{"document_id": docID},
 	}, sbomScope)
-	comp := withScopeID(sbomComponentImpactFactWithPackageIDVersion("comp-express", docID, purl, pkgID, "4.17.0"), sbomScope)
-	att := withScopeID(sbomAttachmentImpactFact("att-web", docID, digest), sbomScope)
-	img := withScopeID(containerImageIdentityImpactFact("img-web", digest, repoID), sbomScope)
-	cveRec := withScopeID(vulnerabilityCVEFact("cve-8101", cveID, 8.5), vulnScope)
-	aff := withScopeID(vulnerabilityAffectedPackageFact("aff-8101", cveID, pkgID, "npm", "express", "4.0.0", "4.19.2"), vulnScope)
+	comp := withScopeID(testutil.SBOMComponentImpactFactWithPackageIDVersion("comp-express", docID, purl, pkgID, "4.17.0"), sbomScope)
+	att := withScopeID(testutil.SBOMAttachmentImpactFact("att-web", docID, digest), sbomScope)
+	img := withScopeID(testutil.ContainerImageIdentityImpactFact("img-web", digest, repoID), sbomScope)
+	cveRec := withScopeID(testutil.VulnerabilityCVEFact("cve-8101", cveID, 8.5), vulnScope)
+	aff := withScopeID(testutil.VulnerabilityAffectedPackageFact("aff-8101", cveID, pkgID, "npm", "express", "4.0.0", "4.19.2"), vulnScope)
 
 	attStmt := withScopeID(facts.Envelope{
 		FactID:        "att-stmt-1",

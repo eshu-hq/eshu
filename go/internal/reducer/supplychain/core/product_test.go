@@ -10,27 +10,23 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-)
-
-const (
-	testImpactProductCriteria = "cpe:2.3:a:example:server:1.4.2:*:*:*:*:*:*:*"
-	testImpactMatchCriteriaID = "b5ec4c98-0000-4000-9000-000000000001"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func TestBuildSupplyChainImpactFindingsSkipsProductOnlyEvidenceWithoutOwnedSBOM(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-product", "CVE-2026-0100", 8.6),
-		vulnerabilityAffectedProductFact(
+		testutil.VulnerabilityCVEFact("cve-product", "CVE-2026-0100", 8.6),
+		testutil.VulnerabilityAffectedProductFact(
 			"product-1",
 			"CVE-2026-0100",
-			testImpactProductCriteria,
-			testImpactMatchCriteriaID,
+			testutil.ImpactProductCriteria,
+			testutil.ImpactMatchCriteriaID,
 			true,
 		),
 	})
@@ -44,35 +40,35 @@ func TestBuildSupplyChainImpactFindingsDerivesProductImpactFromSBOMCPE(t *testin
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-product", "CVE-2026-0101", 8.6),
-		vulnerabilityAffectedProductFact(
+		testutil.VulnerabilityCVEFact("cve-product", "CVE-2026-0101", 8.6),
+		testutil.VulnerabilityAffectedProductFact(
 			"product-1",
 			"CVE-2026-0101",
-			testImpactProductCriteria,
-			testImpactMatchCriteriaID,
+			testutil.ImpactProductCriteria,
+			testutil.ImpactMatchCriteriaID,
 			true,
 		),
-		sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-		sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+		testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+		testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+		testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 	})
 
 	if got, want := len(findings), 1; got != want {
 		t.Fatalf("len(findings) = %d, want %d: %#v", got, want, findings)
 	}
 	got := findings[0]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedDerived)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedDerived)
 	if got.Confidence != "derived_product" {
 		t.Fatalf("Confidence = %q, want derived_product", got.Confidence)
 	}
 	if got.RuntimeReachability != "image_sbom" {
 		t.Fatalf("RuntimeReachability = %q, want image_sbom", got.RuntimeReachability)
 	}
-	if got.SubjectDigest != testImpactSubjectDigest {
-		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, testImpactSubjectDigest)
+	if got.SubjectDigest != testutil.ImpactSubjectDigest {
+		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, testutil.ImpactSubjectDigest)
 	}
-	if got.RepositoryID != testImpactRepositoryID {
-		t.Fatalf("RepositoryID = %q, want %q", got.RepositoryID, testImpactRepositoryID)
+	if got.RepositoryID != testutil.RepositoryID {
+		t.Fatalf("RepositoryID = %q, want %q", got.RepositoryID, testutil.RepositoryID)
 	}
 	if got.ObservedVersion != "1.4.2" {
 		t.Fatalf("ObservedVersion = %q, want 1.4.2 from SBOM component", got.ObservedVersion)
@@ -93,17 +89,17 @@ func TestBuildSupplyChainImpactFindingsSkipsNonVulnerableNVDProductCriteria(t *t
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-product", "CVE-2026-0105", 8.6),
-		vulnerabilityAffectedProductFact(
+		testutil.VulnerabilityCVEFact("cve-product", "CVE-2026-0105", 8.6),
+		testutil.VulnerabilityAffectedProductFact(
 			"product-1",
 			"CVE-2026-0105",
-			testImpactProductCriteria,
-			testImpactMatchCriteriaID,
+			testutil.ImpactProductCriteria,
+			testutil.ImpactMatchCriteriaID,
 			false,
 		),
-		sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-		sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+		testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+		testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+		testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 	})
 
 	if got := len(findings); got != 0 {
@@ -115,11 +111,11 @@ func TestSupplyChainImpactFilterSkipsNonVulnerableProductCriteria(t *testing.T) 
 	t.Parallel()
 
 	filter := evidence.SupplyChainImpactFilter([]facts.Envelope{
-		vulnerabilityAffectedProductFact(
+		testutil.VulnerabilityAffectedProductFact(
 			"product-1",
 			"CVE-2026-0106",
-			testImpactProductCriteria,
-			testImpactMatchCriteriaID,
+			testutil.ImpactProductCriteria,
+			testutil.ImpactMatchCriteriaID,
 			false,
 		),
 	})
@@ -136,31 +132,31 @@ func TestBuildSupplyChainImpactFindingsRanksPackageEvidenceAboveProductEvidence(
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-product", "CVE-2026-0102", 8.6),
-		vulnerabilityAffectedProductFact(
+		testutil.VulnerabilityCVEFact("cve-product", "CVE-2026-0102", 8.6),
+		testutil.VulnerabilityAffectedProductFact(
 			"product-1",
 			"CVE-2026-0102",
-			testImpactProductCriteria,
-			testImpactMatchCriteriaID,
+			testutil.ImpactProductCriteria,
+			testutil.ImpactMatchCriteriaID,
 			true,
 		),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityAffectedPackageFact(
 			"affected-1",
 			"CVE-2026-0102",
-			testImpactPackageID,
+			testutil.PackageID,
 			"npm",
 			"example",
 			"1.2.3",
 			"1.3.0",
 		),
-		packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+		testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 	})
 
 	if got, want := len(findings), 1; got != want {
 		t.Fatalf("len(findings) = %d, want %d: %#v", got, want, findings)
 	}
 	got := findings[0]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.ProductCriteria != "" {
 		t.Fatalf("ProductCriteria = %q, want blank when package evidence wins", got.ProductCriteria)
 	}
@@ -174,19 +170,19 @@ func TestSupplyChainImpactHandlerLoadsActiveCPEEvidenceForProductFacts(t *testin
 
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-product", "CVE-2026-0103", 8.6),
-			vulnerabilityAffectedProductFact(
+			testutil.VulnerabilityCVEFact("cve-product", "CVE-2026-0103", 8.6),
+			testutil.VulnerabilityAffectedProductFact(
 				"product-1",
 				"CVE-2026-0103",
-				testImpactProductCriteria,
-				testImpactMatchCriteriaID,
+				testutil.ImpactProductCriteria,
+				testutil.ImpactMatchCriteriaID,
 				true,
 			),
 		},
 		active: []facts.Envelope{
-			sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-			sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-			containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+			testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+			testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -203,14 +199,14 @@ func TestSupplyChainImpactHandlerLoadsActiveCPEEvidenceForProductFacts(t *testin
 	if err != nil {
 		t.Fatalf("Handle() error = %v, want nil", err)
 	}
-	if got, want := strings.Join(loader.filters[0].ProductCriteria, ","), testImpactProductCriteria; got != want {
+	if got, want := strings.Join(loader.filters[0].ProductCriteria, ","), testutil.ImpactProductCriteria; got != want {
 		t.Fatalf("active product criteria = %q, want %q", got, want)
 	}
 	if result.CanonicalWrites != 1 {
 		t.Fatalf("CanonicalWrites = %d, want 1", result.CanonicalWrites)
 	}
 	got := writer.write.Findings[0]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedDerived)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedDerived)
 }
 
 func TestSupplyChainImpactStableFactKeyIncludesProductCriteria(t *testing.T) {
@@ -235,38 +231,5 @@ func TestSupplyChainImpactStableFactKeyIncludesProductCriteria(t *testing.T) {
 	}
 	if !strings.Contains(left, ":cpe:2.3:a:example:left:1.0:*:*:*:*:*:*:*:") {
 		t.Fatalf("stable fact key = %q, want product criteria identity segment", left)
-	}
-}
-
-func vulnerabilityAffectedProductFact(
-	factID string,
-	cveID string,
-	criteria string,
-	matchCriteriaID string,
-	vulnerable bool,
-) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityAffectedProductFactKind,
-		Payload: map[string]any{
-			"cve_id":            cveID,
-			"criteria":          criteria,
-			"match_criteria_id": matchCriteriaID,
-			"vulnerable":        vulnerable,
-			"source":            "nvd",
-		},
-	}
-}
-
-func sbomComponentCPEImpactFact(factID string, documentID string, cpe string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.SBOMComponentFactKind,
-		Payload: map[string]any{
-			"document_id": documentID,
-			"cpe":         cpe,
-			"name":        "example server",
-			"version":     "1.4.2",
-		},
 	}
 }

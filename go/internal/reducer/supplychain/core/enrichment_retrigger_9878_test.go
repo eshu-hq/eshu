@@ -9,19 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
-
-	// Unit pins for eshu-hq/eshu#9878 decision 1 (CVE-keyed re-trigger
-	// convergence). The durable edge is: an enrichment change flips the finding
-	// content digest, the writer reports the CVE in ChangedCVEIDs, and the
-	// holder fan-out reopens every scope holding a copy. These tests pin the
-	// first link (digest flip -> ChangedCVEIDs, through the real writer against
-	// a prior-generation baseline) and the fan-out cause classification the
-	// operator counter carries. The end-to-end convergence proof lives in
-	// supply_chain_impact_fanout_enrichment_9878_live_test.go (postgres).
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -130,7 +121,7 @@ func TestFanOutCounterCarriesEnrichmentCause9878(t *testing.T) {
 	handler := SupplyChainImpactHandler{
 		FencingTokenIssuer: newTestImpactFencingTokenIssuer(),
 		FactLoader: &stubSupplyChainImpactFactLoader{scopeFacts: []facts.Envelope{
-			vulnerabilityEPSSFact("epss-9878-cause", "CVE-2026-9001", "0.05", "0.10"),
+			testutil.VulnerabilityEPSSFact("epss-9878-cause", "CVE-2026-9001", "0.05", "0.10"),
 		}},
 		Writer:      writer,
 		FanOut:      port,

@@ -12,13 +12,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func TestIsolateAssetOwnedEnvelopesPreservesSecurityAlertManifestViaRepositoryFact13244(t *testing.T) {
@@ -163,7 +163,7 @@ func (l *recordingSecurityAlertAssetLoader13244) ListActiveJVMReachabilityFacts(
 func TestSupplyChainImpactHandlerAssetOwnedSecurityAlertProducesFindingAndBoundedInterest13244(t *testing.T) {
 	t.Parallel()
 
-	openAlert := securityAlertEnvelope("alert-open-widget", "security-alert:github:acme/widget", map[string]any{
+	openAlert := testutil.SecurityAlertEnvelope("alert-open-widget", "security-alert:github:acme/widget", map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(201),
 		"provider_state":        "open",
@@ -180,7 +180,7 @@ func TestSupplyChainImpactHandlerAssetOwnedSecurityAlertProducesFindingAndBounde
 	})
 	openAlert.ScopeID = "security-alert:github:org:acme"
 
-	closedAlert := securityAlertEnvelope("alert-fixed-other", "security-alert:github:acme/closed-repo", map[string]any{
+	closedAlert := testutil.SecurityAlertEnvelope("alert-fixed-other", "security-alert:github:acme/closed-repo", map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(202),
 		"provider_state":        "fixed",
@@ -379,7 +379,7 @@ func TestSupplyChainImpactHandlerAssetOwnedSecurityAlertProducesFindingAndBounde
 func TestSupplyChainImpactHandlerAllClosedSecurityAlertsStayScopedAndIrrelevant13244(t *testing.T) {
 	t.Parallel()
 
-	closedAlert := securityAlertEnvelope("alert-fixed-only", "security-alert:github:acme/widget", map[string]any{
+	closedAlert := testutil.SecurityAlertEnvelope("alert-fixed-only", "security-alert:github:acme/widget", map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(301),
 		"provider_state":        "fixed",
@@ -398,9 +398,9 @@ func TestSupplyChainImpactHandlerAllClosedSecurityAlertsStayScopedAndIrrelevant1
 		stubSupplyChainImpactFactLoader: stubSupplyChainImpactFactLoader{
 			scopeFacts: []facts.Envelope{closedAlert},
 			active: []facts.Envelope{
-				vulnerabilityCVEFact("cve-unrelated", "CVE-2026-13246", 7.5),
-				vulnerabilityAffectedPackageFact("aff-unrelated", "CVE-2026-13246", "npm://registry.npmjs.org/axios", "npm", "axios", "< 1.8.0", "1.8.0"),
-				packageConsumptionCorrelationEnvelope("cons-unrelated", "repository:r_foreign", "npm://registry.npmjs.org/axios", "package-lock.json"),
+				testutil.VulnerabilityCVEFact("cve-unrelated", "CVE-2026-13246", 7.5),
+				testutil.VulnerabilityAffectedPackageFact("aff-unrelated", "CVE-2026-13246", "npm://registry.npmjs.org/axios", "npm", "axios", "< 1.8.0", "1.8.0"),
+				testutil.PackageConsumptionCorrelationEnvelope("cons-unrelated", "repository:r_foreign", "npm://registry.npmjs.org/axios", "package-lock.json"),
 			},
 		},
 	}
@@ -439,7 +439,7 @@ func TestSupplyChainImpactHandlerAllClosedSecurityAlertsStayScopedAndIrrelevant1
 func TestSupplyChainImpactPythonReachabilityFoldsOnlyPyPIAlertRepos13244(t *testing.T) {
 	t.Parallel()
 
-	npmAlert := securityAlertEnvelope("alert-npm", "security-alert:github:acme/npm-repo", map[string]any{
+	npmAlert := testutil.SecurityAlertEnvelope("alert-npm", "security-alert:github:acme/npm-repo", map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(401),
 		"provider_state":        "open",
@@ -454,7 +454,7 @@ func TestSupplyChainImpactPythonReachabilityFoldsOnlyPyPIAlertRepos13244(t *test
 	})
 	npmAlert.ScopeID = "security-alert:github:org:acme"
 
-	pypiAlert := securityAlertEnvelope("alert-pypi", "security-alert:github:acme/py-repo", map[string]any{
+	pypiAlert := testutil.SecurityAlertEnvelope("alert-pypi", "security-alert:github:acme/py-repo", map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(402),
 		"provider_state":        "open",
@@ -568,7 +568,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 		t.Parallel()
 		repoID := "repository:r_actions"
 		pkgID := "github-actions://github.com/actions/checkout"
-		alert := securityAlertEnvelope("alert-unsupported-eco", repoID, map[string]any{
+		alert := testutil.SecurityAlertEnvelope("alert-unsupported-eco", repoID, map[string]any{
 			"provider":              "github_dependabot",
 			"provider_alert_number": int64(501),
 			"provider_state":        "open",
@@ -581,9 +581,9 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 			"vulnerable_range":      "< 4.0.0",
 			"patched_version":       "4.0.0",
 		})
-		c1 := packageConsumptionCorrelationEnvelope("cons-act-1", repoID, pkgID, ".github/workflows/ci.yml")
+		c1 := testutil.PackageConsumptionCorrelationEnvelope("cons-act-1", repoID, pkgID, ".github/workflows/ci.yml")
 		c1.Payload["observed_version"] = "1.0.0"
-		c2 := packageConsumptionCorrelationEnvelope("cons-act-2", repoID, pkgID, ".github/workflows/ci.yml")
+		c2 := testutil.PackageConsumptionCorrelationEnvelope("cons-act-2", repoID, pkgID, ".github/workflows/ci.yml")
 		c2.Payload["observed_version"] = "2.0.0"
 
 		findings, _, err := evaluate.AppendSecurityAlertImpactFindings(nil, []facts.Envelope{alert, c1, c2}, evaluate.SupplyChainImpactIndex{})
@@ -598,7 +598,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 	t.Run("blank-repository name-matched consumptions do not panic", func(t *testing.T) {
 		t.Parallel()
 		pkgID := "npm://registry.npmjs.org/axios"
-		alert := securityAlertEnvelope("alert-blank-repo", "security-alert:github:acme/widget", map[string]any{
+		alert := testutil.SecurityAlertEnvelope("alert-blank-repo", "security-alert:github:acme/widget", map[string]any{
 			"provider":              "github_dependabot",
 			"provider_alert_number": int64(502),
 			"provider_state":        "open",
@@ -612,10 +612,10 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 			"vulnerable_range":      "< 1.8.0",
 			"patched_version":       "1.8.0",
 		})
-		c1 := packageConsumptionCorrelationEnvelope("cons-blank-1", "", pkgID, "package-lock.json")
+		c1 := testutil.PackageConsumptionCorrelationEnvelope("cons-blank-1", "", pkgID, "package-lock.json")
 		c1.Payload["repository_name"] = "widget"
 		c1.Payload["observed_version"] = "1.6.0"
-		c2 := packageConsumptionCorrelationEnvelope("cons-blank-2", "", pkgID, "package-lock.json")
+		c2 := testutil.PackageConsumptionCorrelationEnvelope("cons-blank-2", "", pkgID, "package-lock.json")
 		c2.Payload["repository_name"] = "widget"
 		c2.Payload["observed_version"] = "1.7.0"
 
@@ -641,7 +641,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 			ObservedVersion: "1.7.0",
 		}}
 		// First alert uses an unsupported ecosystem -> dropped by appendSupplyChainImpactFinding.
-		droppedAlert := securityAlertEnvelope("alert-dropped", repoID, map[string]any{
+		droppedAlert := testutil.SecurityAlertEnvelope("alert-dropped", repoID, map[string]any{
 			"provider":              "github_dependabot",
 			"provider_alert_number": int64(503),
 			"provider_state":        "open",
@@ -655,7 +655,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 			"patched_version":       "1.8.0",
 		})
 		// Second alert has the exact same (repoID, pkgID, CVE, version) with a supported ecosystem.
-		validAlert := securityAlertEnvelope("alert-valid", repoID, map[string]any{
+		validAlert := testutil.SecurityAlertEnvelope("alert-valid", repoID, map[string]any{
 			"provider":              "github_dependabot",
 			"provider_alert_number": int64(504),
 			"provider_state":        "open",
@@ -668,7 +668,7 @@ func TestAppendSecurityAlertImpactFindingsDroppedFindingsDoNotCorruptIndex13244(
 			"vulnerable_range":      "< 1.8.0",
 			"patched_version":       "1.8.0",
 		})
-		cons := packageConsumptionCorrelationEnvelope("cons-alias", repoID, pkgID, "package-lock.json")
+		cons := testutil.PackageConsumptionCorrelationEnvelope("cons-alias", repoID, pkgID, "package-lock.json")
 		cons.Payload["observed_version"] = "1.7.0"
 
 		findings, _, err := evaluate.AppendSecurityAlertImpactFindings(existing, []facts.Envelope{droppedAlert, validAlert, cons}, evaluate.SupplyChainImpactIndex{})
@@ -830,7 +830,7 @@ func TestIsolateAssetOwnedEnvelopesFailsClosedOnAmbiguousRepositoryName13244(t *
 func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEitherFlag13244(t *testing.T) {
 	t.Parallel()
 
-	closedAlert := securityAlertEnvelope("alert-closed-pkg", "security-alert:github:acme/widget", map[string]any{
+	closedAlert := testutil.SecurityAlertEnvelope("alert-closed-pkg", "security-alert:github:acme/widget", map[string]any{
 		"provider":       "github_dependabot",
 		"provider_state": "fixed",
 		"package_id":     "npm://registry.npmjs.org/axios",
@@ -841,7 +841,7 @@ func TestSecurityAlertManifestDependencyPackageSkipsClosedStateAndInterestUsesEi
 		t.Fatal("supplyChainImpactManifestDependencyPackage(fixed) ok = true, want false")
 	}
 
-	openAlert := securityAlertEnvelope("alert-open-pkg", "security-alert:github:acme/widget", map[string]any{
+	openAlert := testutil.SecurityAlertEnvelope("alert-open-pkg", "security-alert:github:acme/widget", map[string]any{
 		"provider":       "github_dependabot",
 		"provider_state": "open",
 		"package_id":     "npm://registry.npmjs.org/axios",
@@ -926,7 +926,7 @@ func buildSecurityAlertScaleFixture13244(numRepos, alertsPerRepo, depsPerRepo in
 		})
 		for a := 0; a < alertsPerRepo; a++ {
 			pkg := fmt.Sprintf("pkg-%03d", a%20)
-			alert := securityAlertEnvelope(
+			alert := testutil.SecurityAlertEnvelope(
 				fmt.Sprintf("alert-%03d-%03d", r, a),
 				"security-alert:github:acme/"+repoName,
 				map[string]any{

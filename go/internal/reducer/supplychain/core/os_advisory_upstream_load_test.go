@@ -13,10 +13,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestSupplyChainImpactFilterAsksForTheUpstreamCVEs: the filter requests exactly
@@ -26,7 +26,7 @@ import (
 func TestSupplyChainImpactFilterAsksForTheUpstreamCVEs(t *testing.T) {
 	t.Parallel()
 
-	filter := evidence.SupplyChainImpactFilter(convertedOSVFixture(t, "built-filter-mixed", false))
+	filter := evidence.SupplyChainImpactFilter(testutil.ConvertedOSVFixture(t, "built-filter-mixed", false))
 	if want := []string{"CVE-2023-38039", "CVE-2024-1"}; !reflect.DeepEqual(filter.UpstreamCVEIDs, want) {
 		t.Errorf("UpstreamCVEIDs = %v, want %v", filter.UpstreamCVEIDs, want)
 	}
@@ -34,7 +34,7 @@ func TestSupplyChainImpactFilterAsksForTheUpstreamCVEs(t *testing.T) {
 		t.Errorf("CVEIDs = %v, want %v: an upstream key must not reach the full arm", filter.CVEIDs, want)
 	}
 
-	native := convertedOSVFixture(t, "built-filter-native", false)
+	native := testutil.ConvertedOSVFixture(t, "built-filter-native", false)
 	for _, envelope := range native {
 		envelope.Payload["cve_id"] = "CVE-2023-38039"
 	}
@@ -59,11 +59,11 @@ func TestUpstreamSignalsDoNotWidenTheNextRound(t *testing.T) {
 			chain.VulnerabilitySuppressionJustificationIgnored, "eshu:policy/operator@example.com",
 			"2026-01-01T00:00:00Z", "2030-01-01T00:00:00Z", map[string]any{"cve_id": cve})
 	}
-	record := convertedOSVFixture(t, frozenDebianCVE, false)
+	record := testutil.ConvertedOSVFixture(t, testutil.FrozenDebianCVE, false)
 
 	for name, signal := range map[string]facts.Envelope{
-		"kev":                        vulnerabilityKEVFact("kev-1", named),
-		"epss":                       vulnerabilityEPSSFact("epss-1", named, "0.5", "0.9"),
+		"kev":                        testutil.VulnerabilityKEVFact("kev-1", named),
+		"epss":                       testutil.VulnerabilityEPSSFact("epss-1", named, "0.5", "0.9"),
 		"suppression":                suppression(named),
 		"suppression, respelled key": suppression(" cve-2023-38039 "),
 	} {
@@ -78,8 +78,8 @@ func TestUpstreamSignalsDoNotWidenTheNextRound(t *testing.T) {
 
 	const other = "CVE-2024-7"
 	for name, signal := range map[string]facts.Envelope{
-		"kev":         vulnerabilityKEVFact("kev-2", other),
-		"epss":        vulnerabilityEPSSFact("epss-2", other, "0.5", "0.9"),
+		"kev":         testutil.VulnerabilityKEVFact("kev-2", other),
+		"epss":        testutil.VulnerabilityEPSSFact("epss-2", other, "0.5", "0.9"),
 		"suppression": suppression(other),
 	} {
 		filter := evidence.SupplyChainImpactFilter(append(slices.Clone(record), signal))
@@ -89,7 +89,7 @@ func TestUpstreamSignalsDoNotWidenTheNextRound(t *testing.T) {
 	}
 
 	// A record that is keyed to the CVE still earns the full arm.
-	both := append(slices.Clone(record), vulnerabilityCVEFact("nvd-1", named, 9.8), vulnerabilityKEVFact("kev-1", named))
+	both := append(slices.Clone(record), testutil.VulnerabilityCVEFact("nvd-1", named, 9.8), testutil.VulnerabilityKEVFact("kev-1", named))
 	filter := evidence.SupplyChainImpactFilter(both)
 	if !slices.Contains(filter.CVEIDs, named) || slices.Contains(filter.UpstreamCVEIDs, named) {
 		t.Errorf("keyed record: CVEIDs = %v, UpstreamCVEIDs = %v, want the CVE on the full arm only", filter.CVEIDs, filter.UpstreamCVEIDs)
@@ -113,8 +113,8 @@ func TestHandlerLoadsTheSignalsOfTheCVEAFindingCarries(t *testing.T) {
 	t.Parallel()
 
 	const cve = "CVE-2023-38039"
-	record := convertedOSVFixture(t, frozenDebianCVE, false)
-	installed := debianCurl("12", "7.88.1-10+deb12u2").envelope()
+	record := testutil.ConvertedOSVFixture(t, testutil.FrozenDebianCVE, false)
+	installed := testutil.DebianCurl("12", "7.88.1-10+deb12u2").Envelope()
 	var cveFacts, packageFacts []facts.Envelope
 	for _, envelope := range record {
 		if envelope.FactKind == chain.VulnerabilityCVEFactKind {
@@ -190,10 +190,10 @@ func assertUpstreamSignalsReachTheFinding(t *testing.T, cve string, scope, byPac
 		suppressionFactEnvelope("suppression-cve", chain.VulnerabilitySuppressionSourcePolicy,
 			chain.VulnerabilitySuppressionJustificationIgnored, "eshu:policy/operator@example.com",
 			"2026-01-01T00:00:00Z", "2030-01-01T00:00:00Z", map[string]any{"cve_id": cve}),
-		vulnerabilityKEVFact("kev-1", cve),
-		vulnerabilityEPSSFact("epss-1", cve, "0.5", "0.9"),
-		vulnerabilityCVEFact("nvd-1", cve, 9.8),
-		vulnerabilityAffectedProductFact("product-1", cve, testImpactProductCriteria, testImpactMatchCriteriaID, true),
+		testutil.VulnerabilityKEVFact("kev-1", cve),
+		testutil.VulnerabilityEPSSFact("epss-1", cve, "0.5", "0.9"),
+		testutil.VulnerabilityCVEFact("nvd-1", cve, 9.8),
+		testutil.VulnerabilityAffectedProductFact("product-1", cve, testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true),
 	}
 	loader, writer := runHandlerOverCatalogStub(t, scope, corpus, byPackage)
 	asked := false
@@ -232,9 +232,9 @@ func assertUpstreamSignalsReachTheFinding(t *testing.T, cve string, scope, byPac
 func TestUpstreamKeysAcrossRecordsAreSearchedSorted(t *testing.T) {
 	t.Parallel()
 
-	envelopes := convertedOSVFixture(t, "built-load-dsa-2-1", false)
-	envelopes = append(envelopes, convertedOSVFixture(t, "built-load-dsa-1-1", false)...)
-	envelopes = append(envelopes, vulnerabilityKEVFact("kev-1", "CVE-2023-1"), vulnerabilityKEVFact("kev-2", "CVE-2024-9"))
+	envelopes := testutil.ConvertedOSVFixture(t, "built-load-dsa-2-1", false)
+	envelopes = append(envelopes, testutil.ConvertedOSVFixture(t, "built-load-dsa-1-1", false)...)
+	envelopes = append(envelopes, testutil.VulnerabilityKEVFact("kev-1", "CVE-2023-1"), testutil.VulnerabilityKEVFact("kev-2", "CVE-2024-9"))
 	filter := evidence.SupplyChainImpactFilter(envelopes)
 	if want := []string{"CVE-2023-1", "CVE-2024-9"}; !reflect.DeepEqual(filter.UpstreamCVEIDs, want) {
 		t.Errorf("UpstreamCVEIDs = %v, want %v", filter.UpstreamCVEIDs, want)
@@ -274,10 +274,10 @@ func TestUpstreamArmYieldsToANativeRecordArrivingLater(t *testing.T) {
 	t.Parallel()
 
 	const cve = "CVE-2023-38039"
-	record := convertedOSVFixture(t, frozenDebianCVE, false)
-	scope := append(slices.Clone(record), debianCurl("12", "7.88.1-10+deb12u2").envelope())
-	kev := vulnerabilityKEVFact("kev-1", cve)
-	native := vulnerabilityCVEFact("nvd-1", cve, 9.8)
+	record := testutil.ConvertedOSVFixture(t, testutil.FrozenDebianCVE, false)
+	scope := append(slices.Clone(record), testutil.DebianCurl("12", "7.88.1-10+deb12u2").Envelope())
+	kev := testutil.VulnerabilityKEVFact("kev-1", cve)
+	native := testutil.VulnerabilityCVEFact("nvd-1", cve, 9.8)
 
 	loader, writer := runHandlerOverCatalogStub(t, scope, []facts.Envelope{kev, native}, []facts.Envelope{native})
 	if len(loader.filters) < 2 {

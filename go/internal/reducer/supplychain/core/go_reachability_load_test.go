@@ -9,10 +9,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 
 func BenchmarkGoReachabilityStageNoLoader(b *testing.B) {
@@ -127,8 +127,8 @@ func (s *goCrossScopeBackedLoader) ListActivePackageManifestDependencyFactsWithR
 // generation of the go-reachability scope.
 func goCrossScopeHolderSeed() []facts.Envelope {
 	return []facts.Envelope{
-		vulnerabilityCVEFact("fact:10095:cve", goCrossScopeTestAdvisory, 7.5),
-		vulnerabilityAffectedPackageFact(
+		testutil.VulnerabilityCVEFact("fact:10095:cve", goCrossScopeTestAdvisory, 7.5),
+		testutil.VulnerabilityAffectedPackageFact(
 			"fact:10095:affected",
 			goCrossScopeTestAdvisory,
 			goCrossScopeTestPackage,
@@ -137,7 +137,7 @@ func goCrossScopeHolderSeed() []facts.Envelope {
 			"0",
 			"1.2.0",
 		),
-		packageConsumptionFactWithRange(
+		testutil.PackageConsumptionFactWithRange(
 			"fact:10095:consumption",
 			goCrossScopeTestPackage,
 			goCrossScopeTestRepository,
@@ -297,7 +297,7 @@ func TestSupplyChainImpactHandlerLoadsGoReachabilityEvidenceForCVEAlias(t *testi
 					"affected_versions": []any{"0"}, "fixed_versions": []any{"1.2.0"},
 				},
 			},
-			packageConsumptionFactWithRange(
+			testutil.PackageConsumptionFactWithRange(
 				"fact:10095:alias-consumption",
 				goCrossScopeTestPackage,
 				goCrossScopeTestRepository,

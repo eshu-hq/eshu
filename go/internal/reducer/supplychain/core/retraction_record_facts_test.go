@@ -11,6 +11,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // The tests in this file pin arbiter ruling 9914-retract: a record is retracted as a
@@ -18,82 +20,9 @@ import (
 // it paired with and whatever order the facts arrive in.
 
 const (
-	recordCVE      = "CVE-2023-9990"
-	recordPackage  = "pkg:deb/ubuntu/curl"
-	recordVendor   = "USN-9990-1"
-	recordOSV      = "OSV-1"
-	recordGHSA     = "GHSA-1"
-	recordNPM      = "npm://registry.npmjs.org/lodash"
-	recordHostLine = "ubuntu-22.04"
-	recordVersion  = "1.0-3"
-	recordScope    = "vuln-intel://ubuntu/feed"
-	recordGen      = "gen-ubuntu"
+	recordScope = "vuln-intel://ubuntu/feed"
+	recordGen   = "gen-ubuntu"
 )
-
-// recordOSFact is one affected_package fact of an OS record, listing version on line.
-func recordOSFact(id, source, advisory, line, version string, fix ...any) facts.Envelope {
-	payload := map[string]any{
-		"cve_id": recordCVE, "advisory_id": advisory, "source": source, "ecosystem": "os",
-		"package_id": recordPackage, "package_name": "curl",
-		"purl": "pkg:deb/ubuntu/curl?arch=amd64&distro=" + line, "affected_versions": []any{version},
-	}
-	if len(fix) > 0 {
-		payload["fixed_versions"] = fix
-	}
-	return facts.Envelope{FactID: id, FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: payload}
-}
-
-// recordVendorFact is an affected_package fact of the Ubuntu record.
-func recordVendorFact(id, line, version string, fix ...any) facts.Envelope {
-	return recordOSFact(id, "ubuntu", recordVendor, line, version, fix...)
-}
-
-// recordNPMFact is an affected_package fact of an npm record.
-func recordNPMFact(id, advisory, version, fix string) facts.Envelope {
-	return vulnerabilityAffectedPackageFactWithSource(id, recordCVE, "osv", advisory, recordNPM, "npm", "lodash", version, fix)
-}
-
-// recordWithdrawn is a withdrawn cve fact.
-func recordWithdrawn(id, source, advisory string) facts.Envelope {
-	return vulnerabilityCVEFactWithdrawn(id, recordCVE, source, advisory, 7.5, "HIGH", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z")
-}
-
-// recordLive is a live cve fact.
-func recordLive(id, source, advisory string) facts.Envelope {
-	return vulnerabilityCVEFactWithProvenance(id, recordCVE, source, advisory, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
-}
-
-// recordRejected is a cve fact whose status is Rejected.
-func recordRejected(id, source, advisory string) facts.Envelope {
-	envelope := recordLive(id, source, advisory)
-	envelope.Payload["status"] = "Rejected"
-	return envelope
-}
-
-func recordHost() facts.Envelope { return ubuntuCurl("22.04", recordVersion).envelope() }
-
-func recordConsumer() facts.Envelope {
-	return packageConsumptionFactWithRange("use", recordNPM, testImpactRepositoryID, "4.17.20")
-}
-
-// assertRetractedOffersNoFix is the ruling's invariant: a retracted finding offers no fix.
-func assertRetractedOffersNoFix(t *testing.T, findings []SupplyChainImpactFinding) {
-	t.Helper()
-	for _, finding := range findings {
-		if finding.AdvisoryRetraction != nil && (finding.FixedVersion != "" || len(finding.FixedVersionBranches) != 0) {
-			t.Errorf("retracted finding %s offers fix %q and branches %#v", finding.AdvisoryID, finding.FixedVersion, finding.FixedVersionBranches)
-		}
-	}
-}
-
-// oneRecordFinding requires exactly one finding.
-func oneRecordFinding(t *testing.T, findings []SupplyChainImpactFinding) SupplyChainImpactFinding {
-	t.Helper()
-	if len(findings) != 1 {
-		t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
-	}
-	return findings[0]
-}
 
 // TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl is grid A of the ruling.
 func TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl(t *testing.T) {
@@ -106,38 +35,46 @@ func TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl(t *testing.T) {
 		lines                  []func() facts.Envelope
 	}{
 		{
-			name: "vendor", source: "ubuntu", advisory: recordVendor, anchor: recordHost,
-			one:      func() facts.Envelope { return recordVendorFact("a", recordHostLine, recordVersion, "1.0-5") },
-			sameLine: func() facts.Envelope { return recordVendorFact("b", recordHostLine, recordVersion, "1.0-6") },
-			lines: []func() facts.Envelope{
-				func() facts.Envelope { return recordVendorFact("b", "ubuntu-20.04", "1.0-1", "1.0-2") },
-				func() facts.Envelope { return recordVendorFact("c", "ubuntu-24.04", "1.0-7", "1.0-8") },
-			},
-		},
-		{
-			name: "osv", source: "osv", advisory: recordOSV, anchor: recordHost,
+			name: "vendor", source: "ubuntu", advisory: testutil.RecordVendor, anchor: testutil.RecordHost,
 			one: func() facts.Envelope {
-				return recordOSFact("a", "osv", recordOSV, recordHostLine, recordVersion, "1.0-5")
+				return testutil.RecordVendorFact("a", testutil.RecordHostLine, testutil.RecordVersion, "1.0-5")
 			},
 			sameLine: func() facts.Envelope {
-				return recordOSFact("b", "osv", recordOSV, recordHostLine, recordVersion, "1.0-6")
+				return testutil.RecordVendorFact("b", testutil.RecordHostLine, testutil.RecordVersion, "1.0-6")
 			},
 			lines: []func() facts.Envelope{
-				func() facts.Envelope { return recordOSFact("b", "osv", recordOSV, "ubuntu-20.04", "1.0-1", "1.0-2") },
-				func() facts.Envelope { return recordOSFact("c", "osv", recordOSV, "ubuntu-24.04", "1.0-7", "1.0-8") },
+				func() facts.Envelope { return testutil.RecordVendorFact("b", "ubuntu-20.04", "1.0-1", "1.0-2") },
+				func() facts.Envelope { return testutil.RecordVendorFact("c", "ubuntu-24.04", "1.0-7", "1.0-8") },
 			},
 		},
 		{
-			name: "npm", source: "osv", advisory: recordGHSA, anchor: recordConsumer,
-			one:      func() facts.Envelope { return recordNPMFact("a", recordGHSA, "4.17.20", "4.17.21") },
-			sameLine: func() facts.Envelope { return recordNPMFact("b", recordGHSA, "4.17.20", "4.17.22") },
+			name: "osv", source: "osv", advisory: testutil.RecordOSV, anchor: testutil.RecordHost,
+			one: func() facts.Envelope {
+				return testutil.RecordOSFact("a", "osv", testutil.RecordOSV, testutil.RecordHostLine, testutil.RecordVersion, "1.0-5")
+			},
+			sameLine: func() facts.Envelope {
+				return testutil.RecordOSFact("b", "osv", testutil.RecordOSV, testutil.RecordHostLine, testutil.RecordVersion, "1.0-6")
+			},
 			lines: []func() facts.Envelope{
-				func() facts.Envelope { return recordNPMFact("b", recordGHSA, "4.17.10", "4.17.11") },
-				func() facts.Envelope { return recordNPMFact("c", recordGHSA, "4.16.0", "4.16.1") },
+				func() facts.Envelope {
+					return testutil.RecordOSFact("b", "osv", testutil.RecordOSV, "ubuntu-20.04", "1.0-1", "1.0-2")
+				},
+				func() facts.Envelope {
+					return testutil.RecordOSFact("c", "osv", testutil.RecordOSV, "ubuntu-24.04", "1.0-7", "1.0-8")
+				},
+			},
+		},
+		{
+			name: "npm", source: "osv", advisory: testutil.RecordGHSA, anchor: testutil.RecordConsumer,
+			one:      func() facts.Envelope { return testutil.RecordNPMFact("a", testutil.RecordGHSA, "4.17.20", "4.17.21") },
+			sameLine: func() facts.Envelope { return testutil.RecordNPMFact("b", testutil.RecordGHSA, "4.17.20", "4.17.22") },
+			lines: []func() facts.Envelope{
+				func() facts.Envelope { return testutil.RecordNPMFact("b", testutil.RecordGHSA, "4.17.10", "4.17.11") },
+				func() facts.Envelope { return testutil.RecordNPMFact("c", testutil.RecordGHSA, "4.16.0", "4.16.1") },
 			},
 		},
 	}
-	lifecycles := map[string]func(id, source, advisory string) facts.Envelope{"withdrawn": recordWithdrawn, "rejected": recordRejected}
+	lifecycles := map[string]func(id, source, advisory string) facts.Envelope{"withdrawn": testutil.RecordWithdrawn, "rejected": testutil.RecordRejected}
 
 	for _, class := range classes {
 		for lifecycleName, lifecycle := range lifecycles {
@@ -161,7 +98,7 @@ func TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl(t *testing.T) {
 					name := class.name + "/" + lifecycleName + "/" + shape + "/" + string(rune('0'+cveFacts)) + " cve"
 					t.Run("fleet/"+name, func(t *testing.T) {
 						t.Parallel()
-						control := oneRecordFinding(t, BuildSupplyChainImpactFindings(slices.Concat(cves, []facts.Envelope{class.anchor(), class.one()})))
+						control := findingtest.OneRecordFinding(t, BuildSupplyChainImpactFindings(slices.Concat(cves, []facts.Envelope{class.anchor(), class.one()})))
 						if control.AdvisoryRetraction == nil {
 							t.Fatalf("control shows no retraction: %#v", control)
 						}
@@ -172,15 +109,15 @@ func TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl(t *testing.T) {
 							// this control lists ubuntu and osv for one record. Every row with two
 							// or more facts pairs both cve facts and lists ubuntu once, so these cells
 							// compare with the one-cve control. That labeling is not this rule's.
-							wantSources = oneRecordFinding(t, BuildSupplyChainImpactFindings(
+							wantSources = findingtest.OneRecordFinding(t, BuildSupplyChainImpactFindings(
 								slices.Concat(cves[:1], []facts.Envelope{class.anchor(), class.one()}),
 							)).AdvisorySources
 						}
 						var first []SupplyChainImpactFinding
-						for _, order := range everyOrder(slices.Concat(cves, []facts.Envelope{class.anchor()}, listed)) {
+						for _, order := range testutil.EveryOrder(slices.Concat(cves, []facts.Envelope{class.anchor()}, listed)) {
 							findings := BuildSupplyChainImpactFindings(order)
-							got := oneRecordFinding(t, findings)
-							assertRetractedOffersNoFix(t, findings)
+							got := findingtest.OneRecordFinding(t, findings)
+							findingtest.AssertRetractedOffersNoFix(t, findings)
 							if first == nil {
 								first = findings
 							} else if !reflect.DeepEqual(findings, first) {
@@ -210,15 +147,15 @@ func TestRetractedRecordWithSeveralFactsReadsAsItsOneFactControl(t *testing.T) {
 					}
 					t.Run("authorized/"+name, func(t *testing.T) {
 						t.Parallel()
-						control := oneRecordFinding(t, recordAuthorized(t, slices.Concat(cves, []facts.Envelope{class.one()})))
+						control := findingtest.OneRecordFinding(t, recordAuthorized(t, slices.Concat(cves, []facts.Envelope{class.one()})))
 						// Two facts on the host's line with different fixes are an advisory
 						// conflict, and the conflict withholds the fix. See ruling 3.2.
 						wantConflict := shape == "two on one line"
 						var first []SupplyChainImpactFinding
-						for _, order := range everyOrder(slices.Concat(cves, listed)) {
+						for _, order := range testutil.EveryOrder(slices.Concat(cves, listed)) {
 							findings := recordAuthorized(t, order)
-							got := oneRecordFinding(t, findings)
-							assertRetractedOffersNoFix(t, findings)
+							got := findingtest.OneRecordFinding(t, findings)
+							findingtest.AssertRetractedOffersNoFix(t, findings)
 							if first == nil {
 								first = findings
 							} else if !reflect.DeepEqual(findings, first) {
@@ -256,7 +193,7 @@ func recordAuthorized(t *testing.T, advisories []facts.Envelope) []SupplyChainIm
 		ProviderID: "ubuntu", TrustedSourceClass: "ubuntu", ContentProfile: "supply_chain_impact_v1",
 	}}
 	findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{
-		authorizedOSVTarget(0, placed, authority, ubuntuCurl("22.04", recordVersion)),
+		authorizedOSVTarget(0, placed, authority, testutil.UbuntuCurl("22.04", testutil.RecordVersion)),
 	})
 	if err != nil {
 		t.Fatalf("build findings: %v", err)
@@ -270,27 +207,31 @@ func recordAuthorized(t *testing.T, advisories []facts.Envelope) []SupplyChainIm
 func TestRetractedRecordWithSeveralFactsBesideOtherRecords(t *testing.T) {
 	t.Parallel()
 
-	withdrawnGHSA := func() facts.Envelope { return recordWithdrawn("ghsa-cve", "osv", recordGHSA) }
-	withdrawnUSN := func() facts.Envelope { return recordWithdrawn("cve-own", "ubuntu", recordVendor) }
-	withdrawnGHSA2 := func() facts.Envelope { return recordWithdrawn("w2", "osv", "GHSA-2") }
-	withdrawnUSN2 := func() facts.Envelope { return recordWithdrawn("w2", "ubuntu", "USN-9991-1") }
-	ghsa := func(id, fix string) facts.Envelope { return recordNPMFact(id, recordGHSA, "4.17.20", fix) }
-	ghsa2 := func(id, fix string) facts.Envelope { return recordNPMFact(id, "GHSA-2", "4.17.20", fix) }
+	withdrawnGHSA := func() facts.Envelope { return testutil.RecordWithdrawn("ghsa-cve", "osv", testutil.RecordGHSA) }
+	withdrawnUSN := func() facts.Envelope { return testutil.RecordWithdrawn("cve-own", "ubuntu", testutil.RecordVendor) }
+	withdrawnGHSA2 := func() facts.Envelope { return testutil.RecordWithdrawn("w2", "osv", "GHSA-2") }
+	withdrawnUSN2 := func() facts.Envelope { return testutil.RecordWithdrawn("w2", "ubuntu", "USN-9991-1") }
+	ghsa := func(id, fix string) facts.Envelope {
+		return testutil.RecordNPMFact(id, testutil.RecordGHSA, "4.17.20", fix)
+	}
+	ghsa2 := func(id, fix string) facts.Envelope { return testutil.RecordNPMFact(id, "GHSA-2", "4.17.20", fix) }
 	usn := func(id string, fix ...any) facts.Envelope {
-		return recordVendorFact(id, recordHostLine, recordVersion, fix...)
+		return testutil.RecordVendorFact(id, testutil.RecordHostLine, testutil.RecordVersion, fix...)
 	}
 	usn2 := func(id string, fix ...any) facts.Envelope {
-		return recordOSFact(id, "ubuntu", "USN-9991-1", recordHostLine, recordVersion, fix...)
+		return testutil.RecordOSFact(id, "ubuntu", "USN-9991-1", testutil.RecordHostLine, testutil.RecordVersion, fix...)
 	}
-	liveNVD := func() facts.Envelope { return recordLive("nvd", "nvd", recordCVE) }
-	liveExt := func() facts.Envelope { return recordLive("cve-other", "nvd", "EXT-1") }
+	liveNVD := func() facts.Envelope { return testutil.RecordLive("nvd", "nvd", testutil.RecordCVE) }
+	liveExt := func() facts.Envelope { return testutil.RecordLive("cve-other", "nvd", "EXT-1") }
 	livePkg := func() facts.Envelope {
 		return facts.Envelope{FactID: "affected-other", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: map[string]any{
-			"cve_id": recordCVE, "advisory_id": "EXT-1", "source": "nvd", "ecosystem": "os",
-			"package_id": recordPackage, "package_name": "curl", "fixed_versions": []any{"1.0-2"},
+			"cve_id": testutil.RecordCVE, "advisory_id": "EXT-1", "source": "nvd", "ecosystem": "os",
+			"package_id": testutil.RecordPackage, "package_name": "curl", "fixed_versions": []any{"1.0-2"},
 		}}
 	}
-	quarantined := func() facts.Envelope { return quarantinedCVEFact("q", recordCVE, "osv", recordGHSA) }
+	quarantined := func() facts.Envelope {
+		return testutil.QuarantinedCVEFact("q", testutil.RecordCVE, "osv", testutil.RecordGHSA)
+	}
 
 	for _, tc := range []struct {
 		name, wantAdvisory string
@@ -298,64 +239,64 @@ func TestRetractedRecordWithSeveralFactsBesideOtherRecords(t *testing.T) {
 		row, twin          []facts.Envelope
 	}{
 		{
-			name: "X4 the second record has two facts", wantAdvisory: recordCVE, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23"), ghsa2("p2b", "4.17.24")},
-			twin: []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23")},
+			name: "X4 the second record has two facts", wantAdvisory: testutil.RecordCVE, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23"), ghsa2("p2b", "4.17.24")},
+			twin: []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23")},
 		},
 		{
-			name: "X5 the first record has two facts", wantAdvisory: recordCVE, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p1b", "4.17.22"), ghsa2("p2", "4.17.23")},
-			twin: []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23")},
+			name: "X5 the first record has two facts", wantAdvisory: testutil.RecordCVE, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa("p1b", "4.17.22"), ghsa2("p2", "4.17.23")},
+			twin: []facts.Envelope{withdrawnGHSA(), withdrawnGHSA2(), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa2("p2", "4.17.23")},
 		},
 		{
-			name: "X6 two OS records, one with two facts", wantAdvisory: recordVendor, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnUSN(), withdrawnUSN2(), recordHost(), usn("a", "1.0-5"), usn2("l", "1.0-7"), usn2("l2", "1.0-8")},
-			twin: []facts.Envelope{withdrawnUSN(), withdrawnUSN2(), recordHost(), usn("a", "1.0-5"), usn2("l", "1.0-7")},
+			name: "X6 two OS records, one with two facts", wantAdvisory: testutil.RecordVendor, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnUSN(), withdrawnUSN2(), testutil.RecordHost(), usn("a", "1.0-5"), usn2("l", "1.0-7"), usn2("l2", "1.0-8")},
+			twin: []facts.Envelope{withdrawnUSN(), withdrawnUSN2(), testutil.RecordHost(), usn("a", "1.0-5"), usn2("l", "1.0-7")},
 		},
 		{
-			name: "N1 npm beside a cve-only live record", wantAdvisory: recordCVE,
-			row:  []facts.Envelope{withdrawnGHSA(), liveNVD(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.22")},
-			twin: []facts.Envelope{withdrawnGHSA(), liveNVD(), recordConsumer(), ghsa("p1", "4.17.21")},
+			name: "N1 npm beside a cve-only live record", wantAdvisory: testutil.RecordCVE,
+			row:  []facts.Envelope{withdrawnGHSA(), liveNVD(), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.22")},
+			twin: []facts.Envelope{withdrawnGHSA(), liveNVD(), testutil.RecordConsumer(), ghsa("p1", "4.17.21")},
 		},
 		{
-			name: "N2 OS beside a cve-only live record", wantAdvisory: recordVendor, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnUSN(), liveNVD(), recordHost(), usn("a", "1.0-5"), usn("b", "1.0-6")},
-			twin: []facts.Envelope{withdrawnUSN(), liveNVD(), recordHost(), usn("a", "1.0-5")},
+			name: "N2 OS beside a cve-only live record", wantAdvisory: testutil.RecordVendor, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnUSN(), liveNVD(), testutil.RecordHost(), usn("a", "1.0-5"), usn("b", "1.0-6")},
+			twin: []facts.Envelope{withdrawnUSN(), liveNVD(), testutil.RecordHost(), usn("a", "1.0-5")},
 		},
 		{
-			name: "S2 two withdrawn cve facts, three package facts", wantAdvisory: recordCVE, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnGHSA(), recordWithdrawn("ghsa-cve2", "osv", recordGHSA), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.21"), ghsa("p3", "4.17.22")},
-			twin: []facts.Envelope{withdrawnGHSA(), recordWithdrawn("ghsa-cve2", "osv", recordGHSA), recordConsumer(), ghsa("p1", "4.17.21")},
+			name: "S2 two withdrawn cve facts, three package facts", wantAdvisory: testutil.RecordCVE, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnGHSA(), testutil.RecordWithdrawn("ghsa-cve2", "osv", testutil.RecordGHSA), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.21"), ghsa("p3", "4.17.22")},
+			twin: []facts.Envelope{withdrawnGHSA(), testutil.RecordWithdrawn("ghsa-cve2", "osv", testutil.RecordGHSA), testutil.RecordConsumer(), ghsa("p1", "4.17.21")},
 		},
 		{
-			name: "R5-2 beside a live record that cannot join", wantAdvisory: recordVendor, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), recordHost(), usn("a", "1.0-5"), usn("b", "1.0-6")},
-			twin: []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), recordHost(), usn("a", "1.0-5")},
+			name: "R5-2 beside a live record that cannot join", wantAdvisory: testutil.RecordVendor, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), testutil.RecordHost(), usn("a", "1.0-5"), usn("b", "1.0-6")},
+			twin: []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), testutil.RecordHost(), usn("a", "1.0-5")},
 		},
 		{
-			name: "R5-2n the same with no fix listed", wantAdvisory: recordVendor, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), recordHost(), usn("a"), usn("b")},
-			twin: []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), recordHost(), usn("a")},
+			name: "R5-2n the same with no fix listed", wantAdvisory: testutil.RecordVendor, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), testutil.RecordHost(), usn("a"), usn("b")},
+			twin: []facts.Envelope{withdrawnUSN(), liveExt(), livePkg(), testutil.RecordHost(), usn("a")},
 		},
 		{
-			name: "R5-0 beside a cve-only live record from another advisory", wantAdvisory: recordVendor, wantRetraction: true,
-			row:  []facts.Envelope{withdrawnUSN(), liveExt(), recordHost(), usn("a", "1.0-5"), usn("b", "1.0-6")},
-			twin: []facts.Envelope{withdrawnUSN(), liveExt(), recordHost(), usn("a", "1.0-5")},
+			name: "R5-0 beside a cve-only live record from another advisory", wantAdvisory: testutil.RecordVendor, wantRetraction: true,
+			row:  []facts.Envelope{withdrawnUSN(), liveExt(), testutil.RecordHost(), usn("a", "1.0-5"), usn("b", "1.0-6")},
+			twin: []facts.Envelope{withdrawnUSN(), liveExt(), testutil.RecordHost(), usn("a", "1.0-5")},
 		},
 		{
-			name: "Q1 a quarantined sibling cve fact still blocks the retraction", wantAdvisory: recordCVE,
-			row:  []facts.Envelope{withdrawnGHSA(), quarantined(), recordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.22")},
-			twin: []facts.Envelope{withdrawnGHSA(), quarantined(), recordConsumer(), ghsa("p1", "4.17.21")},
+			name: "Q1 a quarantined sibling cve fact still blocks the retraction", wantAdvisory: testutil.RecordCVE,
+			row:  []facts.Envelope{withdrawnGHSA(), quarantined(), testutil.RecordConsumer(), ghsa("p1", "4.17.21"), ghsa("p2", "4.17.22")},
+			twin: []facts.Envelope{withdrawnGHSA(), quarantined(), testutil.RecordConsumer(), ghsa("p1", "4.17.21")},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			twin := oneRecordFinding(t, BuildSupplyChainImpactFindings(slices.Clone(tc.twin)))
+			twin := findingtest.OneRecordFinding(t, BuildSupplyChainImpactFindings(slices.Clone(tc.twin)))
 			var first []SupplyChainImpactFinding
-			for _, order := range everyOrder(tc.row) {
+			for _, order := range testutil.EveryOrder(tc.row) {
 				findings := BuildSupplyChainImpactFindings(order)
-				got := oneRecordFinding(t, findings)
-				assertRetractedOffersNoFix(t, findings)
+				got := findingtest.OneRecordFinding(t, findings)
+				findingtest.AssertRetractedOffersNoFix(t, findings)
 				if first == nil {
 					first = findings
 				} else if !reflect.DeepEqual(findings, first) {

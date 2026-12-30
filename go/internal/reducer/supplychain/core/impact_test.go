@@ -12,23 +12,14 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
+	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
-	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
-)
-
-const (
-	testImpactPackageID     = "pkg:npm/example"
-	testImpactPURL          = "pkg:npm/example@1.2.3"
-	testImpactFixedPURL     = "pkg:npm/example@1.3.0"
-	testImpactRepositoryID  = "repo://example/api"
-	testImpactSubjectDigest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 )
 
 type stubSupplyChainImpactFactLoader struct {
@@ -121,31 +112,31 @@ func TestBuildSupplyChainImpactFindingsClassifiesEvidencePaths(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-		vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-		vulnerabilityEPSSFact("epss-1", "CVE-2026-0001", "0.71", "0.98"),
-		vulnerabilityKEVFact("kev-1", "CVE-2026-0001"),
-		packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+		sctestutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+		sctestutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", sctestutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+		sctestutil.VulnerabilityEPSSFact("epss-1", "CVE-2026-0001", "0.71", "0.98"),
+		sctestutil.VulnerabilityKEVFact("kev-1", "CVE-2026-0001"),
+		sctestutil.PackageConsumptionFactWithRange("consume-1", sctestutil.PackageID, sctestutil.RepositoryID, "1.2.3"),
 
-		vulnerabilityCVEFact("cve-fixed", "CVE-2026-0002", 9.8),
-		vulnerabilityAffectedPackageFact("affected-fixed", "CVE-2026-0002", "pkg:npm/fixed", "npm", "fixed", "1.2.3", "1.3.0"),
-		packageConsumptionFactWithRange("consume-fixed", "pkg:npm/fixed", testImpactRepositoryID, "1.3.0"),
+		sctestutil.VulnerabilityCVEFact("cve-fixed", "CVE-2026-0002", 9.8),
+		sctestutil.VulnerabilityAffectedPackageFact("affected-fixed", "CVE-2026-0002", "pkg:npm/fixed", "npm", "fixed", "1.2.3", "1.3.0"),
+		sctestutil.PackageConsumptionFactWithRange("consume-fixed", "pkg:npm/fixed", sctestutil.RepositoryID, "1.3.0"),
 
-		vulnerabilityCVEFact("cve-unanchored", "CVE-2026-0003", 5.0),
-		vulnerabilityAffectedPackageFact("affected-unanchored", "CVE-2026-0003", "pkg:npm/other", "npm", "other", "", "2.0.0"),
+		sctestutil.VulnerabilityCVEFact("cve-unanchored", "CVE-2026-0003", 5.0),
+		sctestutil.VulnerabilityAffectedPackageFact("affected-unanchored", "CVE-2026-0003", "pkg:npm/other", "npm", "other", "", "2.0.0"),
 
-		vulnerabilityCVEFact("cve-unknown", "CVE-2026-0004", 7.5),
+		sctestutil.VulnerabilityCVEFact("cve-unknown", "CVE-2026-0004", 7.5),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)
-	assertSupplyChainImpactStatus(t, got["CVE-2026-0001"], SupplyChainImpactAffectedExact)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)
+	findingtest.AssertSupplyChainImpactStatus(t, got["CVE-2026-0001"], SupplyChainImpactAffectedExact)
 	if got["CVE-2026-0001"].PriorityReason == "" || !got["CVE-2026-0001"].KnownExploited {
 		t.Fatalf("CVE-2026-0001 priority signals missing: %#v", got["CVE-2026-0001"])
 	}
 	if got["CVE-2026-0001"].RuntimeReachability == "" {
 		t.Fatalf("CVE-2026-0001 RuntimeReachability = blank, want package reachability")
 	}
-	assertSupplyChainImpactStatus(t, got["CVE-2026-0002"], SupplyChainImpactNotAffectedKnownFixed)
+	findingtest.AssertSupplyChainImpactStatus(t, got["CVE-2026-0002"], SupplyChainImpactNotAffectedKnownFixed)
 	if got["CVE-2026-0002"].RepositoryID == "" {
 		t.Fatalf("CVE-2026-0002 RepositoryID = blank, want anchored known-fixed finding")
 	}
@@ -161,17 +152,17 @@ func TestBuildSupplyChainImpactFindingsDerivesImagePathFromSBOMAttachment(t *tes
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 8.0),
-		vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-		sbomComponentImpactFact("component-1", "doc-1", testImpactPURL),
-		sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+		sctestutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 8.0),
+		sctestutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", sctestutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+		sctestutil.SBOMComponentImpactFact("component-1", "doc-1", sctestutil.ImpactPURL),
+		sctestutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", sctestutil.ImpactSubjectDigest),
+		sctestutil.ContainerImageIdentityImpactFact("image-1", sctestutil.ImpactSubjectDigest, sctestutil.RepositoryID),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-0001"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
-	if got.SubjectDigest != testImpactSubjectDigest {
-		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, testImpactSubjectDigest)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-0001"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	if got.SubjectDigest != sctestutil.ImpactSubjectDigest {
+		t.Fatalf("SubjectDigest = %q, want %q", got.SubjectDigest, sctestutil.ImpactSubjectDigest)
 	}
 	if !strings.Contains(strings.Join(got.EvidencePath, " -> "), "sbom.component") {
 		t.Fatalf("EvidencePath = %#v, want SBOM component path", got.EvidencePath)
@@ -182,20 +173,20 @@ func TestBuildSupplyChainImpactFindingsRequiresAffectedVersionForExactImpact(t *
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 8.0),
-		vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "", "1.3.0"),
-		packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+		sctestutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 8.0),
+		sctestutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0001", sctestutil.PackageID, "npm", "example", "", "1.3.0"),
+		sctestutil.PackageConsumptionFactWithRange("consume-1", sctestutil.PackageID, sctestutil.RepositoryID, "1.2.3"),
 	})
 
-	got := supplyChainImpactFindingsByCVE(findings)["CVE-2026-0001"]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
+	got := findingtest.SupplyChainImpactFindingsByCVE(findings)["CVE-2026-0001"]
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
 	if got.RuntimeReachability != scfinding.JsTSPackageAPIMissingEvidence {
 		t.Fatalf("RuntimeReachability = %q, want JS/TS package API missing evidence", got.RuntimeReachability)
 	}
 	if got.Confidence != "partial" || got.Reachability == nil || got.Reachability.Confidence != "unknown" {
 		t.Fatalf("impact/reachability confidence = %q/%#v, want separate partial impact and unknown reachability", got.Confidence, got.Reachability)
 	}
-	if !stringSliceContains(got.MissingEvidence, reach.JsTSParserOrSCIPMissingReason) {
+	if !sctestutil.StringSliceContains(got.MissingEvidence, reach.JsTSParserOrSCIPMissingReason) {
 		t.Fatalf("MissingEvidence = %#v, want JS/TS parser or SCIP package API gap", got.MissingEvidence)
 	}
 }
@@ -204,8 +195,8 @@ func TestSupplyChainImpactFilterUsesRiskSignalCVEIDs(t *testing.T) {
 	t.Parallel()
 
 	filter := evidence.SupplyChainImpactFilter([]facts.Envelope{
-		vulnerabilityEPSSFact("epss-1", "CVE-2026-0001", "0.71", "0.98"),
-		vulnerabilityKEVFact("kev-1", "CVE-2026-0002"),
+		sctestutil.VulnerabilityEPSSFact("epss-1", "CVE-2026-0001", "0.71", "0.98"),
+		sctestutil.VulnerabilityKEVFact("kev-1", "CVE-2026-0002"),
 	})
 
 	if got, want := strings.Join(filter.CVEIDs, ","), "CVE-2026-0001,CVE-2026-0002"; got != want {
@@ -222,15 +213,15 @@ func TestSupplyChainImpactStableFactKeyIncludesRepository(t *testing.T) {
 	}
 	left := scwriter.SupplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
 		CVEID:         "CVE-2026-0001",
-		PackageID:     testImpactPackageID,
+		PackageID:     sctestutil.PackageID,
 		RepositoryID:  "repo://example/api",
-		SubjectDigest: testImpactSubjectDigest,
+		SubjectDigest: sctestutil.ImpactSubjectDigest,
 	})
 	right := scwriter.SupplyChainImpactStableFactKey(write, SupplyChainImpactFinding{
 		CVEID:         "CVE-2026-0001",
-		PackageID:     testImpactPackageID,
+		PackageID:     sctestutil.PackageID,
 		RepositoryID:  "repo://example/worker",
-		SubjectDigest: testImpactSubjectDigest,
+		SubjectDigest: sctestutil.ImpactSubjectDigest,
 	})
 	if left == right {
 		t.Fatalf("stable fact keys collapsed distinct repositories: %q", left)
@@ -245,12 +236,12 @@ func TestSupplyChainImpactStableFactKeyIgnoresSourceScopeGeneration(t *testing.T
 
 	finding := SupplyChainImpactFinding{
 		CVEID:            "CVE-2026-0001",
-		PackageID:        testImpactPackageID,
+		PackageID:        sctestutil.PackageID,
 		ObservedVersion:  "1.2.3",
 		RequestedRange:   "^1.2.0",
 		Status:           SupplyChainImpactAffectedExact,
-		RepositoryID:     testImpactRepositoryID,
-		SubjectDigest:    testImpactSubjectDigest,
+		RepositoryID:     sctestutil.RepositoryID,
+		SubjectDigest:    sctestutil.ImpactSubjectDigest,
 		FixedVersion:     "1.3.0",
 		MatchReason:      "npm_semver_affected_range",
 		Remediation:      SupplyChainImpactRemediation{FirstPatchedVersion: "1.3.0"},
@@ -299,8 +290,8 @@ func TestPostgresSupplyChainImpactWriterPersistsSignalsWithoutPriorityCollapse(t
 		Findings: []SupplyChainImpactFinding{
 			{
 				CVEID:               "CVE-2026-0001",
-				PackageID:           testImpactPackageID,
-				PURL:                testImpactPURL,
+				PackageID:           sctestutil.PackageID,
+				PURL:                sctestutil.ImpactPURL,
 				ObservedVersion:     "1.2.3",
 				RequestedRange:      "^1.2.0",
 				FixedVersion:        "1.3.0",
@@ -312,7 +303,7 @@ func TestPostgresSupplyChainImpactWriterPersistsSignalsWithoutPriorityCollapse(t
 				EPSSPercentile:      "0.98",
 				KnownExploited:      true,
 				RuntimeReachability: "package_manifest",
-				RepositoryID:        testImpactRepositoryID,
+				RepositoryID:        sctestutil.RepositoryID,
 				CanonicalWrites:     1,
 				EvidenceFactIDs:     []string{"cve-1", "affected-1", "version-1"},
 			},
@@ -352,25 +343,6 @@ func TestPostgresSupplyChainImpactWriterPersistsSignalsWithoutPriorityCollapse(t
 	}
 }
 
-func supplyChainImpactFindingsByCVE(findings []SupplyChainImpactFinding) map[string]SupplyChainImpactFinding {
-	out := make(map[string]SupplyChainImpactFinding, len(findings))
-	for _, finding := range findings {
-		out[finding.CVEID] = finding
-	}
-	return out
-}
-
-func assertSupplyChainImpactStatus(
-	t *testing.T,
-	finding SupplyChainImpactFinding,
-	status SupplyChainImpactStatus,
-) {
-	t.Helper()
-	if finding.Status != status {
-		t.Fatalf("Status = %q, want %q for %#v", finding.Status, status, finding)
-	}
-}
-
 func unmarshalSupplyChainImpactPayload(t *testing.T, raw any) map[string]any {
 	t.Helper()
 
@@ -385,90 +357,6 @@ func unmarshalSupplyChainImpactPayload(t *testing.T, raw any) map[string]any {
 	return payload
 }
 
-// vulnerabilityCVEFact builds a vulnerability.cve fixture. advisory_id is set
-// equal to cveID: every real collector source (OSV, NVD)
-// unconditionally sets advisory_id before emission (NVD sets it identical to
-// the CVE id; OSV sets it to its own advisory id), so a fixture with a
-// cve_id but no advisory_id was never realistic collector output — it
-// silently exercised a payload shape the typed decode seam now correctly
-// rejects as missing its one required field.
-func vulnerabilityCVEFact(factID string, cveID string, cvssScore float64) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityCVEFactKind,
-		Payload: map[string]any{
-			"cve_id":      cveID,
-			"advisory_id": cveID,
-			"cvss_score":  cvssScore,
-			"aliases":     []any{cveID},
-		},
-	}
-}
-
-// vulnerabilityAffectedPackageFact builds a vulnerability.affected_package
-// fixture. advisory_id is set equal to cveID for the same reason as
-// vulnerabilityCVEFact: every real collector source always sets it, so a
-// fixture without it was never realistic collector output.
-func vulnerabilityAffectedPackageFact(
-	factID string,
-	cveID string,
-	packageID string,
-	ecosystem string,
-	name string,
-	affectedVersion string,
-	fixedVersion string,
-) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityAffectedPackageFactKind,
-		Payload: map[string]any{
-			"cve_id":            cveID,
-			"advisory_id":       cveID,
-			"package_id":        packageID,
-			"ecosystem":         ecosystem,
-			"package_name":      name,
-			"affected_versions": []any{affectedVersion},
-			"fixed_versions":    []any{fixedVersion},
-		},
-	}
-}
-
-func vulnerabilityEPSSFact(factID string, cveID string, probability string, percentile string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityEPSSScoreFactKind,
-		Payload: map[string]any{
-			"cve_id":      cveID,
-			"probability": probability,
-			"percentile":  percentile,
-			"score_date":  "2026-05-16",
-		},
-	}
-}
-
-func vulnerabilityKEVFact(factID string, cveID string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.VulnerabilityKnownExploitedFactKind,
-		Payload: map[string]any{
-			"cve_id":     cveID,
-			"date_added": "2026-05-16",
-		},
-	}
-}
-
-func packageVersionFact(factID string, packageID string, purl string, version string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.PackageRegistryPackageVersionFactKind,
-		Payload: map[string]any{
-			"package_id": packageID,
-			"purl":       purl,
-			"version":    version,
-		},
-	}
-}
-
 func packageRegistryPackageImpactFact(factID string, packageID string) facts.Envelope {
 	return facts.Envelope{
 		FactID:   factID,
@@ -478,56 +366,6 @@ func packageRegistryPackageImpactFact(factID string, packageID string) facts.Env
 			"ecosystem":       "npm",
 			"raw_name":        "example",
 			"normalized_name": "example",
-		},
-	}
-}
-
-func sbomComponentImpactFact(factID string, documentID string, purl string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: chain.SBOMComponentFactKind,
-		Payload: map[string]any{
-			"document_id": documentID,
-			"purl":        purl,
-			"name":        "example",
-			"version":     "1.2.3",
-		},
-	}
-}
-
-func sbomAttachmentImpactFact(factID string, documentID string, subjectDigest string) facts.Envelope {
-	return facts.Envelope{
-		FactID:   factID,
-		FactKind: reducercontract.SBOMAttestationAttachmentFactKind,
-		Payload: map[string]any{
-			"document_id":       documentID,
-			"subject_digest":    subjectDigest,
-			"attachment_status": "attached_verified",
-			"canonical_writes":  1,
-		},
-	}
-}
-
-// containerImageIdentityImpactFact builds a reducer_container_image_identity
-// envelope. ScopeID/GenerationID/image_ref derive from factID so distinct
-// calls produce distinct logical rows (containerImageIdentityLogicalKey,
-// anchor_consensus.go): the dedup there must not collapse
-// unrelated synthetic rows just because this fixture left them blank. A test
-// simulating a legacy/v2 duplicate must override these fields to match
-// between the two envelopes and override/delete identity_format for the
-// legacy side (see TestBuildSupplyChainImageIdentityConsensusCollapsesLegacyAndV2Duplicate).
-func containerImageIdentityImpactFact(factID string, digest string, repositoryID string) facts.Envelope {
-	return facts.Envelope{
-		FactID:       factID,
-		FactKind:     reducercontract.ContainerImageIdentityFactKind,
-		ScopeID:      "scope:" + factID,
-		GenerationID: "generation:" + factID,
-		Payload: map[string]any{
-			"digest":           digest,
-			"repository_id":    repositoryID,
-			"image_ref":        "registry.example/synthetic-image-ref:" + factID,
-			"identity_format":  containerimage.ContainerImageIdentityFormatImageRef,
-			"canonical_writes": 1,
 		},
 	}
 }

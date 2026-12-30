@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // pythonFoldPagerLoader is a fake FactLoader that pages file facts two at a
@@ -100,8 +100,8 @@ func (l *pythonFoldPagerLoader) FoldPythonReachabilityFiles(
 func pythonFoldPassEnvelopes(t *testing.T) ([]facts.Envelope, *pythonFoldPagerLoader) {
 	t.Helper()
 	observedAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-	repository := packageSourceRepositoryFact(
-		testImpactRepositoryID,
+	repository := testutil.PackageSourceRepositoryFact(
+		testutil.RepositoryID,
 		"api",
 		"https://github.com/acme/api",
 		false,
@@ -111,10 +111,10 @@ func pythonFoldPassEnvelopes(t *testing.T) ([]facts.Envelope, *pythonFoldPagerLo
 	repository.GenerationID = "git-generation-api-active"
 	pass := []facts.Envelope{
 		repository,
-		packageConsumptionFactWithChain(
+		testutil.PackageConsumptionFactWithChain(
 			"consume-pypi-fold",
 			"pkg:pypi/requests",
-			testImpactRepositoryID,
+			testutil.RepositoryID,
 			"2.31.0",
 			[]string{"requests"},
 			1,
@@ -125,7 +125,7 @@ func pythonFoldPassEnvelopes(t *testing.T) ([]facts.Envelope, *pythonFoldPagerLo
 		fileFacts: []facts.Envelope{
 			pythonReachabilityFileFact(
 				"file-pypi-fold-import",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"app.py",
 				[]any{map[string]any{"name": "requests", "source": "requests", "lang": "python"}},
 				[]any{map[string]any{"name": "get", "full_name": "requests.get", "line_number": 4, "lang": "python"}},
@@ -134,7 +134,7 @@ func pythonFoldPassEnvelopes(t *testing.T) ([]facts.Envelope, *pythonFoldPagerLo
 			),
 			pythonReachabilityFileFact(
 				"file-pypi-fold-decorator",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"views.py",
 				[]any{map[string]any{"name": "flask", "source": "flask", "lang": "python"}},
 				nil,
@@ -143,7 +143,7 @@ func pythonFoldPassEnvelopes(t *testing.T) ([]facts.Envelope, *pythonFoldPagerLo
 			),
 			pythonReachabilityFileFact(
 				"file-pypi-fold-tombstone",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"old.py",
 				[]any{map[string]any{"name": "requests", "source": "requests", "lang": "python"}},
 				nil,
@@ -182,7 +182,7 @@ func TestLoadPythonReachabilityEvidenceFactsFoldsPagedFiles(t *testing.T) {
 		t.Fatalf("FoldPythonReachabilityFiles() calls = %d, want 1", len(loader.foldCalls))
 	}
 	call := loader.foldCalls[0]
-	if call.payloadKey != "repo_id" || len(call.payloadValues) != 1 || call.payloadValues[0] != testImpactRepositoryID {
+	if call.payloadKey != "repo_id" || len(call.payloadValues) != 1 || call.payloadValues[0] != testutil.RepositoryID {
 		t.Fatalf("fold call = %#v, want file facts by repo_id", call)
 	}
 	if got.FoldedFiles != 2 {
@@ -209,7 +209,7 @@ func TestLoadPythonReachabilityEvidenceFactsKeepsBothDigests(t *testing.T) {
 	activeFold := NewFileReachabilityFold(pass)
 	activeFold.Add(pythonReachabilityFileFact(
 		"file-active-js",
-		testImpactRepositoryID,
+		testutil.RepositoryID,
 		"app.ts",
 		[]any{map[string]any{"source": "react", "name": "useState", "lang": "typescript"}},
 		nil,

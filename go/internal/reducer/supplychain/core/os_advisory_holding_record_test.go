@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -57,17 +59,17 @@ func TestLiveRecordHoldingTheInstalledVersionDecidesTheFinding(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			envelopes := append(upstreamEnvelopes(t, nil,
+			envelopes := append(testutil.UpstreamEnvelopes(t, nil,
 				tc.dlaKey, tc.dsaKey,
-			), debianCurl("11", tc.host).envelope())
+			), testutil.DebianCurl("11", tc.host).Envelope())
 			wantRange := ">=0 <" + tc.wantFix
-			for order, shuffled := range orderings(envelopes) {
+			for order, shuffled := range testutil.Orderings(envelopes) {
 				findings := BuildSupplyChainImpactFindings(shuffled)
 				if len(findings) != 1 {
 					t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
 				}
 				got := findings[0]
-				assertSupplyChainImpactStatus(t, got, tc.wantStatus)
+				findingtest.AssertSupplyChainImpactStatus(t, got, tc.wantStatus)
 				if got.AdvisoryID != tc.wantAdvisory {
 					t.Errorf("%s: AdvisoryID = %q, want %q", order, got.AdvisoryID, tc.wantAdvisory)
 				}
@@ -103,16 +105,16 @@ func TestHoldingRecordWithNoFixDoesNotBorrowAnotherRecordsFix(t *testing.T) {
 
 	host := deb11u("11")
 	envelopes := append(
-		vendorSourced(upstreamEnvelopes(t, nil, "built-holding-dla-debian11-u10"), "debian"),
-		vendorSourced(upstreamEnvelopes(t, nil, "built-holding-listing"), "debian")...)
-	envelopes = append(envelopes, debianCurl("11", host).envelope())
-	for order, shuffled := range orderings(envelopes) {
+		vendorSourced(testutil.UpstreamEnvelopes(t, nil, "built-holding-dla-debian11-u10"), "debian"),
+		vendorSourced(testutil.UpstreamEnvelopes(t, nil, "built-holding-listing"), "debian")...)
+	envelopes = append(envelopes, testutil.DebianCurl("11", host).Envelope())
+	for order, shuffled := range testutil.Orderings(envelopes) {
 		findings := BuildSupplyChainImpactFindings(shuffled)
 		if len(findings) != 1 {
 			t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
 		}
 		got := findings[0]
-		assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+		findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 		if got.AdvisoryID != "DSA-2000-1" {
 			t.Errorf("%s: AdvisoryID = %q, want DSA-2000-1, the record listing the host", order, got.AdvisoryID)
 		}
@@ -137,16 +139,16 @@ func TestVendorRecordWithNoVerifiedLineDoesNotHold(t *testing.T) {
 			t.Parallel()
 
 			envelopes := append(
-				vendorSourced(upstreamEnvelopes(t, nil, tc.dlaKey), "debian"),
-				vendorSourced(upstreamEnvelopes(t, nil, "built-holding-dsa-u12"), "debian")...)
-			envelopes = append(envelopes, debianCurl("11", deb11u("11")).envelope())
-			for order, shuffled := range orderings(envelopes) {
+				vendorSourced(testutil.UpstreamEnvelopes(t, nil, tc.dlaKey), "debian"),
+				vendorSourced(testutil.UpstreamEnvelopes(t, nil, "built-holding-dsa-u12"), "debian")...)
+			envelopes = append(envelopes, testutil.DebianCurl("11", deb11u("11")).Envelope())
+			for order, shuffled := range testutil.Orderings(envelopes) {
 				findings := BuildSupplyChainImpactFindings(shuffled)
 				if len(findings) != 1 {
 					t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
 				}
 				got := findings[0]
-				assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+				findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 				if got.AdvisoryID != "DSA-2000-1" || got.FixedVersion != deb11u("12") {
 					t.Errorf("%s: advisory/fix = %q/%q, want DSA-2000-1 and u12", order, got.AdvisoryID, got.FixedVersion)
 				}
@@ -161,16 +163,16 @@ func TestVendorRecordWithNoVerifiedLineDoesNotHold(t *testing.T) {
 func TestUntaggedRecordsKeepTheFirstSortedName(t *testing.T) {
 	t.Parallel()
 
-	envelopes := append(upstreamEnvelopes(t, nil,
+	envelopes := append(testutil.UpstreamEnvelopes(t, nil,
 		"built-holding-untagged-dla", "built-holding-untagged-dsa",
-	), debianCurl("11", deb11u("11")).envelope())
-	for order, shuffled := range orderings(envelopes) {
+	), testutil.DebianCurl("11", deb11u("11")).Envelope())
+	for order, shuffled := range testutil.Orderings(envelopes) {
 		findings := BuildSupplyChainImpactFindings(shuffled)
 		if len(findings) != 1 {
 			t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
 		}
 		got := findings[0]
-		assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
+		findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
 		if got.MatchReason != version.SupplyChainVersionReasonOSReleaseUnverified {
 			t.Errorf("%s: MatchReason = %q, want %q", order, got.MatchReason, version.SupplyChainVersionReasonOSReleaseUnverified)
 		}
@@ -190,17 +192,17 @@ func TestLanguageFindingFixStaysFirstSorted(t *testing.T) {
 		cve       = "CVE-2021-23337"
 		packageID = "npm://registry.npmjs.org/lodash"
 	)
-	ghsaCVE := vulnerabilityCVEFactWithProvenance("ghsa-cve", cve, "osv", "GHSA-35jh-r3h4-6jhm", 7.2, "", "HIGH", "2026-10-01T00:00:00Z")
-	nvdCVE := vulnerabilityCVEFactWithProvenance("nvd-cve", cve, "nvd", cve, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
-	ghsaPkg := vulnerabilityAffectedPackageFact("ghsa-pkg", cve, packageID, "npm", "lodash", "4.17.20", "4.17.20")
+	ghsaCVE := testutil.VulnerabilityCVEFactWithProvenance("ghsa-cve", cve, "osv", "GHSA-35jh-r3h4-6jhm", 7.2, "", "HIGH", "2026-10-01T00:00:00Z")
+	nvdCVE := testutil.VulnerabilityCVEFactWithProvenance("nvd-cve", cve, "nvd", cve, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
+	ghsaPkg := testutil.VulnerabilityAffectedPackageFact("ghsa-pkg", cve, packageID, "npm", "lodash", "4.17.20", "4.17.20")
 	ghsaPkg.Payload["advisory_id"] = "GHSA-35jh-r3h4-6jhm"
 	ghsaPkg.Payload["source"] = "osv"
-	nvdPkg := vulnerabilityAffectedPackageFact("nvd-pkg", cve, packageID, "npm", "lodash", "4.17.20", "4.17.21")
+	nvdPkg := testutil.VulnerabilityAffectedPackageFact("nvd-pkg", cve, packageID, "npm", "lodash", "4.17.20", "4.17.21")
 	nvdPkg.Payload["advisory_id"] = cve
 	nvdPkg.Payload["source"] = "nvd"
-	consumption := packageConsumptionFactWithRange("consumption-1", packageID, testImpactRepositoryID, "4.17.20")
+	consumption := testutil.PackageConsumptionFactWithRange("consumption-1", packageID, testutil.RepositoryID, "4.17.20")
 
-	for order, shuffled := range orderings([]facts.Envelope{ghsaCVE, nvdCVE, ghsaPkg, nvdPkg, consumption}) {
+	for order, shuffled := range testutil.Orderings([]facts.Envelope{ghsaCVE, nvdCVE, ghsaPkg, nvdPkg, consumption}) {
 		findings := BuildSupplyChainImpactFindings(shuffled)
 		if len(findings) != 1 {
 			t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
@@ -219,13 +221,13 @@ func TestDerivedPathNamesTheHoldingRecord(t *testing.T) {
 
 	var advisories []facts.Envelope
 	for _, envelopes := range [][]facts.Envelope{
-		convertedOSVFixture(t, "built-holding-dla-bullseye-u10", false),
-		convertedOSVFixture(t, "built-holding-dsa-bullseye-u12", false),
+		testutil.ConvertedOSVFixture(t, "built-holding-dla-bullseye-u10", false),
+		testutil.ConvertedOSVFixture(t, "built-holding-dsa-bullseye-u12", false),
 	} {
 		kept, _ := authorizedAdvisories(envelopes)
 		advisories = append(advisories, kept...)
 	}
-	target := authorizedOSVTarget(0, advisories, authorizedOSVAuthority(advisories), debianCurl("11", deb11u("11")))
+	target := authorizedOSVTarget(0, advisories, authorizedOSVAuthority(advisories), testutil.DebianCurl("11", deb11u("11")))
 	findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 	if err != nil {
 		t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)
@@ -234,7 +236,7 @@ func TestDerivedPathNamesTheHoldingRecord(t *testing.T) {
 		t.Fatalf("findings = %d, want 1: %#v", len(findings), findings)
 	}
 	got := findings[0]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.AdvisoryID != "DSA-2000-1" || got.FixedVersion != deb11u("12") {
 		t.Errorf("advisory/fix = %q/%q, want DSA-2000-1 and u12", got.AdvisoryID, got.FixedVersion)
 	}
@@ -255,14 +257,14 @@ func TestConflictingInstalledVersionsDoNotPickAHolder(t *testing.T) {
 	// On the scanned row alone the DSA holds and the DLA says fixed, so the DSA would
 	// name the finding if the row counted.
 	input := append(
-		convertedOSVFixture(t, "built-holding-dla-bullseye-u12", false),
-		convertedOSVFixture(t, "built-holding-dsa-bullseye-u14", false)...)
-	input = append(input, fleetOSRow(debianCurl("11", scanRow), "image://conflict", "generation-conflict", digest)...)
+		testutil.ConvertedOSVFixture(t, "built-holding-dla-bullseye-u12", false),
+		testutil.ConvertedOSVFixture(t, "built-holding-dsa-bullseye-u14", false)...)
+	input = append(input, testutil.FleetOSRow(testutil.DebianCurl("11", scanRow), "image://conflict", "generation-conflict", digest)...)
 	input = append(input,
-		sbomComponentImpactFactWithPackageIDVersion("component-conflict", "doc-conflict", "pkg:deb/debian/curl@"+sbomRow, packageID, sbomRow),
-		sbomAttachmentImpactFact("attachment-conflict", "doc-conflict", digest),
-		containerImageIdentityImpactFact("image-conflict", digest, testImpactRepositoryID))
-	got := supplyChainImpactFindingForDigest(t, BuildSupplyChainImpactFindings(input), digest)
+		testutil.SBOMComponentImpactFactWithPackageIDVersion("component-conflict", "doc-conflict", "pkg:deb/debian/curl@"+sbomRow, packageID, sbomRow),
+		testutil.SBOMAttachmentImpactFact("attachment-conflict", "doc-conflict", digest),
+		testutil.ContainerImageIdentityImpactFact("image-conflict", digest, testutil.RepositoryID))
+	got := findingtest.SupplyChainImpactFindingForDigest(t, BuildSupplyChainImpactFindings(input), digest)
 	if got.MatchReason != version.SupplyChainVersionReasonSBOMVersionConflict {
 		t.Fatalf("MatchReason = %q, want %q", got.MatchReason, version.SupplyChainVersionReasonSBOMVersionConflict)
 	}
@@ -448,12 +450,12 @@ func TestFleetDigestsEachNameTheirOwnHolder(t *testing.T) {
 	vulnerable := "sha256:" + strings.Repeat("a", 64)
 	patched := "sha256:" + strings.Repeat("b", 64)
 	advisories := append(
-		convertedOSVFixture(t, "built-holding-dla-bullseye-u10", false),
-		convertedOSVFixture(t, "built-holding-dsa-bullseye-u12", false)...,
+		testutil.ConvertedOSVFixture(t, "built-holding-dla-bullseye-u10", false),
+		testutil.ConvertedOSVFixture(t, "built-holding-dsa-bullseye-u12", false)...,
 	)
 	rows := append(
-		fleetOSRow(debianCurl("11", deb11u("11")), "image://fleet/u11", "gen-u11", vulnerable),
-		fleetOSRow(debianCurl("11", deb11u("13")), "image://fleet/u13", "gen-u13", patched)...,
+		testutil.FleetOSRow(testutil.DebianCurl("11", deb11u("11")), "image://fleet/u11", "gen-u11", vulnerable),
+		testutil.FleetOSRow(testutil.DebianCurl("11", deb11u("13")), "image://fleet/u13", "gen-u13", patched)...,
 	)
 
 	byDigest := make(map[string]SupplyChainImpactFinding)
@@ -464,12 +466,12 @@ func TestFleetDigestsEachNameTheirOwnHolder(t *testing.T) {
 		t.Fatalf("findings by digest = %d, want 2: %#v", len(byDigest), byDigest)
 	}
 	got := byDigest[vulnerable]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 	if got.AdvisoryID != "DSA-2000-1" || got.FixedVersion != deb11u("12") {
 		t.Errorf("u11 image advisory/fix = %q/%q, want DSA-2000-1 and u12", got.AdvisoryID, got.FixedVersion)
 	}
 	got = byDigest[patched]
-	assertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
+	findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactNotAffectedKnownFixed)
 	if got.AdvisoryID != "DLA-1000-1" {
 		t.Errorf("u13 image advisory = %q, want DLA-1000-1: no record holds it", got.AdvisoryID)
 	}

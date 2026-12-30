@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // BenchmarkOSFleetDigestlessFanout measures BuildSupplyChainImpactFindings over
@@ -32,11 +33,11 @@ func BenchmarkOSFleetDigestlessFanout(b *testing.B) {
 		{"spread-10x", 100, true},
 	} {
 		b.Run(scale.name, func(b *testing.B) {
-			envelopes := convertedOSVFixture(b, "file-debian-cve-2023-38039", false)
+			envelopes := testutil.ConvertedOSVFixture(b, "file-debian-cve-2023-38039", false)
 			for i := range scale.rows {
-				row := debianCurl("12", versions[0])
+				row := testutil.DebianCurl("12", versions[0])
 				if scale.spread {
-					row = debianCurl(lines[i%len(lines)], versions[(i/len(lines))%len(versions)])
+					row = testutil.DebianCurl(lines[i%len(lines)], versions[(i/len(lines))%len(versions)])
 				}
 				envelopes = append(envelopes, digestlessBenchRow(row, i))
 			}
@@ -73,19 +74,19 @@ func BenchmarkOSFleetSBOMBaseUnattachedDigests(b *testing.B) {
 	} {
 		b.Run(scale.name, func(b *testing.B) {
 			envelopes := []facts.Envelope{
-				vulnerabilityCVEFact("bench-cve", vendorLineCVE, 7.5),
-				withDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-11"),
+				testutil.VulnerabilityCVEFact("bench-cve", testutil.VendorLineCVE, 7.5),
+				testutil.WithDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-11"),
 			}
 			envelopes = append(envelopes,
-				sbomComponentImpactFactWithPackageIDVersion("bench-component", "bench-doc", packageID+"@1:1.0-3", packageID, "1:1.0-3"),
-				sbomAttachmentImpactFact("bench-attachment", "bench-doc", attached),
-				containerImageIdentityImpactFact("bench-image", attached, "repository:bench"),
+				testutil.SBOMComponentImpactFactWithPackageIDVersion("bench-component", "bench-doc", packageID+"@1:1.0-3", packageID, "1:1.0-3"),
+				testutil.SBOMAttachmentImpactFact("bench-attachment", "bench-doc", attached),
+				testutil.ContainerImageIdentityImpactFact("bench-image", attached, "repository:bench"),
 			)
 			for i := range scale.digests {
-				row := digestlessBenchRow(debianCurl("11", "1:1.0-3"), i)
+				row := digestlessBenchRow(testutil.DebianCurl("11", "1:1.0-3"), i)
 				digest := fmt.Sprintf("sha256:%064x", 0xb000+i)
 				envelopes = append(envelopes, row,
-					scannerWorkerAnalysisFact(row.ScopeID, row.GenerationID, digest, "registry.example/bench@"+digest))
+					testutil.ScannerWorkerAnalysisFact(row.ScopeID, row.GenerationID, digest, "registry.example/bench@"+digest))
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -103,8 +104,8 @@ func BenchmarkOSFleetSBOMBaseUnattachedDigests(b *testing.B) {
 
 // digestlessBenchRow gives row its own scope and generation and no sibling
 // analysis, so it lands in the digest-less base.
-func digestlessBenchRow(row installedOSRow, i int) facts.Envelope {
-	envelope := row.envelope()
+func digestlessBenchRow(row testutil.InstalledOSRow, i int) facts.Envelope {
+	envelope := row.Envelope()
 	envelope.FactID = fmt.Sprintf("os-bench-%d", i)
 	envelope.ScopeID = fmt.Sprintf("image://fleet/bench-%d", i)
 	envelope.GenerationID = fmt.Sprintf("fleet-bench-gen-%d", i)

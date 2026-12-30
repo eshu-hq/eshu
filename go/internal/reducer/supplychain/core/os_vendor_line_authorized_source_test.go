@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
@@ -60,7 +61,7 @@ func TestAuthorizedScanOnlyTheHostVendorEarnsTheReleaseLine(t *testing.T) {
 					t.Parallel()
 					ownScope, ownGen := "vuln-intel://debian/feed", "gen-debian"
 					otherScope, otherGen := "vuln-intel://"+other+"/feed", "gen-"+other
-					cve := vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5)
+					cve := testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5)
 					cve.Payload["source"], cve.Payload["advisory_id"] = "debian", "DSA-9945-1"
 					cve.ScopeID, cve.GenerationID = ownScope, ownGen
 					own := authorizedSourceBranch("branch-own", "debian", "1:1.0-1", tc.ownFixed)
@@ -92,7 +93,7 @@ func TestAuthorizedScanOnlyTheHostVendorEarnsTheReleaseLine(t *testing.T) {
 							ProviderID: other, TrustedSourceClass: other, ContentProfile: "supply_chain_impact_v1",
 						},
 					}
-					target := authorizedOSVTarget(0, advisories, authority, debianCurl("12", hostVersion))
+					target := authorizedOSVTarget(0, advisories, authority, testutil.DebianCurl("12", hostVersion))
 					findings, err := BuildAuthorizedScanImpactFindings(nil, []AuthorizedScanImpactEvidence{target})
 					if err != nil {
 						t.Fatalf("BuildAuthorizedScanImpactFindings: %v", err)

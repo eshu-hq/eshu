@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // manifestRefusedStubError stands in for the store's counted non-retryable
@@ -48,8 +49,8 @@ func TestSupplyChainImpactHandlerTreatsAManifestRefusalAsPartialEvidence(t *test
 	observedAt := time.Date(2026, 5, 26, 8, 0, 0, 0, time.UTC)
 	loader := &manifestBackedSupplyChainImpactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-undici", "CVE-2026-0001", 7.5),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityCVEFact("cve-undici", "CVE-2026-0001", 7.5),
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-undici",
 				"CVE-2026-0001",
 				"npm://registry.npmjs.org/undici",
@@ -60,8 +61,8 @@ func TestSupplyChainImpactHandlerTreatsAManifestRefusalAsPartialEvidence(t *test
 			),
 		},
 		manifestFacts: []facts.Envelope{
-			packageManifestDependencyFactWithMetadata(
-				testImpactRepositoryID,
+			testutil.PackageManifestDependencyFactWithMetadata(
+				testutil.RepositoryID,
 				"api",
 				"package-lock.json",
 				"undici",

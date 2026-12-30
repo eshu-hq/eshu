@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // repositoryAnchorSupplyChainImpactFactLoader is a scope-aware factload.FactLoader fake
@@ -124,28 +125,6 @@ func repositoryAnchorDebianOSPackageFact(factID, scopeID, generationID string) f
 	}
 }
 
-// containerImageIdentityImpactFactWithSourceRepositoryIDs builds a
-// reducer_container_image_identity fact carrying BOTH the OCI-registry-path
-// repository_id (decoyRepositoryID — deliberately distinct from any repo id
-// these tests expect the join to produce) and the git source_repository_ids
-// the #5464 os_package join actually anchors on. #5464 STEP 1 found that
-// repository_id is the OCI/container registry's OWN repository identifier
-// (e.g. "oci-registry://ghcr.io/org/repo") and can never equal a
-// workload/service/deployment-lane repositoryID, which is always the git
-// "repository:..." entity id carried in source_repository_ids — so a decoy
-// repository_id here proves the join reads the right field rather than
-// merely tolerating an absent one.
-func containerImageIdentityImpactFactWithSourceRepositoryIDs(
-	factID string,
-	digest string,
-	decoyRepositoryID string,
-	sourceRepositoryIDs ...string,
-) facts.Envelope {
-	envelope := containerImageIdentityImpactFact(factID, digest, decoyRepositoryID)
-	envelope.Payload["source_repository_ids"] = append([]string(nil), sourceRepositoryIDs...)
-	return envelope
-}
-
 // TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDigest
 // is the positive regression guard for issue #5464: it proves the additive
 // load stage (loadSupplyChainImpactResolvedDigestEvidenceFacts) re-runs the
@@ -172,23 +151,23 @@ func TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDig
 		workloadID         = "workload-repo-anchor"
 		serviceID          = "service-repo-anchor"
 		environment        = "production"
-		imageRef           = "registry.example/repo-anchor-app@" + testScannerAnalysisImageDigest
+		imageRef           = "registry.example/repo-anchor-app@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-repo-anchor", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
 	// repository_id deliberately carries a decoy OCI-registry-path value
 	// (#5464 STEP 1): the join under test MUST read source_repository_ids,
 	// never repository_id, so a passing test here proves the right field won.
-	identity := containerImageIdentityImpactFactWithSourceRepositoryIDs(
-		"identity-repo-anchor", testScannerAnalysisImageDigest,
+	identity := testutil.ContainerImageIdentityImpactFactWithSourceRepositoryIDs(
+		"identity-repo-anchor", testutil.ScannerAnalysisImageDigest,
 		"oci-registry://registry.example/repo-anchor-app", repositoryID,
 	)
 
 	loader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-repo-anchor",
 					"CVE-2026-5464",
 					"debian",
@@ -198,7 +177,7 @@ func TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDig
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-repo-anchor",
 					"CVE-2026-5464",
 					"debian",
@@ -209,8 +188,8 @@ func TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDig
 					"3.0.11-1~deb12u2",
 					"3.0.11-1~deb12u3",
 				),
-				workloadIdentityImpactFact("workload-repo-anchor-1", repositoryID, workloadID),
-				serviceCatalogCorrelationImpactFact(
+				testutil.WorkloadIdentityImpactFact("workload-repo-anchor-1", repositoryID, workloadID),
+				testutil.ServiceCatalogCorrelationImpactFact(
 					"service-repo-anchor-1",
 					repositoryID,
 					serviceID,
@@ -219,9 +198,9 @@ func TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDig
 					"",
 					false,
 				),
-				cicdRunCorrelationImpactFact(
+				testutil.CICDRunCorrelationImpactFact(
 					"deployment-repo-anchor-1",
-					testScannerAnalysisImageDigest,
+					testutil.ScannerAnalysisImageDigest,
 					imageRef,
 					repositoryID,
 					environment,
@@ -249,7 +228,7 @@ func TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDig
 			osPackageServed = true
 			return []facts.Envelope{osPackage}
 		}
-		if slices.Contains(filter.SubjectDigests, testScannerAnalysisImageDigest) {
+		if slices.Contains(filter.SubjectDigests, testutil.ScannerAnalysisImageDigest) {
 			return []facts.Envelope{identity}
 		}
 		return nil
@@ -278,14 +257,14 @@ func TestSupplyChainImpactHandlerResolvesRepositoryFromContainerImageIdentityDig
 	if got.RepositoryID != repositoryID {
 		t.Fatalf(
 			"RepositoryID = %q, want %q resolved from reducer_container_image_identity by the scanned digest %q",
-			got.RepositoryID, repositoryID, testScannerAnalysisImageDigest,
+			got.RepositoryID, repositoryID, testutil.ScannerAnalysisImageDigest,
 		)
 	}
-	assertContainsString(t, got.EvidenceFactIDs, "identity-repo-anchor")
-	assertContainsString(t, got.EvidencePath, reducercontract.ContainerImageIdentityFactKind)
-	assertContainsString(t, got.WorkloadIDs, workloadID)
-	assertContainsString(t, got.ServiceIDs, serviceID)
-	assertContainsString(t, got.Environments, environment)
+	testutil.AssertContainsString(t, got.EvidenceFactIDs, "identity-repo-anchor")
+	testutil.AssertContainsString(t, got.EvidencePath, reducercontract.ContainerImageIdentityFactKind)
+	testutil.AssertContainsString(t, got.WorkloadIDs, workloadID)
+	testutil.AssertContainsString(t, got.ServiceIDs, serviceID)
+	testutil.AssertContainsString(t, got.Environments, environment)
 
 	if got, want := result.SubSignals["resolved_digest_evidence_facts"], float64(1); got != want {
 		t.Fatalf("SubSignals[resolved_digest_evidence_facts] = %v, want %v", got, want)
@@ -311,16 +290,16 @@ func TestSupplyChainImpactHandlerRetainsOSPackageFindingWithUnresolvedDigest(t *
 		scanGenerationID      = "generation-scan-5464-unresolved"
 		unrelatedRepositoryID = "github.com/example/unrelated-repo"
 		unrelatedWorkloadID   = "workload-unrelated"
-		imageRef              = "registry.example/repo-anchor-app-unresolved@" + testScannerAnalysisImageDigest
+		imageRef              = "registry.example/repo-anchor-app-unresolved@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-repo-anchor-unresolved", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
 
 	loader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-repo-anchor-unresolved",
 					"CVE-2026-5464",
 					"debian",
@@ -330,7 +309,7 @@ func TestSupplyChainImpactHandlerRetainsOSPackageFindingWithUnresolvedDigest(t *
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-repo-anchor-unresolved",
 					"CVE-2026-5464",
 					"debian",
@@ -344,7 +323,7 @@ func TestSupplyChainImpactHandlerRetainsOSPackageFindingWithUnresolvedDigest(t *
 				// Tied to an unrelated repository, proving an empty
 				// finding.RepositoryID never accidentally matches every
 				// workload regardless of repository.
-				workloadIdentityImpactFact("workload-unrelated-1", unrelatedRepositoryID, unrelatedWorkloadID),
+				testutil.WorkloadIdentityImpactFact("workload-unrelated-1", unrelatedRepositoryID, unrelatedWorkloadID),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {scannerAnalysis},
 		},
@@ -392,11 +371,11 @@ func TestSupplyChainImpactHandlerRetainsOSPackageFindingWithUnresolvedDigest(t *
 	if len(got.Environments) != 0 {
 		t.Fatalf("Environments = %#v, want none without a resolved repository", got.Environments)
 	}
-	if got.SubjectDigest != testScannerAnalysisImageDigest {
+	if got.SubjectDigest != testutil.ScannerAnalysisImageDigest {
 		t.Fatalf("SubjectDigest = %q, want %q (the scanner analysis digest resolves independently of the repository join)",
-			got.SubjectDigest, testScannerAnalysisImageDigest)
+			got.SubjectDigest, testutil.ScannerAnalysisImageDigest)
 	}
-	assertContainsString(t, got.EvidencePath, chain.VulnerabilityOSPackageFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, chain.VulnerabilityOSPackageFactKind)
 }
 
 // TestSupplyChainImpactHandlerPreservesConsumptionRepositoryOverImageIdentity
@@ -419,21 +398,21 @@ func TestSupplyChainImpactHandlerPreservesConsumptionRepositoryOverImageIdentity
 		scanGenerationID        = "generation-scan-5464-precedence"
 		consumptionRepositoryID = "github.com/example/consumption-anchor-app"
 		imageRepositoryID       = "github.com/example/image-anchor-app"
-		imageRef                = "registry.example/precedence-app@" + testScannerAnalysisImageDigest
+		imageRef                = "registry.example/precedence-app@" + testutil.ScannerAnalysisImageDigest
 		affectedPackageID       = "pkg:deb/debian/openssl"
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-repo-anchor-precedence", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
-	identity := containerImageIdentityImpactFactWithSourceRepositoryIDs(
-		"identity-precedence", testScannerAnalysisImageDigest,
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
+	identity := testutil.ContainerImageIdentityImpactFactWithSourceRepositoryIDs(
+		"identity-precedence", testutil.ScannerAnalysisImageDigest,
 		"oci-registry://registry.example/precedence-app", imageRepositoryID,
 	)
 
 	loader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-repo-anchor-precedence",
 					"CVE-2026-5464",
 					"debian",
@@ -443,7 +422,7 @@ func TestSupplyChainImpactHandlerPreservesConsumptionRepositoryOverImageIdentity
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-repo-anchor-precedence",
 					"CVE-2026-5464",
 					"debian",
@@ -454,7 +433,7 @@ func TestSupplyChainImpactHandlerPreservesConsumptionRepositoryOverImageIdentity
 					"3.0.11-1~deb12u2",
 					"3.0.11-1~deb12u3",
 				),
-				packageConsumptionFactWithRange("consume-repo-anchor-precedence", affectedPackageID, consumptionRepositoryID, ""),
+				testutil.PackageConsumptionFactWithRange("consume-repo-anchor-precedence", affectedPackageID, consumptionRepositoryID, ""),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {scannerAnalysis},
 		},
@@ -465,7 +444,7 @@ func TestSupplyChainImpactHandlerPreservesConsumptionRepositoryOverImageIdentity
 			osPackageServed = true
 			return []facts.Envelope{osPackage}
 		}
-		if slices.Contains(filter.SubjectDigests, testScannerAnalysisImageDigest) {
+		if slices.Contains(filter.SubjectDigests, testutil.ScannerAnalysisImageDigest) {
 			return []facts.Envelope{identity}
 		}
 		return nil
@@ -497,6 +476,6 @@ func TestSupplyChainImpactHandlerPreservesConsumptionRepositoryOverImageIdentity
 			got.RepositoryID, consumptionRepositoryID, imageRepositoryID,
 		)
 	}
-	assertNotContainsString(t, got.EvidenceFactIDs, "identity-precedence")
-	assertNotContainsString(t, got.EvidencePath, reducercontract.ContainerImageIdentityFactKind)
+	testutil.AssertNotContainsString(t, got.EvidenceFactIDs, "identity-precedence")
+	testutil.AssertNotContainsString(t, got.EvidencePath, reducercontract.ContainerImageIdentityFactKind)
 }

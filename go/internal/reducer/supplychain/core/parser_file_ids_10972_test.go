@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 func supplyChainImpactParserFileRepositoryIDs(envelopes []facts.Envelope) []string {
@@ -28,10 +29,10 @@ func TestSupplyChainImpactParserFileRepositoryIDs10972(t *testing.T) {
 
 	observedAt := time.Date(2026, 10, 25, 8, 0, 0, 0, time.UTC)
 	advisory := func(id, cve, name string) facts.Envelope {
-		return vulnerabilityAffectedPackageFact(id, cve, "pkg:npm/"+name, "npm", name, "1.0.0", "2.0.0")
+		return testutil.VulnerabilityAffectedPackageFact(id, cve, "pkg:npm/"+name, "npm", name, "1.0.0", "2.0.0")
 	}
 	dep := func(repo, name string) facts.Envelope {
-		return packageManifestDependencyFactWithMetadata(
+		return testutil.PackageManifestDependencyFactWithMetadata(
 			repo, "api", "package-lock.json", name, "npm", "1.0.0",
 			observedAt, map[string]any{"lockfile": true},
 		)

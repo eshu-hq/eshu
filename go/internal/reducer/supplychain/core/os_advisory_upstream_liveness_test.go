@@ -12,36 +12,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
-
-// retractedDLA loads the frozen DLA that lists bullseye (withdrawn at the
-// converter when status is empty) and marks its cve fact with status when
-// status is non-empty. It returns the envelopes and the record's two fact ids.
-func retractedDLA(t *testing.T, status string) ([]facts.Envelope, []string) {
-	t.Helper()
-	key := "built-dla-9999"
-	if status == "" {
-		key = "built-retracted-dla-withdrawn"
-	}
-	envelopes := convertedOSVFixture(t, key, false)
-	var ids []string
-	for at := range envelopes {
-		switch envelopes[at].FactKind {
-		case chain.VulnerabilityCVEFactKind:
-			ids = append(ids, envelopes[at].FactID)
-			if status != "" {
-				envelopes[at].Payload["status"] = status
-			}
-		case chain.VulnerabilityAffectedPackageFactKind:
-			ids = append(ids, envelopes[at].FactID)
-		}
-	}
-	if len(ids) != 2 {
-		t.Fatalf("DLA fact ids = %v, want one cve and one affected_package fact", ids)
-	}
-	return envelopes, ids
-}
 
 // TestRetractedRecordDoesNotDecideALiveGroup: a withdrawn or rejected record
 // beside a live record for the same package neither decides the verdict nor
@@ -60,17 +34,17 @@ func TestRetractedRecordDoesNotDecideALiveGroup(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			dla, dlaFacts := retractedDLA(t, status)
-			envelopes := append(upstreamEnvelopes(t, nil,
-				frozenDebianCVE), dla...)
-			envelopes = append(envelopes, debianCurl("11", "7.74.0-1.3+deb11u7").envelope())
-			for order, shuffled := range orderings(envelopes) {
+			dla, dlaFacts := testutil.RetractedDLA(t, status)
+			envelopes := append(testutil.UpstreamEnvelopes(t, nil,
+				testutil.FrozenDebianCVE), dla...)
+			envelopes = append(envelopes, testutil.DebianCurl("11", "7.74.0-1.3+deb11u7").Envelope())
+			for order, shuffled := range testutil.Orderings(envelopes) {
 				findings := BuildSupplyChainImpactFindings(shuffled)
 				if len(findings) != 1 {
 					t.Fatalf("%s: findings = %d, want 1: %#v", order, len(findings), findings)
 				}
 				got := findings[0]
-				assertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
+				findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactPossiblyAffected)
 				if got.MatchReason != "os_release_not_in_advisory" {
 					t.Errorf("%s: MatchReason = %q, want os_release_not_in_advisory", order, got.MatchReason)
 				}
@@ -102,15 +76,15 @@ func TestWhollyRetractedGroupKeepsItsVerdict(t *testing.T) {
 	t.Parallel()
 
 	for name, status := range map[string]string{"withdrawn": "", "rejected": "Rejected"} {
-		dla, _ := retractedDLA(t, status)
-		envelopes := append(dla, debianCurl("11", "7.74.0-1.3+deb11u7").envelope())
-		for order, shuffled := range orderings(envelopes) {
+		dla, _ := testutil.RetractedDLA(t, status)
+		envelopes := append(dla, testutil.DebianCurl("11", "7.74.0-1.3+deb11u7").Envelope())
+		for order, shuffled := range testutil.Orderings(envelopes) {
 			findings := BuildSupplyChainImpactFindings(shuffled)
 			if len(findings) != 1 {
 				t.Fatalf("%s %s: findings = %d, want 1: %#v", name, order, len(findings), findings)
 			}
 			got := findings[0]
-			assertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
+			findingtest.AssertSupplyChainImpactStatus(t, got, SupplyChainImpactAffectedExact)
 			if got.AdvisoryID != "DLA-9999-1" || got.AdvisoryRetraction == nil {
 				t.Errorf("%s %s: advisory/retraction = %q/%#v, want DLA-9999-1 with the retraction", name, order, got.AdvisoryID, got.AdvisoryRetraction)
 			}
@@ -126,7 +100,7 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 
 	const withdrawn = "2026-01-02T00:00:00Z"
 	anchored, quarantined, err := evaluate.BuildSupplyChainImpactIndexWithQuarantine([]facts.Envelope{
-		ubuntuCurl("22.04", unjoinableVersion).envelope(),
+		testutil.UbuntuCurl("22.04", unjoinableVersion).Envelope(),
 		unjoinableRetractedPackage("os"), unjoinableLivePackage("nvd", "os", ""),
 	})
 	if err != nil || len(quarantined) != 0 {
@@ -200,14 +174,14 @@ func TestLiveAdvisoryPackages(t *testing.T) {
 
 			input := slices.Clone(tc.pkgs)
 			group, got := evaluate.LiveAdvisoryPackages(advisory.SupplyChainCVEGroup{Observations: tc.cves}, input, tc.index)
-			if ids := packageFactIDs(got); !slices.Equal(ids, tc.wantPkgs) {
+			if ids := testutil.PackageFactIDs(got); !slices.Equal(ids, tc.wantPkgs) {
 				t.Errorf("packages = %v, want %v", ids, tc.wantPkgs)
 			}
 			if !slices.Equal(group.RetiredAffectedFactIDs, tc.wantRetired) {
 				t.Errorf("retired = %v, want %v", group.RetiredAffectedFactIDs, tc.wantRetired)
 			}
-			if !slices.Equal(packageFactIDs(input), packageFactIDs(tc.pkgs)) {
-				t.Errorf("input slice changed to %v, want it untouched", packageFactIDs(input))
+			if !slices.Equal(testutil.PackageFactIDs(input), testutil.PackageFactIDs(tc.pkgs)) {
+				t.Errorf("input slice changed to %v, want it untouched", testutil.PackageFactIDs(input))
 			}
 		})
 	}
@@ -236,10 +210,10 @@ const (
 // timestamp or by a Rejected status.
 func unjoinableRetractedCVE(how string) facts.Envelope {
 	if how == "withdrawn" {
-		return vulnerabilityCVEFactWithdrawn("cve-own", unjoinableCVE, "ubuntu", unjoinableAdvisory, 7.5, "HIGH",
+		return testutil.VulnerabilityCVEFactWithdrawn("cve-own", unjoinableCVE, "ubuntu", unjoinableAdvisory, 7.5, "HIGH",
 			"2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z")
 	}
-	cve := vulnerabilityCVEFactWithProvenance("cve-own", unjoinableCVE, "ubuntu", unjoinableAdvisory, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
+	cve := testutil.VulnerabilityCVEFactWithProvenance("cve-own", unjoinableCVE, "ubuntu", unjoinableAdvisory, 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
 	cve.Payload["status"] = "Rejected"
 	return cve
 }
@@ -255,7 +229,7 @@ func unjoinableRetractedPackage(ecosystem string) facts.Envelope {
 
 // unjoinableLiveCVE is the other source's live cve fact.
 func unjoinableLiveCVE(source string) facts.Envelope {
-	return vulnerabilityCVEFactWithProvenance("cve-other", unjoinableCVE, source, "EXT-1", 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
+	return testutil.VulnerabilityCVEFactWithProvenance("cve-other", unjoinableCVE, source, "EXT-1", 7.5, "", "HIGH", "2026-10-01T00:00:00Z")
 }
 
 // unjoinableLivePackage is the other source's live package fact for the same package
@@ -269,21 +243,6 @@ func unjoinableLivePackage(source, ecosystem, purl string) facts.Envelope {
 		payload["purl"] = purl
 	}
 	return facts.Envelope{FactID: "affected-other", FactKind: chain.VulnerabilityAffectedPackageFactKind, Payload: payload}
-}
-
-// everyOrder returns every permutation of envelopes.
-func everyOrder(envelopes []facts.Envelope) [][]facts.Envelope {
-	if len(envelopes) < 2 {
-		return [][]facts.Envelope{slices.Clone(envelopes)}
-	}
-	var out [][]facts.Envelope
-	for at := range envelopes {
-		rest := slices.Delete(slices.Clone(envelopes), at, at+1)
-		for _, tail := range everyOrder(rest) {
-			out = append(out, append([]facts.Envelope{envelopes[at]}, tail...))
-		}
-	}
-	return out
 }
 
 // assertRetractedRecordFinding requires the one finding the retracted record yields
@@ -326,10 +285,10 @@ func TestUnjoinableLiveRecordDoesNotChangeARetractedFinding(t *testing.T) {
 				t.Run(how+"/"+ecosystem+"/"+source, func(t *testing.T) {
 					t.Parallel()
 
-					host := ubuntuCurl("22.04", unjoinableVersion).envelope()
+					host := testutil.UbuntuCurl("22.04", unjoinableVersion).Envelope()
 					base := []facts.Envelope{unjoinableRetractedCVE(how), unjoinableLiveCVE(source), unjoinableRetractedPackage(ecosystem), host}
 					control := BuildSupplyChainImpactFindings(slices.Clone(base))
-					for _, order := range everyOrder(append(base, unjoinableLivePackage(source, ecosystem, ""))) {
+					for _, order := range testutil.EveryOrder(append(base, unjoinableLivePackage(source, ecosystem, ""))) {
 						assertRetractedRecordFinding(t, BuildSupplyChainImpactFindings(order), control)
 						if t.Failed() {
 							return

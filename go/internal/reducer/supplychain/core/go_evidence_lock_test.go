@@ -13,13 +13,14 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // goReachabilityRepositoryFact is a package consumption fact that names one repository,
 // which is how the pass learns the repository ids it asks the Go loader about.
 func goReachabilityRepositoryFact(repositoryID string) facts.Envelope {
-	return packageConsumptionFactWithRange("fact:11327:"+repositoryID, goCrossScopeTestPackage, repositoryID, "v1.0.0")
+	return sctestutil.PackageConsumptionFactWithRange("fact:11327:"+repositoryID, goCrossScopeTestPackage, repositoryID, "v1.0.0")
 }
 
 // goEvidenceWrite is a write that loaded Go evidence from the given

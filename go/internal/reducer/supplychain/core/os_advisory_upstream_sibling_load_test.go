@@ -12,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestOSAdvisoryPassIndexesSiblingCVEFactWithUpstream is the loader-level
@@ -70,7 +70,7 @@ func TestOSAdvisoryPassIndexesSiblingCVEFactWithUpstream(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				envelopes := convertedOSVFixture(t, tc.key, reverse)
+				envelopes := testutil.ConvertedOSVFixture(t, tc.key, reverse)
 				scopeID, generationID := envelopes[0].ScopeID, envelopes[0].GenerationID
 
 				loader := &scanScopedSupplyChainImpactFactLoader{

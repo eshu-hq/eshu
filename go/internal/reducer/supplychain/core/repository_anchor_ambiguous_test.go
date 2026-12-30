@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestSupplyChainImpactHandlerLeavesRepositoryBlankWhenImageIdentitySourceRepositoriesAmbiguous
@@ -38,20 +39,20 @@ func TestSupplyChainImpactHandlerLeavesRepositoryBlankWhenImageIdentitySourceRep
 		repositoryTwo      = "repository:r_ambiguous_two"
 		decoyRepositoryID  = "oci-registry://registry.example/repo-anchor-app-ambiguous"
 		workloadID         = "workload-ambiguous"
-		imageRef           = "registry.example/repo-anchor-app-ambiguous@" + testScannerAnalysisImageDigest
+		imageRef           = "registry.example/repo-anchor-app-ambiguous@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-repo-anchor-ambiguous", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef)
-	identity := containerImageIdentityImpactFactWithSourceRepositoryIDs(
-		"identity-repo-anchor-ambiguous", testScannerAnalysisImageDigest, decoyRepositoryID,
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef)
+	identity := testutil.ContainerImageIdentityImpactFactWithSourceRepositoryIDs(
+		"identity-repo-anchor-ambiguous", testutil.ScannerAnalysisImageDigest, decoyRepositoryID,
 		repositoryOne, repositoryTwo,
 	)
 
 	loader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-repo-anchor-ambiguous",
 					"CVE-2026-5464",
 					"debian",
@@ -61,7 +62,7 @@ func TestSupplyChainImpactHandlerLeavesRepositoryBlankWhenImageIdentitySourceRep
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-repo-anchor-ambiguous",
 					"CVE-2026-5464",
 					"debian",
@@ -75,7 +76,7 @@ func TestSupplyChainImpactHandlerLeavesRepositoryBlankWhenImageIdentitySourceRep
 				// Tied to one of the two candidate repositories, proving a blank
 				// finding.RepositoryID never accidentally matches a workload just
 				// because it happens to be one of the ambiguous candidates.
-				workloadIdentityImpactFact("workload-ambiguous-1", repositoryOne, workloadID),
+				testutil.WorkloadIdentityImpactFact("workload-ambiguous-1", repositoryOne, workloadID),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {scannerAnalysis},
 		},
@@ -86,7 +87,7 @@ func TestSupplyChainImpactHandlerLeavesRepositoryBlankWhenImageIdentitySourceRep
 			osPackageServed = true
 			return []facts.Envelope{osPackage}
 		}
-		if slices.Contains(filter.SubjectDigests, testScannerAnalysisImageDigest) {
+		if slices.Contains(filter.SubjectDigests, testutil.ScannerAnalysisImageDigest) {
 			return []facts.Envelope{identity}
 		}
 		return nil
@@ -118,7 +119,7 @@ func TestSupplyChainImpactHandlerLeavesRepositoryBlankWhenImageIdentitySourceRep
 	if len(got.WorkloadIDs) != 0 {
 		t.Fatalf("WorkloadIDs = %#v, want none: an ambiguous repository must never resolve workload context", got.WorkloadIDs)
 	}
-	assertNotContainsString(t, got.EvidenceFactIDs, "identity-repo-anchor-ambiguous")
-	assertNotContainsString(t, got.EvidencePath, reducercontract.ContainerImageIdentityFactKind)
-	assertContainsString(t, got.EvidencePath, chain.VulnerabilityOSPackageFactKind)
+	testutil.AssertNotContainsString(t, got.EvidenceFactIDs, "identity-repo-anchor-ambiguous")
+	testutil.AssertNotContainsString(t, got.EvidencePath, reducercontract.ContainerImageIdentityFactKind)
+	testutil.AssertContainsString(t, got.EvidencePath, chain.VulnerabilityOSPackageFactKind)
 }

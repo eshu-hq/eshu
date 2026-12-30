@@ -7,13 +7,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // reasonAuthorizedLoader is the smallest non-nil protected loader, enough to
@@ -86,8 +85,8 @@ func TestPassOutcomeCarriesTheScopedAndNoSeedReasons(t *testing.T) {
 		var scopeFacts []facts.Envelope
 		if tc.localFacts {
 			scopeFacts = []facts.Envelope{
-				vulnerabilityCVEFact("cve-1", "CVE-2026-9001", 9.8),
-				vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-9001", "pkg:npm/example@1", "npm", "example", "1.2.3", "1.3.0"),
+				testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-9001", 9.8),
+				testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-9001", "pkg:npm/example@1", "npm", "example", "1.2.3", "1.3.0"),
 			}
 		}
 		loader := &scopedSeedLoader{

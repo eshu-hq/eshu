@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // statsSupplyChainImpactFactLoader is the #8880 loader surface: it answers
@@ -57,9 +57,9 @@ func TestSupplyChainImpactHandlerLogsActiveEvidenceStatementStats(t *testing.T) 
 
 	loader := &statsSupplyChainImpactFactLoader{stubSupplyChainImpactFactLoader: stubSupplyChainImpactFactLoader{
 		scopeFacts: []facts.Envelope{
-			vulnerabilityCVEFact("cve-1", "CVE-2026-0042", 8.4),
-			vulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0042", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0"),
-			packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+			testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0042", 8.4),
+			testutil.VulnerabilityAffectedPackageFact("affected-1", "CVE-2026-0042", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0"),
+			testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 		},
 	}}
 	handler := SupplyChainImpactHandler{

@@ -23,11 +23,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	scevidence "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 const (
@@ -63,26 +63,26 @@ type sdUniverse map[string][]facts.Envelope
 func buildSharedDocumentUniverse(epssK1 string, kevS bool) sdUniverse {
 	u := sdUniverse{}
 	b := sdScoped(sdScopeB,
-		vulnerabilityCVEFact("cve-s", sdCVES, 9.1),
-		vulnerabilityAffectedProductFact("prod-s", sdCVES, sdCritS, "match-s", true))
+		testutil.VulnerabilityCVEFact("cve-s", sdCVES, 9.1),
+		testutil.VulnerabilityAffectedProductFact("prod-s", sdCVES, sdCritS, "match-s", true))
 	if kevS {
-		b = append(b, sdScoped(sdScopeB, vulnerabilityKEVFact("kev-s", sdCVES))...)
+		b = append(b, sdScoped(sdScopeB, testutil.VulnerabilityKEVFact("kev-s", sdCVES))...)
 	}
 	u[sdScopeB] = b
 	var kb []facts.Envelope
 	for i, cve := range sdKernelCVEs {
 		n := string(rune('1' + i))
 		kb = append(kb, sdScoped(sdScopeKB,
-			vulnerabilityCVEFact("cve-k"+n, cve, 7.0),
-			vulnerabilityAffectedProductFact("prod-k"+n, cve, sdWildcard, "match-k"+n, true))...)
+			testutil.VulnerabilityCVEFact("cve-k"+n, cve, 7.0),
+			testutil.VulnerabilityAffectedProductFact("prod-k"+n, cve, sdWildcard, "match-k"+n, true))...)
 	}
-	kb = append(kb, sdScoped(sdScopeKB, vulnerabilityEPSSFact("epss-k1", sdKernelCVEs[0], epssK1, "0.50"))...)
+	kb = append(kb, sdScoped(sdScopeKB, testutil.VulnerabilityEPSSFact("epss-k1", sdKernelCVEs[0], epssK1, "0.50"))...)
 	u[sdScopeKB] = kb
 	u[sdScopeM] = sdScoped(sdScopeM,
-		sbomComponentCPEImpactFact("comp-a", "doc-m", sdCritS),
-		sbomComponentCPEImpactFact("comp-w", "doc-m", sdWildcard),
-		sbomAttachmentImpactFact("att-m", "doc-m", sdDigestM))
-	u[sdScopeIM] = sdScoped(sdScopeIM, containerImageIdentityImpactFact("img-m", sdDigestM, sdRepoM))
+		testutil.SBOMComponentCPEImpactFact("comp-a", "doc-m", sdCritS),
+		testutil.SBOMComponentCPEImpactFact("comp-w", "doc-m", sdWildcard),
+		testutil.SBOMAttachmentImpactFact("att-m", "doc-m", sdDigestM))
+	u[sdScopeIM] = sdScoped(sdScopeIM, testutil.ContainerImageIdentityImpactFact("img-m", sdDigestM, sdRepoM))
 	return u
 }
 

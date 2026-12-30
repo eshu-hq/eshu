@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestSupplyChainImpactHandlerEndToEndCrossScopeCIRunDoesNotBlankRepositoryID
@@ -136,12 +137,12 @@ func TestSupplyChainImpactHandlerEndToEndCrossScopeCIRunDoesNotBlankRepositoryID
 	)
 
 	osPackage := repositoryAnchorDebianOSPackageFact("dpkg-os-openssl-5810ci-e2e", scanScopeID, scanGenerationID)
-	scannerAnalysis := scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, digest, imageRef)
+	scannerAnalysis := testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, digest, imageRef)
 
 	impactLoader := &repositoryAnchorSupplyChainImpactFactLoader{
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFactWithProvenance(
+				testutil.VulnerabilityCVEFactWithProvenance(
 					"debian-cve-5810ci-e2e",
 					"CVE-2026-5810",
 					"debian",
@@ -151,7 +152,7 @@ func TestSupplyChainImpactHandlerEndToEndCrossScopeCIRunDoesNotBlankRepositoryID
 					"HIGH",
 					"2026-06-05T12:00:00Z",
 				),
-				vulnerabilityAffectedPackageFactWithSource(
+				testutil.VulnerabilityAffectedPackageFactWithSource(
 					"debian-affected-5810ci-e2e",
 					"CVE-2026-5810",
 					"debian",
@@ -166,7 +167,7 @@ func TestSupplyChainImpactHandlerEndToEndCrossScopeCIRunDoesNotBlankRepositoryID
 				// #5817 adjudicated for this shape -- so a correct resolution (not
 				// a blank RepositoryID, and not the builder) is the only way this
 				// workload is reachable.
-				workloadIdentityImpactFact("workload-5810ci-e2e-1", deployRepoID, workloadID),
+				testutil.WorkloadIdentityImpactFact("workload-5810ci-e2e-1", deployRepoID, workloadID),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {scannerAnalysis},
 		},
@@ -221,5 +222,5 @@ func TestSupplyChainImpactHandlerEndToEndCrossScopeCIRunDoesNotBlankRepositoryID
 			got.RepositoryID, deployRepoID, ciBuildRepoID,
 		)
 	}
-	assertContainsString(t, got.WorkloadIDs, workloadID)
+	testutil.AssertContainsString(t, got.WorkloadIDs, workloadID)
 }

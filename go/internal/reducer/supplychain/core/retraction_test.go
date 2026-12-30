@@ -14,48 +14,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
-
-const retractionPackageID = "npm://registry.npmjs.org/widget"
-
-// retractionCVEFact builds a vulnerability.cve envelope that carries the #9695
-// status and replaced_by keys the way the NVD and OSV collectors write them.
-func retractionCVEFact(
-	factID string,
-	cveID string,
-	source string,
-	advisoryID string,
-	status string,
-	replacedBy ...string,
-) facts.Envelope {
-	envelope := vulnerabilityCVEFactWithProvenance(
-		factID, cveID, source, advisoryID, 7.5, "", "HIGH", "2026-05-18T10:00:00Z",
-	)
-	if status != "" {
-		envelope.Payload["status"] = status
-	}
-	if len(replacedBy) > 0 {
-		values := make([]any, 0, len(replacedBy))
-		for _, id := range replacedBy {
-			values = append(values, id)
-		}
-		envelope.Payload["replaced_by"] = values
-	}
-	return envelope
-}
-
-// retractionPackageEvidence is the package and consumption evidence that gives
-// every retraction test an owned anchor, so a finding is emitted whatever the
-// advisory status says.
-func retractionPackageEvidence(cveID string, source string, advisoryID string) []facts.Envelope {
-	return []facts.Envelope{
-		vulnerabilityAffectedPackageFactWithSource(
-			"affected-"+source, cveID, source, advisoryID, retractionPackageID, "npm", "widget", "1.0.0", "1.0.1",
-		),
-		packageConsumptionFactWithRange("consume-1", retractionPackageID, testImpactRepositoryID, "1.0.0"),
-	}
-}
 
 func buildRetractionFinding(t *testing.T, envelopes ...facts.Envelope) SupplyChainImpactFinding {
 	t.Helper()
@@ -77,8 +38,8 @@ func TestRejectedAdvisoryWithReplacementRetractsItsFindingAndExplainsWhy(t *test
 	t.Parallel()
 
 	envelopes := append(
-		[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-2001", "nvd", "CVE-2026-2001", "Rejected", "CVE-2026-2002")},
-		retractionPackageEvidence("CVE-2026-2001", "nvd", "CVE-2026-2001")...,
+		[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2001", "nvd", "CVE-2026-2001", "Rejected", "CVE-2026-2002")},
+		testutil.RetractionPackageEvidence("CVE-2026-2001", "nvd", "CVE-2026-2001")...,
 	)
 	finding := buildRetractionFinding(t, envelopes...)
 
@@ -167,11 +128,11 @@ func assertNoCVSSContribution(t *testing.T, finding SupplyChainImpactFinding) {
 func TestWithdrawnOSVAdvisoryRetractsThroughTheSamePath(t *testing.T) {
 	t.Parallel()
 
-	withdrawnByStatus := retractionCVEFact("osv-cve", "CVE-2026-2010", "osv", "GHSA-wdrn-aaaa-bbbb", "withdrawn")
+	withdrawnByStatus := testutil.RetractionCVEFact("osv-cve", "CVE-2026-2010", "osv", "GHSA-wdrn-aaaa-bbbb", "withdrawn")
 	withdrawnByStatus.Payload["withdrawn_at"] = "2026-05-22T08:00:00Z"
 	// A fact written before the collector emitted status still carries the OSV
 	// timestamp; it must retract the same way.
-	withdrawnByTimestamp := vulnerabilityCVEFactWithdrawn(
+	withdrawnByTimestamp := testutil.VulnerabilityCVEFactWithdrawn(
 		"osv-cve", "CVE-2026-2010", "osv", "GHSA-wdrn-aaaa-bbbb", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
@@ -183,7 +144,7 @@ func TestWithdrawnOSVAdvisoryRetractsThroughTheSamePath(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			finding := buildRetractionFinding(t, append(
 				[]facts.Envelope{cve},
-				retractionPackageEvidence("CVE-2026-2010", "osv", "GHSA-wdrn-aaaa-bbbb")...,
+				testutil.RetractionPackageEvidence("CVE-2026-2010", "osv", "GHSA-wdrn-aaaa-bbbb")...,
 			)...)
 			if got, want := finding.Suppression.State, SupplyChainSuppressionStateAdvisoryRetracted; got != want {
 				t.Fatalf("Suppression.State = %q, want %q", got, want)
@@ -203,8 +164,8 @@ func TestWithdrawnStatusAloneRetractsWithoutATimestamp(t *testing.T) {
 	t.Parallel()
 
 	envelopes := append(
-		[]facts.Envelope{retractionCVEFact("osv-cve", "CVE-2026-2015", "osv", "GHSA-stat-aaaa-bbbb", " Withdrawn ")},
-		retractionPackageEvidence("CVE-2026-2015", "osv", "GHSA-stat-aaaa-bbbb")...,
+		[]facts.Envelope{testutil.RetractionCVEFact("osv-cve", "CVE-2026-2015", "osv", "GHSA-stat-aaaa-bbbb", " Withdrawn ")},
+		testutil.RetractionPackageEvidence("CVE-2026-2015", "osv", "GHSA-stat-aaaa-bbbb")...,
 	)
 	finding := buildRetractionFinding(t, envelopes...)
 	if got, want := finding.Suppression.State, SupplyChainSuppressionStateAdvisoryRetracted; got != want {
@@ -218,13 +179,13 @@ func TestRejectedObservationIsSkippedWhenSelectingSeverity(t *testing.T) {
 	// A rejected NVD record scores 9.8 and a live GHSA record scores 4.0. The
 	// rejected record must not supply the finding's severity, exactly as a
 	// withdrawn record never has.
-	rejected := retractionCVEFact("nvd-cve", "CVE-2026-2016", "nvd", "CVE-2026-2016", "Rejected")
+	rejected := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2016", "nvd", "CVE-2026-2016", "Rejected")
 	rejected.Payload["cvss_score"] = 9.8
-	live := retractionCVEFact("ghsa-cve", "CVE-2026-2016", "osv", "GHSA-live-cccc-dddd", "")
+	live := testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-2016", "osv", "GHSA-live-cccc-dddd", "")
 	live.Payload["cvss_score"] = 4.0
 	finding := buildRetractionFinding(t, append(
 		[]facts.Envelope{rejected, live},
-		retractionPackageEvidence("CVE-2026-2016", "osv", "GHSA-live-cccc-dddd")...,
+		testutil.RetractionPackageEvidence("CVE-2026-2016", "osv", "GHSA-live-cccc-dddd")...,
 	)...)
 	if finding.CVSSScore != 4.0 {
 		t.Fatalf("CVSSScore = %v, want 4.0 from the live record, not 9.8 from the rejected one", finding.CVSSScore)
@@ -239,14 +200,14 @@ func TestRejectedObservationIsSkippedByTheSeverityFallback(t *testing.T) {
 
 	// The live record reports only a label, so selection reaches the fallback
 	// tiers. The rejected record's score must still not be used.
-	rejected := retractionCVEFact("nvd-cve", "CVE-2026-2017", "nvd", "CVE-2026-2017", "Rejected")
+	rejected := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2017", "nvd", "CVE-2026-2017", "Rejected")
 	rejected.Payload["cvss_score"] = 9.8
-	live := retractionCVEFact("ghsa-cve", "CVE-2026-2017", "osv", "GHSA-live-eeee-ffff", "")
+	live := testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-2017", "osv", "GHSA-live-eeee-ffff", "")
 	delete(live.Payload, "cvss_score")
 	live.Payload["severity_label"] = "MEDIUM"
 	finding := buildRetractionFinding(t, append(
 		[]facts.Envelope{rejected, live},
-		retractionPackageEvidence("CVE-2026-2017", "osv", "GHSA-live-eeee-ffff")...,
+		testutil.RetractionPackageEvidence("CVE-2026-2017", "osv", "GHSA-live-eeee-ffff")...,
 	)...)
 	if finding.CVSSScore != 0 || finding.SeverityLabel != "MEDIUM" {
 		t.Fatalf("severity = (%v, %q), want the live record's MEDIUM label and no score", finding.CVSSScore, finding.SeverityLabel)
@@ -260,9 +221,9 @@ func TestRetractionNeedsEverySourceToRetract(t *testing.T) {
 	// finding must stay active: hiding a real vulnerability because one source
 	// retracted is the worse error. The rejection stays visible as provenance.
 	envelopes := append([]facts.Envelope{
-		retractionCVEFact("nvd-cve", "CVE-2026-2020", "nvd", "CVE-2026-2020", "Rejected", "CVE-2026-2021"),
-		retractionCVEFact("ghsa-cve", "CVE-2026-2020", "osv", "GHSA-live-aaaa-bbbb", ""),
-	}, retractionPackageEvidence("CVE-2026-2020", "osv", "GHSA-live-aaaa-bbbb")...)
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2020", "nvd", "CVE-2026-2020", "Rejected", "CVE-2026-2021"),
+		testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-2020", "osv", "GHSA-live-aaaa-bbbb", ""),
+	}, testutil.RetractionPackageEvidence("CVE-2026-2020", "osv", "GHSA-live-aaaa-bbbb")...)
 
 	finding := buildRetractionFinding(t, envelopes...)
 	if got := finding.Suppression.State; got != SupplyChainSuppressionStateActive {
@@ -285,14 +246,14 @@ func TestRetractionNeedsEverySourceToRetract(t *testing.T) {
 func TestEveryRetractedSourceRetractsTheGroupWithBothReasons(t *testing.T) {
 	t.Parallel()
 
-	withdrawn := vulnerabilityCVEFactWithdrawn(
+	withdrawn := testutil.VulnerabilityCVEFactWithdrawn(
 		"osv-cve", "CVE-2026-2030", "osv", "GHSA-wdrn-cccc-dddd", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
 	envelopes := append([]facts.Envelope{
-		retractionCVEFact("nvd-cve", "CVE-2026-2030", "nvd", "CVE-2026-2030", "REJECTED", " CVE-2026-2032 ", "CVE-2026-2031", "CVE-2026-2031"),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2030", "nvd", "CVE-2026-2030", "REJECTED", " CVE-2026-2032 ", "CVE-2026-2031", "CVE-2026-2031"),
 		withdrawn,
-	}, retractionPackageEvidence("CVE-2026-2030", "osv", "GHSA-wdrn-cccc-dddd")...)
+	}, testutil.RetractionPackageEvidence("CVE-2026-2030", "osv", "GHSA-wdrn-cccc-dddd")...)
 
 	finding := buildRetractionFinding(t, envelopes...)
 	if got, want := finding.Suppression.State, SupplyChainSuppressionStateAdvisoryRetracted; got != want {
@@ -321,8 +282,8 @@ func TestOnlyRejectedAndWithdrawnStatusesRetract(t *testing.T) {
 	} {
 		t.Run("status="+status, func(t *testing.T) {
 			envelopes := append(
-				[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-2040", "nvd", "CVE-2026-2040", status)},
-				retractionPackageEvidence("CVE-2026-2040", "nvd", "CVE-2026-2040")...,
+				[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2040", "nvd", "CVE-2026-2040", status)},
+				testutil.RetractionPackageEvidence("CVE-2026-2040", "nvd", "CVE-2026-2040")...,
 			)
 			finding := buildRetractionFinding(t, envelopes...)
 			if got := finding.Suppression.State; got != SupplyChainSuppressionStateActive {
@@ -337,8 +298,8 @@ func TestRetractionIsCaseInsensitiveAndTrimmed(t *testing.T) {
 
 	for _, status := range []string{"Rejected", "REJECTED", "rejected", "  Rejected\t"} {
 		envelopes := append(
-			[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-2050", "nvd", "CVE-2026-2050", status)},
-			retractionPackageEvidence("CVE-2026-2050", "nvd", "CVE-2026-2050")...,
+			[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2050", "nvd", "CVE-2026-2050", status)},
+			testutil.RetractionPackageEvidence("CVE-2026-2050", "nvd", "CVE-2026-2050")...,
 		)
 		if got := buildRetractionFinding(t, envelopes...).Suppression.State; got != SupplyChainSuppressionStateAdvisoryRetracted {
 			t.Fatalf("status %q gave state %q, want advisory_retracted", status, got)
@@ -351,8 +312,8 @@ func TestUnrejectedAdvisoryKeepsTheSameFindingIdentity(t *testing.T) {
 
 	build := func(status string) SupplyChainImpactFinding {
 		return buildRetractionFinding(t, append(
-			[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-2060", "nvd", "CVE-2026-2060", status, "CVE-2026-2061")},
-			retractionPackageEvidence("CVE-2026-2060", "nvd", "CVE-2026-2060")...,
+			[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2060", "nvd", "CVE-2026-2060", status, "CVE-2026-2061")},
+			testutil.RetractionPackageEvidence("CVE-2026-2060", "nvd", "CVE-2026-2060")...,
 		)...)
 	}
 	rejected, restored := build("Rejected"), build("Analyzed")
@@ -395,11 +356,11 @@ func TestRetractedProductFindingIsRetractedToo(t *testing.T) {
 	t.Parallel()
 
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		retractionCVEFact("nvd-cve", "CVE-2026-2070", "nvd", "CVE-2026-2070", "Rejected", "CVE-2026-2071"),
-		vulnerabilityAffectedProductFact("product-1", "CVE-2026-2070", testImpactProductCriteria, testImpactMatchCriteriaID, true),
-		sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-		sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2070", "nvd", "CVE-2026-2070", "Rejected", "CVE-2026-2071"),
+		testutil.VulnerabilityAffectedProductFact("product-1", "CVE-2026-2070", testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true),
+		testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+		testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+		testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 	})
 	if len(findings) != 1 {
 		t.Fatalf("findings = %d, want 1", len(findings))
@@ -418,8 +379,8 @@ func TestRetractionOutranksAnOperatorSuppression(t *testing.T) {
 	t.Parallel()
 
 	envelopes := append(
-		[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-2080", "nvd", "CVE-2026-2080", "Rejected")},
-		retractionPackageEvidence("CVE-2026-2080", "nvd", "CVE-2026-2080")...,
+		[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2080", "nvd", "CVE-2026-2080", "Rejected")},
+		testutil.RetractionPackageEvidence("CVE-2026-2080", "nvd", "CVE-2026-2080")...,
 	)
 	findings := BuildSupplyChainImpactFindings(envelopes)
 	if len(findings) != 1 {
@@ -442,8 +403,8 @@ func TestRetractedFindingPayloadCarriesReasonAndReplacement(t *testing.T) {
 	t.Parallel()
 
 	envelopes := append(
-		[]facts.Envelope{retractionCVEFact("nvd-cve", "CVE-2026-2090", "nvd", "CVE-2026-2090", "Rejected", "CVE-2026-2091")},
-		retractionPackageEvidence("CVE-2026-2090", "nvd", "CVE-2026-2090")...,
+		[]facts.Envelope{testutil.RetractionCVEFact("nvd-cve", "CVE-2026-2090", "nvd", "CVE-2026-2090", "Rejected", "CVE-2026-2091")},
+		testutil.RetractionPackageEvidence("CVE-2026-2090", "nvd", "CVE-2026-2090")...,
 	)
 	finding := buildRetractionFinding(t, envelopes...)
 	payload := writer.SupplyChainImpactTypedPayload(SupplyChainImpactWrite{IntentID: "i", ScopeID: "s", GenerationID: "g"}, finding)

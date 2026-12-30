@@ -13,6 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	scfinding "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/finding"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scversion "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/version"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
@@ -20,8 +22,8 @@ import (
 // digestlessOSRow binds one vendor installed row to its own scope and fact ID
 // with no sibling scanner analysis, the shape #9984 is about: nothing resolves
 // the row to an image digest, so it lands in the digest-less base.
-func digestlessOSRow(row installedOSRow, scope string) facts.Envelope {
-	envelope := row.envelope()
+func digestlessOSRow(row testutil.InstalledOSRow, scope string) facts.Envelope {
+	envelope := row.Envelope()
 	envelope.FactID = "os-" + scope
 	envelope.ScopeID = "image://fleet/" + scope
 	envelope.GenerationID = "gen-" + scope
@@ -32,15 +34,15 @@ func digestlessOSRow(row installedOSRow, scope string) facts.Envelope {
 // entry relabelled Debian:11, so the fact's ranges name only that release line.
 func taggedOSVDebian11Facts(t testing.TB) []facts.Envelope {
 	t.Helper()
-	return convertedOSVFixture(t, "built-fleet-debian11", false)
+	return testutil.ConvertedOSVFixture(t, "built-fleet-debian11", false)
 }
 
 // vendorDebian11Facts is the vendor-sourced fact published for debian-11 whose
 // exact-version list names 1:1.0-3.
 func vendorDebian11Facts() []facts.Envelope {
 	return []facts.Envelope{
-		vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5),
-		withDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-11"),
+		testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5),
+		testutil.WithDistroLine(vendorLineScenarios[0].affectedEnvelope(""), "debian-11"),
 	}
 }
 
@@ -48,16 +50,16 @@ func vendorDebian11Facts() []facts.Envelope {
 func vendorAlpine318Facts() []facts.Envelope {
 	scenario := vendorLineScenarios[2]
 	return []facts.Envelope{
-		vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5),
+		testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5),
 		scenario.affectedEnvelope(scenario.purl("alpine-3.18")),
 	}
 }
 
 // derivativeDistroRow is a debian-vendor row whose purl names a distro the
 // host-line table has no row for.
-func derivativeDistroRow(distro string) installedOSRow {
-	row := debianCurl("5", "1:1.0-3")
-	row.distro = distro
+func derivativeDistroRow(distro string) testutil.InstalledOSRow {
+	row := testutil.DebianCurl("5", "1:1.0-3")
+	row.Distro = distro
 	return row
 }
 
@@ -152,8 +154,8 @@ func TestDigestlessFleetRowsOnTwoReleaseLinesYieldOneFindingPerLine(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rows := []facts.Envelope{
-				digestlessOSRow(debianCurl("11", tc.version), "d11"),
-				digestlessOSRow(debianCurl("12", tc.version), "d12"),
+				digestlessOSRow(testutil.DebianCurl("11", tc.version), "d11"),
+				digestlessOSRow(testutil.DebianCurl("12", tc.version), "d12"),
 			}
 			findings := assertFleetOrderIndependent(t, tc.advisory(t), rows)
 			if len(findings) != 2 {
@@ -164,7 +166,7 @@ func TestDigestlessFleetRowsOnTwoReleaseLinesYieldOneFindingPerLine(t *testing.T
 				t.Fatalf("debian 11 status = %s/%s, want affected_exact", listed.Status, listed.MatchReason)
 			}
 			foreign := findingOnLine(t, findings, "debian-12", tc.version)
-			assertVendorLineVerdict(t, foreign, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
+			findingtest.AssertVendorLineVerdict(t, foreign, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 			if writer.SupplyChainImpactFindingID(listed) == writer.SupplyChainImpactFindingID(foreign) {
 				t.Fatal("finding IDs collide: the writer would keep one row for two release lines")
 			}
@@ -177,9 +179,9 @@ func TestDigestlessFleetRowsOnTwoReleaseLinesYieldOneFindingPerLine(t *testing.T
 // installed version) with another or differs in one of them.
 func TestDigestlessFleetGroupsOnePerLineAndVersion(t *testing.T) {
 	t.Parallel()
-	arm := debianCurl("12", "1:1.0-3")
-	arm.arch = "arm64"
-	alpineRow := func(release string) installedOSRow { return alpineCurl(release, "8.15.0-r4") }
+	arm := testutil.DebianCurl("12", "1:1.0-3")
+	arm.Arch = "arm64"
+	alpineRow := func(release string) testutil.InstalledOSRow { return testutil.AlpineCurl(release, "8.15.0-r4") }
 	cases := []struct {
 		name     string
 		advisory []facts.Envelope
@@ -190,9 +192,9 @@ func TestDigestlessFleetGroupsOnePerLineAndVersion(t *testing.T) {
 			name:     "three lines",
 			advisory: vendorDebian11Facts(),
 			rows: []facts.Envelope{
-				digestlessOSRow(debianCurl("10", "1:1.0-3"), "d10"),
-				digestlessOSRow(debianCurl("11", "1:1.0-3"), "d11"),
-				digestlessOSRow(debianCurl("12", "1:1.0-3"), "d12"),
+				digestlessOSRow(testutil.DebianCurl("10", "1:1.0-3"), "d10"),
+				digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "d11"),
+				digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "d12"),
 			},
 			want: 3,
 		},
@@ -200,9 +202,9 @@ func TestDigestlessFleetGroupsOnePerLineAndVersion(t *testing.T) {
 			name:     "one line two versions",
 			advisory: vendorDebian11Facts(),
 			rows: []facts.Envelope{
-				digestlessOSRow(debianCurl("11", "1:1.0-3"), "d11-a"),
-				digestlessOSRow(debianCurl("11", "1:1.0-4"), "d11-b"),
-				digestlessOSRow(debianCurl("11", "1:1.0-3"), "d11-c"),
+				digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "d11-a"),
+				digestlessOSRow(testutil.DebianCurl("11", "1:1.0-4"), "d11-b"),
+				digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "d11-c"),
 			},
 			want: 2,
 		},
@@ -210,9 +212,9 @@ func TestDigestlessFleetGroupsOnePerLineAndVersion(t *testing.T) {
 			name:     "line spellings and architectures share a group",
 			advisory: vendorDebian11Facts(),
 			rows: []facts.Envelope{
-				digestlessOSRow(debianCurl("12", "1:1.0-3"), "d12-plain"),
-				digestlessOSRow(debianCurl("12 (bookworm)", "1:1.0-3"), "d12-named"),
-				digestlessOSRow(debianCurl("12.5", "1:1.0-3"), "d12-minor"),
+				digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "d12-plain"),
+				digestlessOSRow(testutil.DebianCurl("12 (bookworm)", "1:1.0-3"), "d12-named"),
+				digestlessOSRow(testutil.DebianCurl("12.5", "1:1.0-3"), "d12-minor"),
 				digestlessOSRow(arm, "d12-arm"),
 			},
 			want: 1,
@@ -247,7 +249,7 @@ func TestDigestlessFleetGroupsOnePerLineAndVersion(t *testing.T) {
 			rows: []facts.Envelope{
 				digestlessOSRow(alpineRow("edge"), "a-edge"),
 				digestlessOSRow(alpineRow(" edge "), "a-edge-spaced"),
-				digestlessOSRow(alpineCurl("edge", " 8.15.0-r4 "), "a-version-spaced"),
+				digestlessOSRow(testutil.AlpineCurl("edge", " 8.15.0-r4 "), "a-version-spaced"),
 			},
 			want: 1,
 		},
@@ -279,13 +281,13 @@ func TestDigestlessFleetBesideDigestRows(t *testing.T) {
 	t.Parallel()
 	digestA := fmt.Sprintf("sha256:%064x", 0xa1)
 	digestB := fmt.Sprintf("sha256:%064x", 0xb2)
-	withA := fleetOSRow(debianCurl("11", "1:1.0-3"), "image://fleet/with-a", "gen-with-a", digestA)
-	withB := fleetOSRow(debianCurl("12", "1:1.0-3"), "image://fleet/with-b", "gen-with-b", digestB)
+	withA := testutil.FleetOSRow(testutil.DebianCurl("11", "1:1.0-3"), "image://fleet/with-a", "gen-with-a", digestA)
+	withB := testutil.FleetOSRow(testutil.DebianCurl("12", "1:1.0-3"), "image://fleet/with-b", "gen-with-b", digestB)
 	rows := []facts.Envelope{
 		withA[0],
 		withB[0],
-		digestlessOSRow(debianCurl("11", "1:1.0-3"), "bare-11"),
-		digestlessOSRow(debianCurl("12", "1:1.0-3"), "bare-12"),
+		digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "bare-11"),
+		digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "bare-12"),
 	}
 	findings := assertFleetOrderIndependent(t, append(vendorDebian11Facts(), withA[1], withB[1]), rows)
 	if len(findings) != 4 {
@@ -295,9 +297,9 @@ func TestDigestlessFleetBesideDigestRows(t *testing.T) {
 	for _, finding := range findings {
 		switch finding.SubjectDigest {
 		case digestA:
-			assertVendorLineVerdict(t, finding, SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGExactAffected)
+			findingtest.AssertVendorLineVerdict(t, finding, SupplyChainImpactAffectedExact, scfinding.SupplyChainVersionReasonDPKGExactAffected)
 		case digestB:
-			assertVendorLineVerdict(t, finding, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
+			findingtest.AssertVendorLineVerdict(t, finding, SupplyChainImpactPossiblyAffected, scversion.SupplyChainVersionReasonOSReleaseNotInAdvisory)
 		case "":
 			bare[finding.Status]++
 		default:
@@ -313,8 +315,8 @@ func TestDigestlessFleetBesideDigestRows(t *testing.T) {
 // loaded twice and a source-joined row reachable under two keys stay one row.
 func TestDigestlessFleetDuplicateRowsDoNotAddFindings(t *testing.T) {
 	t.Parallel()
-	row := digestlessOSRow(debianCurl("11", "1:1.0-3"), "d11")
-	other := digestlessOSRow(debianCurl("12", "1:1.0-3"), "d12")
+	row := digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "d11")
+	other := digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "d12")
 	findings := assertFleetOrderIndependent(t, vendorDebian11Facts(), []facts.Envelope{row, row, other, row})
 	if len(findings) != 2 {
 		t.Fatalf("findings = %d, want one per line: %#v", len(findings), findings)
@@ -322,7 +324,7 @@ func TestDigestlessFleetDuplicateRowsDoNotAddFindings(t *testing.T) {
 
 	scenario := vendorLineScenarios[1]
 	advisory := []facts.Envelope{
-		vulnerabilityCVEFact("cve-9945", vendorLineCVE, 7.5),
+		testutil.VulnerabilityCVEFact("cve-9945", testutil.VendorLineCVE, 7.5),
 		scenario.affectedEnvelope(scenario.purl(scenario.matchLine)),
 	}
 	joined := assertFleetOrderIndependent(t, advisory, []facts.Envelope{
@@ -342,9 +344,9 @@ func TestDigestlessFleetDuplicateRowsDoNotAddFindings(t *testing.T) {
 func TestDigestlessFleetBuildIsIdempotent(t *testing.T) {
 	t.Parallel()
 	rows := []facts.Envelope{
-		digestlessOSRow(debianCurl("12", "1:1.0-3"), "z-host"),
-		digestlessOSRow(debianCurl("11", "1:1.0-3"), "m-host"),
-		digestlessOSRow(debianCurl("12", "1:1.0-3"), "a-host"),
+		digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "z-host"),
+		digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "m-host"),
+		digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "a-host"),
 	}
 	envelopes := append(vendorDebian11Facts(), rows...)
 	first, err := json.Marshal(BuildSupplyChainImpactFindings(envelopes))
@@ -367,12 +369,12 @@ func TestDigestlessFleetFansOutOverConsumingRepositories(t *testing.T) {
 	t.Parallel()
 	packageID := vendorLineScenarios[0].packageID
 	advisory := append(vendorDebian11Facts(),
-		packageConsumptionCorrelationEnvelope("consumption-a", "repository:a", packageID, "Dockerfile"),
-		packageConsumptionCorrelationEnvelope("consumption-b", "repository:b", packageID, "Dockerfile"),
+		testutil.PackageConsumptionCorrelationEnvelope("consumption-a", "repository:a", packageID, "Dockerfile"),
+		testutil.PackageConsumptionCorrelationEnvelope("consumption-b", "repository:b", packageID, "Dockerfile"),
 	)
 	findings := assertFleetOrderIndependent(t, advisory, []facts.Envelope{
-		digestlessOSRow(debianCurl("11", "1:1.0-3"), "d11"),
-		digestlessOSRow(debianCurl("12", "1:1.0-3"), "d12"),
+		digestlessOSRow(testutil.DebianCurl("11", "1:1.0-3"), "d11"),
+		digestlessOSRow(testutil.DebianCurl("12", "1:1.0-3"), "d12"),
 	})
 	if len(findings) != 4 {
 		t.Fatalf("findings = %d, want 2 lines x 2 repositories: %#v", len(findings), findings)

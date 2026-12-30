@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // These tests pin the #10401 redesign ruling for the newest-copy election in
@@ -59,11 +60,11 @@ func TestNewestCopyDivergentTieLiveBeatsRetracted10401(t *testing.T) {
 				// The withdrawn/Rejected copy holds the greater FactID on
 				// purpose: under the pre-#10401 FactID tiebreak it wins.
 				live := []facts.Envelope{
-					newestCopyCVE("fact-a-live", "scope:a", tc.cveID, tc.source, tc.advisoryID, 5.0, tie.liveTime, "", ""),
+					testutil.NewestCopyCVE("fact-a-live", "scope:a", tc.cveID, tc.source, tc.advisoryID, 5.0, tie.liveTime, "", ""),
 					newestCopyPackage("pkg-a-live", "scope:a", tc.cveID, tc.source, tc.advisoryID, "1.0.2"),
 				}
 				dead := []facts.Envelope{
-					newestCopyCVE("fact-z-dead", "scope:b", tc.cveID, tc.source, tc.advisoryID, 9.8, tie.deadTime, tc.status, tc.withdrawn),
+					testutil.NewestCopyCVE("fact-z-dead", "scope:b", tc.cveID, tc.source, tc.advisoryID, 9.8, tie.deadTime, tc.status, tc.withdrawn),
 					newestCopyPackage("pkg-z-dead", "scope:b", tc.cveID, tc.source, tc.advisoryID, "1.0.1"),
 				}
 				all := append(append(append([]facts.Envelope(nil), live...), dead...), retractionConsumption())
@@ -97,11 +98,11 @@ func TestNewestCopyRetractedVsRetractedTieStaysFactIDOrdered10401(t *testing.T) 
 		advisoryID = "GHSA-wwww-xxxx-yyyy"
 	)
 	older := []facts.Envelope{
-		newestCopyCVE("fact-a-dead", "scope:a", cveID, "ghsa", advisoryID, 9.8, newestCopyNewer, "", newestCopyOlder),
+		testutil.NewestCopyCVE("fact-a-dead", "scope:a", cveID, "ghsa", advisoryID, 9.8, newestCopyNewer, "", newestCopyOlder),
 		newestCopyPackage("pkg-a-dead", "scope:a", cveID, "ghsa", advisoryID, "1.0.1"),
 	}
 	newer := []facts.Envelope{
-		newestCopyCVE("fact-z-dead", "scope:b", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", newestCopyNewer),
+		testutil.NewestCopyCVE("fact-z-dead", "scope:b", cveID, "ghsa", advisoryID, 5.0, newestCopyNewer, "", newestCopyNewer),
 		newestCopyPackage("pkg-z-dead", "scope:b", cveID, "ghsa", advisoryID, "1.0.2"),
 	}
 	all := append(append(append([]facts.Envelope(nil), older...), newer...), retractionConsumption())

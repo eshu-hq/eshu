@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestScopedEPSSHolderKeepsFindingRowAdvisoryArmOnFollowUp is the #10420
@@ -32,7 +33,7 @@ func TestScopedEPSSHolderKeepsFindingRowAdvisoryArmOnFollowUp(t *testing.T) {
 	// Holder condition: only the EPSS signal, like seedHolder in the
 	// fan-out convergence harness (no CVE/affected envelopes of its own).
 	holderEnvelopes := []facts.Envelope{
-		vulnerabilityEPSSFact("fact:9695:epss", cve, "0.5", "0.9"),
+		testutil.VulnerabilityEPSSFact("fact:9695:epss", cve, "0.5", "0.9"),
 	}
 	for _, tc := range []struct {
 		name      string

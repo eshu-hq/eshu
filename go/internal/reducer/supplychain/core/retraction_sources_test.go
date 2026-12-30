@@ -13,27 +13,20 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // retractionPackageFact builds one affected_package fact for the shared test
 // package, with its own fact id so several sources can supply one.
 func retractionPackageFact(factID, cveID, source, advisoryID, fixedVersion string) facts.Envelope {
-	return vulnerabilityAffectedPackageFactWithSource(
-		factID, cveID, source, advisoryID, retractionPackageID, "npm", "widget", "1.0.0", fixedVersion,
+	return testutil.VulnerabilityAffectedPackageFactWithSource(
+		factID, cveID, source, advisoryID, testutil.RetractionPackageID, "npm", "widget", "1.0.0", fixedVersion,
 	)
 }
 
 func retractionConsumption() facts.Envelope {
-	return packageConsumptionFactWithRange("consume-1", retractionPackageID, testImpactRepositoryID, "1.0.0")
-}
-
-// quarantinedCVEFact is a vulnerability.cve fact whose status has the wrong JSON
-// type, so the typed decode quarantines it and it never reaches the index.
-func quarantinedCVEFact(factID, cveID, source, advisoryID string) facts.Envelope {
-	envelope := retractionCVEFact(factID, cveID, source, advisoryID, "")
-	envelope.Payload["status"] = float64(7)
-	return envelope
+	return testutil.PackageConsumptionFactWithRange("consume-1", testutil.RetractionPackageID, testutil.RepositoryID, "1.0.0")
 }
 
 // TestMissingLiveCVEFactDoesNotLetARejectionRetract is the F1 repro: a live
@@ -43,7 +36,7 @@ func TestMissingLiveCVEFactDoesNotLetARejectionRetract(t *testing.T) {
 	t.Parallel()
 
 	finding := buildRetractionFinding(t,
-		retractionCVEFact("nvd-cve", "CVE-2026-4101", "nvd", "CVE-2026-4101", "Rejected", "CVE-2026-4102"),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4101", "nvd", "CVE-2026-4101", "Rejected", "CVE-2026-4102"),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4101", "osv", "GHSA-live-aaaa-bbbb", "1.0.1"),
 		retractionConsumption(),
 	)
@@ -60,11 +53,11 @@ func TestMissingLiveCVEFactDoesNotLetARejectionRetract(t *testing.T) {
 func TestQuarantinedLiveCVEFactDoesNotLetARejectionRetract(t *testing.T) {
 	t.Parallel()
 
-	rejected := retractionCVEFact("nvd-cve", "CVE-2026-4111", "nvd", "CVE-2026-4111", "Rejected")
+	rejected := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4111", "nvd", "CVE-2026-4111", "Rejected")
 	rejected.Payload["cvss_score"] = 9.8
 	envelopes := []facts.Envelope{
 		rejected,
-		quarantinedCVEFact("ghsa-cve", "CVE-2026-4111", "osv", "GHSA-live-cccc-dddd"),
+		testutil.QuarantinedCVEFact("ghsa-cve", "CVE-2026-4111", "osv", "GHSA-live-cccc-dddd"),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4111", "osv", "GHSA-live-cccc-dddd", "1.0.1"),
 		retractionConsumption(),
 	}
@@ -99,10 +92,10 @@ func TestQuarantinedLiveCVEFactDoesNotLetARejectionRetract(t *testing.T) {
 func TestQuarantinedRejectedFactAndLiveSourceStaysActive(t *testing.T) {
 	t.Parallel()
 
-	rejected := quarantinedCVEFact("nvd-cve", "CVE-2026-4121", "nvd", "CVE-2026-4121")
+	rejected := testutil.QuarantinedCVEFact("nvd-cve", "CVE-2026-4121", "nvd", "CVE-2026-4121")
 	finding := buildRetractionFinding(t,
 		rejected,
-		retractionCVEFact("ghsa-cve", "CVE-2026-4121", "osv", "GHSA-live-eeee-ffff", ""),
+		testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-4121", "osv", "GHSA-live-eeee-ffff", ""),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4121", "osv", "GHSA-live-eeee-ffff", "1.0.1"),
 		retractionConsumption(),
 	)
@@ -118,8 +111,8 @@ func TestEveryCVEFactQuarantinedEmitsNoFindingAndDoesNotPanic(t *testing.T) {
 	t.Parallel()
 
 	findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
-		quarantinedCVEFact("nvd-cve", "CVE-2026-4131", "nvd", "CVE-2026-4131"),
-		quarantinedCVEFact("ghsa-cve", "CVE-2026-4131", "osv", "GHSA-gone-aaaa-bbbb"),
+		testutil.QuarantinedCVEFact("nvd-cve", "CVE-2026-4131", "nvd", "CVE-2026-4131"),
+		testutil.QuarantinedCVEFact("ghsa-cve", "CVE-2026-4131", "osv", "GHSA-gone-aaaa-bbbb"),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4131", "osv", "GHSA-gone-aaaa-bbbb", "1.0.1"),
 		retractionConsumption(),
 	})
@@ -136,7 +129,7 @@ func TestEveryCVEFactQuarantinedEmitsNoFindingAndDoesNotPanic(t *testing.T) {
 func TestOnePackageFromAnUnmatchedSourceKeepsTheGroupActive(t *testing.T) {
 	t.Parallel()
 
-	withdrawn := vulnerabilityCVEFactWithdrawn(
+	withdrawn := testutil.VulnerabilityCVEFactWithdrawn(
 		"gh-cve", "CVE-2026-4141", "osv", "GHSA-wdrn-aaaa-bbbb", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
@@ -157,8 +150,8 @@ func TestAliasToARejectedCVEWithoutAnNVDPackageStaysActive(t *testing.T) {
 	t.Parallel()
 
 	finding := buildRetractionFinding(t,
-		retractionCVEFact("nvd-cve", "CVE-2026-4151", "nvd", "CVE-2026-4151", "Rejected"),
-		retractionCVEFact("ghsa-cve", "CVE-2026-4151", "osv", "GHSA-live-gggg-hhhh", ""),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4151", "nvd", "CVE-2026-4151", "Rejected"),
+		testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-4151", "osv", "GHSA-live-gggg-hhhh", ""),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4151", "osv", "GHSA-live-gggg-hhhh", "1.0.1"),
 		retractionConsumption(),
 	)
@@ -175,9 +168,9 @@ func TestRejectedStatusDoesNotMoveFindingIdentityInAMultiSourceGroup(t *testing.
 	t.Parallel()
 
 	build := func(status string) SupplyChainImpactFinding {
-		nvd := retractionCVEFact("nvd-cve", "CVE-2026-3001", "nvd", "CVE-2026-3001", status)
+		nvd := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-3001", "nvd", "CVE-2026-3001", status)
 		nvd.Payload["cvss_score"] = 9.8
-		ghsa := retractionCVEFact("ghsa-cve", "CVE-2026-3001", "osv", "GHSA-aaaa-bbbb-cccc", "")
+		ghsa := testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-3001", "osv", "GHSA-aaaa-bbbb-cccc", "")
 		delete(ghsa.Payload, "cvss_score")
 		ghsa.Payload["cvss_vector"] = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 		delete(ghsa.Payload, "severity_label")
@@ -202,7 +195,7 @@ func TestRejectedStatusDoesNotMoveFindingIdentityInAMultiSourceGroup(t *testing.
 		AuthoredAt:    time.Unix(10, 0).UTC(),
 		Scope: suppress.VulnerabilitySuppressionScope{
 			AdvisoryID: analyzed.AdvisoryID,
-			PackageID:  retractionPackageID,
+			PackageID:  testutil.RetractionPackageID,
 		},
 	}}
 	for name, finding := range map[string]SupplyChainImpactFinding{"rejected": rejected, "analyzed": analyzed} {
@@ -224,7 +217,7 @@ func TestCVEListShapedRejectedRecordRetractsBySourceNameAlone(t *testing.T) {
 	t.Parallel()
 
 	finding := buildRetractionFinding(t,
-		retractionCVEFact("cna-cve", "CVE-2026-4161", "cve_list", "CVE-2026-4161", "REJECTED", "CVE-2026-4162"),
+		testutil.RetractionCVEFact("cna-cve", "CVE-2026-4161", "cve_list", "CVE-2026-4161", "REJECTED", "CVE-2026-4162"),
 		retractionPackageFact("cna-pkg", "CVE-2026-4161", "cve_list", "CVE-2026-4161", "1.0.1"),
 		retractionConsumption(),
 	)
@@ -242,10 +235,10 @@ func TestCVEListShapedRejectedRecordRetractsBySourceNameAlone(t *testing.T) {
 func TestRejectedRecordDoesNotSupplyTheFallbackLabel(t *testing.T) {
 	t.Parallel()
 
-	rejected := retractionCVEFact("ghsa-cve", "CVE-2026-4171", "osv", "GHSA-rej-aaaa-bbbb", "Rejected")
+	rejected := testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-4171", "osv", "GHSA-rej-aaaa-bbbb", "Rejected")
 	delete(rejected.Payload, "cvss_score")
 	rejected.Payload["severity_label"] = "CRITICAL"
-	live := retractionCVEFact("nvd-cve", "CVE-2026-4171", "nvd", "CVE-2026-4171", "")
+	live := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4171", "nvd", "CVE-2026-4171", "")
 	delete(live.Payload, "cvss_score")
 	live.Payload["severity_label"] = "LOW"
 	finding := buildRetractionFinding(t,
@@ -264,8 +257,8 @@ func TestRejectedRecordDoesNotSupplyTheFixedVersion(t *testing.T) {
 	t.Parallel()
 
 	finding := buildRetractionFinding(t,
-		retractionCVEFact("rej-cve", "CVE-2026-4181", "osv", "GHSA-aaaa-rej0-0000", "Rejected"),
-		retractionCVEFact("live-cve", "CVE-2026-4181", "osv", "GHSA-zzzz-live-0000", ""),
+		testutil.RetractionCVEFact("rej-cve", "CVE-2026-4181", "osv", "GHSA-aaaa-rej0-0000", "Rejected"),
+		testutil.RetractionCVEFact("live-cve", "CVE-2026-4181", "osv", "GHSA-zzzz-live-0000", ""),
 		retractionPackageFact("rej-pkg", "CVE-2026-4181", "osv", "GHSA-aaaa-rej0-0000", "1.0.5"),
 		retractionPackageFact("live-pkg", "CVE-2026-4181", "osv", "GHSA-zzzz-live-0000", "1.0.9"),
 		retractionConsumption(),
@@ -285,8 +278,8 @@ func TestPartlyRetractedGroupKeepsTheRejectionAsSerializedProvenance(t *testing.
 	t.Parallel()
 
 	finding := buildRetractionFinding(t,
-		retractionCVEFact("nvd-cve", "CVE-2026-4191", "nvd", "CVE-2026-4191", "Rejected", "CVE-2026-4192"),
-		retractionCVEFact("ghsa-cve", "CVE-2026-4191", "osv", "GHSA-live-iiii-jjjj", ""),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4191", "nvd", "CVE-2026-4191", "Rejected", "CVE-2026-4192"),
+		testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-4191", "osv", "GHSA-live-iiii-jjjj", ""),
 		retractionPackageFact("ghsa-pkg", "CVE-2026-4191", "osv", "GHSA-live-iiii-jjjj", "1.0.1"),
 		retractionConsumption(),
 	)
@@ -315,8 +308,8 @@ func TestPartlyRetractedGroupKeepsTheRejectionAsSerializedProvenance(t *testing.
 func TestRetractionSourcesBlockIsSerializedAndOrdered(t *testing.T) {
 	t.Parallel()
 
-	nvd := retractionCVEFact("nvd-cve", "CVE-2026-4201", "nvd", "CVE-2026-4201", "Rejected", "CVE-2026-4202")
-	ghsa := vulnerabilityCVEFactWithdrawn(
+	nvd := testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4201", "nvd", "CVE-2026-4201", "Rejected", "CVE-2026-4202")
+	ghsa := testutil.VulnerabilityCVEFactWithdrawn(
 		"gh-cve", "CVE-2026-4201", "osv", "GHSA-wdrn-kkkk-llll", 7.5, "HIGH",
 		"2026-05-18T10:00:00Z", "2026-05-22T08:00:00Z",
 	)
@@ -357,8 +350,8 @@ func TestDuplicateRetractingObservationsAppearOnce(t *testing.T) {
 	t.Parallel()
 
 	finding := buildRetractionFinding(t,
-		retractionCVEFact("nvd-cve-a", "CVE-2026-4211", "nvd", "CVE-2026-4211", "Rejected"),
-		retractionCVEFact("nvd-cve-b", "CVE-2026-4211", "nvd", "CVE-2026-4211", "Rejected"),
+		testutil.RetractionCVEFact("nvd-cve-a", "CVE-2026-4211", "nvd", "CVE-2026-4211", "Rejected"),
+		testutil.RetractionCVEFact("nvd-cve-b", "CVE-2026-4211", "nvd", "CVE-2026-4211", "Rejected"),
 		retractionPackageFact("pkg", "CVE-2026-4211", "nvd", "CVE-2026-4211", "1.0.1"),
 		retractionConsumption(),
 	)
@@ -380,7 +373,7 @@ func TestAlertSeededFindingStaysActiveWhenItsCVEIsFullyRetracted(t *testing.T) {
 
 	repoID := "repo://github/example/api"
 	packageID := "pypi://pypi.org/simple/requests"
-	alert := securityAlertEnvelope("alert-rejected-cve", repoID, map[string]any{
+	alert := testutil.SecurityAlertEnvelope("alert-rejected-cve", repoID, map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(77),
 		"provider_state":        "open",
@@ -393,10 +386,10 @@ func TestAlertSeededFindingStaysActiveWhenItsCVEIsFullyRetracted(t *testing.T) {
 		"vulnerable_range":      "< 2.0.0",
 		"patched_version":       "2.0.0",
 	})
-	consumption := packageConsumptionCorrelationEnvelope("consume-alert", repoID, packageID, "requirements.txt")
+	consumption := testutil.PackageConsumptionCorrelationEnvelope("consume-alert", repoID, packageID, "requirements.txt")
 	consumption.Payload["dependency_range"] = "1.0.0"
 	findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-		retractionCVEFact("nvd-cve", "CVE-2026-4301", "nvd", "CVE-2026-4301", "Rejected"),
+		testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4301", "nvd", "CVE-2026-4301", "Rejected"),
 		alert,
 		consumption,
 	})
@@ -420,12 +413,12 @@ func TestProductPathIdentityIgnoresARejectedStatus(t *testing.T) {
 
 	build := func(status string) SupplyChainImpactFinding {
 		findings := BuildSupplyChainImpactFindings([]facts.Envelope{
-			retractionCVEFact("ghsa-cve", "CVE-2026-4401", "osv", "GHSA-rank-aaaa-bbbb", status),
-			retractionCVEFact("nvd-cve", "CVE-2026-4401", "nvd", "CVE-2026-4401", ""),
-			vulnerabilityAffectedProductFact("product-1", "CVE-2026-4401", testImpactProductCriteria, testImpactMatchCriteriaID, true),
-			sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-			sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-			containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.RetractionCVEFact("ghsa-cve", "CVE-2026-4401", "osv", "GHSA-rank-aaaa-bbbb", status),
+			testutil.RetractionCVEFact("nvd-cve", "CVE-2026-4401", "nvd", "CVE-2026-4401", ""),
+			testutil.VulnerabilityAffectedProductFact("product-1", "CVE-2026-4401", testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true),
+			testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+			testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+			testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		})
 		if len(findings) != 1 {
 			t.Fatalf("findings = %d, want 1", len(findings))

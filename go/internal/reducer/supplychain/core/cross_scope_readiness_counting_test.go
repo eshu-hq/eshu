@@ -13,21 +13,11 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
-
-	// The COUNTING half of the #5709 floor on supply_chain_impact: which
-	// cross-scope envelopes count as "the producer answered", which filter
-	// dimensions can reach a producer row at all, and which load stages the count
-	// has to be taken after. The defer/no-defer behaviour these rules drive lives in
-	// cross_scope_readiness_test.go, which also carries the
-	// shared fixtures both files use.
-	//
-	// This is where this consumer diverges from CICDRunCorrelationHandler, whose
-	// cross-scope load asks a producer-only reader and can therefore count plain
-	// envelopes.
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 )
 
 // TestSupplyChainImpactCountsOnlyProducerOwnedCrossScopeFacts is the difference
@@ -43,8 +33,8 @@ func TestSupplyChainImpactCountsOnlyProducerOwnedCrossScopeFacts(t *testing.T) {
 		scopeFacts: supplyChainImpactArmedScopeFacts(),
 		// Plenty of cross-scope evidence, none of it from a declared producer.
 		active: []facts.Envelope{
-			sbomComponentImpactFact("component-1", "doc-1", testImpactPURL),
-			sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
+			testutil.SBOMComponentImpactFact("component-1", "doc-1", testutil.ImpactPURL),
+			testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -83,11 +73,11 @@ func TestSupplyChainImpactCICDCorrelationAlsoDisarmsTheFloor(t *testing.T) {
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: supplyChainImpactArmedScopeFacts(),
 		active: []facts.Envelope{
-			cicdRunCorrelationImpactFact(
+			testutil.CICDRunCorrelationImpactFact(
 				"cicd-correlation-1",
-				testImpactSubjectDigest,
+				testutil.ImpactSubjectDigest,
 				"registry.example.com/team/api:v1",
-				testImpactRepositoryID,
+				testutil.RepositoryID,
 				"production",
 				"exact",
 			),
@@ -137,16 +127,16 @@ func TestSupplyChainImpactDoesNotDeferABatchWhereAnotherFindingResolved(t *testi
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: append(
 			supplyChainImpactArmedScopeFacts(),
-			vulnerabilityCVEFact("cve-2", "CVE-2026-0002", 7.5),
-			vulnerabilityAffectedPackageFact(
+			testutil.VulnerabilityCVEFact("cve-2", "CVE-2026-0002", 7.5),
+			testutil.VulnerabilityAffectedPackageFact(
 				"affected-2", "CVE-2026-0002", "pkg:npm/waiting", "npm", "waiting", "2.0.0", "2.1.0",
 			),
-			packageConsumptionFactWithRange("consume-2", "pkg:npm/waiting", "repo://example/worker", "2.0.0"),
+			testutil.PackageConsumptionFactWithRange("consume-2", "pkg:npm/waiting", "repo://example/worker", "2.0.0"),
 		),
 		// Identity published for the first finding's repository only. The
 		// second finding's producer is still inside its activation window.
 		active: []facts.Envelope{
-			containerImageIdentityImpactFact("image-identity-resolved", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.ContainerImageIdentityImpactFact("image-identity-resolved", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		},
 	}
 	writer := &recordingSupplyChainImpactWriter{}
@@ -171,7 +161,7 @@ func TestSupplyChainImpactDoesNotDeferABatchWhereAnotherFindingResolved(t *testi
 	}
 	// The waiting finding committed an answer computed without its producer's
 	// evidence. That is the #5709 defect, disclosed rather than closed.
-	waiting := supplyChainImpactFindingsByCVE(writer.write.Findings)["CVE-2026-0002"]
+	waiting := findingtest.SupplyChainImpactFindingsByCVE(writer.write.Findings)["CVE-2026-0002"]
 	if waiting.SubjectDigest != "" {
 		t.Fatalf(
 			"waiting finding SubjectDigest = %q, want empty: this test exists because that evidence was missing",
@@ -270,7 +260,7 @@ func TestSupplyChainImpactCountsProducerFactsFromTheResolvedDigestStage(t *testi
 		intentGenerationID = "generation-intel-5709"
 		scanScopeID        = "scan-target-debian-app-5709"
 		scanGenerationID   = "generation-scan-5709"
-		imageRef           = "registry.example/debian-app@" + testScannerAnalysisImageDigest
+		imageRef           = "registry.example/debian-app@" + testutil.ScannerAnalysisImageDigest
 	)
 
 	osPackage := facts.Envelope{
@@ -291,25 +281,25 @@ func TestSupplyChainImpactCountsProducerFactsFromTheResolvedDigestStage(t *testi
 		},
 	}
 	loader := &osPackageStagedSupplyChainImpactFactLoader{
-		seedDigest: testScannerAnalysisImageDigest,
+		seedDigest: testutil.ScannerAnalysisImageDigest,
 		factsByScope: map[string][]facts.Envelope{
 			scanScopedFactLoaderKey(intentScopeID, intentGenerationID): {
-				vulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
-				vulnerabilityAffectedPackageFact(
-					"affected-1", "CVE-2026-0001", testImpactPackageID, "npm", "example", "1.2.3", "1.3.0",
+				testutil.VulnerabilityCVEFact("cve-1", "CVE-2026-0001", 9.8),
+				testutil.VulnerabilityAffectedPackageFact(
+					"affected-1", "CVE-2026-0001", testutil.PackageID, "npm", "example", "1.2.3", "1.3.0",
 				),
 				// Arms the floor: a repository ID is one of the three filter
 				// dimensions the active-evidence query matches a producer on.
-				packageConsumptionFactWithRange("consume-1", testImpactPackageID, testImpactRepositoryID, "1.2.3"),
+				testutil.PackageConsumptionFactWithRange("consume-1", testutil.PackageID, testutil.RepositoryID, "1.2.3"),
 			},
 			scanScopedFactLoaderKey(scanScopeID, scanGenerationID): {
-				scannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testScannerAnalysisImageDigest, imageRef),
+				testutil.ScannerWorkerAnalysisFact(scanScopeID, scanGenerationID, testutil.ScannerAnalysisImageDigest, imageRef),
 			},
 		},
 		firstRound: []facts.Envelope{osPackage},
 		digestSeeded: []facts.Envelope{
-			containerImageIdentityImpactFact(
-				"image-identity-resolved-digest", testScannerAnalysisImageDigest, testImpactRepositoryID,
+			testutil.ContainerImageIdentityImpactFact(
+				"image-identity-resolved-digest", testutil.ScannerAnalysisImageDigest, testutil.RepositoryID,
 			),
 		},
 	}
@@ -359,7 +349,7 @@ func TestSupplyChainImpactIgnoresProducerFactsAlreadyInItsOwnScope(t *testing.T)
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: append(
 			supplyChainImpactArmedScopeFacts(),
-			containerImageIdentityImpactFact("image-identity-own-scope", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.ContainerImageIdentityImpactFact("image-identity-own-scope", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		),
 		// The cross-scope read still resolves no producer output.
 		active: nil,
@@ -436,12 +426,12 @@ func TestSupplyChainImpactProducerLookupPlannedTracksTheFilterDimensions(t *test
 		},
 		{
 			name:   "package identity alone cannot match a producer row",
-			filter: SupplyChainImpactFactFilter{PackageIDs: []string{testImpactPackageID}, CVEIDs: []string{"CVE-2026-0001"}},
+			filter: SupplyChainImpactFactFilter{PackageIDs: []string{testutil.PackageID}, CVEIDs: []string{"CVE-2026-0001"}},
 			want:   false,
 		},
 		{
 			name:   "a subject digest matches digest and artifact_digest",
-			filter: SupplyChainImpactFactFilter{SubjectDigests: []string{testImpactSubjectDigest}},
+			filter: SupplyChainImpactFactFilter{SubjectDigests: []string{testutil.ImpactSubjectDigest}},
 			want:   true,
 		},
 		{
@@ -451,7 +441,7 @@ func TestSupplyChainImpactProducerLookupPlannedTracksTheFilterDimensions(t *test
 		},
 		{
 			name:   "a repository ID matches the repository branch, which lists both producer kinds",
-			filter: SupplyChainImpactFactFilter{RepositoryIDs: []string{testImpactRepositoryID}},
+			filter: SupplyChainImpactFactFilter{RepositoryIDs: []string{testutil.RepositoryID}},
 			want:   true,
 		},
 	}
@@ -482,7 +472,7 @@ func TestSupplyChainImpactProducerLookupPlannedTracksTheFilterDimensions(t *test
 func TestSupplyChainImpactCountsProducerFactsFromALaterEvidenceRound(t *testing.T) {
 	t.Parallel()
 
-	identity := containerImageIdentityImpactFact("image-identity-late", testImpactSubjectDigest, testImpactRepositoryID)
+	identity := testutil.ContainerImageIdentityImpactFact("image-identity-late", testutil.ImpactSubjectDigest, testutil.RepositoryID)
 	call := 0
 	loader := &stubSupplyChainImpactFactLoader{
 		scopeFacts: supplyChainImpactArmedScopeFacts(),
@@ -492,7 +482,7 @@ func TestSupplyChainImpactCountsProducerFactsFromALaterEvidenceRound(t *testing.
 			// widens the filter, so a second round runs.
 			if call == 1 {
 				return []facts.Envelope{
-					sbomAttachmentImpactFact("attachment-late", "doc-late", testImpactSubjectDigest),
+					testutil.SBOMAttachmentImpactFact("attachment-late", "doc-late", testutil.ImpactSubjectDigest),
 				}
 			}
 			return []facts.Envelope{identity}

@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/findingtest"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 // negateRetractionIntent is the one (scope, generation) both passes of the
@@ -30,12 +31,12 @@ func negateRetractionIntent() reducercontract.Intent {
 	}
 }
 
-func negateRetractionFacts(cveID string, logic nvdLogicalContext) []facts.Envelope {
+func negateRetractionFacts(cveID string, logic sctestutil.NVDLogicalContext) []facts.Envelope {
 	scopeFacts := []facts.Envelope{
-		vulnerabilityCVEFact("cve-retract", cveID, 8.6),
-		nvdAffectedProductFactWithLogic("product-retract", cveID, testImpactProductCriteria, testImpactMatchCriteriaID, logic),
+		sctestutil.VulnerabilityCVEFact("cve-retract", cveID, 8.6),
+		sctestutil.NVDAffectedProductFactWithLogic("product-retract", cveID, sctestutil.ImpactProductCriteria, sctestutil.ImpactMatchCriteriaID, logic),
 	}
-	return append(scopeFacts, ownedSBOMProductEvidence()...)
+	return append(scopeFacts, sctestutil.OwnedSBOMProductEvidence()...)
 }
 
 // TestNegatedProductsRetractThePreviouslyWrittenFindingThroughTheWriter proves
@@ -49,8 +50,8 @@ func TestNegatedProductsRetractThePreviouslyWrittenFindingThroughTheWriter(t *te
 	t.Parallel()
 
 	const cveID = "CVE-2026-0960"
-	plain := nvdLogicalContext{configurationOperator: "OR", nodeOperator: "OR"}
-	negated := nvdLogicalContext{configurationOperator: "OR", configurationNegate: true, nodeOperator: "OR"}
+	plain := sctestutil.NVDLogicalContext{ConfigurationOperator: "OR", NodeOperator: "OR"}
+	negated := sctestutil.NVDLogicalContext{ConfigurationOperator: "OR", ConfigurationNegate: true, NodeOperator: "OR"}
 	now := func() time.Time { return time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC) }
 
 	// Pass 1: the match is not negated, so the handler derives a product finding.
@@ -69,7 +70,7 @@ func TestNegatedProductsRetractThePreviouslyWrittenFindingThroughTheWriter(t *te
 		t.Fatalf("first pass findings = %d, want 1: %#v", got, first.write.Findings)
 	}
 	priorFinding := first.write.Findings[0]
-	assertSupplyChainImpactStatus(t, priorFinding, SupplyChainImpactAffectedDerived)
+	findingtest.AssertSupplyChainImpactStatus(t, priorFinding, SupplyChainImpactAffectedDerived)
 
 	// Pass 2: the same CVE, its only product match now negated, through the real
 	// writer. The store still holds the row pass 1 wrote, stamped with pass 1's

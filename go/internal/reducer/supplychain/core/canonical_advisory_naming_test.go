@@ -12,13 +12,13 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
+	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/advisory"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evidence"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/suppress"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
-
-	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -64,7 +64,7 @@ func canonicalNamingNVDFacts(scopeID string) []facts.Envelope {
 			"aliases":     []any{canonicalNamingCVE},
 		},
 	}
-	pkg := vulnerabilityAffectedPackageFact("nvd-pkg-"+scopeID, canonicalNamingCVE, canonicalNamingPkgID, "npm", "example-pkg", canonicalNamingVersion, canonicalNamingFixed)
+	pkg := testutil.VulnerabilityAffectedPackageFact("nvd-pkg-"+scopeID, canonicalNamingCVE, canonicalNamingPkgID, "npm", "example-pkg", canonicalNamingVersion, canonicalNamingFixed)
 	pkg.ScopeID = scopeID
 	pkg.Payload["advisory_id"] = canonicalNamingCVE
 	pkg.Payload["source"] = "nvd"
@@ -88,7 +88,7 @@ func canonicalNamingGHSAFacts(scopeID, cveIDField string, aliases ...string) []f
 			"aliases":     rawAliases,
 		},
 	}
-	pkg := vulnerabilityAffectedPackageFact("ghsa-pkg-"+scopeID, cveIDField, canonicalNamingPkgID, "npm", "example-pkg", canonicalNamingVersion, canonicalNamingFixed)
+	pkg := testutil.VulnerabilityAffectedPackageFact("ghsa-pkg-"+scopeID, cveIDField, canonicalNamingPkgID, "npm", "example-pkg", canonicalNamingVersion, canonicalNamingFixed)
 	pkg.ScopeID = scopeID
 	pkg.Payload["advisory_id"] = canonicalNamingGHSA
 	pkg.Payload["source"] = "osv"
@@ -96,7 +96,7 @@ func canonicalNamingGHSAFacts(scopeID, cveIDField string, aliases ...string) []f
 }
 
 func canonicalNamingConsumption(scopeID string) facts.Envelope {
-	env := packageConsumptionFactWithRange("consume-"+scopeID, canonicalNamingPkgID, canonicalNamingRepoID, canonicalNamingVersion)
+	env := testutil.PackageConsumptionFactWithRange("consume-"+scopeID, canonicalNamingPkgID, canonicalNamingRepoID, canonicalNamingVersion)
 	env.ScopeID = scopeID
 	return env
 }
@@ -377,18 +377,18 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 
 	t.Run("product_finding_with_grouped_ghsa_and_nvd_uses_canonical_cve", func(t *testing.T) {
 		t.Parallel()
-		ghsa := aliasCVEFact("ghsa-prod-cve", canonicalNamingGHSA, "osv", canonicalNamingGHSA, canonicalNamingGHSA, canonicalNamingCVE)
-		nvd := aliasCVEFact("nvd-prod-cve", canonicalNamingCVE, "nvd", canonicalNamingCVE, canonicalNamingCVE)
+		ghsa := testutil.AliasCVEFact("ghsa-prod-cve", canonicalNamingGHSA, "osv", canonicalNamingGHSA, canonicalNamingGHSA, canonicalNamingCVE)
+		nvd := testutil.AliasCVEFact("nvd-prod-cve", canonicalNamingCVE, "nvd", canonicalNamingCVE, canonicalNamingCVE)
 		envelopes := []facts.Envelope{
 			ghsa,
 			nvd,
-			vulnerabilityAffectedProductFact("prod-1", canonicalNamingCVE, testImpactProductCriteria, testImpactMatchCriteriaID, true),
-			sbomComponentCPEImpactFact("comp-1", "doc-1", testImpactProductCriteria),
-			sbomAttachmentImpactFact("att-1", "doc-1", testImpactSubjectDigest),
-			containerImageIdentityImpactFact("img-1", testImpactSubjectDigest, testImpactRepositoryID),
+			testutil.VulnerabilityAffectedProductFact("prod-1", canonicalNamingCVE, testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true),
+			testutil.SBOMComponentCPEImpactFact("comp-1", "doc-1", testutil.ImpactProductCriteria),
+			testutil.SBOMAttachmentImpactFact("att-1", "doc-1", testutil.ImpactSubjectDigest),
+			testutil.ContainerImageIdentityImpactFact("img-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 		}
 		for _, truncated := range []bool{false, true} {
-			for orderName, ordered := range orderings(envelopes) {
+			for orderName, ordered := range testutil.Orderings(envelopes) {
 				findings, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(ordered, advisory.SupplyChainAliasGroupConfig{Disabled: truncated})
 				if err != nil || len(findings) != 1 {
 					t.Fatalf("truncated=%v %s: err=%v len=%d", truncated, orderName, err, len(findings))
@@ -415,7 +415,7 @@ func TestCanonicalAdvisoryNamingNegativeAndAmbiguousCases(t *testing.T) {
 			cfg := advisory.SupplyChainAliasGroupConfig{Disabled: truncated}
 			var firstKey, firstID string
 			var firstMembers []string
-			for orderName, ordered := range orderings(envelopes) {
+			for orderName, ordered := range testutil.Orderings(envelopes) {
 				findings, _, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine(ordered, cfg)
 				if err != nil || len(findings) != 1 {
 					t.Fatalf("truncated=%v %s: err=%v len=%d", truncated, orderName, err, len(findings))
@@ -476,7 +476,7 @@ func TestCanonicalAdvisoryNamingEdgeGuards(t *testing.T) {
 		},
 		AffectedPackages: map[string][]supplychainmodel.AffectedPackage{},
 		AffectedProducts: map[string][]supplychainmodel.AffectedProduct{
-			canonicalNamingGHSA: {{FactID: "p1", CVEID: canonicalNamingGHSA, Criteria: testImpactProductCriteria, Vulnerable: true}},
+			canonicalNamingGHSA: {{FactID: "p1", CVEID: canonicalNamingGHSA, Criteria: testutil.ImpactProductCriteria, Vulnerable: true}},
 		},
 	}
 	evaluate.GroupOSAdvisoriesByAlias(idx, advisory.SupplyChainAliasGroupConfig{Disabled: true})

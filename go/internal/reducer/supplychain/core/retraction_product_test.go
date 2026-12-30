@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
@@ -29,15 +30,15 @@ func productRetractionFinding(t *testing.T, cves ...facts.Envelope) SupplyChainI
 func scopedProductRetractionFinding(t *testing.T, scopeID, generationID string, cves ...facts.Envelope) SupplyChainImpactFinding {
 	t.Helper()
 
-	product := vulnerabilityAffectedProductFact("product-1", "CVE-2026-2100", testImpactProductCriteria, testImpactMatchCriteriaID, true)
+	product := testutil.VulnerabilityAffectedProductFact("product-1", "CVE-2026-2100", testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true)
 	product.ScopeID = scopeID
 	product.GenerationID = generationID
 	envelopes := append([]facts.Envelope{}, cves...)
 	envelopes = append(envelopes,
 		product,
-		sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-		sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-		containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+		testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+		testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+		testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 	)
 	findings := BuildSupplyChainImpactFindings(envelopes)
 	if len(findings) != 1 {
@@ -49,7 +50,7 @@ func scopedProductRetractionFinding(t *testing.T, scopeID, generationID string, 
 // productCVE builds a CVE record for the product group with a source-reported
 // CVSS score and the given status.
 func productCVE(factID, source, status string, score float64, label string) facts.Envelope {
-	envelope := retractionCVEFact(factID, "CVE-2026-2100", source, "CVE-2026-2100", status)
+	envelope := testutil.RetractionCVEFact(factID, "CVE-2026-2100", source, "CVE-2026-2100", status)
 	envelope.Payload["cvss_score"] = score
 	envelope.Payload["severity_label"] = label
 	return envelope
@@ -294,7 +295,7 @@ func TestRejectedRecordBesideASiblingLendsNoSeverityInEveryState(t *testing.T) {
 	}{
 		{
 			name:            "sibling quarantined",
-			sibling:         quarantinedCVEFact("osv-quarantined", "CVE-2026-2100", "osv", "GHSA-live-qqqq-rrrr"),
+			sibling:         testutil.QuarantinedCVEFact("osv-quarantined", "CVE-2026-2100", "osv", "GHSA-live-qqqq-rrrr"),
 			wantState:       SupplyChainSuppressionStateActive,
 			wantCVSS:        0,
 			wantScore:       60,
@@ -322,10 +323,10 @@ func TestRejectedRecordBesideASiblingLendsNoSeverityInEveryState(t *testing.T) {
 
 			findings, quarantined, err := evaluate.BuildSupplyChainImpactFindingsWithQuarantine([]facts.Envelope{
 				rejected(), tc.sibling,
-				vulnerabilityAffectedProductFact("product-1", "CVE-2026-2100", testImpactProductCriteria, testImpactMatchCriteriaID, true),
-				sbomComponentCPEImpactFact("component-1", "doc-1", testImpactProductCriteria),
-				sbomAttachmentImpactFact("attachment-1", "doc-1", testImpactSubjectDigest),
-				containerImageIdentityImpactFact("image-1", testImpactSubjectDigest, testImpactRepositoryID),
+				testutil.VulnerabilityAffectedProductFact("product-1", "CVE-2026-2100", testutil.ImpactProductCriteria, testutil.ImpactMatchCriteriaID, true),
+				testutil.SBOMComponentCPEImpactFact("component-1", "doc-1", testutil.ImpactProductCriteria),
+				testutil.SBOMAttachmentImpactFact("attachment-1", "doc-1", testutil.ImpactSubjectDigest),
+				testutil.ContainerImageIdentityImpactFact("image-1", testutil.ImpactSubjectDigest, testutil.RepositoryID),
 			})
 			if err != nil || len(quarantined) != tc.wantQuarantined || len(findings) != 1 {
 				t.Fatalf("err=%v quarantined=%d findings=%d, want %d quarantined and one finding", err, len(quarantined), len(findings), tc.wantQuarantined)

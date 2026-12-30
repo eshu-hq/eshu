@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -119,25 +120,6 @@ func manifestIntent(attempt int, payload map[string]any) reducercontract.Intent 
 	}
 }
 
-// depRow is one git dependency row on path pinning name at version.
-func depRow(factID, path, name, version string) facts.Envelope {
-	return facts.Envelope{
-		FactID:        factID,
-		FactKind:      "content_entity",
-		StableFactKey: "entity:" + path + ":" + name,
-		SourceRef:     facts.Ref{SourceSystem: "git"},
-		Payload: map[string]any{
-			"entity_type":   "Variable",
-			"entity_name":   name,
-			"repo_id":       "repository:r_checkout",
-			"relative_path": path,
-			"entity_metadata": map[string]any{
-				"config_kind": "dependency", "package_manager": "npm", "value": version, "lockfile": true,
-			},
-		},
-	}
-}
-
 // deltaRepositoryFact marks a generation as a delta that changed and deleted
 // the given repository-relative paths.
 func deltaRepositoryFact(changed, deleted []string) facts.Envelope {
@@ -183,14 +165,14 @@ func activeFullChange() ManifestDependencyGeneration {
 	return ManifestDependencyGeneration{
 		Activation: ManifestGenerationActive,
 		Current: ManifestDependencyView{Rows: []facts.Envelope{
-			depRow("new-lodash", "package-lock.json", "lodash", "4.17.21"),
-			depRow("new-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("new-lodash", "package-lock.json", "lodash", "4.17.21"),
+			testutil.DepRow("new-react", "package-lock.json", "react", "18.0.0"),
 		}},
 		HasBaseline: true,
 		Baseline: ManifestDependencyView{Rows: []facts.Envelope{
-			depRow("old-lodash", "package-lock.json", "lodash", "4.17.20"),
-			depRow("old-react", "package-lock.json", "react", "18.0.0"),
-			depRow("old-left-pad", "package-lock.json", "left-pad", "1.3.0"),
+			testutil.DepRow("old-lodash", "package-lock.json", "lodash", "4.17.20"),
+			testutil.DepRow("old-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("old-left-pad", "package-lock.json", "left-pad", "1.3.0"),
 		}},
 	}
 }
@@ -264,16 +246,16 @@ func TestManifestTriggerDeltaIsComparedAsItsBaseOverlaidView(t *testing.T) {
 	t.Parallel()
 
 	base := []facts.Envelope{
-		depRow("p-react", "web/package-lock.json", "react", "18.0.0"),
-		depRow("p-left-pad", "web/package-lock.json", "left-pad", "1.3.0"),
-		depRow("p-lodash", "api/package-lock.json", "lodash", "4.17.20"),
+		testutil.DepRow("p-react", "web/package-lock.json", "react", "18.0.0"),
+		testutil.DepRow("p-left-pad", "web/package-lock.json", "left-pad", "1.3.0"),
+		testutil.DepRow("p-lodash", "api/package-lock.json", "lodash", "4.17.20"),
 	}
 	generation := ManifestDependencyGeneration{
 		Activation: ManifestGenerationActive,
 		Current: ManifestDependencyView{
 			Rows: []facts.Envelope{
 				deltaRepositoryFact([]string{"web/package-lock.json"}, nil),
-				depRow("d-react", "web/package-lock.json", "react", "18.0.0"),
+				testutil.DepRow("d-react", "web/package-lock.json", "react", "18.0.0"),
 			},
 			Base: base,
 		},
@@ -300,7 +282,7 @@ func TestManifestTriggerDeltaIsComparedAsItsBaseOverlaidView(t *testing.T) {
 func TestManifestTriggerTombstonedRowCountsAsAChange(t *testing.T) {
 	t.Parallel()
 
-	removed := depRow("d-left-pad", "web/package-lock.json", "left-pad", "1.3.0")
+	removed := testutil.DepRow("d-left-pad", "web/package-lock.json", "left-pad", "1.3.0")
 	removed.IsTombstone = true
 	generation := ManifestDependencyGeneration{
 		Activation: ManifestGenerationActive,
@@ -332,7 +314,7 @@ func TestManifestTriggerPriorDeltaIsOverlaidOnItsBase(t *testing.T) {
 	generation := ManifestDependencyGeneration{
 		Activation: ManifestGenerationActive,
 		Current: ManifestDependencyView{Rows: []facts.Envelope{
-			depRow("n-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("n-react", "package-lock.json", "react", "18.0.0"),
 		}},
 		HasBaseline: true,
 		Baseline: ManifestDependencyView{
@@ -340,8 +322,8 @@ func TestManifestTriggerPriorDeltaIsOverlaidOnItsBase(t *testing.T) {
 				deltaRepositoryFact([]string{"README.md"}, nil),
 			},
 			Base: []facts.Envelope{
-				depRow("b-react", "package-lock.json", "react", "18.0.0"),
-				depRow("b-left-pad", "package-lock.json", "left-pad", "1.3.0"),
+				testutil.DepRow("b-react", "package-lock.json", "react", "18.0.0"),
+				testutil.DepRow("b-left-pad", "package-lock.json", "left-pad", "1.3.0"),
 			},
 		},
 	}
@@ -375,7 +357,7 @@ func TestManifestTriggerPriorBaseMissingReopensRepositoryHolders(t *testing.T) {
 	generation := ManifestDependencyGeneration{
 		Activation: ManifestGenerationActive,
 		Current: ManifestDependencyView{Rows: []facts.Envelope{
-			depRow("n-react", "package-lock.json", "react", "18.0.0"),
+			testutil.DepRow("n-react", "package-lock.json", "react", "18.0.0"),
 		}},
 		HasBaseline: true,
 		Baseline: ManifestDependencyView{
@@ -429,18 +411,18 @@ func TestManifestTriggerDegradedAndPrunedChainsReopenRepositoryHolders(t *testin
 		{"degraded", ManifestDependencyGeneration{
 			Activation: ManifestGenerationActive,
 			Current: ManifestDependencyView{Rows: []facts.Envelope{
-				depRow("n-lodash", "package-lock.json", "lodash", "4.17.21"),
+				testutil.DepRow("n-lodash", "package-lock.json", "lodash", "4.17.21"),
 			}},
 			Degraded: true,
 		}},
 		{"chain pruned", ManifestDependencyGeneration{
 			Activation: ManifestGenerationActive,
 			Current: ManifestDependencyView{Rows: []facts.Envelope{
-				depRow("n-lodash", "package-lock.json", "lodash", "4.17.21"),
+				testutil.DepRow("n-lodash", "package-lock.json", "lodash", "4.17.21"),
 			}},
 			HasBaseline: true,
 			Baseline: ManifestDependencyView{Rows: []facts.Envelope{
-				depRow("old-lodash", "package-lock.json", "lodash", "4.17.20"),
+				testutil.DepRow("old-lodash", "package-lock.json", "lodash", "4.17.20"),
 			}},
 			ChainPruned: true,
 		}},

@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/evaluate"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/reach"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
@@ -25,8 +26,8 @@ func sbtManifestRow(name, cross, artifact string) facts.Envelope {
 	if artifact != "" {
 		metadata["sbt_binary_artifact"] = artifact
 	}
-	return packageManifestDependencyFactWithMetadata(
-		testImpactRepositoryID, "api", "build.sbt", name, "sbt", "2.10.0",
+	return testutil.PackageManifestDependencyFactWithMetadata(
+		testutil.RepositoryID, "api", "build.sbt", name, "sbt", "2.10.0",
 		time.Date(2026, 10, 25, 8, 0, 0, 0, time.UTC), metadata,
 	)
 }
@@ -113,7 +114,7 @@ func TestSBTSourcedFindingNeverClaimsJVMReachability(t *testing.T) {
 
 	observedAt := time.Date(2026, 10, 25, 9, 0, 0, 0, time.UTC)
 	canonicalRepoID := "repository:r_scala"
-	alert := securityAlertEnvelope("alert-sbt", "security-alert:github:acme/scala", map[string]any{
+	alert := testutil.SecurityAlertEnvelope("alert-sbt", "security-alert:github:acme/scala", map[string]any{
 		"provider":              "github_dependabot",
 		"provider_alert_number": int64(7),
 		"provider_state":        "open",
@@ -126,7 +127,7 @@ func TestSBTSourcedFindingNeverClaimsJVMReachability(t *testing.T) {
 		"vulnerable_range":      "< 2.12.0",
 		"patched_version":       "2.12.0",
 	})
-	repository := packageSourceRepositoryFact(canonicalRepoID, "scala", "https://github.com/acme/scala", false, observedAt)
+	repository := testutil.PackageSourceRepositoryFact(canonicalRepoID, "scala", "https://github.com/acme/scala", false, observedAt)
 	for _, test := range []struct {
 		name, version, state string
 		wantExact            bool
@@ -136,7 +137,7 @@ func TestSBTSourcedFindingNeverClaimsJVMReachability(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			dependency := packageManifestDependencyFactWithMetadata(
+			dependency := testutil.PackageManifestDependencyFactWithMetadata(
 				canonicalRepoID, "", "build.sbt", "org.typelevel:cats-core", "sbt", test.version, observedAt.Add(time.Minute),
 				map[string]any{
 					"section":                     "libraryDependencies",
@@ -183,16 +184,16 @@ func TestManifestDependencyKeySetIsSharedByBothSupplyChainPaths(t *testing.T) {
 		}
 	}
 
-	npmAdvisory := vulnerabilityAffectedPackageFact(
+	npmAdvisory := testutil.VulnerabilityAffectedPackageFact(
 		"affected-npm", "CVE-2026-8961", "pkg:npm/cats-core", "npm", "org.typelevel:cats-core", "1.0.0", "2.0.0",
 	)
-	npmRow := packageManifestDependencyFactWithMetadata(
-		testImpactRepositoryID, "api", "package-lock.json", "org.typelevel:cats-core", "npm", "1.0.0",
+	npmRow := testutil.PackageManifestDependencyFactWithMetadata(
+		testutil.RepositoryID, "api", "package-lock.json", "org.typelevel:cats-core", "npm", "1.0.0",
 		time.Date(2026, 10, 25, 9, 0, 0, 0, time.UTC), map[string]any{"lockfile": true},
 	)
 	sbtRow := sbtManifestRow("org.typelevel:cats-core", "binary", "org.typelevel:cats-core_2.13")
-	if got := supplyChainImpactParserFileRepositoryIDs([]facts.Envelope{npmAdvisory, npmRow}); len(got) != 1 || got[0] != testImpactRepositoryID {
-		t.Fatalf("npm row repository scope = %v, want [%s]", got, testImpactRepositoryID)
+	if got := supplyChainImpactParserFileRepositoryIDs([]facts.Envelope{npmAdvisory, npmRow}); len(got) != 1 || got[0] != testutil.RepositoryID {
+		t.Fatalf("npm row repository scope = %v, want [%s]", got, testutil.RepositoryID)
 	}
 	if got := supplyChainImpactParserFileRepositoryIDs([]facts.Envelope{npmAdvisory, sbtRow}); len(got) != 0 {
 		t.Fatalf("sbt row repository scope = %v, want none: its keys are Maven, not npm", got)

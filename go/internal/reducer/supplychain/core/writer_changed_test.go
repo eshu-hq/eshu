@@ -12,21 +12,22 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite/testutil"
+	sctestutil "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/testutil"
 	scwriter "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 )
 
 func changedTestFinding(cveID string) SupplyChainImpactFinding {
 	return SupplyChainImpactFinding{
 		CVEID:           cveID,
-		PackageID:       testImpactPackageID,
-		PURL:            testImpactPURL,
+		PackageID:       sctestutil.PackageID,
+		PURL:            sctestutil.ImpactPURL,
 		ObservedVersion: "1.2.3",
 		RequestedRange:  "^1.2.0",
 		MatchReason:     "npm_semver_affected_range",
 		Status:          SupplyChainImpactAffectedExact,
 		Confidence:      "exact",
 		CVSSScore:       7.5,
-		RepositoryID:    testImpactRepositoryID,
+		RepositoryID:    sctestutil.RepositoryID,
 		CanonicalWrites: 1,
 		EvidenceFactIDs: []string{"cve-1", "affected-1"},
 	}
