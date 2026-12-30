@@ -760,6 +760,7 @@ jobs:
           bash scripts/test-extend-read-api-work-budgets.sh
           bash scripts/test-generate-remote-validation-inventory.sh
           bash scripts/test-prepush-go-test.sh
+          bash scripts/dev/readiness-refit-evidence/test-reproduce.sh
           bash scripts/test-refresh-e2e-baseline.sh
           bash scripts/test-refresh-read-api-work-budgets.sh
           bash scripts/test-remote-e2e-confluence-preflight.sh

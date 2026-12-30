@@ -1,4 +1,4 @@
-# specs/remote-validation-baseline.txt
+# specs/baselines/remote-validation-baseline.txt
 #
 # FROZEN AUDITED DEBT — remote_validation artifact-existence gate
 # (#5407, PR 2 of #5336).
@@ -12,7 +12,7 @@
 # the claims: a slug listed here is tracked, not verified.
 #
 # MEMBERSHIP IS BOUNDED BY THE FROZEN SET. Every slug below MUST also appear in
-# specs/remote-validation-frozen.txt (the immutable audited-at-introduction
+# specs/baselines/remote-validation-frozen.txt (the immutable audited-at-introduction
 # set); the gate enforces baseline ⊆ frozen and fails closed if the frozen file
 # is missing or malformed. This defeats the atomic swap the FROZEN_MAX ceiling
 # alone cannot catch — burning down one baselined ref while adding a NEW

@@ -1,4 +1,4 @@
-# specs/remote-validation-frozen.txt
+# specs/baselines/remote-validation-frozen.txt
 #
 # IMMUTABLE — remote_validation frozen membership set (#5407, #5552).
 #
@@ -7,7 +7,7 @@
 # introduced, claimed {status: supported} with its SOLE verification evidence a
 # remote_validation ref resolving to NO committed artifact. This file is the
 # membership authority for the burn-down baseline
-# (specs/remote-validation-baseline.txt): the gate requires
+# (specs/baselines/remote-validation-baseline.txt): the gate requires
 #
 #     baseline ⊆ frozen
 #

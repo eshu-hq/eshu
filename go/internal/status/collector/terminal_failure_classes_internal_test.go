@@ -29,7 +29,7 @@ const terminalFailureGaugeName = "eshu_runtime_coordinator_collector_terminal_fa
 // failureClassBoundDocs are the operator docs that state the failure_class
 // label bound in prose, keyed by path relative to this package directory. The
 // test reads each one, so both are lockstep test inputs
-// (specs/ci-docs-lockstep-paths.txt): editing either doc alone must still run
+// (specs/baselines/ci-docs-lockstep-paths.txt): editing either doc alone must still run
 // this test. The value marks the doc that also spells out how the bounded
 // classes split (shared by every kind, written by the extension host, added by
 // first-party kinds), so a doc that states only the totals is not forced to

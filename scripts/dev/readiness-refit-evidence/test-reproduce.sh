@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Focused contract test for scripts/dev/readiness-refit-evidence/reproduce.sh.
-# Verifies syntax, post-relocation specs/generated/ weight resolution with
-# legacy specs/ fallback for historical EVAL_REF commits, and fail-closed
-# behavior when EVAL_REF cannot be resolved.
+# Sources reproduce.sh to exercise its live resolve_readiness_weight_path
+# function against specs/generated/ and legacy specs/ fixture trees, verifies
+# relocated weights JSON files, and checks fail-closed EVAL_REF error handling.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,20 +16,22 @@ fail() {
 
 bash -n "${target}" || fail "bash -n failed on ${target}"
 
+# Source reproduce.sh directly to exercise its real weight-path resolver.
+# shellcheck source=scripts/dev/readiness-refit-evidence/reproduce.sh
+source "${target}"
+declare -F resolve_readiness_weight_path >/dev/null \
+  || fail "reproduce.sh must define resolve_readiness_weight_path"
+
 for ver in v1 v2; do
   rel="specs/generated/live-postgres-readiness-weights.${ver}.json"
-  legacy="specs/live-postgres-readiness-weights.${ver}.json"
   [[ -f "${repo_root}/${rel}" ]] || fail "missing relocated weights file: ${rel}"
   python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "${repo_root}/${rel}" \
     || fail "invalid JSON in ${rel}"
-  rg --fixed-strings --quiet "${ver}=${rel}" "${target}" \
-    || fail "reproduce.sh must prefer ${rel}"
-  rg --fixed-strings --quiet "[[ -f \"\$${ver}\" ]] || ${ver}=${legacy}" "${target}" \
-    || fail "reproduce.sh must keep fallback to ${legacy} for historical EVAL_REF"
+  got_repo="$(cd "${repo_root}" && resolve_readiness_weight_path "${ver}")"
+  [[ "${got_repo}" == "${rel}" ]] || fail "repo_root resolved ${ver} to ${got_repo}, want ${rel}"
 done
 
-# Verify weight path resolution picks specs/generated/ when present and falls
-# back to legacy specs/ when evaluating a pre-relocation tree.
+# Exercise resolve_readiness_weight_path against isolated new and legacy trees.
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/test-reproduce.XXXXXX")"
 trap 'rm -rf "${tmp}"' EXIT
 
@@ -39,25 +41,15 @@ mkdir -p "${tmp}/new-tree/specs/generated" "${tmp}/old-tree/specs"
 : > "${tmp}/old-tree/specs/live-postgres-readiness-weights.v2.json"
 : > "${tmp}/old-tree/specs/live-postgres-readiness-weights.v1.json"
 
-resolve_pair() {
-  local dir="$1"
-  (
-    cd "${dir}"
-    v2=specs/generated/live-postgres-readiness-weights.v2.json
-    [[ -f "$v2" ]] || v2=specs/live-postgres-readiness-weights.v2.json
-    v1=specs/generated/live-postgres-readiness-weights.v1.json
-    [[ -f "$v1" ]] || v1=specs/live-postgres-readiness-weights.v1.json
-    printf '%s|%s\n' "$v1" "$v2"
-  )
-}
+for ver in v1 v2; do
+  got_new="$(cd "${tmp}/new-tree" && resolve_readiness_weight_path "${ver}")"
+  want_new="specs/generated/live-postgres-readiness-weights.${ver}.json"
+  [[ "${got_new}" == "${want_new}" ]] || fail "new-tree ${ver}: got ${got_new}, want ${want_new}"
 
-got_new="$(resolve_pair "${tmp}/new-tree")"
-want_new="specs/generated/live-postgres-readiness-weights.v1.json|specs/generated/live-postgres-readiness-weights.v2.json"
-[[ "${got_new}" == "${want_new}" ]] || fail "new-tree resolved ${got_new}, want ${want_new}"
-
-got_old="$(resolve_pair "${tmp}/old-tree")"
-want_old="specs/live-postgres-readiness-weights.v1.json|specs/live-postgres-readiness-weights.v2.json"
-[[ "${got_old}" == "${want_old}" ]] || fail "old-tree resolved ${got_old}, want ${want_old}"
+  got_old="$(cd "${tmp}/old-tree" && resolve_readiness_weight_path "${ver}")"
+  want_old="specs/live-postgres-readiness-weights.${ver}.json"
+  [[ "${got_old}" == "${want_old}" ]] || fail "old-tree ${ver}: got ${got_old}, want ${want_old}"
+done
 
 # Verify reproduce.sh fails closed on an unresolvable EVAL_REF without leaving
 # a stale worktree behind.
@@ -72,8 +64,8 @@ mkdir -p "${tmp}/empty-runs"
 if EVAL_REF="0000000000000000000000000000000000000000" "${bash_bin}" "${target}" "${tmp}/empty-runs" >"${tmp}/out.log" 2>"${tmp}/err.log"; then
   fail "expected non-zero exit for invalid EVAL_REF"
 fi
-rg --fixed-strings --quiet "cannot make a worktree" "${tmp}/err.log" \
-  || fail "expected worktree error message, got: $(cat "${tmp}/err.log")"
+rg --quiet 'cannot (make a worktree|read main'\''s previous weights)' "${tmp}/err.log" \
+  || fail "expected fail-closed worktree/history error, got: $(cat "${tmp}/err.log")"
 worktree_count_after="$(git -C "${repo_root}" worktree list --porcelain | rg -c '^worktree ')"
 [[ "${worktree_count_before}" == "${worktree_count_after}" ]] \
   || fail "worktree count changed (${worktree_count_before} -> ${worktree_count_after})"

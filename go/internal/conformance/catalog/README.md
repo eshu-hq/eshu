@@ -61,7 +61,7 @@ accepted proof signal (PR 2).
 second half of that finding: every production-supported `remote_validation`
 ref cited in the matrix must resolve to a deployed-tier proof entry in
 `specs/remote-validation-proofs.v1.yaml`, or be listed in the burn-down
-baseline at `specs/remote-validation-baseline.txt`. Each entry records a run
+baseline at `specs/baselines/remote-validation-baseline.txt`. Each entry records a run
 date, permitted committed source, exact command with direct exit capture,
 captured exit `0`, and a capability-specific assertion for every row sharing
 the slug. A placeholder or lower-tier `go_test` record fails.

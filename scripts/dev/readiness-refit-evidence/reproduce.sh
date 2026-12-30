@@ -18,6 +18,17 @@
 # It writes nothing in this checkout and removes the worktree on exit.
 set -euo pipefail
 
+resolve_readiness_weight_path() {
+  local ver="$1"
+  local rel="specs/generated/live-postgres-readiness-weights.${ver}.json"
+  if [[ -f "$rel" ]]; then
+    printf '%s\n' "$rel"
+  else
+    printf 'specs/live-postgres-readiness-weights.%s.json\n' "$ver"
+  fi
+}
+
+main() {
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
 data="$repo/testdata/readiness-refit-evidence"
@@ -86,10 +97,8 @@ cd "$tree"
 mkdir -p "$out"
 evidence=(python3 -I -B "$here/refit_evidence.py")
 refresh=(python3 -I scripts/lib/live_postgres_readiness_weights_refresh.py)
-v2=specs/generated/live-postgres-readiness-weights.v2.json
-[[ -f "$v2" ]] || v2=specs/live-postgres-readiness-weights.v2.json
-v1=specs/generated/live-postgres-readiness-weights.v1.json
-[[ -f "$v1" ]] || v1=specs/live-postgres-readiness-weights.v1.json
+v2="$(resolve_readiness_weight_path v2)"
+v1="$(resolve_readiness_weight_path v1)"
 echo "evaluating $(git rev-parse --short HEAD) on runs in $runs"
 
 "${evidence[@]}" poolcheck "${pool_dirs[@]}" > "$out/poolcheck.txt"
@@ -143,3 +152,8 @@ echo "holdout all-shard max: $(awk -F' [|] ' 'NR==3 {print $11}' "$out/holdout.t
 echo "out-of-sample all-shard max, shards over 1.15: $(awk -F' [|] ' 'NR==3 {print $11 ", " $12 " of " $8}' "$out/oos.txt")"
 if [ "$status" -eq 0 ]; then echo "ALL MATCH"; else echo "MISMATCH"; fi
 exit "$status"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

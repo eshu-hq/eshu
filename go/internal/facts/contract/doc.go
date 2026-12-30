@@ -36,7 +36,7 @@
 // initialization code cannot run during discovery by construction.
 //
 // Generated outputs (the compact specs/fact-kind-registry.v1.yaml, the
-// specs/fact-kind-registry-contracts.d shards, the generated Go registry
+// specs/generated/fact-kind-registry-contracts.d shards, the generated Go registry
 // and Markdown tables) are derived from these declarations. Nothing in
 // this package runs at admission, reducer, projection, or query time;
 // [Declare] and [Bind] are identity markers, and the model imports
