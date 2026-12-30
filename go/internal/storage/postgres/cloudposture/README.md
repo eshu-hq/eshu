@@ -73,6 +73,15 @@ structured completion logs from `WriteResult`.
 - Current-state upserts and complete-generation prunes enforce generation-aware fencing: within one generation the higher `fencing_token` wins, then `observed_at`; across generations the later `observed_at` wins, then `fencing_token`, then `generation_id` (bytewise),
   so late retries never regress newer state and a newer generation on its
   first lease outranks an older generation that retried.
+- Cross-scope account-metadata reads (`GetByAccountID` and the `PostureStore`
+  environment LATERAL join in `List`/`Count`/`Rollup`) rank winners by
+  `observed_at DESC, fencing_token DESC, generation_id COLLATE "C" DESC,
+  scope_id ASC`, because `fencing_token` resets per generation and is not
+  comparable across scopes (#13563). These reads stay backed by
+  `cloud_account_metadata_current_account_idx` on `(account_id, provider,
+  scope_id)` equality, with a bounded sort over the rows for one account; no
+  ordering index or migration was needed (live `EXPLAIN (ANALYZE, BUFFERS)`
+  in `TestCloudPostureStoresLiveIndexPlans`).
 - Only complete generations prune absent rows; partial generations stay
   additive.
 - `FindingGenerationWrite.PruneSourceServices` limits a complete finding prune

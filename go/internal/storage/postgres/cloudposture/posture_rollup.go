@@ -278,7 +278,7 @@ func appendPostureFromAndWhere(b *strings.Builder, f PostureFilter, joinEnv bool
 		if scopeParamIdx > 0 {
 			fmt.Fprintf(b, "\n      AND cam.scope_id = ANY($%d::text[])", scopeParamIdx)
 		}
-		b.WriteString("\n    ORDER BY cam.fencing_token DESC, cam.observed_at DESC, cam.scope_id ASC\n    LIMIT 1\n) AS acct_env ON TRUE\nWHERE TRUE")
+		b.WriteString("\n    ORDER BY cam.observed_at DESC, cam.fencing_token DESC, cam.generation_id COLLATE \"C\" DESC, cam.scope_id ASC\n    LIMIT 1\n) AS acct_env ON TRUE\nWHERE TRUE")
 	} else {
 		b.WriteString("\nFROM cloud_vulnerability_posture_current\nWHERE TRUE")
 	}

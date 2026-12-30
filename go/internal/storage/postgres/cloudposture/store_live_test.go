@@ -408,45 +408,65 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 			t.Fatalf("GetByAccountID(%q) = (%+v, %v, %v), want (zero, false, nil)", blank, got, found, err)
 		}
 	}
-	// Multi-scope lookup returns newest (fencing_token DESC, observed_at DESC).
+	// Multi-scope lookup ranks by freshness first (#13563): a newer healthy
+	// scope row (fencing_token=1) beats an older retried scope row
+	// (fencing_token=2), because fencing_token resets to 1 per generation
+	// and is not comparable across scopes. Order: observed_at DESC,
+	// fencing_token DESC, generation_id COLLATE "C" DESC, scope_id ASC.
 	scopeA := "aws:cloudposture:acct-fresh-a"
 	scopeB := "aws:cloudposture:acct-fresh-b"
 	scopeC := "aws:cloudposture:acct-fresh-c"
 	seedCloudPostureScope(ctx, t, database, scopeA, "acct-a-gen-1", "acct-a-gen-1", t2)
 	seedCloudPostureScope(ctx, t, database, scopeB, "acct-b-gen-1", "acct-b-gen-1", t1)
-	seedCloudPostureScope(ctx, t, database, scopeC, "acct-c-gen-1", "acct-c-gen-1", t3)
+	seedCloudPostureScope(ctx, t, database, scopeC, "acct-c-gen-1", "acct-c-gen-1", t2)
 	if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
-		ScopeID: scopeA, GenerationID: "acct-a-gen-1", Complete: true, FencingToken: 10, HasFencingToken: true, PruneWatermark: t2,
+		ScopeID: scopeA, GenerationID: "acct-a-gen-1", Complete: true, FencingToken: 1, HasFencingToken: true, PruneWatermark: t2,
 		Rows: []cloudposture.AccountMetadataRow{
-			{Provider: "aws", AccountID: "999999999999", Alias: "acme-older-token", Environment: cloudposture.AccountEnvProd, FencingToken: 10, ObservedAt: t2},
+			{Provider: "aws", AccountID: "999999999999", Alias: "acme-newer-token1", Environment: cloudposture.AccountEnvProd, FencingToken: 1, ObservedAt: t2},
 		},
 	}); err != nil {
 		t.Fatalf("seed scopeA account: %v", err)
 	}
 	if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
-		ScopeID: scopeB, GenerationID: "acct-b-gen-1", Complete: true, FencingToken: 30, HasFencingToken: true, PruneWatermark: t1,
+		ScopeID: scopeB, GenerationID: "acct-b-gen-1", Complete: true, FencingToken: 2, HasFencingToken: true, PruneWatermark: t1,
 		Rows: []cloudposture.AccountMetadataRow{
-			{Provider: "aws", AccountID: "999999999999", Alias: "acme-higher-token", Environment: cloudposture.AccountEnvNonProd, FencingToken: 30, ObservedAt: t1},
+			{Provider: "aws", AccountID: "999999999999", Alias: "acme-older-token2", Environment: cloudposture.AccountEnvNonProd, FencingToken: 2, ObservedAt: t1},
 		},
 	}); err != nil {
 		t.Fatalf("seed scopeB account: %v", err)
 	}
 	acct, found, err := acctStore.GetByAccountID(ctx, []string{scopeA, scopeB}, "aws", "999999999999")
-	if err != nil || !found || acct.ScopeID != scopeB || acct.Alias != "acme-higher-token" {
-		t.Fatalf("GetByAccountID(higher token) = %+v found=%v err=%v, want scopeB", acct, found, err)
+	if err != nil || !found || acct.ScopeID != scopeA || acct.Alias != "acme-newer-token1" {
+		t.Fatalf("GetByAccountID(newer token1 beats older token2) = %+v found=%v err=%v, want scopeA", acct, found, err)
 	}
-	// Tie on fencing_token -> newer observed_at wins.
+	// Tie on observed_at -> higher fencing_token wins.
 	if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
-		ScopeID: scopeC, GenerationID: "acct-c-gen-1", Complete: true, FencingToken: 30, HasFencingToken: true, PruneWatermark: t3,
+		ScopeID: scopeC, GenerationID: "acct-c-gen-1", Complete: true, FencingToken: 2, HasFencingToken: true, PruneWatermark: t2,
 		Rows: []cloudposture.AccountMetadataRow{
-			{Provider: "aws", AccountID: "999999999999", Alias: "acme-same-token-newer-obs", Environment: cloudposture.AccountEnvNonProd, FencingToken: 30, ObservedAt: t3},
+			{Provider: "aws", AccountID: "999999999999", Alias: "acme-same-obs-higher-token", Environment: cloudposture.AccountEnvNonProd, FencingToken: 2, ObservedAt: t2},
 		},
 	}); err != nil {
 		t.Fatalf("seed scopeC account: %v", err)
 	}
 	acct, found, err = acctStore.GetByAccountID(ctx, []string{scopeA, scopeB, scopeC}, "aws", "999999999999")
-	if err != nil || !found || acct.ScopeID != scopeC || acct.Alias != "acme-same-token-newer-obs" {
-		t.Fatalf("GetByAccountID(newer observed_at tiebreak) = %+v found=%v err=%v, want scopeC", acct, found, err)
+	if err != nil || !found || acct.ScopeID != scopeC || acct.Alias != "acme-same-obs-higher-token" {
+		t.Fatalf("GetByAccountID(same observed_at token tiebreak) = %+v found=%v err=%v, want scopeC", acct, found, err)
+	}
+	// Tie on observed_at and fencing_token -> generation_id COLLATE "C" DESC
+	// wins before scope_id ASC (scopeD sorts after scopeC by scope_id).
+	scopeD := "aws:cloudposture:acct-fresh-d"
+	seedCloudPostureScope(ctx, t, database, scopeD, "acct-d-gen-1", "acct-d-gen-1", t2)
+	if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
+		ScopeID: scopeD, GenerationID: "acct-d-gen-1", Complete: true, FencingToken: 2, HasFencingToken: true, PruneWatermark: t2,
+		Rows: []cloudposture.AccountMetadataRow{
+			{Provider: "aws", AccountID: "999999999999", Alias: "acme-same-obs-token-higher-gen", Environment: cloudposture.AccountEnvProd, FencingToken: 2, ObservedAt: t2},
+		},
+	}); err != nil {
+		t.Fatalf("seed scopeD account: %v", err)
+	}
+	acct, found, err = acctStore.GetByAccountID(ctx, []string{scopeA, scopeB, scopeC, scopeD}, "aws", "999999999999")
+	if err != nil || !found || acct.ScopeID != scopeD || acct.Alias != "acme-same-obs-token-higher-gen" {
+		t.Fatalf("GetByAccountID(generation_id tiebreak) = %+v found=%v err=%v, want scopeD", acct, found, err)
 	}
 
 	// (e) Concurrent goroutines calling ReplaceScopeGeneration on the same scope_id under -race
@@ -510,28 +530,29 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 	})
 
 	// 5b. Extended read filters, posture Count/Rollup (including multi-scope env
-	// fencing_token tiebreak), and Trusted Advisor CountChecks/CountResources/ListChecks(Category).
+	// observed_at freshness), and Trusted Advisor CountChecks/CountResources/ListChecks(Category).
 	t.Run("rollups_counts_and_extended_filters", func(t *testing.T) {
 		rScope1 := "aws:cloudposture:rollup-s1"
 		rScope2 := "aws:cloudposture:rollup-s2"
 		seedCloudPostureScope(ctx, t, database, rScope1, "r-gen-1", "r-gen-1", t1)
 		seedCloudPostureScope(ctx, t, database, rScope2, "r-gen-2", "r-gen-2", t2)
 
-		// Account 555555555555 has lower fencing_token (10, NON-PROD) in rScope2
-		// and higher fencing_token (40, PROD) in rScope1 -> PROD MUST win in LATERAL join!
+		// Account 555555555555: older retried row (fencing_token=2, NON-PROD,
+		// t1) in rScope1 vs newer healthy row (fencing_token=1, PROD, t2) in
+		// rScope2 -> PROD MUST win the LATERAL join by observed_at (#13563).
 		if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
-			ScopeID: rScope1, GenerationID: "r-gen-1", Complete: true, FencingToken: 40, HasFencingToken: true, PruneWatermark: t1,
+			ScopeID: rScope1, GenerationID: "r-gen-1", Complete: true, FencingToken: 2, HasFencingToken: true, PruneWatermark: t1,
 			Rows: []cloudposture.AccountMetadataRow{
-				{Provider: "aws", AccountID: "555555555555", Alias: "acme-prod-core", Environment: cloudposture.AccountEnvProd, FencingToken: 40, ObservedAt: t1},
+				{Provider: "aws", AccountID: "555555555555", Alias: "acme-stale-np", Environment: cloudposture.AccountEnvNonProd, FencingToken: 2, ObservedAt: t1},
 			},
 		}); err != nil {
 			t.Fatalf("seed rScope1 acct: %v", err)
 		}
 		if _, err := acctStore.ReplaceScopeGeneration(ctx, cloudposture.AccountMetadataGenerationWrite{
-			ScopeID: rScope2, GenerationID: "r-gen-2", Complete: true, FencingToken: 10, HasFencingToken: true, PruneWatermark: t2,
+			ScopeID: rScope2, GenerationID: "r-gen-2", Complete: true, FencingToken: 1, HasFencingToken: true, PruneWatermark: t2,
 			Rows: []cloudposture.AccountMetadataRow{
-				{Provider: "aws", AccountID: "555555555555", Alias: "acme-stale-np", Environment: cloudposture.AccountEnvNonProd, FencingToken: 10, ObservedAt: t2},
-				{Provider: "aws", AccountID: "666666666666", Alias: "acme-dev", Environment: cloudposture.AccountEnvNonProd, FencingToken: 10, ObservedAt: t2},
+				{Provider: "aws", AccountID: "555555555555", Alias: "acme-prod-core", Environment: cloudposture.AccountEnvProd, FencingToken: 1, ObservedAt: t2},
+				{Provider: "aws", AccountID: "666666666666", Alias: "acme-dev", Environment: cloudposture.AccountEnvNonProd, FencingToken: 1, ObservedAt: t2},
 			},
 		}); err != nil {
 			t.Fatalf("seed rScope2 acct: %v", err)
@@ -591,6 +612,10 @@ func TestCloudPostureStoresLiveRoundTripReplayAndFencing(t *testing.T) {
 		totals, err := postureStore.Count(ctx, cloudposture.PostureFilter{ScopeIDs: bothScopes})
 		if err != nil || totals.TotalResources != 2 || totals.EOLResources != 1 || totals.WithPublicExploit != 1 || totals.WithFixAvailable != 1 || totals.CriticalCount != 3 {
 			t.Fatalf("PostureStore.Count = %+v err=%v", totals, err)
+		}
+		prodTotals, err := postureStore.Count(ctx, cloudposture.PostureFilter{ScopeIDs: bothScopes, Environment: "PROD"})
+		if err != nil || prodTotals.TotalResources != 1 || prodTotals.CriticalCount != 3 {
+			t.Fatalf("PostureStore.Count(PROD by observed_at winner) = %+v err=%v, want 1 resource/3 critical", prodTotals, err)
 		}
 		envGroups, err := postureStore.Rollup(ctx, cloudposture.PostureFilter{ScopeIDs: bothScopes}, "env", 10)
 		if err != nil || len(envGroups) != 2 || envGroups[0].Key != cloudposture.AccountEnvProd || envGroups[0].ResourceCount != 1 || envGroups[1].Key != cloudposture.AccountEnvNonProd {
