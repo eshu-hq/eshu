@@ -77,7 +77,7 @@ structured completion logs from `WriteResult`.
   environment LATERAL join in `List`/`Count`/`Rollup`) rank winners by
   `observed_at DESC, fencing_token DESC, generation_id COLLATE "C" DESC,
   scope_id ASC`, because `fencing_token` resets per generation and is not
-  comparable across scopes (#13563). These reads stay backed by
+  comparable across scopes. These reads stay backed by
   `cloud_account_metadata_current_account_idx` on `(account_id, provider,
   scope_id)` equality, with a bounded sort over the rows for one account; no
   ordering index or migration was needed (live `EXPLAIN (ANALYZE, BUFFERS)`
