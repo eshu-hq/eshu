@@ -6,8 +6,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="${repo_root}/scripts/verify-replay-tier.sh"
-workflow="${repo_root}/.github/workflows/verify-replay-tier.yml"
-fragment="${repo_root}/specs/ci-pr-workflows.d/verify-replay-tier.yml"
+workflow="${repo_root}/.github/workflows/replay.yml"
+fragment="${repo_root}/specs/ci-pr-workflows.d/replay.yml"
 ci_gates="$(mktemp)"
 trap 'rm -f "${ci_gates}"' EXIT
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
@@ -144,22 +144,25 @@ gate_job_is_active() {
 	# condition — the literal false that switched the NornicDB legs off, a
 	# hardcoded true, or a selection scope — skips the proof or runs it
 	# unselected while every `run:` line stays present.
-	[[ "${if_lines}" == "    if: \${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') }}" ]] || return 1
+	[[ "${if_lines}" == "    if: \${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') && (needs.changes.outputs.tier == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tier')) }}" ]] || return 1
 	! rg --quiet '^    continue-on-error:' <<<"${job}"
 }
 
 has_workflow_wiring() {
 	local install_line test_line
+	local job_block
+	job_block="$(workflow_gate_job_block "$1")"
 	install_line="$(rg --line-number --no-heading \
-		'^[[:space:]]*run: scripts/ci/install-apt-packages\.sh ripgrep$' "$1" | cut -d: -f1)"
+		'^[[:space:]]*run: scripts/ci/install-apt-packages\.sh ripgrep$' <<<"${job_block}" | cut -d: -f1)"
 	test_line="$(rg --line-number --no-heading \
-		'^[[:space:]]*run: bash scripts/test-verify-replay-tier\.sh$' "$1" | cut -d: -f1)"
+		'^[[:space:]]*run: bash scripts/test-verify-replay-tier\.sh$' <<<"${job_block}" | cut -d: -f1)"
 	gate_step_is_active "$1" 'Verify replay tier contract' 'bash scripts/test-verify-replay-tier.sh' || return 1
 	gate_step_is_active "$1" 'Run offline replay tier against real Neo4j' 'bash scripts/verify-replay-tier.sh' || return 1
 	gate_job_is_active "$1" || return 1
-	# The removed queue selector must stay out: no needs edge, no selector
-	# job, no selection gate step.
-	if rg --quiet '^    needs:' <<<"$(workflow_gate_job_block "$1")"; then
+	# The removed queue selector must stay out: the only needs edge is the
+	# consolidated workflow's changes detector (#13612), never a selector job.
+	if [[ "$(rg --count '^    needs:' <<<"$(workflow_gate_job_block "$1")")" -ne 1 ]] \
+		|| ! rg --quiet '^    needs: \[changes\]$' <<<"$(workflow_gate_job_block "$1")"; then
 		return 1
 	fi
 	if rg --quiet '^    uses: \./\.github/workflows/queue-selection\.yml$' "$1"; then
@@ -174,7 +177,7 @@ has_workflow_wiring() {
 has_fragment_wiring() {
 	local path
 	rg --fixed-strings --line-regexp --quiet 'schema_version: 1' "$1" || return 1
-	rg --fixed-strings --line-regexp --quiet -- '- file: verify-replay-tier.yml' "$1" || return 1
+	rg --fixed-strings --line-regexp --quiet -- '- file: replay.yml' "$1" || return 1
 	rg --fixed-strings --line-regexp --quiet '  synchronize: true' "$1" || return 1
 	for path in 'go/internal/replay/**' scripts/test-verify-replay-tier.sh \
 		scripts/dev/pre-pr.sh scripts/ci/install-apt-packages.sh; do
@@ -212,7 +215,7 @@ has_prepr_selector_parity() {
 		'scripts/(verify-replay-tier|test-verify-replay-tier)\.sh' \
 		'scripts/dev/pre-pr\.sh' \
 		'scripts/ci/install-apt-packages\.sh' \
-		'\.github/workflows/(verify-replay-tier|live-backend-tests|golden-corpus-gate)\.yml' \
+		'\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml' \
 		'specs/ci-gates\.d/gates-(09|15)\.yaml'; do
 		rg --fixed-strings --quiet "${required_path}" <<<"${trigger}" || return 1
 	done

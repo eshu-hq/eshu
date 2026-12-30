@@ -97,17 +97,24 @@ func checkReadinessSplit(workflow []byte) string {
 	if err := yaml.Unmarshal(workflow, &parsed); err != nil {
 		return err.Error()
 	}
-	if len(parsed.Jobs) != 4 {
-		return "workflow must have plan, hermetic, shards, and aggregate jobs"
-	}
 	for _, trigger := range []string{"schedule", "workflow_dispatch"} {
 		if _, ok := parsed.On[trigger]; !ok {
 			return "missing scheduled workflow trigger " + trigger
 		}
 	}
-	for _, forbidden := range []string{"pull_request", "workflow_call", "push", "merge_group"} {
-		if _, ok := parsed.On[forbidden]; ok {
-			return "scheduled-only readiness workflow must not declare trigger " + forbidden
+	if _, ok := parsed.On["pull_request"]; ok {
+		return "readiness workflow must not declare a direct pull_request trigger"
+	}
+	// Consolidated in live-postgres.yml (#13612): the readiness jobs share the
+	// file with PR/push lanes, so each readiness job must gate itself to the
+	// 4-hourly schedule or an explicit readiness dispatch.
+	for _, jobID := range []string{"hermetic", "readiness-plan", readinessShardJob, readinessAggregateJob} {
+		job, ok := parsed.Jobs[jobID]
+		if !ok {
+			return "missing readiness job " + jobID
+		}
+		if !strings.Contains(job.If, "github.event.schedule == '15 */4 * * *'") {
+			return "readiness job " + jobID + " must gate on the 4-hourly schedule"
 		}
 	}
 	hermetic, ok := parsed.Jobs["hermetic"]
@@ -131,7 +138,7 @@ func checkReadinessSplit(workflow []byte) string {
 		return "shards must wait for the plan without waiving failure"
 	}
 	if !slices.Equal(readinessNeedsList(aggregate), []string{"readiness-plan", readinessShardJob}) ||
-		aggregate.If != readinessAlways || aggregate.ContinueOnError != "" {
+		(!strings.HasPrefix(aggregate.If, "${{ always() && (") || !strings.Contains(aggregate.If, "github.event.schedule == '15 */4 * * *'")) || aggregate.ContinueOnError != "" {
 		return "aggregate must wait for the plan and every shard without waiving failure"
 	}
 	if shards.Strategy.FailFast == nil || *shards.Strategy.FailFast {
@@ -256,7 +263,7 @@ func checkReadinessSplit(workflow []byte) string {
 func TestReadinessWorkflowSplit(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..", "..")
-	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "live-postgres-readiness.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "live-postgres.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

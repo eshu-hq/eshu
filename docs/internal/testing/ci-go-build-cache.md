@@ -3,7 +3,7 @@
 The slow Go lanes keep the compiler cache between runs in
 `/tmp/eshu-ci/go-build` (`GOCACHE`). Three jobs use it: `go-core` and
 `go-race` in `test.yml`, and the readiness shards in
-`live-postgres-readiness.yml`.
+`live-postgres.yml`.
 
 | Job | Key | Restores | Saves |
 |---|---|---|---|
@@ -63,7 +63,7 @@ publication in `docker-publish.yml` and read-only PR builds in
   '{visibility,repository:.repository.full_name}'` (expected `public` and
   `eshu-hq/eshu`), and confirm that a pull-request Docker lane logs
   `importing cache manifest from ghcr.io/eshu-hq/eshu-buildcache:<target>`.
-- `ghcr-buildcache-prune.yml` deletes untagged versions older than 7 days, in
+- `maintenance-scheduled.yml` deletes untagged versions older than 7 days, in
   that package only, and always keeps the 4 newest untagged versions so a tag
   that a concurrent main push just moved is never pulled from under a running
   build. The script takes no package argument. A 404 from the package listing

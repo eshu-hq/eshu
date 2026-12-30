@@ -28,7 +28,7 @@ gates:
       pre_push: floor
       test_command: ""
     ci:
-      workflow: mcp-schema-drift.yml
+      workflow: contracts.yml
       job: "Verify capability inventory"
     requirements:
       - go
@@ -39,7 +39,7 @@ gates:
     # live ESHU_API_BASE_URL passthrough), so this command carries no env.
 
   # Owner rows for the `Verify ReadOnlyTools count` and `Full MCP test suite`
-  # jobs of mcp-schema-drift.yml. Both had no row, so a failing MCP test never
+  # jobs of contracts.yml. Both had no row, so a failing MCP test never
   # blocked a merge. Their `if:` skips them on a docs-only pull request and
   # runs them on push; the trigger is go/** because the tool-catalog tests
   # import the rest of the Go module. Green across the 90 most recent runs
@@ -56,12 +56,12 @@ gates:
       - "scripts/go-test-run-guard.sh"
       - "scripts/lib/go-test-run-guard.sh"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/mcp-schema-drift.yml"
+      - ".github/workflows/contracts.yml"
     local:
       command: "cd go && go test ./internal/runtime/apicontract/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
       test_command: ""
     ci:
-      workflow: mcp-schema-drift.yml
+      workflow: contracts.yml
       job: "Verify ReadOnlyTools count"
     requirements:
       - go
@@ -77,12 +77,12 @@ gates:
     triggers:
       - "go/**"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/mcp-schema-drift.yml"
+      - ".github/workflows/contracts.yml"
     local:
       command: "cd go && go test ./internal/runtime/apicontract/toolcatalog/... ./internal/runtime/apicontract/resultshape/... -count=1 -timeout 120s"
       test_command: ""
     ci:
-      workflow: mcp-schema-drift.yml
+      workflow: contracts.yml
       job: "Full MCP test suite"
     requirements:
       - go
@@ -112,7 +112,7 @@ gates:
       pre_push: floor
       test_command: ""
     ci:
-      workflow: mcp-schema-drift.yml
+      workflow: contracts.yml
       job: "Verify capability inventory"
     requirements:
       - go
@@ -138,7 +138,7 @@ gates:
       command: "cd go/tools && go run ./cmd/capability-inventory -mode docs"
       test_command: ""
     ci:
-      workflow: mcp-schema-drift.yml
+      workflow: contracts.yml
       job: "Verify capability inventory"
     requirements:
       - go
@@ -386,7 +386,7 @@ gates:
     # collector fact kinds from go/internal/facts (an unmapped kind fails
     # verify); the overlay/spec shaping from the two spec rows. Reconciler-
     # logic changes inside go/internal/conformance/catalog rely on CI: the
-    # mcp-schema-drift fragment names no path filter, so full mode always runs
+    # contracts fragment names no path filter, so full mode always runs
     # this gate's CI job.
     generator_inputs:
       - "go/cmd/**"
@@ -402,7 +402,7 @@ gates:
       command: "bash scripts/dev/precommit-go.sh surface"
       test_command: ""
     ci:
-      workflow: mcp-schema-drift.yml
+      workflow: contracts.yml
       job: "Verify capability inventory"
     requirements:
       - go

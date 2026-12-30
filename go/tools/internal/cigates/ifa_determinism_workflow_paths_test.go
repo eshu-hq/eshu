@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const ifaDeterminismWorkflow = "ifa-determinism-gate.yml"
+const ifaDeterminismWorkflow = "ifa-proofs.yml"
 
 // TestIfaDeterminismWorkflowPathsCoverRegistry compares parsed YAML values,
 // so block and flow-style paths enforce the same registry/workflow contract.

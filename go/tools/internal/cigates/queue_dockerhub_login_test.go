@@ -19,9 +19,9 @@ var queueWorkflowFiles = []string{
 	"docker-publish.yml",
 	"e2e-tests.yml",
 	"golden-corpus-gate.yml",
-	"ifa-determinism-gate.yml",
+	"ifa-proofs.yml",
 	"live-backend-tests.yml",
-	"live-postgres-readiness.yml",
+	"live-postgres.yml",
 	"static-contract-gates.yml",
 	"test.yml",
 }

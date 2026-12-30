@@ -153,7 +153,7 @@
       # test-ifa-fault-injection-deployable-unit-kill-isolation-cases.sh and
       # test-ifa-fault-injection-generic-runner-lease-audit-cases.sh, both
       # split out under the cap, both absent from this registry AND from
-      # ifa-determinism-gate.yml's paths: filter, so editing either started no
+      # ifa-proofs.yml's paths: filter, so editing either started no
       # Ifá job at all. #6241 has since named both by hand; these globs close
       # the class rather than those two instances. ifa_fault_injection_driver.sh sources its cells by
       # `for f in .../ifa_fault_injection_*_cells.sh`, so the file set here is
@@ -234,7 +234,7 @@
       # that one compares strategy.matrix.shard against N and never reads these
       # names. Same subset pattern as golden-corpus-gate's corpus-gate
       # (nornicdb) above.
-  # Owner row for the `static mirror` job of ifa-determinism-gate.yml (#7807).
+  # Owner row for the `static mirror` job of ifa-proofs.yml (#7807).
   # `ci-gates await` waits only for checks a row names, so before this row that
   # job could fail inside a merge group and nothing blocked the merge: it
   # failed on 63 runs between 04:20 and 11:12 UTC on 2026-10-09 (26 merge

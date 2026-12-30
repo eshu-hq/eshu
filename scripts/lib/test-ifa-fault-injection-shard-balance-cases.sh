@@ -104,7 +104,7 @@ run_ifa_fault_injection_shard_balance_cases() {
 	#   d. a plan whose busiest shard, with the setup and baseline every shard
 	#      pays, exceeds the cap itself: the job would be cancelled at the timeout.
 	# The real workflow and the real plan must stay green.
-	local workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml" scratch_wf
+	local workflow="${repo_root}/.github/workflows/ifa-proofs.yml" scratch_wf
 	declare -F ifa_fault_shard_check_job_cap >/dev/null \
 		|| test_ifa_fault_shard_balance_fail "ifa_fault_shard_check_job_cap is not defined -- the plan is not tied to the job timeout"
 	ifa_fault_shard_check_job_cap "${workflow}" \

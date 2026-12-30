@@ -13,7 +13,7 @@
 # a broken (non-RED) dirgate run stays silent.
 #
 # Trigger: workflow_run completed of "Build Test", branches [main] (see
-# .github/workflows/dirgate-main-alarm.yml). workflow_run always executes the
+# .github/workflows/health-alarms.yml). workflow_run always executes the
 # default-branch version, so it checks out nothing and never runs PR code.
 # Trusted-publisher shape mirrors scripts/ci/main-health.sh: every gh call is
 # a read except the single notifier, which returns before calling gh in

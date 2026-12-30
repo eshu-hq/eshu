@@ -117,8 +117,8 @@ else
 fi
 
 # --- (d) trigger coverage: every checked source surface wakes the gate ---
-workflow="${repo_root}/.github/workflows/payload-usage-manifest.yml"
-fragment="${repo_root}/specs/ci-pr-workflows.d/payload-usage-manifest.yml"
+workflow="${repo_root}/.github/workflows/contracts.yml"
+fragment="${repo_root}/specs/ci-pr-workflows.d/contracts.yml"
 caller="${repo_root}/.github/workflows/test.yml"
 registry="${tmp_root}/ci-gates.flat.yaml"
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
@@ -134,8 +134,8 @@ for watched_path in \
   'go/go.sum' \
   'go/tools/internal/payloadusage/**' \
   'go/tools/cmd/payload-usage-manifest/**'; do
-  if ! rg -F -q -- "- ${watched_path}" "$fragment"; then
-    printf 'missing workflow trigger: %s\n' "$watched_path" >&2
+  if ! rg -F -q -- "- '${watched_path}'" "$workflow"; then
+    printf 'missing workflow payload filter: %s\n' "$watched_path" >&2
     triggers_ok=1
   fi
   if ! rg -F -q "\"${watched_path}\"" "$registry"; then
@@ -144,8 +144,8 @@ for watched_path in \
   fi
 done
 if ! rg -q '^  synchronize: true$' "$fragment" ||
-  ! rg -q 'call-payload-usage-manifest:.*uses: ./\.github/workflows/payload-usage-manifest.yml' "$caller" ||
-  ! rg -q "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'test-mirror'\)" "$workflow"; then
+  ! rg -q 'call-contracts:.*uses: ./\.github/workflows/contracts.yml' "$caller" ||
+  ! rg -q "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'payload-test-mirror'\)" "$workflow"; then
   printf 'payload-usage planned PR route is incomplete\n' >&2
   triggers_ok=1
 fi

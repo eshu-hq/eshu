@@ -15,7 +15,7 @@ Generated outputs (LC_ALL=C byte order, idempotent):
     scripts/lib/live_postgres_readiness_inventory_generated.py (PACKAGES)
     scripts/lib/live_postgres_readiness_inventory_helpers.py (sha pins)
     scripts/lib/live_postgres_readiness_env.sh (runner/mirror env lists)
-    .github/workflows/live-postgres-readiness.yml (marked env block only)
+    .github/workflows/live-postgres.yml (marked env block only)
 
 Hermetic: stdlib only, no Go toolchain, no network, no containers.
 Usage: generate-live-postgres-readiness.py [--root DIR] [--check]
@@ -78,12 +78,12 @@ def plan(root: pathlib.Path) -> list[tuple[str, str]]:
     outputs.append(("specs/live-tests.v1.yaml", mutate_fragments_block(v1)))
     try:
         workflow = root.joinpath(
-            ".github/workflows/live-postgres-readiness.yml").read_text(
+            ".github/workflows/live-postgres.yml").read_text(
                 encoding="utf-8")
     except OSError as error:
         raise fail(f"workflow unreadable: {error}") from error
     interior = render_workflow_block(required, optional, enrolled)
-    outputs.append((".github/workflows/live-postgres-readiness.yml",
+    outputs.append((".github/workflows/live-postgres.yml",
                     mutate_workflow(workflow, interior)))
     return outputs
 

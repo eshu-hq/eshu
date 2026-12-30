@@ -152,10 +152,10 @@ func TestTrustedPRWorkflowDefinitionsExcludeScheduledHeavyWorkflows(t *testing.T
 		t.Fatal(err)
 	}
 	scheduledOnly := map[string]bool{
-		"live-postgres-readiness.yml": true,
+		"maintenance-scheduled.yml":   true,
 		"reducer-contention-gate.yml": true,
 		"golden-corpus-gate.yml":      true,
-		"code-coverage-report.yml":    true,
+		"health-alarms.yml":           true,
 	}
 	for _, def := range defs {
 		if scheduledOnly[def.File] {
@@ -188,8 +188,8 @@ func TestCallableFragmentOnlyChangeSelectsOwnFullJobs(t *testing.T) {
 			}
 		})
 	}
-	if fragmentCount != 18 {
-		t.Fatalf("checked %d callable fragments; want 18", fragmentCount)
+	if fragmentCount != 13 {
+		t.Fatalf("checked %d callable fragments; want 13", fragmentCount)
 	}
 }
 

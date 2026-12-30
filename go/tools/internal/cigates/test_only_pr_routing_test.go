@@ -6,6 +6,7 @@ package cigates
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,8 +53,6 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 	for _, skipped := range []string{
 		"build.yml",
 		"golden-corpus-gate.yml",
-		"live-postgres-readiness.yml",
-		"payload-usage-manifest.yml",
 	} {
 		if _, ok := planned11464[skipped]; ok {
 			t.Errorf("PR #11464 test-only path unexpectedly selected %s", skipped)
@@ -73,8 +72,6 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 	for _, skipped := range []string{
 		"build.yml",
 		"golden-corpus-gate.yml",
-		"live-postgres-readiness.yml",
-		"payload-usage-manifest.yml",
 	} {
 		if _, ok := planned11465[skipped]; ok {
 			t.Errorf("PR #11465 test-only paths unexpectedly selected %s", skipped)
@@ -89,15 +86,18 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 	}
 	for _, want := range []string{
 		"build.yml",
-		"payload-usage-manifest.yml",
+		"contracts.yml",
 	} {
 		if _, ok := plannedProd[want]; !ok {
 			t.Errorf("production Go edit failed to select %s", want)
 		}
 	}
+	if !slices.Contains(plannedProd["contracts.yml"], "payload-gate") {
+		t.Error("production Go edit failed to plan the payload-gate job in contracts.yml")
+	}
 
-	// Re-included test files for payload-usage-manifest.yml and test-running
-	// workflows (e2e-tests.yml, verify-replay-tier.yml) must stay selected.
+	// Re-included test files for the payload-usage jobs (now in contracts.yml)
+	// and test-running workflows (e2e-tests.yml, replay.yml) must stay selected.
 	for _, tc := range []struct {
 		name     string
 		path     string
@@ -111,17 +111,17 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 		{
 			name:     "replay tier offlinetier test",
 			path:     "go/tools/internal/replay/offlinetier/postgres_test.go",
-			workflow: "verify-replay-tier.yml",
+			workflow: "replay.yml",
 		},
 		{
 			name:     "payload usage package test",
 			path:     "go/tools/internal/payloadusage/manifest_test.go",
-			workflow: "payload-usage-manifest.yml",
+			workflow: "contracts.yml",
 		},
 		{
 			name:     "payload usage reducer drift test",
 			path:     "go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go",
-			workflow: "payload-usage-manifest.yml",
+			workflow: "contracts.yml",
 		},
 	} {
 		got, err := PlanPRWorkflows(defs, []string{tc.path}, false, "main", "full", nil)
@@ -178,25 +178,25 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 		t.Error("security-scan.yml gosec job must gate on go_gosec")
 	}
 
-	mcpRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "mcp-schema-drift.yml"))
+	mcpRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "contracts.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	mcpSteps, err := dorny.DornyFilterStepsResolved(root, mcpRaw)
 	if err != nil {
-		t.Fatalf("resolve mcp-schema-drift.yml filters: %v", err)
+		t.Fatalf("resolve contracts.yml filters: %v", err)
 	}
 	goMCP, ok := dorny.DornyFilterStepWithKey(mcpSteps, "go_mcp")
 	if !ok || goMCP.Every {
-		t.Fatal("mcp-schema-drift.yml missing some-quantifier go_mcp filter")
+		t.Fatal("contracts.yml missing some-quantifier go_mcp filter")
 	}
 	mcpNonTest, ok := dorny.DornyFilterStepWithKey(mcpSteps, "non_test")
 	if !ok || !mcpNonTest.Every {
-		t.Fatal("mcp-schema-drift.yml missing every-quantifier non_test filter")
+		t.Fatal("contracts.yml missing every-quantifier non_test filter")
 	}
 	mcpTree, ok := dorny.DornyFilterStepWithKey(mcpSteps, "mcp_tree")
 	if !ok || mcpTree.Every {
-		t.Fatal("mcp-schema-drift.yml missing some-quantifier mcp_tree filter")
+		t.Fatal("contracts.yml missing some-quantifier mcp_tree filter")
 	}
 	mcpSelected := func(paths []string) bool {
 		return dorny.DornySomeMatch(goMCP.Filters["go_mcp"], paths) &&
@@ -204,20 +204,55 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 				dorny.DornySomeMatch(mcpTree.Filters["mcp_tree"], paths))
 	}
 	if mcpSelected([]string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}) {
-		t.Error("mcp-schema-drift go_mcp unexpectedly selected unrelated _test.go-only PR")
+		t.Error("contracts go_mcp unexpectedly selected unrelated _test.go-only PR")
 	}
 	if !mcpSelected([]string{"go/internal/runtime/apicontract/toolcatalog/catalog_test.go"}) {
-		t.Error("mcp-schema-drift go_mcp must still select go/internal/runtime/apicontract/toolcatalog/*_test.go")
+		t.Error("contracts go_mcp must still select go/internal/runtime/apicontract/toolcatalog/*_test.go")
 	}
 	if !mcpSelected([]string{"go/internal/query/store.go"}) {
-		t.Error("mcp-schema-drift go_mcp must still select production Go PR")
+		t.Error("contracts go_mcp must still select production Go PR")
 	}
 	mcpText := string(mcpRaw)
 	if !strings.Contains(mcpText, "go_mcp: ${{ steps.go_mcp.outputs.go_mcp == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.mcp_tree.outputs.mcp_tree == 'true') }}") {
-		t.Error("mcp-schema-drift.yml missing go_mcp combined output expression")
+		t.Error("contracts.yml missing go_mcp combined output expression")
 	}
 	if strings.Count(mcpText, "needs.changes.outputs.go_mcp == 'true'") < 2 {
-		t.Error("mcp-schema-drift.yml Go MCP jobs must gate on needs.changes.outputs.go_mcp == 'true'")
+		t.Error("contracts.yml Go MCP jobs must gate on needs.changes.outputs.go_mcp == 'true'")
+	}
+
+	// The payload-usage jobs ride the unfiltered contracts.yml caller, so
+	// their test-only routing is the changes job's payload output: positive
+	// payload paths AND (a non-test file OR the payload-usage tree itself).
+	payloadFilter, ok := DornyFilterStepWithKey(mcpSteps, "payload")
+	if !ok || payloadFilter.Every {
+		t.Fatal("contracts.yml missing some-quantifier payload filter")
+	}
+	payloadTree, ok := DornyFilterStepWithKey(mcpSteps, "payload_tree")
+	if !ok || payloadTree.Every {
+		t.Fatal("contracts.yml missing some-quantifier payload_tree filter")
+	}
+	payloadSelected := func(paths []string) bool {
+		return DornySomeMatch(payloadFilter.Filters["payload"], paths) &&
+			(DornyEveryMatch(mcpNonTest.Filters["non_test"], paths) ||
+				DornySomeMatch(payloadTree.Filters["payload_tree"], paths))
+	}
+	if payloadSelected([]string{"go/internal/storage/postgres/supply_chain_impact_winners_keyed_export_test.go"}) {
+		t.Error("contracts payload output unexpectedly selected unrelated _test.go-only PR")
+	}
+	if !payloadSelected([]string{"go/tools/internal/payloadusage/manifest_test.go"}) {
+		t.Error("contracts payload output must still select payloadusage package tests")
+	}
+	if !payloadSelected([]string{"go/tools/cmd/payload-usage-manifest/payload_usage_manifest_test.go"}) {
+		t.Error("contracts payload output must still select payload-usage-manifest command tests")
+	}
+	if !payloadSelected([]string{"go/internal/reducer/intent.go"}) {
+		t.Error("contracts payload output must still select production Go PR")
+	}
+	if !strings.Contains(mcpText, "payload: ${{ steps.filter.outputs.payload == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.payload_tree.outputs.payload_tree == 'true') }}") {
+		t.Error("contracts.yml missing payload combined output expression")
+	}
+	if strings.Count(mcpText, "needs.changes.outputs.payload == 'true'") < 2 {
+		t.Error("contracts.yml payload jobs must gate on needs.changes.outputs.payload == 'true'")
 	}
 }
 

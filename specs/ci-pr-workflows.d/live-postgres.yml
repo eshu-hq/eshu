@@ -1,18 +1,34 @@
-# Frozen synchronize applicability before central PR scheduling (#8847).
+# Consolidated callable PR scheduling definition for .github/workflows/live-postgres.yml (#13612).
 schema_version: 1
 workflows:
-- file: postgres-scheduled-live.yml
-  name: Scheduled PostgreSQL Live Proofs
+- file: live-postgres.yml
+  name: Live Postgres
   synchronize: true
   branches:
   - main
   paths:
+  - go/internal/storage/postgres/**
+  - go/go.mod
+  - go/go.sum
+  - specs/live-tests.v1.yaml
+  - specs/live-tests.d/**
+  - specs/ci-gates.v1.yaml
+  - specs/ci-gates.d/**
+  - scripts/lib/live_postgres_migrations.py
+  - scripts/lib/live_tests_registry.py
+  - scripts/ci/go-mod-download-retry.sh
+  - scripts/ci/install-apt-packages.sh
+  - scripts/run-live-postgres-migrations.sh
+  - scripts/test-live-postgres-migrations.py
+  - scripts/test-run-live-postgres-migrations.sh
+  - scripts/testdata/live-postgres-migrations-fake-docker.sh
+  - scripts/testdata/live-postgres-migrations-fake-go.sh
+  - .github/workflows/live-postgres.yml
+  - .github/workflows/required-gates.yml
+  - specs/ci-pr-workflows.d/live-postgres.yml
   - .github/actions/postgres-scheduled-bulk/action.yml
   - .github/actions/postgres-scheduled-readiness/action.yml
   - .github/actions/postgres-scheduled-storage/action.yml
-  - .github/workflows/postgres-scheduled-live.yml
-  - go/go.mod
-  - go/go.sum
   - go/internal/app/reducer/graph/orphan_sweep_wiring.go
   - go/internal/app/reducer/maintenance/package_manifest_backfill.go
   - go/internal/app/reducer/maintenance/package_manifest_backfill_cancel_live_test.go
@@ -412,8 +428,6 @@ workflows:
   - go/internal/workflow/component/extension/*.go
   - go/tools/cmd/golden-corpus-gate/drains_residual_breakdown_live_test.go
   - go/tools/cmd/golden-corpus-gate/testdata/**
-  - scripts/ci/go-mod-download-retry.sh
-  - scripts/lib/live_tests_registry.py
   - scripts/lib/postgres_scheduled_actions.py
   - scripts/lib/postgres_scheduled_artifacts.py
   - scripts/lib/postgres_scheduled_contract.py
@@ -438,11 +452,14 @@ workflows:
   - scripts/test-verify-live-tests-ledger.sh
   - scripts/verify-live-tests-ledger.sh
   - specs/ci-gates.d/gates-09.yaml
-  - specs/ci-gates.v1.yaml
-  - specs/ci-pr-workflows.d/postgres-scheduled-live.yml
-  - specs/live-tests.d/**
-  - specs/live-tests.v1.yaml
   jobs:
+  - calibration-coverage
+  - calibration-shards
+  - hermetic
+  - live-postgres-migrations
+  - live-postgres-readiness
+  - live-postgres-readiness-shards
+  - readiness-plan
   - scheduled-ack
   - scheduled-aggregate
   - scheduled-bulk
@@ -452,4 +469,11 @@ workflows:
   - scheduled-readiness
   - scheduled-setup
   - scheduled-storage
-  job_names: {}
+  job_names:
+    calibration-coverage: readiness-calibration coverage
+    calibration-shards: readiness-calibration (postgres18) shard (${{ matrix.shard }}/8)
+    hermetic: live-postgres-readiness hermetic
+    live-postgres-migrations: live-postgres-migrations (postgres18)
+    live-postgres-readiness: live-postgres-readiness (postgres18)
+    live-postgres-readiness-shards: live-postgres-readiness (postgres18) shard (${{ matrix.shard }}/${{ matrix.total }})
+    readiness-plan: live-postgres-readiness plan

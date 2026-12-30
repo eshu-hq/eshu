@@ -102,12 +102,12 @@ test_red_existing_unit_converted_to_live_gated() {
     "go/internal/storage/postgres/plain_unit_test.go"
 }
 
-# RED 14: removing an already-enrolled live test from postgres-scheduled-live.yml while editing it still blocks.
+# RED 14: removing an already-enrolled live test from live-postgres.yml while editing it still blocks.
 test_red_unenrolling_existing_live_test_blocks() {
   local dir="${tmp_root}/red-unenroll" out="${tmp_root}/red-unenroll.out"
   init_fixture_repo "${dir}"
   printf '\n// edit enrolled test\n' >>"${dir}/go/internal/storage/postgres/enrolled_live_test.go"
-  cat >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml" <<'YAML'
+  cat >"${dir}/specs/ci-pr-workflows.d/live-postgres.yml" <<'YAML'
 on:
   pull_request:
     paths:
@@ -123,7 +123,7 @@ YAML
 test_red_partially_enrolled_preexisting_live_test_blocks() {
   local dir="${tmp_root}/red-partial-gf" out="${tmp_root}/red-partial-gf.out"
   init_fixture_repo "${dir}"
-  cat >"${dir}/specs/ci-pr-workflows.d/postgres-scheduled-live.yml" <<'YAML'
+  cat >"${dir}/specs/ci-pr-workflows.d/live-postgres.yml" <<'YAML'
 on:
   pull_request:
     paths:
@@ -138,7 +138,7 @@ func TestWorkflowOnlyLive(t *testing.T) {
   if os.Getenv("ESHU_POSTGRES_DSN") == "" { t.Skip("dsn") }
 }
 GO
-  git_in "${dir}" add specs/ci-pr-workflows.d/postgres-scheduled-live.yml go/internal/storage/postgres/workflow_only_live_test.go
+  git_in "${dir}" add specs/ci-pr-workflows.d/live-postgres.yml go/internal/storage/postgres/workflow_only_live_test.go
   git_in "${dir}" commit -q -m "seed workflow-only live test"
   git_in "${dir}" update-ref refs/remotes/origin/main HEAD
   printf '\n// touch partial\n' >>"${dir}/go/internal/storage/postgres/workflow_only_live_test.go"
@@ -166,7 +166,7 @@ GO
   commit_all "${dir}" "touch inventory-only pre-existing live test"
   expect_fail "${dir}" "${out}" "inventory-only pre-existing live test" \
     "[FAIL] pr-live-enrollment (requirement: live-postgres)" \
-    "not listed in specs/ci-pr-workflows.d/postgres-scheduled-live.yml"
+    "not listed in specs/ci-pr-workflows.d/live-postgres.yml"
 }
 
 # GREEN 11: removing short/single-word CTEs (hb, leased) does not false-positive on Go vars, comments, or string literals.

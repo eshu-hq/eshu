@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # test-main-health-workflow.sh -- static mirror assertions for
-# .github/workflows/main-health.yml and the write discipline of
+# .github/workflows/health-alarms.yml and the write discipline of
 # scripts/ci/main-health.sh. Split out of scripts/test-main-health.sh to keep
 # it under the repo's 500-line file cap.
 #
@@ -32,7 +32,8 @@ gh_if_eval() {
 	expr="$(printf '%s' "$1" | tr '\n' ' ' |
 		sed -E -e 's/^[[:space:]]*\$\{\{//' -e 's/\}\}[[:space:]]*$//' \
 			-e "s/'([^']*)'/\"\\1\"/g" -e 's/&&/ and /g' -e 's/\|\|/ or /g' \
-			-e 's/(^|[^.A-Za-z0-9_])github\./\1.github./g')"
+			-e 's/(^|[^.A-Za-z0-9_])github\./\1.github./g' \
+			-e 's/(^|[^.A-Za-z0-9_])inputs\./\1.inputs./g')"
 	jq -n --argjson ctx "$2" "\$ctx | (${expr})"
 }
 
@@ -45,12 +46,12 @@ gh_if_eval() {
 wr_ctx() {
 	jq -cn --arg n "$1" --arg e "$2" --arg r "${3:-eshu-hq/eshu}" \
 		'{github:{event_name:"workflow_run",repository:"eshu-hq/eshu",
-		  event:{workflow_run:{name:$n,event:$e,head_branch:"main",head_repository:{full_name:$r}}}}}'
+		  event:{workflow_run:{name:$n,event:$e,head_branch:"main",head_repository:{full_name:$r}}}},inputs:{}}'
 }
 
-watcher_wf="${repo_root}/.github/workflows/main-health.yml"
+watcher_wf="${repo_root}/.github/workflows/health-alarms.yml"
 if [ ! -f "${watcher_wf}" ]; then
-	check "workflow: .github/workflows/main-health.yml exists" 1
+	check "workflow: .github/workflows/health-alarms.yml exists" 1
 	return 0
 fi
 
@@ -66,13 +67,14 @@ check "N1: every judged name resolves to a real workflow file's .name" "$([ -z "
 check "N1: the sentinel Build Test is judged" "$(printf '%s\n' "${want}" | rg -qx 'Build Test' && echo 0 || echo 1)"
 check "N1: Required Gates itself is never in the judged list" \
 	"$(printf '%s\n' "${have}" | rg -qxF -- "$(yq '.name' "${ruleset_wf}")" && echo 1 || echo 0)"
-check "N1: no workflow_run trigger storm" "$([ "$(yq '.on.workflow_run // "null"' "${watcher_wf}")" = "null" ] && echo 0 || echo 1)"
+check "N1: workflow_run fires only for Build Test (the alarm lane; F6 proves watch ignores it)" "$([ "$(yq -r '.on.workflow_run.workflows | join(",")' "${watcher_wf}")" = "Build Test" ] && echo 0 || echo 1)"
 check "N1: no workflow-level concurrency (a guard-skipped run would hold it)" "$([ "$(yq '.concurrency' "${watcher_wf}")" = "null" ] && echo 0 || echo 1)"
 check "N1: the watch job owns the concurrency group" "$([ "$(yq '.jobs.watch.concurrency.group // ""' "${watcher_wf}")" != "" ] && echo 0 || echo 1)"
 check "workflow: has a 15-minute schedule" "$([ "$(yq '.on.schedule[0].cron' "${watcher_wf}")" = "*/15 * * * *" ] && echo 0 || echo 1)"
 check "workflow: workflow_dispatch has a dry_run input" "$([ "$(yq '.on.workflow_dispatch.inputs.dry_run.type' "${watcher_wf}")" = "boolean" ] && echo 0 || echo 1)"
-perms="$(yq -o=json -I=0 '.permissions' "${watcher_wf}")"
-check "workflow: least-privilege permissions" "$([ "${perms}" = '{"actions":"read","contents":"read","issues":"write","statuses":"write"}' ] && echo 0 || echo 1)"
+perms="$(yq -o=json -I=0 '.jobs.watch.permissions' "${watcher_wf}")"
+check "workflow: least-privilege watch job permissions" "$([ "${perms}" = '{"actions":"read","contents":"read","issues":"write","statuses":"write"}' ] && echo 0 || echo 1)"
+check "workflow: top-level permissions stay empty" "$([ "$(yq -o=json -I=0 '.permissions' "${watcher_wf}")" = '{}' ] && echo 0 || echo 1)"
 check "workflow: serialised, never cancelled mid-write" "$([ "$(yq '.jobs.watch.concurrency.cancel-in-progress' "${watcher_wf}")" = "false" ] && echo 0 || echo 1)"
 unpinned="$(yq '.jobs[].steps[].uses | select(. != null)' "${watcher_wf}" | rg -v '^actions/(checkout)@v[0-9]+$|@[0-9a-f]{40}$' || true)"
 check "workflow: every action is first-party checkout or SHA-pinned" "$([ -z "${unpinned}" ] && echo 0 || echo 1)"
@@ -99,8 +101,9 @@ guard_is() { # <want true|false> <description> <context-json>
 	got="$(gh_if_eval "${guard}" "$3" 2>/dev/null || echo error)"
 	check "F6: guard $1 for $2" "$([ "${got}" = "$1" ] && echo 0 || echo 1)"
 }
-guard_is true "the 15m schedule" '{"github":{"event_name":"schedule","repository":"eshu-hq/eshu"}}'
-guard_is true "a manual dispatch" '{"github":{"event_name":"workflow_dispatch","repository":"eshu-hq/eshu"}}'
+guard_is true "the 15m schedule" '{"github":{"event_name":"schedule","repository":"eshu-hq/eshu"},"inputs":{}}'
+guard_is true "a manual dispatch" '{"github":{"event_name":"workflow_dispatch","repository":"eshu-hq/eshu"},"inputs":{"task":"all"}}'
+guard_is false "a dirgate-only manual dispatch" '{"github":{"event_name":"workflow_dispatch","repository":"eshu-hq/eshu"},"inputs":{"task":"dirgate-alarm"}}'
 guard_is false "a workflow_run event" "$(wr_ctx 'Build Test' push)"
 guard_is false "a fork pull_request run" "$(wr_ctx 'Build Test' pull_request 'fork/eshu')"
 guard_is false "a same-repo pull_request run" "$(wr_ctx 'Build Test' pull_request)"
@@ -108,7 +111,7 @@ guard_is false "a pull_request_target run" "$(wr_ctx 'Build Test' pull_request_t
 guard_is false "an issue_comment run" "$(wr_ctx 'Build Test' issue_comment)"
 guard_is false "a merge_group run" "$(wr_ctx 'Build Test' merge_group)"
 guard_is false "a push run from a fork repository" "$(wr_ctx 'Build Test' push 'fork/eshu')"
-guard_is false "a push of the watcher itself" '{"github":{"event_name":"push","repository":"eshu-hq/eshu"}}'
+guard_is false "a push of the watcher itself" '{"github":{"event_name":"push","repository":"eshu-hq/eshu"},"inputs":{}}'
 
 # P3 (N3): Security Scan stamps its triggering run into the run name, the only
 # place a run listing carries it; the watcher parses "triggered by <branch> @

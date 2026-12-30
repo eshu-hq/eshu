@@ -274,14 +274,14 @@ gates:
       - "scripts/ci/install-apt-packages.sh"
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/live-backend-tests.yml"
-      - ".github/workflows/verify-replay-tier.yml"
+      - ".github/workflows/replay.yml"
       - ".github/workflows/golden-corpus-gate.yml"
-      - "specs/ci-pr-workflows.d/verify-replay-tier.yml"
+      - "specs/ci-pr-workflows.d/replay.yml"
     local:
       command: "bash scripts/verify-replay-tier.sh"
       test_command: "bash scripts/test-verify-replay-tier.sh"
     ci:
-      workflow: verify-replay-tier.yml
+      workflow: replay.yml
       job: "Offline replay tier vs real Neo4j"
     requirements:
       - go

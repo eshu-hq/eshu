@@ -76,7 +76,7 @@ require_literal "workflow verifies product claims through the narrower product-c
 require_literal "workflow uploads failure logs" 'name: product-claim-ledger-report'
 
 # #4073: the product-claim-ledger workflow must not repeat the full docs-tree
-# scan that mcp-schema-drift.yml already runs on every PR via `-mode docs`. It
+# scan that contracts.yml already runs on every PR via `-mode docs`. It
 # uses the narrower `-mode product-claims` guard instead, checked above.
 refuse_literal "workflow does not repeat the full docs-mode scan" 'go run ./cmd/capability-inventory -mode docs'
 

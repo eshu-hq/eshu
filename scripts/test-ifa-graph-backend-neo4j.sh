@@ -29,8 +29,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Files whose active lines must not name NornicDB. scripts/lib/ifa_graph_backend.sh
 # is excluded on purpose: it owns the manual nornicdb branch.
 watched=(
-	.github/workflows/ifa-determinism-gate.yml
-	.github/workflows/ifa-scheduled-proofs.yml
+	.github/workflows/ifa-proofs.yml
+	.github/workflows/ifa-proofs.yml
 	scripts/verify-ifa-determinism.sh
 	scripts/verify-ifa-dead-letter-matrix.sh
 	scripts/verify-ifa-fault-injection.sh
@@ -53,8 +53,8 @@ fail() {
 # exist. It never exits, so the RED cases can inspect its output.
 check_tree() {
 	local root="$1" file count=0 hits
-	if ! rg --quiet --fixed-strings -- '  ESHU_GRAPH_BACKEND: neo4j' "${root}/.github/workflows/ifa-determinism-gate.yml" 2>/dev/null; then
-		echo ".github/workflows/ifa-determinism-gate.yml: top-level env must set 'ESHU_GRAPH_BACKEND: neo4j'"
+	if ! rg --quiet --fixed-strings -- '  ESHU_GRAPH_BACKEND: neo4j' "${root}/.github/workflows/ifa-proofs.yml" 2>/dev/null; then
+		echo ".github/workflows/ifa-proofs.yml: top-level env must set 'ESHU_GRAPH_BACKEND: neo4j'"
 		count=$((count + 1))
 	fi
 	for file in "${watched[@]}"; do
@@ -174,9 +174,9 @@ plant() {
 		|| fail "RED case ${name}: wrong failure, wanted '${expected}', got: ${output}"
 }
 
-plant workflow-backend-flipped .github/workflows/ifa-determinism-gate.yml \
+plant workflow-backend-flipped .github/workflows/ifa-proofs.yml \
 	's/^  ESHU_GRAPH_BACKEND: neo4j$/  ESHU_GRAPH_BACKEND: nornicdb/' "top-level env must set"
-plant workflow-backend-removed .github/workflows/ifa-determinism-gate.yml \
+plant workflow-backend-removed .github/workflows/ifa-proofs.yml \
 	'/^  ESHU_GRAPH_BACKEND: neo4j$/d' "top-level env must set"
 plant script-service-hardcoded scripts/verify-ifa-determinism.sh \
 	's/-- up -d "${IFA_GRAPH_SERVICE}" postgres/-- up -d nornicdb postgres/' "verify-ifa-determinism.sh: active line names NornicDB"
@@ -184,13 +184,13 @@ plant script-restart-hardcoded scripts/lib/ifa_fault_injection_common.sh \
 	's/-- restart "${IFA_GRAPH_SERVICE}"/-- restart nornicdb/' "ifa_fault_injection_common.sh: active line names NornicDB"
 plant scheduled-runner-image scripts/run-ifa-scheduled-proofs.sh \
 	's#^image="ghcr.io/eshu-hq/ci-neo4j-community@#image="ghcr.io/eshu-hq/nornicdb-amd64-cpu@#' "run-ifa-scheduled-proofs.sh: active line names NornicDB"
-plant scheduled-workflow-name .github/workflows/ifa-scheduled-proofs.yml \
-	's/vs Neo4j and PostgreSQL/vs NornicDB and PostgreSQL/' "ifa-scheduled-proofs.yml: active line names NornicDB"
-plant workflow-logs-wrong-compose-file .github/workflows/ifa-determinism-gate.yml \
+plant scheduled-workflow-name .github/workflows/ifa-proofs.yml \
+	's/vs Neo4j and PostgreSQL/vs NornicDB and PostgreSQL/' "ifa-proofs.yml: active line names NornicDB"
+plant workflow-logs-wrong-compose-file .github/workflows/ifa-proofs.yml \
 	's#DETERMINISM_COMPOSE_PROJECT\}" -f eshu-deploy/compose/docker-compose\.neo4j\.yml -- logs#DETERMINISM_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.yaml -- logs#' "names the NornicDB compose file docker-compose.yaml"
-plant workflow-down-wrong-compose-file .github/workflows/ifa-determinism-gate.yml \
+plant workflow-down-wrong-compose-file .github/workflows/ifa-proofs.yml \
 	's#FAULT_COMPOSE_PROJECT\}" -f eshu-deploy/compose/docker-compose\.neo4j\.yml -- down#FAULT_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.yaml -- down#' "names the NornicDB compose file docker-compose.yaml"
-plant workflow-compose-without-file .github/workflows/ifa-determinism-gate.yml \
+plant workflow-compose-without-file .github/workflows/ifa-proofs.yml \
 	's#\(DEADLETTER_MATRIX_COMPOSE_PROJECT\}"\) -f eshu-deploy/compose/docker-compose\.neo4j\.yml#\1#' "does not name docker-compose.neo4j.yml"
 plant script-compose-file-nornic scripts/lib/ifa_fault_injection_common.sh \
 	's#^\(.*\)bash scripts/ci/compose.sh#\1docker-compose.yaml bash scripts/ci/compose.sh#' "names the NornicDB compose file docker-compose.yaml"

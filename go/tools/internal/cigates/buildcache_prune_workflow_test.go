@@ -12,12 +12,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// prunePermissionedWorkflow is the slice of ghcr-buildcache-prune.yml the
-// #9632 wiring test reads.
+// prunePermissionedWorkflow is the slice of maintenance-scheduled.yml the
+// #9632 wiring test reads (the prune job moved there in #13612).
 type prunePermissionedWorkflow struct {
 	On          map[string]any `yaml:"on"`
 	Permissions map[string]any `yaml:"permissions"`
 	Jobs        map[string]struct {
+		If          string            `yaml:"if"`
 		Permissions map[string]string `yaml:"permissions"`
 		Steps       []readinessStep   `yaml:"steps"`
 	} `yaml:"jobs"`
@@ -34,16 +35,24 @@ func checkBuildCachePruneWorkflow(raw []byte) string {
 		return err.Error()
 	}
 	for trigger := range wf.On {
-		if trigger != "schedule" && trigger != "workflow_dispatch" {
+		if trigger == "pull_request" {
 			return "the prune holds packages: write, so only schedule and workflow_dispatch may start it, found " + trigger
 		}
 	}
 	if len(wf.Permissions) != 0 {
 		return "the workflow-level permissions must stay empty"
 	}
-	job, ok := wf.Jobs["prune"]
-	if !ok || len(wf.Jobs) != 1 {
-		return "the workflow must hold exactly the prune job"
+	job, ok := wf.Jobs["ghcr-buildcache-prune"]
+	if !ok {
+		return "the workflow must hold the ghcr-buildcache-prune job"
+	}
+	// The consolidated workflow also starts on push (cache warmer), so the
+	// packages: write job itself must exclude every non-schedule,
+	// non-dispatch event.
+	if !strings.Contains(job.If, "github.event.schedule == '47 4 * * *'") ||
+		!strings.Contains(job.If, "github.event_name == 'workflow_dispatch'") ||
+		strings.Contains(job.If, "push") || strings.Contains(job.If, "pull_request") {
+		return "the prune holds packages: write, so only schedule and workflow_dispatch may start it, found job if " + job.If
 	}
 	if job.Permissions["packages"] != "write" || job.Permissions["contents"] != "read" || len(job.Permissions) != 2 {
 		return "the prune job must hold exactly contents: read and packages: write"
@@ -74,16 +83,17 @@ func checkBuildCachePruneWorkflow(raw []byte) string {
 // rule is load-bearing with a seeded break (#9632).
 func TestBuildCachePruneWorkflowWiring(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "ghcr-buildcache-prune.yml"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "maintenance-scheduled.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	clean := string(raw)
 	if problem := checkBuildCachePruneWorkflow(raw); problem != "" {
-		t.Fatalf("ghcr-buildcache-prune.yml: %s", problem)
+		t.Fatalf("maintenance-scheduled.yml: %s", problem)
 	}
 	mutations := []struct{ name, from, to, want string }{
-		{"pull_request trigger", "on:\n  schedule:", "on:\n  pull_request:\n  schedule:", "only schedule and workflow_dispatch"},
+		{"pull_request trigger", "on:\n  push:", "on:\n  pull_request:\n  push:", "only schedule and workflow_dispatch"},
+		{"push starts the prune", "github.event.schedule == '47 4 * * *'", "github.event_name == 'push'", "only schedule and workflow_dispatch"},
 		{"workflow-level token", "permissions: {}", "permissions:\n  packages: write", "workflow-level permissions"},
 		{"extra job permission", "      packages: write\n", "      packages: write\n      id-token: write\n", "exactly contents: read and packages: write"},
 		{"dry run unwired", "${{ inputs.dry_run && '1' || '0' }}", "0", "PRUNE_DRY_RUN"},

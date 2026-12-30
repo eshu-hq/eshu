@@ -9,8 +9,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="${repo_root}/scripts/verify-replay-coverage-gate.sh"
-workflow="${repo_root}/.github/workflows/replay-coverage-gate.yml"
-pr_inventory="${repo_root}/specs/ci-pr-workflows.d/replay-coverage-gate.yml"
+workflow="${repo_root}/.github/workflows/replay.yml"
+pr_inventory="${repo_root}/specs/ci-pr-workflows.d/replay.yml"
 manifest="${repo_root}/specs/replay-coverage-manifest.v1.yaml"
 ci_gates="$(mktemp)"
 routing_scratch="$(mktemp -d)"
@@ -232,10 +232,10 @@ require_pr_path() {
 [[ -f "${workflow}" ]] || fail "missing ${workflow}"
 [[ -f "${pr_inventory}" ]] || fail "missing ${pr_inventory}"
 rg --fixed-strings --line-regexp --quiet -- 'schema_version: 1' "${pr_inventory}" || fail "unsupported PR inventory schema"
-rg --fixed-strings --line-regexp --quiet -- '- file: replay-coverage-gate.yml' "${pr_inventory}" || fail "wrong PR inventory workflow"
+rg --fixed-strings --line-regexp --quiet -- '- file: replay.yml' "${pr_inventory}" || fail "wrong PR inventory workflow"
 rg --fixed-strings --line-regexp --quiet -- '  synchronize: true' "${pr_inventory}" || fail "PR inventory omits synchronize"
 require "workflow callable event" "workflow_call:" "${workflow}"
-require "trusted central caller" "uses: ./.github/workflows/replay-coverage-gate.yml" "${repo_root}/.github/workflows/test.yml"
+require "trusted central caller" "uses: ./.github/workflows/replay.yml" "${repo_root}/.github/workflows/test.yml"
 require "workflow runs verifier" "scripts/verify-replay-coverage-gate.sh" "${workflow}"
 require "workflow runs blocking gate" "verify-replay-coverage-gate.sh --blocking" "${workflow}"
 require "workflow uploads report via retry wrapper" "retry-upload-artifact" "${workflow}"
@@ -243,18 +243,19 @@ require "workflow report name" "replay-coverage-report" "${workflow}"
 require "workflow drift guard step" "Fail on committed replay artifact drift" "${workflow}"
 require "workflow drift guard diff" "git diff --exit-code -- specs/replay-coverage-report.json docs/public/reference/generated/replay-coverage.md" "${workflow}"
 # Push layer (#12285 P3): the PR-time selection above pins the frozen
-# inventory, but the post-merge main run is selected by the workflow's own
-# push.paths. Pin the stub registration inside the push.paths block (push:
-# line through the next top-level key) as a live list item: a workflow-wide
+# inventory, but the post-merge main run is selected by the consolidated
+# workflow's dorny coverage filter (#13612; formerly its own push.paths).
+# Pin the stub registration inside the coverage filter block (coverage:
+# line through the tier: key) as a live list item: a workflow-wide
 # needle would still match after the entry is commented out, keeping every
 # other needle green while stub-only changes silently skip the main run.
 push_block() {
-	awk '/^  push:/{show=1} show{print} show && /^concurrency:/{exit}' "$1"
+	awk '/^            coverage:$/{show=1} show{print} show && /^            tier:$/{exit}' "$1"
 }
 require_push_path() {
 	local label="$1" pattern="$2" file="${3:-${workflow}}"
-	push_block "${file}" | rg --fixed-strings --line-regexp --quiet -- "      - ${pattern}" \
-	|| fail "missing ${label} in workflow push.paths: ${pattern}"
+	push_block "${file}" | rg --fixed-strings --line-regexp --quiet -- "              - '${pattern}'" \
+	|| fail "missing ${label} in workflow coverage filter: ${pattern}"
 }
 require_push_path "workflow push watches routing stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh"
 # The drift guard must fire even when the verifier step fails, so the step
@@ -317,8 +318,8 @@ if (pr_inventory="${seeded_inventory}"; require_pr_path "seeded routing stub" "s
 fi
 rm -f "${seeded_inventory}"
 
-# Same seeded-negatives for the workflow push.paths registration (#12285
-# P3): dropping the stub line from push.paths — or commenting it out, which
+# Same seeded-negatives for the workflow coverage filter registration (#12285
+# P3): dropping the stub line from the filter — or commenting it out, which
 # the old workflow-wide needle could not see — must fail the push-layer
 # guard, proving a stub-only change still triggers the post-merge main run.
 seeded_workflow="$(mktemp)"
@@ -329,7 +330,7 @@ if (require_push_path "seeded workflow push stub" "scripts/lib/test-verify-repla
 fi
 rm -f "${seeded_workflow}"
 seeded_workflow="$(mktemp)"
-sed 's|^\( *\)- scripts/lib/test-verify-replay-coverage-gate-fake-go\.sh$|\1# - scripts/lib/test-verify-replay-coverage-gate-fake-go.sh|' "${workflow}" >"${seeded_workflow}"
+sed "s|^\( *\)- 'scripts/lib/test-verify-replay-coverage-gate-fake-go\.sh'$|\1# - 'scripts/lib/test-verify-replay-coverage-gate-fake-go.sh'|" "${workflow}" >"${seeded_workflow}"
 if (require_push_path "seeded commented-out workflow push stub" "scripts/lib/test-verify-replay-coverage-gate-fake-go.sh" "${seeded_workflow}" >/dev/null 2>&1); then
 	rm -f "${seeded_workflow}"
 	fail "commented-out workflow push stub path passed its push guard"

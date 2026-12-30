@@ -16,7 +16,7 @@ import postgres_scheduled_contract as CONTRACT  # noqa: E402
 import postgres_scheduled_workflow as WORKFLOW  # noqa: E402
 from postgres_scheduled_actions import expand_action  # noqa: E402
 
-WORKFLOW_PATH = ROOT / ".github" / "workflows" / "postgres-scheduled-live.yml"
+WORKFLOW_PATH = ROOT / ".github" / "workflows" / "live-postgres.yml"
 
 
 class PostgresScheduledWorkflowTests(unittest.TestCase):

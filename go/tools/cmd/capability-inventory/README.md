@@ -50,7 +50,7 @@ go run ./cmd/capability-inventory -mode docs
 # Product claim ledger guard only: the same ledger/marker/live-issue check
 # `docs` mode runs, without the capability-state and collector-state marker
 # scans. Use this when another gate in the same CI run already covers those
-# (mcp-schema-drift.yml runs full `docs` mode on every PR), so the
+# (the MCP drift jobs in contracts.yml run full `docs` mode on every PR), so the
 # product-claim-ledger workflow does not repeat the whole docs-tree scan.
 go run ./cmd/capability-inventory -mode product-claims
 

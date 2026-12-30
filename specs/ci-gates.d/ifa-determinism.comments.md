@@ -145,7 +145,7 @@
       # SCOPE CAVEAT: the per-gate split above is REGISTRY-level. It holds for
       # `ci-gates select` and `make pre-pr`, which consult these per-gate
       # trigger lists. It does NOT hold in GitHub Actions, because
-      # .github/workflows/ifa-determinism-gate.yml carries one shared
+      # .github/workflows/ifa-proofs.yml carries one shared
       # `on.pull_request.paths` filter covering the union of all three gates'
       # triggers, with no per-job `if:`/`paths`. So editing any path above
       # still starts the sharded fault-injection matrix in CI -- which,
@@ -191,7 +191,7 @@
       # fault-injection-deployable-unit-kill-isolation-cases.sh and test-ifa-
       # fault-injection-generic-runner-lease-audit-cases.sh, both split out
       # under the cap, both absent from this registry AND from
-      # ifa-determinism-gate.yml's paths: filter, so editing either started no
+      # ifa-proofs.yml's paths: filter, so editing either started no
       # Ifá job at all. #6241 has since named both by hand; these globs close
       # the class the enumeration kept reopening, not those two instances.
       #

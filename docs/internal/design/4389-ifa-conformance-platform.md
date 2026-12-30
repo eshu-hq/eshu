@@ -921,7 +921,7 @@ the common credential-free path is a `perfcontract.Threshold`
 gates (`ifa-contract-layer`, `ifa-determinism`, `ifa-dead-letter-matrix`) are
 flipped to `blocking: true` in `specs/ci-gates.v1.yaml`; the two determinism-
 matrix gates run their real Docker matrix per-PR in
-`.github/workflows/ifa-determinism-gate.yml` (mirroring golden-corpus-gate),
+`.github/workflows/ifa-proofs.yml` (mirroring golden-corpus-gate),
 satisfying the line-517 rule that the blocking flip require the N-sensitive
 Tier-2 run. Evidence: `make prove` runs credential-free and mirrors CI; the docs
 build gate passes; the blocking flip and CI wiring are recorded in

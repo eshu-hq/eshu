@@ -160,7 +160,7 @@ done
 # unexercised fault-injection run on every edit. Scope that honestly: this
 # constrains REGISTRY SELECTION (what `ci-gates select` returns, and therefore
 # what `make pre-pr` runs locally). It does not by itself stop CI starting the
-# fault shards -- ifa-determinism-gate.yml has one workflow-level on.paths and
+# fault shards -- ifa-proofs.yml has one workflow-level on.paths and
 # no per-job filter, so a determinism-only edit still starts all four.
 for seam in "${ifa_live_gate_determinism_only_seams[@]}"; do
 	trigger="${seam%%|*}"

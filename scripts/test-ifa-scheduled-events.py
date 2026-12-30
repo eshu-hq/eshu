@@ -233,7 +233,7 @@ class ScheduledProofTest(unittest.TestCase):
             root.mkdir()
             (root / ".gitignore").write_text("go.work\n", encoding="utf-8")
             for relative in ("go/proof_test.go", "sdk/proof.go", "scripts/ci/go-mod-download-retry.sh",
-                             ".github/workflows/ifa-scheduled-proofs.yml"):
+                             ".github/workflows/ifa-proofs.yml"):
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(
@@ -309,7 +309,7 @@ class ScheduledProofTest(unittest.TestCase):
             "scripts/test-ifa-scheduled-events.py",
             "scripts/test-ifa-scheduled-ledger-policy.py",
             "scripts/run-ifa-scheduled-proofs.sh",
-            ".github/workflows/ifa-scheduled-proofs.yml",
+            ".github/workflows/ifa-proofs.yml",
             "specs/ci-gates.v1.yaml",
             "specs/ci-gates.d/gates-09.yaml",
         ):

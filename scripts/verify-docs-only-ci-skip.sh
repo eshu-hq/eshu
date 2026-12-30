@@ -20,7 +20,7 @@
 # and required-check-safe. Runs in the always-on docs-helm-hygiene job.
 #
 # It also guards the #5818 regression class directly: test.yml, security-scan.yml,
-# and mcp-schema-drift.yml must all consume the single generated
+# and contracts.yml must all consume the single generated
 # .github/leaf-code-filter.yml (a private copy is how #5818 burned ~118
 # runner-minutes on a five-markdown-file PR: `code` evaluated true and every
 # heavy Go lane ran). Content freshness is the Go drift gate's job.
@@ -91,7 +91,7 @@ declare -F run_predicate_quantifier_check >/dev/null ||
 # registry_gated_triggers <workflow> <job...> — every `triggers:` path entry in
 # specs/ci-gates.v1.yaml for a gate whose `ci.workflow` is <workflow> and whose
 # `ci.job` is one of the given (exact, unquoted) job names. Job filtering matters:
-# a registry gate can name test.yml/security-scan.yml/mcp-schema-drift.yml as its
+# a registry gate can name test.yml/security-scan.yml/contracts.yml as its
 # `ci.workflow` while actually running in an ALWAYS-ON job of that workflow
 # (docs-helm-hygiene, Trivy filesystem scan, Verify capability inventory) — those
 # gates are correctly unaffected by the `code` filter and must not be checked
@@ -320,21 +320,21 @@ for j in govulncheck gosec; do
 	else bad "security-scan.yml ${j} carries needs:changes"; fi
 done
 
-# --- mcp-schema-drift.yml: keep the docs guard on, gate the Go drift jobs. ---
-m="${wf}/mcp-schema-drift.yml"
-if has "${m}" 'dorny/paths-filter' && job_block_has "${m}" changes 'code: ${{ steps.filter.outputs.code }}'; then
-	ok "mcp-schema-drift.yml has a changes job exporting the code filter"
+# --- contracts.yml: keep the docs guard on, gate the Go drift jobs. ---
+m="${wf}/contracts.yml"
+if has "${m}" 'dorny/paths-filter' && job_block_has "${m}" changes 'code: ${{ steps.code.outputs.code }}'; then
+	ok "contracts.yml has a changes job exporting the code filter"
 else
-	bad "mcp-schema-drift.yml has a changes job exporting code"
+	bad "contracts.yml has a changes job exporting code"
 fi
 if job_alwayson "${m}" capability-verify; then
-	ok "mcp-schema-drift.yml keeps capability-verify (-mode docs guard) always-on for docs-only PRs"
+	ok "contracts.yml keeps capability-verify (-mode docs guard) always-on for docs-only PRs"
 else
-	bad "mcp-schema-drift.yml capability-verify must NOT be code-gated (its -mode docs is the only docs guard)"
+	bad "contracts.yml capability-verify must NOT be code-gated (its -mode docs is the only docs guard)"
 fi
 for j in mcp-tool-count mcp-test-suite; do
-	if job_gated "${m}" "${j}"; then ok "mcp-schema-drift.yml ${j} (Go drift job) is code-gated"
-	else bad "mcp-schema-drift.yml ${j} carries needs:changes"; fi
+	if job_gated "${m}" "${j}"; then ok "contracts.yml ${j} (Go drift job) is code-gated"
+	else bad "contracts.yml ${j} carries needs:changes"; fi
 done
 
 # --- test.yml: heavy Go lanes gated; docs build stays always-on. ---
@@ -378,7 +378,9 @@ run_lockstep_checks "${t}" "${s}" "${m}" "${repo_root}/specs/ci-docs-lockstep-pa
 # here even when its bytes still match. ---
 single_source_ok=1
 for wf_file in "${t}" "${s}" "${m}"; do
-	if [[ "$(step_filters_ref "${wf_file}" filter)" != "${SHARED_CODE_FILTER}" ]]; then
+	code_ref="$(step_filters_ref "${wf_file}" filter)"
+	[[ "${code_ref}" == "${SHARED_CODE_FILTER}" ]] || code_ref="$(step_filters_ref "${wf_file}" code)"
+	if [[ "${code_ref}" != "${SHARED_CODE_FILTER}" ]]; then
 		bad "$(basename "${wf_file}") changes/filter step does not consume ${SHARED_CODE_FILTER} (#5818 regression class: a private filter copy forks selection silently)"
 		single_source_ok=0
 	fi
@@ -396,7 +398,7 @@ if [[ ! -f "${repo_root}/${SHARED_LOCKSTEP_FILTER}" ]] || ! rg -q -- '^lockstep:
 	single_source_ok=0
 fi
 if [[ "${single_source_ok}" -eq 1 ]]; then
-	ok "test.yml, security-scan.yml, and mcp-schema-drift.yml consume the single shared code/lockstep filters"
+	ok "test.yml, security-scan.yml, and contracts.yml consume the single shared code/lockstep filters"
 fi
 
 # --- #5896 regression guard: without predicate-quantifier: 'every' the `!`
@@ -419,7 +421,7 @@ gated_jobs_for() {
 	case "$1" in
 	test.yml) printf '%s\n' "go-core|verify-contracts|go-race-complete" ;;
 	security-scan.yml) printf '%s\n' "gosec (Go static analysis)|govulncheck (Go vulnerability database)" ;;
-	mcp-schema-drift.yml) printf '%s\n' "Verify ReadOnlyTools count|Full MCP test suite" ;;
+	contracts.yml) printf '%s\n' "Verify ReadOnlyTools count|Full MCP test suite" ;;
 	esac
 }
 # Negations are parsed from test.yml's own code: filter (this check runs
@@ -432,7 +434,7 @@ while IFS= read -r neg; do
 	code_negations+=("${neg}")
 done < <(code_filter_negations "${t}")
 trigger_fail=0
-for workflow_name in test.yml security-scan.yml mcp-schema-drift.yml; do
+for workflow_name in test.yml security-scan.yml contracts.yml; do
 	IFS='|' read -r -a job_names <<<"$(gated_jobs_for "${workflow_name}")"
 	wf_trigger_count=0
 	while IFS= read -r trig; do
@@ -446,7 +448,7 @@ for workflow_name in test.yml security-scan.yml mcp-schema-drift.yml; do
 	# Report the per-workflow trigger count explicitly rather than folding it
 	# into the single pass/fail line below. A workflow whose code-gated jobs
 	# (per gated_jobs_for) never appear as a registry gate's `ci.job` — true
-	# for mcp-schema-drift.yml today, see #5841 P2 — checks zero triggers and
+	# for contracts.yml today, see #5841 P2 — checks zero triggers and
 	# would otherwise read as uniform coverage across all three workflows.
 	if [[ "${wf_trigger_count}" -eq 0 ]]; then
 		# Join with an explicit delimiter set AT USE TIME. The `IFS='|'` on the
@@ -464,7 +466,7 @@ for workflow_name in test.yml security-scan.yml mcp-schema-drift.yml; do
 	fi
 done
 if [[ "${trigger_fail}" -eq 0 ]]; then
-	ok "no code-gated registry trigger (test.yml/security-scan.yml/mcp-schema-drift.yml) is swallowed by the code filter's negations"
+	ok "no code-gated registry trigger (test.yml/security-scan.yml/contracts.yml) is swallowed by the code filter's negations"
 fi
 
 if [[ "${fail}" -ne 0 ]]; then

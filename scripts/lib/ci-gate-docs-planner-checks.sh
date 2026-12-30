@@ -74,7 +74,7 @@ EOF
 	fi
 }
 
-# run_lockstep_checks <test.yml> <security-scan.yml> <mcp-schema-drift.yml>
+# run_lockstep_checks <test.yml> <security-scan.yml> <contracts.yml>
 # <manifest> — the P1 proof: every code-gated lane must also run when only a
 # lockstep test input changed. Each workflow carries a second dorny step whose
 # `lockstep` filter lists the manifest entries verbatim under the `some`
@@ -138,7 +138,7 @@ run_lockstep_checks() {
 	fi
 }
 
-# run_docs_set_checks <test.yml> <security-scan.yml> <mcp-schema-drift.yml>
+# run_docs_set_checks <test.yml> <security-scan.yml> <contracts.yml>
 # <specs/ci-pr-workflows.d dir> — the #9200 docs-set proof: every code filter
 # must negate nested markdown and the scoped JSON set (guard 1 above proves
 # the three copies match each other; this proves they carry the negations at

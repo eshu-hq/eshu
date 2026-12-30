@@ -34,4 +34,4 @@ go_race:
   - 'scripts/ci/install-apt-packages.sh'
   - '.github/leaf-go-race-filter.yml'
   - '.github/workflows/test.yml'
-  - '.github/workflows/go-race-cache-warm.yml'
+  - '.github/workflows/maintenance-scheduled.yml'

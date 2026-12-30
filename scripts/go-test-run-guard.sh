@@ -8,7 +8,7 @@
 # Usage (run from the go/ module root, or set ESHU_GO_TEST_RUN_GUARD_DIR):
 #   scripts/go-test-run-guard.sh <min_matches> <run_pattern> -- <go-test-args...>
 #
-# Example (mirrors mcp-schema-drift.yml's ReadOnlyTools count check):
+# Example (mirrors contracts.yml's ReadOnlyTools count check):
 #   scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -count=1
 set -euo pipefail
 

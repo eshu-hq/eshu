@@ -73,7 +73,7 @@ if "${helper}" --print-map >"${real_map}" 2>/dev/null; then
 		'scripts/lib/live_postgres_readiness_inventory_gen_*.py' \
 		'scripts/lib/live_postgres_readiness_inventory_helpers.py' \
 		'scripts/lib/live_postgres_readiness_env.sh' \
-		'.github/workflows/live-postgres-readiness.yml'; do
+		'.github/workflows/live-postgres.yml'; do
 		if ! awk -F"${tab}" '$1==p{found=1} END{exit !found}' p="${want_path}" "${real_map}"; then
 			missing=$((missing + 1))
 			printf '  missing map entry: %s\n' "${want_path}" >&2
@@ -94,7 +94,7 @@ drift_script="${repo_root}/scripts/verify-live-postgres-readiness-drift.sh"
 gen_list="${tmp_root}/generated.txt"
 sed -n '/^GENERATED=(/,/^)/p' "${drift_script}" | sed '1d;$d' | tr -d ' ' | LC_ALL=C sort >"${gen_list}"
 regen_list="${tmp_root}/regen-readiness.txt"
-awk -F"${tab}" '$1 ~ /live-tests|live_postgres_readiness|live-postgres-readiness/{print $1}' "${real_map}" \
+awk -F"${tab}" '$1 ~ /live-tests|live_postgres_readiness|live-postgres-readiness|live-postgres\.yml/{print $1}' "${real_map}" \
 	| LC_ALL=C sort >"${regen_list}"
 if cmp -s "${gen_list}" "${regen_list}"; then
 	record_pass "registry readiness keys match the drift script GENERATED list"

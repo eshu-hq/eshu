@@ -231,7 +231,7 @@ The two definitions **overlap; neither contains the other.** CI's docs-only PR
 skip, described under
 [CI workflow shape](../../public/reference/local-testing.md#ci-workflow-shape), is the `code` filter
 in `.github/workflows/test.yml` (mirrored in `security-scan.yml` and
-`mcp-schema-drift.yml`, with the same ignores in the `build.yml` plan
+`contracts.yml`, with the same ignores in the `build.yml` plan
 fragment). It negates `docs/**`, markdown at any depth (`*.md`, `**/*.md`),
 root/docs/scripts JSON (`*.json`, `docs/**/*.json`, `scripts/**/*.json`),
 `mkdocs.yml`, `.github/**/*.md`, and `.agents/**` (#9200). This local classifier:

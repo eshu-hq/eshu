@@ -51,7 +51,7 @@ approval and are not blocked by it.
    their pins move.
 3. Let `.github/workflows/contracts.yml` (`factschema-gate`) compare the baseline and updated
    `github.com/eshu-hq/eshu-sdk/factschema` pins, and let
-   `.github/workflows/payload-usage-manifest.yml` verify typed consumer usage
+   `.github/workflows/contracts.yml` verify typed consumer usage
    against the updated schemas.
 4. Update the compatibility table in `docs/public/extend/index.md` in the same
    pull request.

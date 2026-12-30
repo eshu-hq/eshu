@@ -180,7 +180,7 @@ done
 # neither job passed --keep and neither had an upload-artifact step. Run
 # 33788992677 (determinism-matrix rationale non-convergence) left nothing to
 # inspect.
-workflow="${repo_root}/.github/workflows/ifa-determinism-gate.yml"
+workflow="${repo_root}/.github/workflows/ifa-proofs.yml"
 [[ -f "${workflow}" ]] || fail "missing ${workflow}"
 
 # assert_prewarm_before_run checks that, within one job's slice of the

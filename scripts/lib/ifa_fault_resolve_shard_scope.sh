@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resolves per-PR fault-injection shard scope for .github/workflows/ifa-determinism-gate.yml.
+# Resolves per-PR fault-injection shard scope for .github/workflows/ifa-proofs.yml.
 # Prints GITHUB_OUTPUT key=value pairs on stdout and a human summary on stderr.
 #
 # Always fails safe to mode=full / run_shard=true on:

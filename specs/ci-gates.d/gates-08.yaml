@@ -150,7 +150,7 @@ gates:
       "scripts/lib/live_postgres_readiness_inventory_gen_*.py": "python3 scripts/generate-live-postgres-readiness.py"
       "scripts/lib/live_postgres_readiness_inventory_helpers.py": "python3 scripts/generate-live-postgres-readiness.py"
       "scripts/lib/live_postgres_readiness_env.sh": "python3 scripts/generate-live-postgres-readiness.py"
-      ".github/workflows/live-postgres-readiness.yml": "git show ${ESHU_REGEN_BASE:?set_ESHU_REGEN_BASE}:.github/workflows/live-postgres-readiness.yml > .github/workflows/live-postgres-readiness.yml && python3 scripts/generate-live-postgres-readiness.py"
+      ".github/workflows/live-postgres.yml": "git show ${ESHU_REGEN_BASE:?set_ESHU_REGEN_BASE}:.github/workflows/live-postgres.yml > .github/workflows/live-postgres.yml && python3 scripts/generate-live-postgres-readiness.py"
     local:
       command: "bash scripts/run-live-backend-tests.sh --backend neo4j"
       test_command: "bash scripts/test-run-live-backend-tests.sh"

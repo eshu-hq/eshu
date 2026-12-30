@@ -51,10 +51,13 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "d1116350e336f644dffdbd9dda6a46ee08484345b4b1318c3f4a5f65ee81ce37"
     ),
     "scripts/lib/replay_tier_enrollment.py": (
-        "40f004c64d8ee8cc4020c166307d5b37c9d524c164e6a91e6950d3fadc0b4ca3"
+        "83a1eecc2d9dfffc0a793861d36dbe029695f082f70e39c8a50b87227f87208c"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "8e39445eb9d9f9d0329cd8517a6e1ce2d94adcaaf6f08685d3686081a2b36c72"
+        "5363cfb717426f89cb1ce4baa3fba698c46fe5f9679d028fcb731944b5014c7a"
+    ),
+    "scripts/lib/replay_tier_routes_templates.py": (
+        "c88dbba69167b2302017c07ee997ae0bee0cbc8d4501244baea36d606a88d55d"
     ),
 }
 replay_sources: dict[str, str] = {}
@@ -145,7 +148,13 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from pathlib import Path
 import re
+from replay_tier_routes_templates import (
+    REGISTRY_GATE_CONTROL_LINES,
+    WORKFLOW_CONTROL_LINES,
+)
 """, False)
+_verified_replay_tree(
+    replay_sources["scripts/lib/replay_tier_routes_templates.py"], "", False)
 replay_tree = _verified_replay_tree(
     replay_sources["scripts/lib/replay_tier_enrollment.py"], """
 from __future__ import annotations

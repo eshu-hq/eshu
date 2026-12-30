@@ -37,8 +37,7 @@ gates:
       - "go/internal/storage/postgres/queue/projector/config_state_drift_trigger_hook.go"
       - "go/go.mod"
       - "go/go.sum"
-      - ".github/workflows/ifa-determinism-gate.yml"
-      - ".github/workflows/ifa-determinism-gate.comments.md"
+      - ".github/workflows/ifa-proofs.yml"
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "scripts/ci/verify-ifa-fault-diagnostics-complete.sh"
       - "specs/ci-gates.v1.yaml"
@@ -454,7 +453,7 @@ gates:
       - "specs/ci-images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
     ci:
-      workflow: ifa-determinism-gate.yml
+      workflow: ifa-proofs.yml
       job: "static mirror"
     requirements:
       - go

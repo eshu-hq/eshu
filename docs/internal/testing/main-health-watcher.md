@@ -1,6 +1,6 @@
 # Main Health Watcher
 
-`.github/workflows/main-health.yml` tells the team when `main` is red. Before it
+`.github/workflows/health-alarms.yml` tells the team when `main` is red. Before it
 existed, a required workflow could fail on `main` after two green pull requests
 merged and nobody was told: a guard-test red stayed open for 4h44m and was found
 by PR authors, and the scheduled ruleset verifier failed on every run with no
@@ -161,7 +161,7 @@ open, update, duplicate-close, close, and status paths.
 ## Where the required workflows come from
 
 Nothing is listed in the script. The required workflows are the watcher's own
-wake list: `.github/workflows/main-health.yml` `on.workflow_run.workflows`,
+wake list: `.github/workflows/health-alarms.yml` `on.workflow_run.workflows`,
 read by `required_workflows` in `scripts/lib/main-health-policy.sh`.
 `workflow_run` cannot take a computed list, so the watcher workflow repeats
 the names, and the wake list is the judged list. The mirror below fails when

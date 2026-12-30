@@ -1,8 +1,8 @@
-# Frozen synchronize applicability before central PR scheduling (#8847).
+# Consolidated callable PR scheduling definition for .github/workflows/ifa-proofs.yml (#13612).
 schema_version: 1
 workflows:
-- file: ifa-determinism-gate.yml
-  name: Ifa Determinism Gate
+- file: ifa-proofs.yml
+  name: Ifa Proofs
   synchronize: true
   branches:
   - main
@@ -100,7 +100,6 @@ workflows:
   - go/go.sum
   - specs/ci-gates.v1.yaml
   - specs/ci-gates.d/**
-  - .github/workflows/ifa-determinism-gate.comments.md
   - scripts/ci/verify-ifa-fault-diagnostics-complete.sh
   - scripts/lib/ci-gates-resolved-fixtures.sh
   - testdata/cassettes/gcpcloud/supply-chain-demo.json
@@ -405,7 +404,7 @@ workflows:
   - go/internal/storage/cypher/edge/materialized/**
   - go/internal/storage/cypher/canonical/node/code_call_edges.go
   - go/internal/storage/cypher/canonical/inheritance/edges.go
-  - .github/workflows/ifa-determinism-gate.yml
+  - .github/workflows/ifa-proofs.yml
   - go/tools/internal/ifa/catalog_seed.go
   - go/tools/internal/ifa/code_call_family_catalog.go
   - go/tools/internal/ifa/deployable_unit_family_catalog.go
@@ -458,7 +457,7 @@ workflows:
   - scripts/lib/test-ifa-fault-injection-s3-external-principal-grant-cases.sh
   - testdata/cassettes/securitygroup/**
   - testdata/cassettes/s3grant/**
-  - specs/ci-pr-workflows.d/ifa-determinism-gate.yml
+  - specs/ci-pr-workflows.d/ifa-proofs.yml
   - go/tools/internal/ifa/familyodu/grants_secret_read_family_odu.go
   - go/tools/internal/ifa/testdata/grantssecretread/**
   - scripts/lib/ifa_fault_injection_grants_secret_read_cells.sh
@@ -478,13 +477,49 @@ workflows:
   - scripts/lib/test-ifa-fault-injection-uses-service-account-cases.sh
   - testdata/cassettes/usesserviceaccount/**
   - scripts/ci/test-ifa-push-paths-superset.py
+  - scripts/run-ifa-scheduled-proofs.sh
+  - scripts/lib/ifa_scheduled_events.py
+  - scripts/lib/ifa_scheduled_inventory.json
+  - scripts/lib/ifa_scheduled_manifest.py
+  - scripts/test-ifa-scheduled-manifest.py
+  - scripts/lib/ifa_scheduled_bundle.py
+  - scripts/test-ifa-scheduled-bundle.py
+  - scripts/lib/reducer_contention_events.py
+  - scripts/lib/verify-live-tests-ledger.py
+  - scripts/test-ifa-scheduled-events.py
+  - scripts/test-ifa-scheduled-ledger-policy.py
+  - scripts/verify-live-tests-ledger.sh
+  - scripts/test-verify-live-tests-ledger.sh
+  - specs/live-tests.v1.yaml
+  - specs/live-tests.d/live-tests-01.yaml
+  - specs/live-tests.d/live-tests-02.yaml
+  - specs/live-tests.d/live-tests-03.yaml
+  - specs/live-tests.d/live-tests-04.yaml
+  - specs/live-tests.d/live-tests-05.yaml
+  - specs/live-tests.d/live-tests-06.yaml
+  - go/internal/app/reducer/ifa/group_retry_live_test.go
+  - go/tools/internal/replay/offlinetier/postgres_test.go
+  - go/tools/internal/replay/offlinetier/delta_tier_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_proof_database_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_concurrency_group_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_concurrency_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_database_guard_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_process_death_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_quarantine_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go
+  - go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go
   jobs:
   - dead-letter-matrix
   - determinism-matrix
   - fault-injection
+  - ifa-scheduled
   - static-mirror
+  - two-stacks-ab-trial
   job_names:
     dead-letter-matrix: dead-letter-matrix
     determinism-matrix: determinism-matrix
     fault-injection: fault-injection (shard ${{ matrix.shard }}/15)
+    ifa-scheduled: Ifá scheduled proof vs Neo4j and PostgreSQL
     static-mirror: static mirror
+    two-stacks-ab-trial: two-stacks A/B trial (ubuntu-24.04)

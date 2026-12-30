@@ -40,7 +40,7 @@ gates:
       - "scripts/lib/live_postgres_readiness_events.py"
       - "scripts/lib/live_postgres_readiness_results.py"
       - "scripts/lib/live_postgres_readiness_env.sh"
-      - ".github/workflows/live-postgres-readiness.yml"
+      - ".github/workflows/live-postgres.yml"
       - "scripts/lib/live_postgres_readiness_weights_delta_cases.py"
       - "scripts/test-live-postgres-readiness-shards.py"
       - "scripts/lib/live_postgres_readiness_balance_cases.py"
@@ -118,8 +118,7 @@ gates:
       - "scripts/test-ifa-scheduled-events.py"
       - "scripts/test-ifa-scheduled-ledger-policy.py"
       - "scripts/run-ifa-scheduled-proofs.sh"
-      - ".github/workflows/ifa-scheduled-proofs.yml"
-      - ".github/workflows/postgres-scheduled-live.yml"
+      - ".github/workflows/ifa-proofs.yml"
       - ".github/workflows/reducer-contention-gate.yml"
       - "scripts/lib/live-gate-lock.sh"
       - "scripts/ci/install-apt-packages.sh"
@@ -161,13 +160,13 @@ gates:
       - "scripts/test-run-live-postgres-migrations.sh"
       - "scripts/testdata/live-postgres-migrations-fake-docker.sh"
       - "scripts/testdata/live-postgres-migrations-fake-go.sh"
-      - ".github/workflows/live-postgres-migrations.yml"
+      - ".github/workflows/live-postgres.yml"
       - ".github/workflows/required-gates.yml"
     local:
       command: "bash scripts/test-run-live-postgres-migrations.sh"
       test_command: "python3 scripts/test-live-postgres-migrations.py"
     ci:
-      workflow: live-postgres-migrations.yml
+      workflow: live-postgres.yml
       job: "live-postgres-migrations (postgres18)"
       check_names:
         - "live-postgres-migrations (postgres18)"
@@ -238,7 +237,7 @@ gates:
       pre_push: floor
       test_command: "cd go/tools && go test ./cmd/replay-coverage-gate -run TestReplayCoverageMirrorContract -count=1"
     ci:
-      workflow: replay-coverage-gate.yml
+      workflow: replay.yml
       job: "coverage-gate (blocking)"
     requirements:
       - go

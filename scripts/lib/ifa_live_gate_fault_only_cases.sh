@@ -98,7 +98,7 @@ ifa_live_gate_fault_only_seams=(
 	'scripts/lib/test-ifa-fault-injection-*.sh|scripts/lib/test-ifa-fault-injection-shard-cases.sh'
 	# The two files that were DARK on main (#6200): both split out under the
 	# 500-line cap, both absent from the registry and from
-	# ifa-determinism-gate.yml, so editing either started no Ifá job at all.
+	# ifa-proofs.yml, so editing either started no Ifá job at all.
 	# They are pinned here and not merely fixed, because the enumeration
 	# that lost them looked complete the whole time it was wrong.
 	'scripts/lib/test-ifa-fault-injection-*.sh|scripts/lib/test-ifa-fault-injection-deployable-unit-kill-isolation-cases.sh'

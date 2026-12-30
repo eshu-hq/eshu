@@ -6,10 +6,16 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 import re
 
+from replay_tier_routes_templates import (
+    REGISTRY_GATE_CONTROL_LINES,
+    WORKFLOW_CONTROL_LINES,
+)
+
 
 ROUTED_PATHS = (
     "scripts/lib/replay_tier_enrollment.py",
     "scripts/lib/replay_tier_routes.py",
+    "scripts/lib/replay_tier_routes_templates.py",
     "scripts/lib/replay_tier_inventory.json",
     "scripts/test-replay-tier-enrollment.py",
     "scripts/test-replay-tier-source-integrity.py",
@@ -37,77 +43,7 @@ INDEPENDENT_SUBJECTS = (
 # switched the NornicDB legs off no longer covers this job.
 # The reviewed workflow and gate use a literal YAML subset. Compare every active
 # control line, then validate the one variable paths/triggers sequence separately.
-WORKFLOW_CONTROL_LINES = """
-name: Replay Tier (offline Neo4j)
-on:
-  workflow_call:
-    inputs:
-      plan_jobs:
-        required: true
-        type: string
-      plan_gates:
-        required: true
-        type: string
-      plan_mode:
-        required: true
-        type: string
-  push:
-    branches: [ main ]
-    paths:
-concurrency:
-  group: ci-leaf-verify-replay-tier-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-permissions:
-  contents: read
-env:
-  CGO_CFLAGS: "-O2 -g -std=gnu17"
-jobs:
-  replay-tier:
-    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') }}
-    name: Offline replay tier vs real Neo4j
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out code
-        uses: actions/checkout@v7
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-          cache: false
-      - name: Install contract dependencies
-        run: scripts/ci/install-apt-packages.sh ripgrep
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Pre-warm Go modules
-        run: scripts/ci/go-mod-download-retry.sh
-      - name: Verify replay tier contract
-        run: bash scripts/test-verify-replay-tier.sh
-      - name: Run offline replay tier against real Neo4j
-        run: bash scripts/verify-replay-tier.sh
-""".strip("\n").splitlines()
 
-REGISTRY_GATE_CONTROL_LINES = """
-  - id: replay-tier
-    name: Replay tier (offline cassette replay)
-    category: exactness
-    layer: replay
-    purpose: "Replays recorded ingest/projector cassettes offline and checks the results match the real Neo4j backend."
-    tier: ci-heavy
-    blocking: true
-    triggers:
-    local:
-      command: "bash scripts/verify-replay-tier.sh"
-      test_command: "bash scripts/test-verify-replay-tier.sh"
-    ci:
-      workflow: verify-replay-tier.yml
-      job: "Offline replay tier vs real Neo4j"
-    requirements:
-      - go
-      - docker
-    ci_only_reason: ""
-""".strip("\n").splitlines()
 
 # A fixed reviewed selector keeps the live-tests.d/ branch open for every
 # current and future fragment, not merely the fragment used in one fixture.
@@ -119,7 +55,7 @@ PREPR_SELECTOR = (
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
     r"|scripts/(verify-replay-tier|test-verify-replay-tier)\.sh"
     r"|scripts/dev/pre-pr\.sh|scripts/ci/install-apt-packages\.sh"
-    r"|\.github/workflows/(verify-replay-tier|live-backend-tests|golden-corpus-gate)\.yml"
+    r"|\.github/workflows/(replay|live-backend-tests|golden-corpus-gate)\.yml"
     r"|scripts/lib/(replay_tier_|verify-live-tests-ledger\.py)"
     r"|scripts/test-replay-tier-.*\.py"
     r"|specs/live-tests(\.v1\.yaml|\.d/)"
@@ -142,15 +78,41 @@ def _control_lines_without_sequence(lines: list[tuple[int, str]],
             if not start <= index < end]
 
 
+def _filter_sequence(lines: list[tuple[int, str]], key: str) -> list[tuple[int, str]]:
+    """Return one dorny filter's entry lines from the changes job."""
+    starts = [index for index, line in enumerate(lines) if line == (12, key + ":")]
+    if len(starts) != 1:
+        raise ValueError(f"workflow needs one literal {key} filter sequence")
+    start = starts[0] + 1
+    end = next((index for index in range(start, len(lines))
+                if lines[index][0] <= 12), len(lines))
+    return lines[start:end]
+
+
 def verify_workflow_liveness(workflow: str) -> set[str]:
-    """Require the callable replay job to execute every reviewed proof step."""
+    """Require the callable replay job to execute every reviewed proof step.
+
+    Consolidated in replay.yml (#13612): the former verify-replay-tier push
+    paths are the changes job's dorny `tier` filter; the coverage lane's
+    filter sequence is likewise excluded from the control lines and
+    validated by its own gate contract.
+    """
     lines = _active_lines(workflow, "workflow")
     _reject_quoted_workflow_keys(lines)
-    controls = _control_lines_without_sequence(lines, "paths", 4, "workflow")
+    excluded: set[int] = set()
+    tier_entries: list[tuple[int, str]] = []
+    for key in ("coverage", "tier"):
+        starts = [index for index, line in enumerate(lines) if line == (12, key + ":")]
+        entries = _filter_sequence(lines, key)
+        excluded.update(range(starts[0] + 1, starts[0] + 1 + len(entries)))
+        if key == "tier":
+            tier_entries = entries
+    controls = [" " * depth + content
+                for index, (depth, content) in enumerate(lines)
+                if index not in excluded]
     if controls != WORKFLOW_CONTROL_LINES:
         raise ValueError("workflow has unsupported active YAML controls")
-    push = _only_block(_only_block(lines, "on", 0, "workflow"), "push", 2, "workflow")
-    return _paths(_only_block(push, "paths", 4, "workflow"), 6, "'", "workflow push paths")
+    return _paths(tier_entries, 14, "'", "workflow tier filter paths")
 
 
 def _active_lines(source: str, label: str) -> list[tuple[int, str]]:
@@ -209,7 +171,7 @@ def _fragment_path_entries(fragment: str, filename: str) -> tuple[set[str], set[
     Narrowings (dorny `!` entries) are permitted only in
     live-backend-tests.yml, whose enrollment demands source-subset coverage
     rather than exact trigger equality: the positives still prove every
-    replay source starts the workflow. verify-replay-tier.yml keeps the
+    replay source starts the workflow. replay.yml keeps the
     strict positive-only shape its equality contract requires.
     """
     lines = _active_lines(fragment, "workflow fragment")
@@ -256,16 +218,18 @@ def workflow_paths(fragment: str, filename: str) -> set[str]:
         raise ValueError("workflow fragment needs one paths sequence before jobs")
     controls = [" " * depth + content for index, (depth, content) in enumerate(lines)
                 if not starts[0] < index < ends[0]]
-    name = ("Replay Tier (offline Neo4j)" if filename == "verify-replay-tier.yml"
+    name = ("Replay" if filename == "replay.yml"
             else "Live Backend Tests")
-    jobs = (["replay-tier"] if filename == "verify-replay-tier.yml"
+    jobs = (["changes", "coverage-gate", "replay-tier"] if filename == "replay.yml"
             else ["live-backend", "live-backend-shards", "static-mirror"])
     expected = ["schema_version: 1", "workflows:", f"- file: {filename}",
                 f"  name: {name}", "  synchronize: true", "  branches:",
                 "  - main", "  paths:", "  jobs:",
                 *(f"  - {job}" for job in jobs), "  job_names:"]
-    if filename == "verify-replay-tier.yml":
-        expected.append("    replay-tier: Offline replay tier vs real Neo4j")
+    if filename == "replay.yml":
+        expected.extend(("    changes: Detect replay changes",
+                         "    coverage-gate: coverage-gate (blocking)",
+                         "    replay-tier: Offline replay tier vs real Neo4j"))
     else:
         expected.extend(("    live-backend: live-backend (nornicdb and neo4j)",
                          "    live-backend-shards: live-backend shard (${{ matrix.shard }}/4)",
@@ -372,14 +336,15 @@ def _require_caller(root: Path, filename: str) -> None:
                if depth == 2 and content.startswith(f"call-{stem}:")]
     if len(callers) != 1:
         raise ValueError(f"workflow caller missing or duplicated: {filename}")
-    expected = (
-        'call-verify-replay-tier: {needs: [pr-plan], if: "${{ github.event_name == \'pull_req'
-        "uest' && needs.pr-plan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(from"
-        'JSON(needs.pr-plan.outputs.workflows || \'[]\'), \'verify-replay-tier.yml\') }}", uses: ./.github/workfl'
-        'ows/verify-replay-tier.yml, permissions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(ne'
-        'eds.pr-plan.outputs.jobs)[\'verify-replay-tier.yml\']) }}", plan_gates: "${{ needs.pr-plan.outputs.gat'
-        'es }}", plan_mode: "${{ needs.pr-plan.outputs.mode }}"}}'
-    ).replace("verify-replay-tier", stem)
+    template = (
+        'call-STEM: {needs: [pr-plan], if: "${{ github.event_name == \'pull_request\' && needs.pr-p'
+        "lan.result == 'success' && needs.pr-plan.outputs.mode != 'reuse' && contains(fromJSON(ne"
+        'eds.pr-plan.outputs.workflows || \'[]\'), \'FILE\') }}", uses: ./.github/workflows/FILE, per'
+        'missions: {contents: read}, with: {plan_jobs: "${{ toJSON(fromJSON(needs.pr-plan.outputs'
+        '.jobs)[\'FILE\']) }}", plan_gates: "${{ needs.pr-plan.outputs.gates }}", plan_mode: "${{ n'
+        'eeds.pr-plan.outputs.mode }}"}}'
+    )
+    expected = template.replace("STEM", stem).replace("FILE", filename)
     if callers[0] != expected:
         raise ValueError(f"workflow caller does not route validated plan: {filename}")
 
@@ -464,16 +429,18 @@ def verify_independent_static_mirror(root: Path) -> None:
 def verify_routes(root: Path) -> None:
     """Require metadata-only PRs to select the existing blocking replay job."""
     verify_independent_static_mirror(root)
-    workflow = (root / ".github/workflows/verify-replay-tier.yml").read_text()
+    workflow = (root / ".github/workflows/replay.yml").read_text()
     push_triggers = verify_workflow_liveness(workflow)
     registry = (root / "specs/ci-gates.d/gates-15.yaml").read_text()
     prepr = (root / "scripts/dev/pre-pr.sh").read_text()
-    fragment = (root / "specs/ci-pr-workflows.d/verify-replay-tier.yml").read_text()
-    workflow_triggers = workflow_paths(fragment, "verify-replay-tier.yml")
-    _require_caller(root, "verify-replay-tier.yml")
+    fragment = (root / "specs/ci-pr-workflows.d/replay.yml").read_text()
+    workflow_triggers = workflow_paths(fragment, "replay.yml")
+    _require_caller(root, "replay.yml")
     registry_triggers = replay_gate_triggers(registry)
     selector = _prepr_selector(prepr)
-    if workflow_triggers != registry_triggers or push_triggers != workflow_triggers:
+    # The consolidated fragment also enrolls the coverage lane, so the tier
+    # equality is registry == tier filter, with both inside the fragment.
+    if push_triggers != registry_triggers or not registry_triggers <= workflow_triggers:
         raise ValueError("replay registry and workflow trigger sets differ")
     for path in ROUTED_PATHS:
         if not any(fnmatchcase(path, trigger) for trigger in workflow_triggers):

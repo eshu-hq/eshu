@@ -4,7 +4,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 helper="${repo_root}/scripts/ci/live-postgres-standby-fixture.sh"
-workflow="${repo_root}/.github/workflows/live-postgres-readiness.yml"
+workflow="${repo_root}/.github/workflows/live-postgres.yml"
 scratch="$(mktemp -d)"
 trap 'rm -rf "${scratch}"' EXIT
 

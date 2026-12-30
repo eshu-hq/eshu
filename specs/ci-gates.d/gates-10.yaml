@@ -105,7 +105,7 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/ifa-scheduled-proofs.yml"
+      - ".github/workflows/ifa-proofs.yml"
       - "go/go.mod"
       - "go/go.sum"
       - "scripts/ci/go-mod-download-retry.sh"
@@ -142,7 +142,7 @@ gates:
       - "go/tools/internal/replay/offlinetier/repo_dependency_ifa_replay_coordinates_live_test.go"
       - "go/tools/internal/replay/offlinetier/repo_dependency_proof_trigram_sharing_live_test.go"
     ci:
-      workflow: ifa-scheduled-proofs.yml
+      workflow: ifa-proofs.yml
       job: "Ifá scheduled proof vs Neo4j and PostgreSQL"
     requirements:
       - go

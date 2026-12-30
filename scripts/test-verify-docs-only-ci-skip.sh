@@ -31,7 +31,7 @@ cp "${repo_root}/specs/ci-docs-lockstep-paths.txt" "${tmp}/specs/ci-docs-lockste
 mkdir -p "${tmp}/.github"
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep-filter.yml"
-for wf in build.yml security-scan.yml mcp-schema-drift.yml test.yml; do
+for wf in build.yml security-scan.yml contracts.yml test.yml; do
 	cp "${repo_root}/.github/workflows/${wf}" "${tmp}/.github/workflows/${wf}"
 done
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
@@ -73,7 +73,7 @@ cp "${repo_root}/.github/workflows/test.yml" "${tmp}/.github/workflows/test.yml"
 # #5818-shaped drift — a fix applied to one filter copy and not the shared
 # source). The consumption guard must fail even though the private bytes are
 # almost identical: private copies are the drift, not a drift symptom. ---
-python3 - "${tmp}/.github/workflows/mcp-schema-drift.yml" <<'PY'
+python3 - "${tmp}/.github/workflows/contracts.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as f:
@@ -99,7 +99,7 @@ else
 		printf '%s\n' "${out}" >&2
 	fi
 fi
-cp "${repo_root}/.github/workflows/mcp-schema-drift.yml" "${tmp}/.github/workflows/mcp-schema-drift.yml"
+cp "${repo_root}/.github/workflows/contracts.yml" "${tmp}/.github/workflows/contracts.yml"
 if run_scratch >/dev/null 2>&1; then
 	ok "guard 1 passes again after restoring the shared filter reference"
 else

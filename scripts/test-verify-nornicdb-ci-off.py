@@ -340,8 +340,7 @@ class RealTreeMutantTest(unittest.TestCase):
         docker-runs a NornicDB image again. The scanner follows the job's
         `run:` line into scripts/verify-replay-tier.sh, so the script path is
         named in the failure."""
-        root = self.mutant("verify-replay-tier.yml", "name: Replay Tier (offline Neo4j)",
-                           "name: Replay Tier (offline Neo4j)")
+        root = self.mutant("replay.yml", "name: Replay", "name: Replay")
         scripts = root / "scripts"
         scripts.unlink()
         shutil.copytree(ROOT / "scripts", scripts)
@@ -357,7 +356,7 @@ class RealTreeMutantTest(unittest.TestCase):
             encoding="utf-8")
         result = self.run_gate(root)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("verify-replay-tier.yml/replay-tier", result.stderr)
+        self.assertIn("replay.yml/replay-tier", result.stderr)
         self.assertIn("scripts/verify-replay-tier.sh", result.stderr)
 
     def test_tier_job_without_plan_if_still_passes(self) -> None:
@@ -366,8 +365,8 @@ class RealTreeMutantTest(unittest.TestCase):
         flag the live Neo4j tier for a selection-shape change; the routes guard
         owns that rejection."""
         root = self.mutant(
-            "verify-replay-tier.yml",
-            "    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') }}\n",
+            "replay.yml",
+            "    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'replay-tier') && (needs.changes.outputs.tier == 'true' || contains(fromJSON(inputs.plan_gates || '[]'), 'replay-tier'))) || (github.event_name == 'push' && needs.changes.outputs.tier == 'true') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'tier')) }}\n",
             "")
         self.assertEqual(self.run_gate(root).returncode, 0, self.run_gate(root).stderr)
 
@@ -399,8 +398,7 @@ class RealTreeMutantTest(unittest.TestCase):
 
     def test_committed_tree_copy_is_clean(self) -> None:
         """GREEN: an unmutated copy of the committed workflows passes."""
-        root = self.mutant("verify-replay-tier.yml", "name: Replay Tier (offline Neo4j)",
-                           "name: Replay Tier (offline Neo4j)")
+        root = self.mutant("replay.yml", "name: Replay", "name: Replay")
         self.assertEqual(self.run_gate(root).returncode, 0, self.run_gate(root).stderr)
 
 

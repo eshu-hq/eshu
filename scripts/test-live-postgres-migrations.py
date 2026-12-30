@@ -27,7 +27,7 @@ class MigrationProofInventoryTest(unittest.TestCase):
         self.assertEqual(sum(map(len, EXPECTED.values())), 5)
 
     def test_ci_helper_changes_select_migration_proof(self) -> None:
-        workflow = (ROOT / ".github/workflows/live-postgres-migrations.yml").read_text(
+        workflow = (ROOT / ".github/workflows/live-postgres.yml").read_text(
             encoding="utf-8"
         )
         registry = (ROOT / "specs/ci-gates.d/gates-09.yaml").read_text(

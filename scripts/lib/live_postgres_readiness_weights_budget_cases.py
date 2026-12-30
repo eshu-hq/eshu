@@ -144,7 +144,7 @@ class ActiveBudgetContractTest(unittest.TestCase):
         return self.jobs(runs, weights, wt.weighted_bounds(runs, weights, self.count))
 
     def test_contract_model_is_the_model_ci_cuts(self) -> None:
-        workflow = (REPO / ".github/workflows/live-postgres-readiness.yml").read_text(
+        workflow = (REPO / ".github/workflows/live-postgres.yml").read_text(
             encoding="utf-8")
         self.assertEqual(workflow.count(MATRIX_STEP), 1, "CI matrix step moved or gained flags")
         matrix = subprocess.run([sys.executable, str(LIB / "live_postgres_readiness_shards.py"),

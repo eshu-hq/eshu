@@ -36,7 +36,7 @@ cp "${repo_root}/specs/ci-docs-lockstep-paths.txt" "${tmp}/specs/ci-docs-lockste
 mkdir -p "${tmp}/.github"
 cp "${repo_root}/.github/leaf-code-filter.yml" "${tmp}/.github/leaf-code-filter.yml"
 cp "${repo_root}/.github/leaf-lockstep-filter.yml" "${tmp}/.github/leaf-lockstep-filter.yml"
-for wf in build.yml security-scan.yml mcp-schema-drift.yml test.yml; do
+for wf in build.yml security-scan.yml contracts.yml test.yml; do
 	cp "${repo_root}/.github/workflows/${wf}" "${tmp}/.github/workflows/${wf}"
 done
 . "${repo_root}/scripts/lib/ci-gates-resolved-fixtures.sh"
