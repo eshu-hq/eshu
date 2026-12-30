@@ -79,7 +79,7 @@ None. Test-only support code with no production call path.
   `core`'s own test fixtures use, so a suppression scope built here
   matches a finding built there.
 - Two payloads carry producer constants as literals (the container
-  image identity format and two correlation fact kinds) because their
+  image identity format and the CI/CD run correlation fact kind) because their
   owning handler packages may not be imported here. Pin tests in
   `pins_test.go` assert each literal still equals its owner constant,
   so drift fails loudly instead of silently changing fixture meaning.

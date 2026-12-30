@@ -84,6 +84,15 @@ func TestFindingPredicates(t *testing.T) {
 	if !FindingHasAdvisorySource(finding, "osv", "OSV-1", "2026-01-02T00:00:00Z") {
 		t.Fatal("FindingHasAdvisorySource missed the recorded source")
 	}
+	if !FindingHasAdvisorySource(finding, "osv", "", "") {
+		t.Fatal("FindingHasAdvisorySource missed wildcard advisoryID/modifiedAt")
+	}
+	if FindingHasAdvisorySource(finding, "osv", "OSV-OTHER", "2026-01-02T00:00:00Z") {
+		t.Fatal("FindingHasAdvisorySource matched wrong advisoryID")
+	}
+	if FindingHasAdvisorySource(finding, "osv", "OSV-1", "2099-01-01T00:00:00Z") {
+		t.Fatal("FindingHasAdvisorySource matched wrong modifiedAt")
+	}
 	if FindingHasAdvisorySource(finding, "nvd", "OSV-1", "2026-01-02T00:00:00Z") {
 		t.Fatal("FindingHasAdvisorySource matched the wrong source")
 	}
@@ -95,6 +104,12 @@ func TestFindingPredicates(t *testing.T) {
 	}
 	if !FindingHasFixedVersionBranch(finding, "1.3.0", "osv") {
 		t.Fatal("FindingHasFixedVersionBranch missed the recorded branch")
+	}
+	if FindingHasFixedVersionBranch(finding, "1.3.0", "nvd") {
+		t.Fatal("FindingHasFixedVersionBranch matched wrong source")
+	}
+	if FindingHasFixedVersionBranch(finding, "9.9.9", "osv") {
+		t.Fatal("FindingHasFixedVersionBranch matched wrong version")
 	}
 	versions := RemediationBranchVersions(finding.FixedVersionBranches)
 	if !versions["1.3.0"] || !versions["2.0.1"] {
@@ -111,6 +126,17 @@ func TestFindingPredicates(t *testing.T) {
 	}
 }
 
+func runSubtestFailed(fn func(sub *testing.T)) bool {
+	var sub testing.T
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn(&sub)
+	}()
+	<-done
+	return sub.Failed()
+}
+
 func TestAssertRetractedOffersNoFixAcceptsCleanFindings(t *testing.T) {
 	t.Parallel()
 
@@ -122,4 +148,42 @@ func TestAssertRetractedOffersNoFixAcceptsCleanFindings(t *testing.T) {
 	retracted.FixedVersionBranches = nil
 	retracted.AdvisoryRetraction = &scfinding.AdvisoryRetraction{ReasonCode: "rejected"}
 	AssertRetractedOffersNoFix(t, []scfinding.SupplyChainImpactFinding{live, retracted})
+
+	// Retracted finding offering a fixed version or fixed-version branch must fail.
+	badFixed := retracted
+	badFixed.FixedVersion = "1.3.0"
+	if !runSubtestFailed(func(sub *testing.T) { AssertRetractedOffersNoFix(sub, []scfinding.SupplyChainImpactFinding{badFixed}) }) {
+		t.Fatal("AssertRetractedOffersNoFix did not fail on retracted finding with FixedVersion")
+	}
+	badBranch := retracted
+	badBranch.FixedVersionBranches = []scfinding.FixedVersionBranch{{Version: "1.3.0", Source: "osv"}}
+	if !runSubtestFailed(func(sub *testing.T) { AssertRetractedOffersNoFix(sub, []scfinding.SupplyChainImpactFinding{badBranch}) }) {
+		t.Fatal("AssertRetractedOffersNoFix did not fail on retracted finding with FixedVersionBranches")
+	}
+}
+
+func TestAssertionHelpersRejectMismatches(t *testing.T) {
+	t.Parallel()
+
+	finding := sampleFinding()
+	if !runSubtestFailed(func(sub *testing.T) {
+		AssertVendorLineVerdict(sub, finding, scfinding.SupplyChainImpactNotAffectedKnownFixed, "exact_version_match")
+	}) {
+		t.Fatal("AssertVendorLineVerdict did not fail on wrong status")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		AssertVendorLineVerdict(sub, finding, scfinding.SupplyChainImpactAffectedExact, "wrong_reason")
+	}) {
+		t.Fatal("AssertVendorLineVerdict did not fail on wrong reason")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		WantReachability(sub, finding, scfinding.SupplyChainReachabilityNotCalled, "reachable")
+	}) {
+		t.Fatal("WantReachability did not fail on wrong state")
+	}
+	if !runSubtestFailed(func(sub *testing.T) {
+		WantReachability(sub, finding, scfinding.SupplyChainReachabilityReachable, "unreachable")
+	}) {
+		t.Fatal("WantReachability did not fail on wrong runtime")
+	}
 }
