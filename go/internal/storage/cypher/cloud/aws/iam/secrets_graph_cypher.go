@@ -18,6 +18,7 @@ const (
 	// secretsIAMScopeLock acquires the node write lock in Neo4j READ_COMMITTED
 	// before reading n.scope_id or n.scope_ids so concurrent upserts and
 	// retracts cannot interleave between read and SET/DELETE (#13587).
+	// #nosec G101 -- Cypher lock fragment; const name contains "secrets" but the value is a Cypher SET/REMOVE clause, not a credential literal
 	secretsIAMScopeLock = `SET n._scope_lock = true
 REMOVE n._scope_lock`
 
@@ -26,6 +27,7 @@ REMOVE n._scope_lock`
 	// incident edges for pre-upgrade dual-scope nodes lacking n.scope_ids,
 	// hands off n.scope_id/n.scope_ids to remaining owners, and plain-DELETEs
 	// only orphaned nodes with zero remaining owners and zero relationships.
+	// #nosec G101 -- Cypher retract fragment; const name contains "secrets" but the value is a parameterized DELETE query clause, not a credential literal
 	secretsIAMNodeRetractBody = `SET n._scope_lock = true
 REMOVE n._scope_lock
 WITH n
