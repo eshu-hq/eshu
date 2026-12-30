@@ -207,7 +207,7 @@ EOF
 # names, so a left-anchored split silently dropped multi-Test files)
 # (#7324: +1 neo4j ledger row for repository_path_conflict_split_live_test.go)
 # (#7245: +2 neo4j ledger rows for infra/fulltext/differential_live_test.go and readiness_live_test.go)
-# (#8283: +1 row on both backends for edge/writer/deployable_unit_verify_live_test.go)
+# (#8283: +1 row on both backends for edge/writer/deployable/unit_verify_live_test.go)
 # (#6694: +1 neo4j ledger row for tfstate_state_match_edge_retract_delta_live_test.go promoted to CI class)
 # (#8168: +2 neo4j ledger rows for module_import_key_live_test.go and module_concurrency_live_test.go)
 # (#5385: +1 per backend for newly-classified regeneration_live_test.go, now
@@ -328,7 +328,7 @@ printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_stub_live_test' 
 	fail "repository stub reap regression missing from neo4j plan"
 printf '%s\n' "${plan[@]}" | rg -q '^neo4j\|[^|]*\|.*unwind_row_keys_live_test' ||
 	fail "unwind sparse row-key regression missing from neo4j plan"
-for multi in repository_retry_concurrency_live_test deployable_unit_verify_live_test; do
+for multi in repository_retry_concurrency_live_test deployable/unit_verify_live_test; do
 	printf '%s\n' "${plan[@]}" | rg -q "^neo4j\\|[^|]*\\|.*${multi}" || fail "${multi} missing from neo4j plan"
 done
 
