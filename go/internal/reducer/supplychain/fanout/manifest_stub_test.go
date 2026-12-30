@@ -5,6 +5,7 @@ package fanout_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -67,7 +68,10 @@ type manifestTestRunner struct {
 }
 
 func (r manifestTestRunner) Handle(ctx context.Context, intent reducercontract.Intent) (reducercontract.Result, error) {
-	res, _, err := r.runner.HandleManifestTrigger(ctx, intent)
+	res, handled, err := r.runner.HandleManifestTrigger(ctx, intent)
+	if err == nil && !handled {
+		return res, fmt.Errorf("HandleManifestTrigger returned handled=false for intent %q", intent.IntentID)
+	}
 	return res, err
 }
 

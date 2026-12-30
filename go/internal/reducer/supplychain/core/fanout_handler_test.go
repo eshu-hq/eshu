@@ -11,8 +11,10 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/fanout"
-
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
@@ -374,4 +376,107 @@ func TestNilFanOutPortKeepsThePassWorking(t *testing.T) {
 	if _, err := handler.Handle(context.Background(), fanOutIntent(1, nil)); err != nil {
 		t.Fatalf("Handle() error = %v", err)
 	}
+}
+
+// earlyReadOrderWriter fails the test when the load-end read has not run by
+// the time the writer starts: set A must be read before any writer-phase read.
+type earlyReadOrderWriter struct {
+	*changeWriter
+	port *stubFanOut
+	t    *testing.T
+}
+
+func (w earlyReadOrderWriter) WriteSupplyChainImpactFindings(ctx context.Context, write SupplyChainImpactWrite) (SupplyChainImpactWriteResult, error) {
+	w.port.mu.Lock()
+	calls := w.port.earlyCalls
+	w.port.mu.Unlock()
+	if calls != 1 {
+		w.t.Errorf("load-end claim reads at write time = %d, want 1: set A is read after the load and before the writer", calls)
+	}
+	return w.changeWriter.WriteSupplyChainImpactFindings(ctx, write)
+}
+
+// TestEarlyReadRunsBeforeTheWriter pins where set A is read in the production
+// SupplyChainImpactHandler.Handle path: after evidence load and before writer.
+func TestEarlyReadRunsBeforeTheWriter(t *testing.T) {
+	t.Parallel()
+
+	port := &stubFanOut{inFlight: []string{"a"}}
+	w := earlyReadOrderWriter{
+		changeWriter: &changeWriter{result: SupplyChainImpactWriteResult{ChangedCVEIDs: []string{"CVE-2026-9001"}}},
+		port:         port,
+		t:            t,
+	}
+	if _, err := fanOutHandler(port, w, nil).Handle(context.Background(), fanOutIntent(1, nil)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSupplyChainImpactHandlerWithFanOutOriginWiring pins that the production
+// SupplyChainImpactHandler.Handle path wires writer.WithFanOutOrigin with
+// loaded.ScopeFactKinds: advisory-only scopes stay identity-gated on
+// enrichment-only changes, while EPSS/KEV scopes fan out on the full digest.
+func TestSupplyChainImpactHandlerWithFanOutOriginWiring(t *testing.T) {
+	t.Parallel()
+
+	enrichmentOnlyWrite := SupplyChainImpactWriteResult{
+		ChangedCVEIDs:    []string{"CVE-2026-9001"},
+		TouchedGroupIDs:  []string{"CVE-2026-9001"},
+		IdentityReported: true,
+	}
+
+	t.Run("advisory scope stays identity gated", func(t *testing.T) {
+		t.Parallel()
+
+		reader := sdkmetric.NewManualReader()
+		inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := &stubFanOut{holders: []string{"vuln-intel://epss/daily", "vuln-intel://osv/npm"}}
+		if _, err := fanOutHandler(port, &changeWriter{result: enrichmentOnlyWrite}, inst).Handle(context.Background(), fanOutIntent(1, nil)); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if len(port.findCalls) != 0 || len(port.reopened) != 0 {
+			t.Fatalf("holder reads %v, reopened %v; want none for advisory-only scope", port.findCalls, port.reopened)
+		}
+		if got := fanOutCount(t, reader)[writer.FanOutOutcomeIdentityGated]; got != 1 {
+			t.Fatalf("identity_gated = %d, want 1", got)
+		}
+	})
+
+	t.Run("epss scope fans out on full digest", func(t *testing.T) {
+		t.Parallel()
+
+		reader := sdkmetric.NewManualReader()
+		inst, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := &stubFanOut{holders: []string{"vuln-intel://osv/npm"}}
+		handler := fanOutHandler(port, &changeWriter{result: enrichmentOnlyWrite}, inst)
+		handler.FactLoader = &stubSupplyChainImpactFactLoader{
+			scopeFacts: []facts.Envelope{{
+				FactID:        "epss-1",
+				FactKind:      chain.VulnerabilityEPSSScoreFactKind,
+				ScopeID:       "vuln-intel://nvd/cve",
+				GenerationID:  "generation-fanout",
+				StableFactKey: "epss:CVE-2026-9001",
+				Payload: map[string]any{
+					"cve_id":     "CVE-2026-9001",
+					"epss_score": 0.91,
+					"percentile": 0.99,
+				},
+			}},
+		}
+		if _, err := handler.Handle(context.Background(), fanOutIntent(1, nil)); err != nil {
+			t.Fatalf("Handle() error = %v", err)
+		}
+		if !reflect.DeepEqual(port.findCalls, [][]string{{"CVE-2026-9001"}}) {
+			t.Fatalf("holder reads = %v, want [[CVE-2026-9001]] for EPSS enrichment scope", port.findCalls)
+		}
+		if got := fanOutCount(t, reader)[writer.FanOutOutcomeIdentityGated]; got != 0 {
+			t.Fatalf("identity_gated = %d, want 0", got)
+		}
+	})
 }

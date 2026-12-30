@@ -175,36 +175,6 @@ func TestOneHopPassTakesNoEarlyRead(t *testing.T) {
 	}
 }
 
-// earlyReadOrderWriter fails the test when the load-end read has not run by
-// the time the writer starts: set A must be read before any writer-phase read.
-type earlyReadOrderWriter struct {
-	*changeWriter
-	port *stubFanOut
-	t    *testing.T
-}
-
-func (w earlyReadOrderWriter) WriteSupplyChainImpactFindings(ctx context.Context, write scwriter.SupplyChainImpactWrite) (scwriter.SupplyChainImpactWriteResult, error) {
-	w.port.mu.Lock()
-	calls := w.port.earlyCalls
-	w.port.mu.Unlock()
-	if calls != 1 {
-		w.t.Errorf("load-end claim reads at write time = %d, want 1: set A is read after the load and before the writer", calls)
-	}
-	return w.changeWriter.WriteSupplyChainImpactFindings(ctx, write)
-}
-
-// TestEarlyReadRunsBeforeTheWriter pins where set A is read: after the
-// evidence load and before the writer's own reads.
-func TestEarlyReadRunsBeforeTheWriter(t *testing.T) {
-	t.Parallel()
-
-	port := &stubFanOut{inFlight: []string{"a"}}
-	writer := earlyReadOrderWriter{changeWriter: changedCVEWriter(), port: port, t: t}
-	if _, err := fanOutHandler(port, writer, nil).Handle(context.Background(), fanOutIntent(1, nil)); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // fanOutReadSiteCount sums the fan-out counter points with this outcome and
 // read site.
 func fanOutReadSiteCount(t *testing.T, reader *sdkmetric.ManualReader, outcome, site string) int64 {

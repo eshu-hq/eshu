@@ -253,7 +253,7 @@ func TestH2ColdLaneCompletesWhileHotBurns(t *testing.T) {
 		t.Fatal("holder read did not finish after releasing the hot singleton")
 	}
 	if res.err != nil {
-		t.Fatalf("readHolderScopesSplit() error = %v, want nil", res.err)
+		t.Fatalf("ReadHolderScopesSplit() error = %v, want nil", res.err)
 	}
 	wantSet := map[string]struct{}{"holder-hot": {}, "holder-h2c1": {}, "holder-h2c2": {}, "holder-h2c3": {}, "holder-h2c4": {}}
 	if !reflect.DeepEqual(res.set, wantSet) {
