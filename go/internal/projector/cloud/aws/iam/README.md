@@ -37,7 +37,7 @@ The builder depends on `internal/projector/intent.FactLookup`,
 root projector package — root already imports this package to dispatch to it,
 so the reverse import would cycle. The trust predicate decodes the
 `aws_iam_permission` payload through this package's own
-`factschema_decode_iam.go` (`sdk/go/factschema` plus `internal/factenvelope`
+`factschema_decode_iam.go` (`sdk/go/factschema` plus `internal/facts/envelope`
 directly), rather than root's classified decode wrapper
 (`newProjectorDecodeError` in root's `factschema_quarantine.go`). The single
 caller only checks `err != nil`, discarding the decode error's
@@ -136,7 +136,7 @@ root projector package — root already imports this package to dispatch to it,
 so the reverse import would cycle. The qualifying-fact predicate decodes the
 `aws_iam_permission` and `aws_resource_policy_permission` payloads through
 this package's own `factschema_decode_iam.go` (`sdk/go/factschema` plus
-`internal/factenvelope` directly), rather than root's classified decode
+`internal/facts/envelope` directly), rather than root's classified decode
 wrapper or the sibling `cloud/aws/iam/trust` package's independent
 `decodeAWSIAMPermission` copy. This package names its own wrappers
 `decodeIAMCanPerformAWSIAMPermission` and
