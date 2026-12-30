@@ -401,6 +401,20 @@ class RealTreeMutantTest(unittest.TestCase):
         root = self.mutant("replay.yml", "name: Replay", "name: Replay")
         self.assertEqual(self.run_gate(root).returncode, 0, self.run_gate(root).stderr)
 
+    def test_paths_filter_script_glob_ignored_but_run_still_fails(self) -> None:
+        """GREEN/RED: dorny/paths-filter globs are data, but run: invoking ifa_graph_backend.sh fails."""
+        root = self.mutant("ifa-proofs.yml", "name: Ifa Proofs", "name: Ifa Proofs")
+        res_ok = self.run_gate(root)
+        self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
+        root_bad = self.mutant(
+            "ifa-proofs.yml",
+            "        id: filter\n",
+            "        id: filter\n      - name: Run helper\n        run: bash scripts/lib/ifa_graph_backend.sh\n",
+        )
+        res_bad = self.run_gate(root_bad)
+        self.assertEqual(res_bad.returncode, 1)
+        self.assertIn("scripts/lib/ifa_graph_backend.sh", res_bad.stderr)
+
 
 def load_tests(loader: unittest.TestLoader, tests: unittest.TestSuite,
                pattern: str | None) -> unittest.TestSuite:
