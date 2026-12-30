@@ -36,15 +36,16 @@ Treat Eshu local identity as a real Eshu-owned identity provider, not a demo fal
 3. **Secure:** Generates 10 one-time recovery codes (consumes bootstrap credential; steps 1–3 now return `409` while `needs_setup` stays `true`; enroll TOTP).
 4. **Sign-in:** Choose Local users, GitHub OAuth, or Okta, then `POST /api/v0/auth/setup/complete` (owner session required).
 
-Step 4 stamps `setup_completed_at` — a **permanent seal**: `setup-state` reports `needs_setup: false` / `claim_mode: sealed`, and `/api/v0/auth/setup/{claim,admin,mfa,complete}` return `410 Gone`. `eshu reset-initial-credential --username <name>` rotates the password and recovery-code factor for `/login` without unsealing or clearing a TOTP factor.
+Step 4 stamps `setup_completed_at` — a **permanent seal**: `setup-state` reports `needs_setup: false` / `claim_mode: sealed`, and `/api/v0/auth/setup/{claim,admin,mfa,complete}` return `410 Gone`. `eshu reset-initial-credential --username <name>` (on the `eshu-admin` binary) rotates the password and recovery-code factor for `/login` without unsealing or clearing a TOTP factor.
 
 **Local identity rules:** Require MFA for admin accounts before activating protected tenants; keep non-admin MFA policy explicit; store credential hashes, MFA handles, and recovery-code hashes only; keep broad self-signup disabled for protected tenants; keep break-glass disabled by default, time-boxed, and audited.
 
 ### Break-Glass: Reopen Setup
 
-Reopening a sealed setup wizard is break-glass and audited as `setup_reopened` or `setup_reopen_denied`:
+Reopening a sealed setup wizard is break-glass (run on the `eshu-admin` binary) and audited as `setup_reopened` or `setup_reopen_denied`:
 
 ```bash
+# Run via the eshu-admin binary (unified CLI examples use `eshu` shorthand):
 ESHU_AUTH_SETUP_REOPEN=true eshu reopen-setup --confirm
 # If no setup token is set, follow with reset-initial-credential and finish in /setup (do NOT sign in at /login first).
 # Unset ESHU_AUTH_SETUP_REOPEN immediately afterward.
