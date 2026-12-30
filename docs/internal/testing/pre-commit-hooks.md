@@ -37,12 +37,12 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 
 | Hook | Stage | Mirrors CI gate |
 | --- | --- | --- |
-| `agent-canon` | commit | `verify-agent-hygiene.yml` — AGENTS.md is the only agent canon, stays below 500 lines and within its byte cap; any CLAUDE.md is refused |
-| `agent-text-regrowth` | commit | `verify-agent-hygiene.yml` — no AGENTS.md below the repository root and no `docs/internal` agent-process page is tracked |
-| `no-ai-attribution-content` | commit | `verify-agent-hygiene.yml` — no AI-attribution markers in staged content |
-| `no-ai-attribution-message` | commit-msg | `verify-agent-hygiene.yml` — no AI-attribution markers in the commit message |
-| `no-private-identifiers-content` | commit | `verify-agent-hygiene.yml` — no environment or organization identifier in staged added lines |
-| `no-private-identifiers-message` | commit-msg | `verify-agent-hygiene.yml` — no environment or organization identifier in the commit message |
+| `agent-canon` | commit | `.github/workflows/contracts.yml` — AGENTS.md is the only agent canon, stays below 500 lines and within its byte cap; any CLAUDE.md is refused |
+| `agent-text-regrowth` | commit | `.github/workflows/contracts.yml` — no AGENTS.md below the repository root and no `docs/internal` agent-process page is tracked |
+| `no-ai-attribution-content` | commit | `.github/workflows/contracts.yml` — no AI-attribution markers in staged content |
+| `no-ai-attribution-message` | commit-msg | `.github/workflows/contracts.yml` — no AI-attribution markers in the commit message |
+| `no-private-identifiers-content` | commit | `.github/workflows/contracts.yml` — no environment or organization identifier in staged added lines |
+| `no-private-identifiers-message` | commit-msg | `.github/workflows/contracts.yml` — no environment or organization identifier in the commit message |
 | trailing-whitespace, end-of-file-fixer, merge-conflict, check-yaml | commit | `git diff --check`, basic hygiene |
 | check-added-large-files (≤1 MB) | commit | catches a stray committed Go build artifact |
 | `go-fmt` (`golangci-lint fmt --diff`) | commit | the gofumpt formatting gate |

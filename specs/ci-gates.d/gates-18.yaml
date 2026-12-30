@@ -22,7 +22,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-agent-text-regrowth.sh"
     ci:
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""

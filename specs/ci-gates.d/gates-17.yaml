@@ -16,14 +16,14 @@ gates:
       - ".agent-kit-version"
       - "scripts/ci/install-eshu-agent-kit.sh"
       - "scripts/test-codex-goal-continue-hook.sh"
-      - ".github/workflows/verify-agent-hygiene.yml"
+      - ".github/workflows/contracts.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/gates-17.yaml"
     local:
       command: "bash scripts/test-codex-goal-continue-hook.sh"
       test_command: ""
     ci:
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -54,13 +54,13 @@ gates:
     tier: ci-heavy
     blocking: false
     triggers:
-      - ".github/workflows/gha-codeql-cache-prune.yml"
+      - ".github/workflows/maintenance-scheduled.yml"
       - "scripts/ci/prune-gha-codeql-caches.sh"
       - "scripts/ci/test-prune-gha-codeql-caches.sh"
       - "scripts/ci/prune-gha-go-caches.sh"
       - "scripts/ci/test-prune-gha-go-caches.sh"
     ci:
-      workflow: gha-codeql-cache-prune.yml
+      workflow: maintenance-scheduled.yml
       job: "GHA CodeQL cache prune"
     requirements:
       - credentials
@@ -99,7 +99,7 @@ gates:
       pre_push: floor
       test_command: "python3 scripts/test-verify-agent-doc-refs.py && bash scripts/dev/test-require-named-branch.sh"
     ci:
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""

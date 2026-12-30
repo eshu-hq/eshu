@@ -167,7 +167,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-cgo-cflags-guard.sh"
     ci:
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -210,7 +210,7 @@ gates:
       pre_push: floor
       test_command: "python3 scripts/test-verify-nornicdb-ci-off.py"
     ci:
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""

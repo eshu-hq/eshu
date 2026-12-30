@@ -1,0 +1,662 @@
+# Consolidated contract-wrapper and governance gates (#13612):
+#   - factschema-test-mirror / factschema-gate: Contract System v1 §6 breaking-change diff
+#   - product-claims: Product Claim Ledger verify (also Mondays 09:23 UTC)
+#   - scorecard-test / scorecard-pagerduty-test / scorecard-template-collector-test: standalone SDK examples
+#   - agent-hygiene-test / agent-hygiene: shared agent canon, attribution, identifier, and hygiene guards
+#   - ci-gate-registry-test / ci-gate-registry: CI gate registry integrity, drift, and self-test mirrors
+name: Contracts
+
+on:
+  workflow_call:
+    inputs:
+      plan_jobs:
+        required: true
+        type: string
+      plan_gates:
+        required: true
+        type: string
+      plan_mode:
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+  schedule:
+    # Mondays 09:23 UTC: weekly product-claim ledger live issue-state check
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Contract suite to run
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - factschema
+          - product-claims
+          - scorecard
+          - agent-hygiene
+          - ci-gate-registry
+
+concurrency:
+  group: ci-leaf-contracts-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+
+permissions: {}
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+# Container jobs run steps with sh by default; the inline scripts below
+# need bash (set -o pipefail). The runner default is already bash, so this
+# is a no-op outside containers.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  factschema-test-mirror:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-test-mirror')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
+    name: Verify factschema-diff test mirror
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a factschema-diff
+      # test failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run Go unit tests
+        working-directory: go/tools
+        run: go test ./cmd/factschema-diff/... -count=1
+
+      - name: Run shell test mirror
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/test-verify-factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-test.log
+
+      - name: Upload test log on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: factschema-diff-test-log
+          path: /tmp/factschema-diff-test.log
+          if-no-files-found: warn
+
+  factschema-gate:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'factschema-gate')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'factschema')) }}
+    name: Verify factschema-diff gate
+    needs: [factschema-test-mirror]
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # Full history + origin/main ref so the default -base-ref
+          # (merge-base of HEAD against origin/main) resolves.
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a factschema-diff
+      # gate failure that never compiled anything (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run factschema-diff
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/verify-factschema-diff.sh 2>&1 | tee /tmp/factschema-diff-gate.log
+
+      - name: Upload drift report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: factschema-diff-report
+          path: /tmp/factschema-diff-gate.log
+          if-no-files-found: warn
+
+  product-claims:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'product-claims')) || github.event_name == 'push' || (github.event_name == 'schedule' && github.event.schedule == '23 9 * * 1') || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'product-claims')) }}
+    name: Verify product claim ledger
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Install workflow test dependencies
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Pre-warm Go modules with retries so a dropped proxy stream fails
+      # HERE, named for what it is, instead of surfacing as a product-claim
+      # ledger drift that never ran (#6615 follow-up to #6075).
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run product claim workflow contract mirror
+        run: scripts/test-product-claim-ledger-workflow.sh
+
+      # -mode product-claims runs only the product claim ledger guard (ledger
+      # <-> marker <-> proof chain, plus the live issue-state check below). It
+      # skips the capability-state and collector-state marker scans that
+      # -mode docs also performs, because mcp-schema-drift.yml already runs
+      # the full -mode docs scan on every PR; repeating that scan here just to
+      # reach the ledger check wasted CI time as the docs tree grew (#4073).
+      # The live issue-state check is bounded (30s) and PR-safe: it always
+      # runs here (pull_request, push, schedule, and workflow_dispatch all hit
+      # this one step) using the read-only Actions token.
+      - name: Run product-claim ledger verify
+        working-directory: go/tools
+        shell: bash
+        env:
+          ESHU_VERIFY_PRODUCT_CLAIM_ISSUES_LIVE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          go run ./cmd/capability-inventory -mode product-claims 2>&1 | tee /tmp/product-claims.log
+
+      - name: Upload product claim report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: product-claim-ledger-report
+          path: /tmp/product-claims.log
+          if-no-files-found: warn
+
+  scorecard-test:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    name: Scorecard example go test
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: examples/collector-extensions/scorecard/go.mod
+          cache-dependency-path: examples/collector-extensions/scorecard/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh examples/collector-extensions/scorecard
+
+      - name: Run scorecard example tests
+        working-directory: examples/collector-extensions/scorecard
+        run: go test ./... -count=1
+
+  scorecard-pagerduty-test:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-pagerduty-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    name: PagerDuty example go test
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: examples/collector-extensions/pagerduty/go.mod
+          cache-dependency-path: examples/collector-extensions/pagerduty/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh examples/collector-extensions/pagerduty
+
+      - name: Run PagerDuty example tests
+        working-directory: examples/collector-extensions/pagerduty
+        run: go test ./... -count=1
+
+  scorecard-template-collector-test:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'scorecard-template-collector-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'scorecard')) }}
+    name: Template collector go test
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: templates/collector/go.mod
+          cache-dependency-path: templates/collector/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh templates/collector
+
+      - name: Run collector template tests
+        working-directory: templates/collector
+        run: go test ./... -count=1
+
+  agent-hygiene-test:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'agent-hygiene-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'agent-hygiene')) }}
+    name: Agent hygiene test mirror
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The shared agent material (skills, role bindings, harness hooks) lives
+      # in the eshu-agent-kit and is installed locally by its installer. The
+      # suites below read the installed tree, so install it first.
+      - name: Install the eshu-agent-kit
+        run: scripts/ci/install-eshu-agent-kit.sh
+
+      - name: Run test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-private-identifiers') }}
+        run: scripts/test-verify-agent-hygiene.sh
+
+      - name: Run diff-fragment gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-diff-fragments') }}
+        run: scripts/test-verify-no-diff-fragments.sh
+
+      - name: Run scope-prefix-single-source gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'scope-prefix-single-source') }}
+        run: scripts/test-verify-scope-prefix-single-source.sh
+
+      - name: Run filename-stutter gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'filename-stutter') }}
+        run: scripts/test-verify-filename-stutter.sh
+
+      - name: Run gitignore-rg-parity gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'gitignore-rg-parity') }}
+        run: scripts/test-verify-gitignore-rg-parity.sh
+
+      - name: Run cgo-cflags-guard gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'cgo-cflags-guard') }}
+        run: scripts/test-verify-cgo-cflags-guard.sh
+
+      - name: Run nornicdb-ci-off gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'nornicdb-ci-off') }}
+        run: python3 scripts/test-verify-nornicdb-ci-off.py
+
+      - name: Run agent-doc-refs gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
+        run: python3 scripts/test-verify-agent-doc-refs.py
+
+      - name: Run require-named-branch hook self-test
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
+        run: bash scripts/dev/test-require-named-branch.sh
+
+      - name: Run agent hooks test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-agent-hooks.sh
+
+      # The fake running gate the hook mirrors rely on must be visible to
+      # `pgrep -x ci-gates` as its own pid (#9098); a real gate on the host
+      # would otherwise hide a broken fake.
+      - name: Run agent hooks fake-gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-agent-hooks-fake-gate.sh
+
+      # These two were chained in the ci-gates registry's test_command but had
+      # no step here, so they ran in local promotion and NOWHERE in Actions --
+      # the registry and the workflow disagreeing is the two-layer false-green
+      # this repo has been bitten by before.
+      - name: Run goal-continue hook test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-goal-continue-hook.sh
+
+      - name: Run Codex goal-continue hook test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-codex-goal-continue-hook.sh
+
+      - name: Run goal-refresh hook test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-goal-refresh-hook.sh
+
+      - name: Run issue-capture hook test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-issue-capture-hook.sh
+
+      - name: Run Muse hooks port test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-muse-hooks.sh
+
+      # Static self-guard for the canon scripts' assertion idiom: fails if
+      # the racy printf-piped-to-quiet-rg form (#8278) reappears. Mirrors
+      # the registry test_command so local promotion and Actions agree.
+      - name: Run agent-canon pipe-idiom guard
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/test-verify-agent-canon-pipes.sh
+
+      - name: Run agent-text-regrowth gate test mirror
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
+        run: scripts/test-verify-agent-text-regrowth.sh
+
+  agent-hygiene:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'agent-hygiene')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'agent-hygiene')) }}
+    name: Agent hygiene gate
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    needs: [agent-hygiene-test]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # Full history so commit-message scanning over <base>..HEAD sees every
+          # commit in the PR, not a shallow tip.
+          fetch-depth: 0
+
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The shared agent material (skills, role bindings, harness hooks) is
+      # installed by the eshu-agent-kit installer, never stored here. The
+      # canon gate reads the installed tree and fails without it, so install
+      # it first, at the revision this repo pins.
+      - name: Install the eshu-agent-kit
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/ci/install-eshu-agent-kit.sh
+
+      - name: Shared agent canon and harness discovery
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' }}
+        run: scripts/verify-agent-canon.sh
+
+      - name: No diff fragments or conflict markers
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-diff-fragments') }}
+        run: scripts/verify-no-diff-fragments.sh
+
+      - name: Git repository scope prefix stays single-sourced
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'scope-prefix-single-source') }}
+        run: scripts/verify-scope-prefix-single-source.sh
+
+      - name: No AI attribution
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-ai-attribution') }}
+        shell: bash
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -o pipefail
+          scripts/verify-no-ai-attribution.sh
+
+      - name: No environment or organization identifiers
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'no-private-identifiers') }}
+        shell: bash
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -o pipefail
+          scripts/verify-no-private-identifiers.sh
+
+      - name: No filename or directory stutter in added/renamed paths
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'filename-stutter') }}
+        run: |
+          # PRs scan the base..head range; direct pushes scan everything
+          # pushed (before..sha). A recreated ref has no before SHA, so the
+          # HEAD~1 fallback covers only the tip there.
+          if [ -n "${{ github.base_ref }}" ]; then
+            range="origin/${{ github.base_ref }}"
+          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
+            range="HEAD~1"
+          else
+            range="${{ github.event.before }}"
+          fi
+          scripts/verify-filename-stutter.sh --range "$range"
+
+      - name: Tracked files visible to ripgrep from every search root
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'gitignore-rg-parity') }}
+        run: scripts/verify-gitignore-rg-parity.sh
+
+      - name: No non-root AGENTS.md or agent-process pages regrow
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-text-regrowth') }}
+        run: scripts/verify-agent-text-regrowth.sh
+
+      - name: Go workflows and entrypoints set the cgo C dialect flag
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'cgo-cflags-guard') }}
+        run: scripts/verify-cgo-cflags-guard.sh
+
+      - name: No live NornicDB CI leg while the owner order stands
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'nornicdb-ci-off') }}
+        run: python3 scripts/verify-nornicdb-ci-off.py
+
+      - name: AGENTS.md citations resolve
+        if: ${{ github.event_name != 'pull_request' || inputs.plan_mode != 'smoke' || contains(fromJSON(inputs.plan_gates || '[]'), 'agent-doc-refs') }}
+        run: |
+          if [ -n "${{ github.base_ref }}" ]; then
+            python3 scripts/verify-agent-doc-refs.py --base "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/verify-agent-doc-refs.py
+          fi
+
+  ci-gate-registry-test:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ci-gate-registry-test')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ci-gate-registry')) }}
+    name: Verify ci-gate registry test mirror
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # Go 1.26.12 and ripgrep come from the pinned image (GOTOOLCHAIN=local
+    # fails a go.mod toolchain bump until the image is rebuilt): no setup-go
+    # or apt install. The recipe additionally bakes the go/ module seed,
+    # and this pin carries that layer, so the offline probe below is
+    # expected to pass; the retry script stays as the fallback path.
+    # Repinned with the seed index for #10594.
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
+    env:
+      GOTOOLCHAIN: local
+      GOCACHE: /tmp/eshu-ci/go-build
+      GOMODCACHE: /tmp/eshu-ci/go-mod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # The recipe's seed covers the go/ module, so the probe below proves
+      # the cache with no network. On any later go.sum drift the
+      # fallback downloads with retries so a dropped proxy stream fails
+      # THERE, named for what it is, instead of surfacing as a
+      # registry-drift failure that never compiled anything (#6615
+      # follow-up to #6075). continue-on-error keeps the probe from failing
+      # the job when the fallback succeeds.
+      - name: Probe baked module seed (offline)
+        id: seed
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd go
+          GOPROXY=off GOMODCACHE=/opt/ci-go-mod GOFLAGS=-mod=readonly go mod verify
+
+      - name: Warm Go modules on seed miss
+        if: steps.seed.outcome != 'success'
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Run test mirror
+        run: |
+          scripts/test-verify-ci-gates-registry.sh
+          scripts/test-pre-pr-whole-module-gates.sh
+          scripts/test-pre-push.sh
+          scripts/test-go-toolchain.sh
+          scripts/test-no-prepr-stamp-references.sh
+          scripts/test-generate-ci-gates-doc.sh
+          scripts/test-regen-conflicts.sh
+          scripts/test-verify-live-required-status-checks.sh
+          scripts/test-resolve-required-gates-pr.sh
+          bash scripts/ci/test-docker-publish-extracted-steps.sh
+          bash scripts/test-resolve-image-scan-ref.sh
+          python3 scripts/test-gate-timing.py
+          scripts/test-main-health.sh
+          scripts/test-dirgate-main-alarm.sh
+          (cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1)
+          scripts/test-pre-push-review-attest.sh
+          python3 scripts/test-build-release-transitive-skip.py
+          bash scripts/test-verify-docs-refs.sh
+          bash scripts/ci/test-build-reproducibility-image.sh
+          bash scripts/ci/test-install-eshu-agent-kit.sh
+          bash scripts/ci/test-image-overrides.sh
+          python3 scripts/ci/test-tagged-build-budget.py
+          python3 scripts/ci/test_pr_plan_filter.py
+          bash scripts/dev/test-prove.sh
+          bash scripts/test-ci-image-compose.sh
+          bash scripts/test-go-test-run-guard.sh
+          bash scripts/test-install-local-binaries.sh
+          bash scripts/test-verify-tagged-builds.sh
+          bash scripts/test-gate-fetch-base-guard.sh
+          bash scripts/test-demo-corpus-orchestrator.sh
+          bash scripts/test-read-api-latency-core.sh
+          python3 scripts/test-status-diagnostic-artifacts.py
+          python3 scripts/test-status-diagnostic-resources.py
+          bash scripts/test-status-diagnostic-runner.sh
+          bash scripts/test-mcp-structured-consumers.sh
+          bash scripts/ci/test-mirror-images.sh
+          bash scripts/lib/test-pre-pr-docs-fastpath.sh
+          bash scripts/lib/test-pre-pr-lane.sh
+          bash scripts/test-demo-corpus-loki-reconcile.sh
+          bash scripts/test-extend-read-api-work-budgets.sh
+          bash scripts/test-generate-remote-validation-inventory.sh
+          bash scripts/test-prepush-go-test.sh
+          bash scripts/test-refresh-e2e-baseline.sh
+          bash scripts/test-refresh-read-api-work-budgets.sh
+          bash scripts/test-remote-e2e-confluence-preflight.sh
+          bash scripts/test-remote-e2e-corpus-preflight.sh
+          bash scripts/test-remote-e2e-observability-preflight.sh
+          bash scripts/test-remote-e2e-scanner-sbom-preflight.sh
+          bash scripts/test-security_intelligence_release_gate.sh
+          bash scripts/test-security_intelligence_release_gate_k8s.sh
+          bash scripts/test-security_intelligence_release_gate_proof_matrix.sh
+          bash scripts/test-security_intelligence_release_gate_runtime.sh
+          bash scripts/test-security_intelligence_standalone_boundary_docs.sh
+          bash scripts/test-verify-dead-iac-compose.sh
+          bash scripts/test-verify-graph-rebuild-from-facts.sh
+          bash scripts/test-verify-hosted-auth-audit-proof.sh
+          bash scripts/test-verify-hosted-backup-restore-proof.sh
+          bash scripts/test-verify-hosted-governance-negative-leakage-proof.sh
+          bash scripts/test-verify-hosted-governance-proof-artifact.sh
+          bash scripts/test-verify-hosted-governance-proof.sh
+          bash scripts/test-verify-hosted-governance-remote-compose-proof.sh
+          bash scripts/test-verify-hosted-governance-retention-proof.sh
+          bash scripts/test-verify-hosted-growth-postgres-proof.sh
+          bash scripts/test-verify-k8s-two-team-governance-proof.sh
+          bash scripts/test-verify-local-public-collector-proof.sh
+          bash scripts/test-verify-okta-oidc-live-proof.sh
+          bash scripts/test-verify-okta-saml-live-proof.sh
+          bash scripts/test-verify-remote-e2e-component-extension-oci.sh
+          bash scripts/test-verify-remote-e2e-component-extension.sh
+          bash scripts/test-verify-remote-e2e-finite-completion.sh
+          bash scripts/test-verify-remote-e2e-list-no-herestring-hang.sh
+          bash scripts/test-verify-remote-e2e-pagerduty-component-extension.sh
+          bash scripts/test-verify-remote-e2e-runtime-state-hosted-services.sh
+          bash scripts/test-verify-remote-e2e-runtime-state.sh
+          bash scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh
+          bash scripts/test-verify-remote-e2e-target-story-readbacks.sh
+          bash scripts/test-verify-remote-e2e-target-story.sh
+          bash scripts/test-verify-remote-e2e-tfstate-warnings.sh
+          bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh
+          bash scripts/test-verify-two-team-governance-proof.sh
+          bash scripts/test-generate-docs-truth-surface.sh
+          (cd go/tools && go test ./internal/cigates -count=1)
+          python3 scripts/ci/test_pr_scheduling.py
+
+  ci-gate-registry:
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(inputs.plan_jobs || '[]'), 'ci-gate-registry')) || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'ci-gate-registry')) }}
+    name: Verify ci-gate registry + drift
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    needs: [ci-gate-registry-test]
+    permissions:
+      contents: read
+    # Same tooling as ci-gate-registry-test above (seeded image; retry script stays
+    # fallback for go.sum drift): no setup-go or apt install.
+    container: ghcr.io/eshu-hq/ci-tools@sha256:b5772d11246a4ac413d69d1ab0adc6b356bbc976c932fe39cf5c89a51f9bad1f
+    env:
+      GOTOOLCHAIN: local
+      GOCACHE: /tmp/eshu-ci/go-build
+      GOMODCACHE: /tmp/eshu-ci/go-mod
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Same seed probe + retry-script fallback as ci-gate-registry-test above (the
+      # probe is expected to pass; the retry script carries downloads on
+      # a seed miss).
+      - name: Probe baked module seed (offline)
+        id: seed
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd go
+          GOPROXY=off GOMODCACHE=/opt/ci-go-mod GOFLAGS=-mod=readonly go mod verify
+
+      - name: Warm Go modules on seed miss
+        if: steps.seed.outcome != 'success'
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Verify ci-gate registry integrity and hook/workflow drift
+        run: scripts/verify-ci-gates-registry.sh --drift

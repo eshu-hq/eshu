@@ -17,13 +17,13 @@ gates:
       - "specs/go-mutation-baseline.v1.txt"
       - "tools/go-mutate/**"
       - "scripts/lib/gate-fix-hint.sh"
-      - ".github/workflows/go-mutation.yml"
-      - "specs/ci-pr-workflows.d/go-mutation.yml"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
     local:
       command: "bash scripts/test-verify-go-mutation.sh"
       test_command: ""
     ci:
-      workflow: go-mutation.yml
+      workflow: go-quality.yml
       job: "Go mutation runner self-test"
     requirements:
       - go
@@ -47,10 +47,10 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - ".github/actions/retry-upload-artifact/**"
-      - ".github/workflows/go-mutation.yml"
-      - "specs/ci-pr-workflows.d/go-mutation.yml"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
     ci:
-      workflow: go-mutation.yml
+      workflow: go-quality.yml
       job: "Go mutation"
     requirements:
       - go

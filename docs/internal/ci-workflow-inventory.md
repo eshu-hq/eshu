@@ -80,39 +80,33 @@ that workflow. Automation workflows are explicitly outside the gate registry.
 
 | File | Purpose / authority | Assessment and follow-up |
 | --- | --- | --- |
-| `apk-floors-drift.yml` | Daily/manual live Alpine advisory | Useful scheduled drift signal; keep off PR critical path. |
-| `bench-baseline-refresh.yml` | Weekly/manual benchmark baseline PR | Useful maintenance; retain outside merge gates. |
 | `bench.yml` | Four advisory Go benchmark jobs on PR/main | Consolidate repeated setup; consider scheduled execution and targeted PR opt-in. |
 | `build.yml` | Linux/macOS release builds on PR/main/tags | PR compilation overlaps `test.yml`; move release proof toward tags/main while retaining release artifacts. |
 | `code-coverage-report.yml` | Advisory full coverage on PR, mirror on main/manual | Path-select package coverage; retain main coverage trend. |
+| `contracts.yml` | Blocking fact-schema diff, product claim ledger (plus weekly live check), standalone collector example/template conformance, agent hygiene, and CI gate registry + self-test mirrors | Consolidated from the former factschema-diff, product-claim-ledger, scorecard-example-conformance, verify-agent-hygiene, and verify-ci-gate-registry workflows (#13612). |
 | `deploy-root-docs.yml` | Main/manual docs publishing | Publishing is useful; verify whether duplicate docs build is needed when deploy is enabled. |
 | `docker-publish-pr.yml` | Blocking PR image/mock build smoke, reproducibility, satellite, scanner-pin, and APK proof (read-only reusable workflow called by `test.yml`, #12576; the console image lane moved to `eshu-console`) | Least-privilege read-only PR partition with zero write scopes; tag/dispatch publication stays in `docker-publish.yml`. |
 | `docker-publish.yml` | Tag/dispatch image publication, moving-tag promotion, SBOM/attestation, and manual CI service image mirrors | Write-scoped publication workflow (`push` tags + `workflow_dispatch` only); PR builds moved to `docker-publish-pr.yml` (#12576). |
 | `e2e-tests.yml` | Blocking Docker end-to-end smoke (Neo4j only; NornicDB cell disabled 2026-11-05) | Distinct runtime integration proof; retain. |
-| `factschema-diff.yml` | Blocking fact schema compatibility | Distinct compatibility boundary; retain. |
 | frontend workflow (removed with the frontend extraction to `eshu-website`/`eshu-console`) | Frontend gates now run in `eshu-website` and `eshu-console`. | No core lane remains. |
+| `go-quality.yml` | Blocking deadcode/fuzz/mutation runner self-tests and graph-write race sweep, plus advisory deadcode, fuzz, and 4-shard mutation sweeps | Consolidated from the former go-deadcode, go-fuzz, go-mutation, and race-graph-writes workflows (#13612). |
 | `golden-corpus-gate.yml` | Blocking mirror/Neo4j/Neo4j-only differential (NornicDB corpus cell and capture legs disabled 2026-11-05) | Preserve semantic proof; parallel captures and selected queue payload in this change. |
 | `ifa-determinism-gate.yml` | Blocking determinism/dead-letter/fault matrices on Neo4j (owner order 2026-11-05; NornicDB variant removed); advisory mirror and Neo4j-wiring guard | Distinct recovery invariants; retain selected proof. |
 | `live-backend-tests.yml` | Blocking live Neo4j shards 2/4 to 4/4 and mirrors (NornicDB shard 1/4 disabled 2026-11-05) | Preserve live integration contracts. |
 | `live-postgres-readiness.yml` | Advisory readiness diagnostics | Useful, but long; evaluate #7913 independently. |
 | `macos.yml` | Nightly/manual macOS advisory | Platform signal already outside PR; retain. |
 | `main-health.yml` | Post-merge and six-hour health watcher | Useful operator signal, not duplicate merge proof. |
+| `maintenance-scheduled.yml` | Scheduled/manual maintenance tasks: daily Alpine apk floors drift, weekly benchmark baseline refresh PR, daily CI census, daily CodeQL/Go Actions cache prune, monthly vendored EOL snapshot refresh PR, weekly scanner anchor freshness, and nightly tagged-builds sweep | Consolidated from the former apk-floors-drift, bench-baseline-refresh, ci-census, gha-codeql-cache-prune, refresh-eol-snapshot, scanner-freshness, and tagged-builds workflows (#13612). |
 | `mcp-schema-drift.yml` | Blocking schema/docs/tool inventory | Preserve compatibility; reduce hand-maintained enumerations through generated schema evidence. |
 | `payload-usage-manifest.yml` | Blocking payload consumer manifest | Preserve ownership contract; consider deriving consumer metadata from code. |
-| `product-claim-ledger.yml` | Blocking claim evidence, plus weekly audit | Useful truth boundary; replace brittle text assertions with executable contract evidence where possible. |
-| `race-graph-writes.yml` | Blocking tagged graph race tests | Investigate actual overlap with whole-module race before deletion; tags may provide unique coverage. |
 | read-api-latency-gate workflow (removed with the in-tree relay surface in #9669) | Formerly latency/work budgets (NornicDB cell disabled 2026-11-03) plus two comparator mirrors | Snapshot recommendation, superseded by the removal: preserve performance correctness; benchmark noise and mirrored maintenance were consolidation targets. The verify script stays in-tree, inert, for satellite adoption. |
 | `reducer-contention-gate.yml` | Blocking contention and supply-chain queries | Distinct concurrency proof; retain. |
 | refresh-cassettes workflow (retired after satellite extraction #8852, #8859) | Formerly dormant opt-in label/manual cassette refresh scaffold | Retired alongside the in-tree cassette recorder packages; `pull_request: types: [labeled]` parser semantics remain pinned by hermetic fixtures in `prplan_test.go`. |
-| `refresh-eol-snapshot.yml` | Monthly/manual vendored `endoflife.date` snapshot refresh PR | Automated freshness maintenance for `go/internal/env/eol/snapshots/`; retain outside merge gates. |
 | `replay-coverage-gate.yml` | Three blocking replay/auth coverage gates | Distinct replay/security proof; retain. |
 | `required-gates.yml` | Live ruleset audit only (fan-in and aggregate job deleted #10584; aggregate disabled 2026-11-03; RETAINED per #10977) | The ruleset requires only `go-core-complete` and `go-race-complete`, read directly with no publisher. Named consumer: the Main Health watcher reads the newest completed scheduled audit run and fails closed without it. Restore the trusted-publisher trust boundary if an aggregator returns. |
-| `scorecard-example-conformance.yml` | Runs standalone collector example and template conformance suites against `eshu-hq/eshu-sdk` | Retained; the legacy SDK workflow was retired in #13348. |
 | `security-scan.yml` | Blocking gosec/govulncheck; advisory Trivy | Preserve blocking vulnerability checks; schedule costly advisory scans where signal supports it. |
 | `static-contract-gates.yml` | Thirty-plus mainly blocking static contracts, advisory root-cause guard | Highest maintenance duplication: registry, filters, commands and check labels. Derive scheduling/matrix metadata from registry in follow-up; retire checks only with demonstrated replacement proof. |
 | `test.yml` | Blocking Go core/race/docs; separate lint plugin module | Primary Go authority; plugin module is distinct, not redundant. |
-| `verify-agent-hygiene.yml` | Five blocking agent/process contracts | Retain current enforcement; evaluate maintenance against concrete failure history. |
-| `verify-ci-gate-registry.yml` | Blocking ownership/ruleset consistency and self-tests | Necessary while registry is authoritative; retain. |
 | `verify-replay-tier.yml` | Offline real Neo4j replay (blocking; retargeted 2026-11-06, #10223) | Distinct backend replay proof; retain the job. No longer part of the NornicDB legs. |
 
 The queue-selection helper workflow was removed in #9367 (it made 36 workflow
@@ -234,7 +228,7 @@ whatever the exact-text pins around those lines say.
 The Neo4j cells stay on and blocking. The job names (`differential nornicdb vs
 neo4j`, `live-backend (nornicdb and neo4j)`) are unchanged so pinned check names
 do not move. The former Go unit tests of go/internal/storage/nornicdb (now retired) and the
-`race-graph-writes.yml` run are not CI legs and stay on. The Ifá determinism
+`go-quality.yml` (`race-graph-writes`) run are not CI legs and stay on. The Ifá determinism
 gates and scheduled proofs already run on Neo4j per #10236 (on main), so there
 was nothing to switch off here. Turning the replay
 tier off leaves 167 replay-coverage surfaces unproven (457/457 to 290/457); the
@@ -261,7 +255,7 @@ To re-enable everything, revert in this order and run each check after its step:
    `scripts/lib/replay_tier_routes.py` and its digests — stay on the Neo4j
    shape from #10223; re-enabling NornicDB does not move the replay tier.)
 4. Delete the `nornicdb-ci-off` registry row, its two steps in
-   `verify-agent-hygiene.yml`, `scripts/verify-nornicdb-ci-off.py`, its two
+   `contracts.yml`, `scripts/verify-nornicdb-ci-off.py`, its two
    scanner modules (`scripts/lib/nornicdb_ci_off_scan.py` and
    `scripts/lib/nornicdb_ci_off_shell.py`), and its four test files
    (`scripts/test-verify-nornicdb-ci-off*.py`). Do this last: until then the guard refuses any live NornicDB leg.

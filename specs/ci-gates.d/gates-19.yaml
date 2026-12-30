@@ -16,8 +16,8 @@ gates:
       - "scripts/test-verify-parser-fuzz-coverage.sh"
       - "scripts/parser-fuzz-baseline.txt"
       - "scripts/testdata/run-go-fuzz-ast-census.go"
-      - ".github/workflows/go-fuzz.yml"
-      - "specs/ci-pr-workflows.d/go-fuzz.yml"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
       # A new Fuzz target lands in a test file; the self-test's census must
       # prove discovery finds it on the pull request that adds it.
       - "go/**/*_test.go"
@@ -25,7 +25,7 @@ gates:
       command: "bash scripts/ci/test-run-go-fuzz.sh"
       test_command: ""
     ci:
-      workflow: go-fuzz.yml
+      workflow: go-quality.yml
       job: "Go fuzz runner self-test"
     requirements:
       - go
@@ -42,10 +42,10 @@ gates:
       - "go/**"
       - "scripts/ci/run-go-fuzz.sh"
       - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/go-fuzz.yml"
-      - "specs/ci-pr-workflows.d/go-fuzz.yml"
+      - ".github/workflows/go-quality.yml"
+      - "specs/ci-pr-workflows.d/go-quality.yml"
     ci:
-      workflow: go-fuzz.yml
+      workflow: go-quality.yml
       job: "Go fuzz"
     requirements:
       - go

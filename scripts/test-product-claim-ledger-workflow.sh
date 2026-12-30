@@ -2,9 +2,9 @@
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
-workflow="${repo_root}/.github/workflows/product-claim-ledger.yml"
+workflow="${repo_root}/.github/workflows/contracts.yml"
 caller="${repo_root}/.github/workflows/test.yml"
-fragment="${repo_root}/specs/ci-pr-workflows.d/product-claim-ledger.yml"
+fragment="${repo_root}/specs/ci-pr-workflows.d/contracts.yml"
 
 failures=0
 
@@ -59,10 +59,10 @@ fi
 
 if rg -q '^  workflow_call:$' "${workflow}" &&
   rg -q '^  synchronize: true$' "${fragment}" &&
-  rg -q '^  - scripts/ci/install-apt-packages.sh$' "${fragment}" &&
-  rg -q 'call-product-claim-ledger:.*uses: ./\.github/workflows/product-claim-ledger.yml' "${caller}" &&
-  rg -q "if: .*contains\(fromJSON\(needs.pr-plan.outputs.workflows || '\[\]'\), 'product-claim-ledger.yml'\)" "${caller}" &&
-  rg -q "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'verify-product-claims'\)" "${workflow}"; then
+  rg -q '^  - product-claims$' "${fragment}" &&
+  rg -q 'call-contracts:.*uses: ./\.github/workflows/contracts.yml' "${caller}" &&
+  rg -q "if: .*contains\(fromJSON\(needs.pr-plan.outputs.workflows || '\[\]'\), 'contracts.yml'\)" "${caller}" &&
+  rg -q "if: .*contains\(fromJSON\(inputs.plan_jobs || '\[\]'\), 'product-claims'\)" "${workflow}"; then
   record_pass "planned pull requests route to the selected product claim job"
 else
   record_fail "planned pull requests route to the selected product claim job"

@@ -84,7 +84,7 @@ for a given core Eshu release and wire protocol version.
 
 CI proof that this example's tests actually pass on every PR touching it or
 `go/go.mod` / `go/go.sum` lives in
-[`.github/workflows/scorecard-example-conformance.yml`](../../../.github/workflows/scorecard-example-conformance.yml) —
+[`.github/workflows/contracts.yml`](../../../.github/workflows/contracts.yml) —
 the "external collector proves conformance in its own CI" claim is a running
 gate, not a manual command a contributor could forget to run.
 

@@ -1,0 +1,28 @@
+# Frozen synchronize applicability before central PR scheduling (#8847).
+schema_version: 1
+workflows:
+- file: contracts.yml
+  name: Contracts
+  synchronize: true
+  jobs:
+  - agent-hygiene
+  - agent-hygiene-test
+  - ci-gate-registry
+  - ci-gate-registry-test
+  - factschema-gate
+  - factschema-test-mirror
+  - product-claims
+  - scorecard-pagerduty-test
+  - scorecard-template-collector-test
+  - scorecard-test
+  job_names:
+    agent-hygiene: Agent hygiene gate
+    agent-hygiene-test: Agent hygiene test mirror
+    ci-gate-registry: Verify ci-gate registry + drift
+    ci-gate-registry-test: Verify ci-gate registry test mirror
+    factschema-gate: Verify factschema-diff gate
+    factschema-test-mirror: Verify factschema-diff test mirror
+    product-claims: Verify product claim ledger
+    scorecard-pagerduty-test: PagerDuty example go test
+    scorecard-template-collector-test: Template collector go test
+    scorecard-test: Scorecard example go test

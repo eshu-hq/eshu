@@ -11,7 +11,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="${repo_root}/scripts/verify-bench-regression.sh"
 refresh="${repo_root}/scripts/refresh-bench-baseline.sh"
 workflow="${repo_root}/.github/workflows/bench.yml"
-weekly="${repo_root}/.github/workflows/bench-baseline-refresh.yml"
+weekly="${repo_root}/.github/workflows/maintenance-scheduled.yml"
 
 fail=0
 note() { printf 'test-verify-bench-regression: %s\n' "$*" >&2; }

@@ -29,7 +29,7 @@ verdict() {
 # --- Pin parity: verifier default == go.mod x/tools == workflow install -----
 verifier_pin="$(rg -o 'ESHU_DEADCODE_VERSION:-v[0-9]+\.[0-9]+\.[0-9]+' "${verifier}" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
 gomod_pin="$(rg -o 'golang\.org/x/tools v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/go/go.mod" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
-workflow_pins="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -u || true)"
+workflow_pins="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-quality.yml" | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -u || true)"
 header_pin="$(rg -o 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${verifier}" | head -n 1 | rg -o 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
 if [ -z "${verifier_pin}" ] || [ -z "${gomod_pin}" ] || [ -z "${workflow_pins}" ] || [ -z "${header_pin}" ]; then
   printf 'test-verify-go-deadcode: pin parity: could not resolve pins (verifier=%q header=%q gomod=%q workflow=%q)\n' "${verifier_pin}" "${header_pin}" "${gomod_pin}" "${workflow_pins}" >&2
@@ -38,7 +38,7 @@ fi
 pin_ok=1
 if [ "${verifier_pin}" = "${gomod_pin}" ] && [ "${verifier_pin}" = "${workflow_pins}" ] && [ "${verifier_pin}" = "${header_pin}" ]; then pin_ok=0; fi
 verdict "pin parity: deadcode ${verifier_pin} in verifier, header, go.mod, and workflow" "${pin_ok}"
-workflow_pin_count="$(rg -c 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-deadcode.yml" || true)"
+workflow_pin_count="$(rg -c 'cmd/deadcode@v[0-9]+\.[0-9]+\.[0-9]+' "${repo_root}/.github/workflows/go-quality.yml" || true)"
 pin_count_ok=1
 if [ "${workflow_pin_count}" = "2" ]; then pin_count_ok=0; fi
 verdict "pin parity: workflow installs pinned deadcode in both jobs" "${pin_count_ok}"

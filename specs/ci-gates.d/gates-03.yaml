@@ -9,7 +9,7 @@ gates:
     blocking: true
     triggers:
       - "go/tools/internal/devcmd/ci-gates/**"
-      - ".github/workflows/verify-ci-gate-registry.yml"
+      - ".github/workflows/contracts.yml"
       - "scripts/lib/ai-attribution-pattern.sh"
       - "scripts/lib/private-identifier-pattern.sh"
     local:
@@ -21,7 +21,7 @@ gates:
       command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
       test_command: "cd go/tools && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1"
     ci:
-      workflow: verify-ci-gate-registry.yml
+      workflow: contracts.yml
       job: "Verify ci-gate registry test mirror"
     requirements:
       - go
@@ -64,7 +64,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-pre-push-review-attest.sh"
     ci:
-      workflow: verify-ci-gate-registry.yml
+      workflow: contracts.yml
       job: "Verify ci-gate registry test mirror"
     requirements:
       - go
@@ -250,7 +250,7 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-factschema-diff.sh"
     ci:
-      workflow: factschema-diff.yml
+      workflow: contracts.yml
       job: "Verify factschema-diff gate"
     requirements:
       - go
@@ -310,7 +310,7 @@ gates:
       command: "cd examples/collector-extensions/scorecard && go test ./... -count=1"
       test_command: ""
     ci:
-      workflow: scorecard-example-conformance.yml
+      workflow: contracts.yml
       job: "Scorecard example go test"
     requirements:
       - go
@@ -332,7 +332,7 @@ gates:
       command: "cd examples/collector-extensions/pagerduty && go test ./... -count=1"
       test_command: ""
     ci:
-      workflow: scorecard-example-conformance.yml
+      workflow: contracts.yml
       job: "PagerDuty example go test"
     requirements:
       - go
@@ -354,7 +354,7 @@ gates:
       command: "cd templates/collector && go test ./... -count=1"
       test_command: ""
     ci:
-      workflow: scorecard-example-conformance.yml
+      workflow: contracts.yml
       job: "Template collector go test"
     requirements:
       - go

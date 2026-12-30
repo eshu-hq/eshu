@@ -67,7 +67,7 @@ gates:
       # The workflow itself, so removing a test STEP selects the gate
       # that asserts the step is there. Without this a workflow-only
       # edit re-opens the local/CI parity gap silently.
-      - ".github/workflows/verify-agent-hygiene.yml"
+      - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "scripts/verify-no-ai-attribution.sh"
       # The Cursor adapter moved to the eshu-agent-kit with the other agent
@@ -123,7 +123,7 @@ gates:
       - "scripts/test-issue-capture-hook-gate-cases.sh"
       - "scripts/lib/test-issue-capture-fake-gh.sh"
       - "scripts/testdata/issue-capture/**"
-      - ".github/workflows/verify-agent-hygiene.yml"
+      - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "scripts/verify-no-ai-attribution.sh"
       - "scripts/test-verify-agent-canon-pipes.sh"
@@ -139,7 +139,7 @@ gates:
       # first appear in Actions despite being credential-free.
       test_command: "bash scripts/test-verify-agent-hygiene.sh && bash scripts/test-agent-hooks.sh && bash scripts/test-agent-hooks-fake-gate.sh && bash scripts/test-goal-continue-hook.sh && bash scripts/test-goal-refresh-hook.sh && bash scripts/test-issue-capture-hook.sh && bash scripts/test-muse-hooks.sh && bash scripts/test-verify-agent-canon-pipes.sh"
     ci:
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements:
       - go
@@ -169,9 +169,9 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-no-diff-fragments.sh"
     ci:
-      # Runs in verify-agent-hygiene.yml's gate job alongside agent-canon and
+      # Runs in contracts.yml's gate job alongside agent-canon and
       # the AI-attribution check; same workflow, same job, one more step.
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -200,9 +200,9 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-scope-prefix-single-source.sh"
     ci:
-      # Runs in verify-agent-hygiene.yml's gate job alongside agent-canon and
+      # Runs in contracts.yml's gate job alongside agent-canon and
       # the diff-fragment check; same workflow, same job, one more step.
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -239,9 +239,9 @@ gates:
       pre_push: floor
       test_command: "bash scripts/test-verify-filename-stutter.sh"
     ci:
-      # Runs in verify-agent-hygiene.yml's gate job alongside agent-canon and
+      # Runs in contracts.yml's gate job alongside agent-canon and
       # the AI-attribution check; same workflow, same job, one more step.
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements: []
     ci_only_reason: ""
@@ -263,11 +263,11 @@ gates:
       pre_push: floor
       test_command: ""
     ci:
-      # The AI-attribution check runs in verify-agent-hygiene.yml's "No AI
+      # The AI-attribution check runs in contracts.yml's "No AI
       # attribution" step, not in test.yml's docs-helm-hygiene job, which has
       # no such step. Matches the sibling agent-canon gate in the same
       # workflow (#5748).
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     requirements:
       - go
@@ -294,7 +294,7 @@ gates:
       - "scripts/lib/test-private-identifier-cases.sh"
       - "scripts/lib/test-private-identifier-path-cases.sh"
       - "scripts/test-verify-agent-hygiene.sh"
-      - ".github/workflows/verify-agent-hygiene.yml"
+      - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
@@ -304,7 +304,7 @@ gates:
       - "scripts/lib/test-private-identifier-cases.sh"
       - "scripts/lib/test-private-identifier-path-cases.sh"
       - "scripts/test-verify-agent-hygiene.sh"
-      - ".github/workflows/verify-agent-hygiene.yml"
+      - ".github/workflows/contracts.yml"
       - ".pre-commit-config.yaml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
@@ -318,7 +318,7 @@ gates:
       # Runs as a "No environment or organization identifiers" step in the
       # same Agent hygiene gate job as no-ai-attribution. The private denylist
       # mode (ESHU_PRIVATE_IDENTIFIER_FILE) is local-only and never set in CI.
-      workflow: verify-agent-hygiene.yml
+      workflow: contracts.yml
       job: "Agent hygiene gate"
     # Pure bash plus git and rg, like markdown-file-cap: no Go toolchain.
     requirements: []
@@ -506,8 +506,8 @@ gates:
       - ".github/workflows/test.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
-      # The mirror's wiring assertion reads verify-ci-gate-registry.yml.
-      - ".github/workflows/verify-ci-gate-registry.yml"
+      # The mirror's wiring assertion reads contracts.yml.
+      - ".github/workflows/contracts.yml"
     local:
       # main-health.sh has no non-mutating "real" mode against GitHub that a
       # local run could use (it reads and writes issues and statuses), so the
@@ -522,7 +522,7 @@ gates:
       command: "bash scripts/test-main-health.sh"
       test_command: ""
     ci:
-      workflow: verify-ci-gate-registry.yml
+      workflow: contracts.yml
       job: "Verify ci-gate registry test mirror"
     requirements: []
     ci_only_reason: ""
@@ -544,8 +544,8 @@ gates:
       # The mirror asserts the alarm workflow's trigger, permissions and
       # concurrency group, so an edit to the workflow must select it.
       - ".github/workflows/dirgate-main-alarm.yml"
-      # The mirror's wiring assertion reads verify-ci-gate-registry.yml.
-      - ".github/workflows/verify-ci-gate-registry.yml"
+      # The mirror's wiring assertion reads contracts.yml.
+      - ".github/workflows/contracts.yml"
       # A registry edit can change gate selection.
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
@@ -561,7 +561,7 @@ gates:
       command: "bash scripts/test-dirgate-main-alarm.sh"
       test_command: ""
     ci:
-      workflow: verify-ci-gate-registry.yml
+      workflow: contracts.yml
       job: "Verify ci-gate registry test mirror"
     requirements: []
     ci_only_reason: ""
