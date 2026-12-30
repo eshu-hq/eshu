@@ -37,7 +37,12 @@ const repoRoot = "../../.."
 // Lowered from 650 -> 649 in #13602 after the unused internal/cli/procexec
 // package was deleted and its 2 bans transitioned to gone (649 remain). The
 // floor sits at the exact remaining count so a silently dropped ban fails.
-const minBans = 649
+// Lowered from 649 -> 605 in #13610 Wave 0 lane 0C after the projector
+// namespace-stub collapse deleted 20 stub/leaf subject packages (their 40
+// bans transitioned to gone) and retired 4 violated stub-era ban-any rows
+// (code 80ceca1a48, incident/service/workload/packages cde9a46e5f) via
+// not-a-ban annotations (605 enforced bans remain).
+const minBans = 605
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {
