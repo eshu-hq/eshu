@@ -413,8 +413,13 @@ if [[ ${#notes[@]} -gt 0 ]]; then
 fi
 # Insert the provenance before the first blank line (the end of the header) and
 # rewrite the reason column of every row a ratchet flag let through or held.
-table="$(printf '%s\n' "${table}" | awk -F'\t' -v OFS='\t' -v prov="${provenance}" -v acc="${accepted_used}" -v hld="${held_used}" '
+# Pass multiline inputs via ENVIRON instead of -v so POSIX/BSD awk does not
+# reject literal newlines in -v variable assignments (#13632).
+table="$(printf '%s\n' "${table}" | ESHU_PROV="${provenance}" ESHU_ACC="${accepted_used}" ESHU_HLD="${held_used}" awk -F'\t' -v OFS='\t' '
 	BEGIN {
+		prov = ENVIRON["ESHU_PROV"]
+		acc = ENVIRON["ESHU_ACC"]
+		hld = ENVIRON["ESHU_HLD"]
 		n = split(acc, lines, "\n")
 		for (i = 1; i <= n; i++) {
 			if (lines[i] == "") continue
